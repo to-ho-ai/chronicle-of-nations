@@ -28,10 +28,11 @@ The game is designed for PC (mouse and keyboard). Press **F1** in game for the C
 - **Cities:** happiness and civil disorder, governments, trade routes and caravans, and pollution with global warming.
 - **Culture:** expanding borders, culture flips of unhappy cities, Great People and golden ages.
 - **Diplomacy:** treaties, alliances, technology and resource trades, tribute, and diplomats and spies.
-- **Opponents:** barbarians, tribal villages, and AI sea invasions with escorted fleets.
+- **City-states:** 24 historical city-states (Venice, Carthage, Samarkand, Kilwa, Malacca and more), 4 to 12 per game, in their real places on the Earth map. Maritime, mercantile, cultured and militaristic ones reward their friends and their one ally; win influence with gifts of gold or units, quests and protection, and race your rivals for their alliance, their resources and their UN votes. Conquering one outrages all the others; take it back from its conqueror and you can set it free.
+- **Opponents:** barbarians raiding from camps you can find and clear, tribal villages, and AI sea invasions with escorted fleets.
 - **Victories:** conquest, the space race, culture, the United Nations, or score.
 - **Reports:** demographics, score history, wonders, top cities, a chronicle of events and an animated world replay.
-- **Advanced setup:** starting era, game length, barbarians, villages, AI temperament, sea level, climate, rainfall, victory conditions and map seed.
+- **Advanced setup:** starting era, game length, barbarians, villages, number of city-states, AI temperament, sea level, climate, rainfall, victory conditions and map seed.
 
 ## Code layout
 

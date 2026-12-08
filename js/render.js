@@ -125,6 +125,64 @@ var Render = (function () {
     x.fillStyle = 'rgba(150,150,150,.6)'; circ(x, 24, 8, 2); x.fill(); circ(x, 22, 4.5, 2.6); x.fill();
     cache.hut = c; return c;
   }
+  /* a barbarian camp: a ring of stakes around hide tents, a fire and a skull banner */
+  function campSprite() {
+    if (cache.camp) return cache.camp;
+    var o = mk(48, 40), c = o[0], x = o[1];
+    x.fillStyle = 'rgba(0,0,0,.25)'; x.beginPath(); x.ellipse(24, 32, 20, 6.5, 0, 0, 7); x.fill();
+    x.fillStyle = '#5a4430'; x.beginPath(); x.ellipse(24, 31, 18, 5.5, 0, 0, 7); x.fill();
+    function stakes(back) {
+      for (var k = 0; k < 18; k++) {
+        var a = Math.PI * 2 * k / 18, sx = 24 + Math.cos(a) * 18, sy = 30 + Math.sin(a) * 6.5;
+        if ((Math.sin(a) < 0) !== back) continue;
+        var hgt = back ? 8 : 5;
+        x.fillStyle = k % 2 ? '#6b4a2a' : '#7d5733'; x.fillRect(sx - 1.1, sy - hgt, 2.2, hgt);
+        poly(x, [sx - 1.1, sy - hgt, sx, sy - hgt - 2.5, sx + 1.1, sy - hgt]); x.fill();
+      }
+    }
+    stakes(true);
+    [[15, 30, 8, '#9a7a52'], [31, 29, 7, '#86653f']].forEach(function (h) {
+      var cx = h[0], cy = h[1], r = h[2];
+      poly(x, [cx - r, cy, cx, cy - r * 1.7, cx + r, cy]); x.fillStyle = h[3]; x.fill();
+      poly(x, [cx, cy - r * 1.7, cx + r, cy, cx + r * 0.25, cy]); x.fillStyle = shade(h[3], -0.25); x.fill();
+      x.strokeStyle = '#3a2716'; x.lineWidth = 0.8; line(x, cx - 1.5, cy - r * 1.9, cx + 1.5, cy - r * 1.5); line(x, cx + 1.5, cy - r * 1.9, cx - 1.5, cy - r * 1.5);
+      x.fillStyle = '#2a1c12'; poly(x, [cx - 1.6, cy, cx, cy - 3.5, cx + 1.6, cy]); x.fill();
+    });
+    x.fillStyle = '#ff9a3c'; x.beginPath(); x.ellipse(24, 33, 3, 1.4, 0, 0, 7); x.fill();
+    x.fillStyle = '#ffd36a'; poly(x, [22, 33, 24, 28, 26, 33]); x.fill();
+    x.fillStyle = 'rgba(120,120,120,.55)'; circ(x, 25, 24, 1.8); x.fill(); circ(x, 23.5, 20.5, 2.4); x.fill();
+    x.strokeStyle = '#3a2716'; x.lineWidth = 1; line(x, 38, 31, 38, 8);
+    x.fillStyle = '#7a1f17'; poly(x, [38, 8, 47, 10.5, 38, 15]); x.fill();
+    x.fillStyle = '#efe6d2'; circ(x, 41.5, 11, 1.7); x.fill(); x.fillStyle = '#7a1f17'; x.fillRect(40.6, 10.6, 0.8, 0.8); x.fillRect(41.9, 10.6, 0.8, 0.8);
+    stakes(false);
+    cache.camp = c; return c;
+  }
+  /* a city-state's emblem: anchor (maritime), coins (mercantile), lyre (cultured) or crossed swords (militaristic) */
+  function csEmblem(type, color, size) {
+    var key = 'cse' + type + color + size; if (cache[key]) return cache[key];
+    var o = mk(size, size), c = o[0], x = o[1], k = size / 96;
+    x.scale(k, k);
+    var g = x.createRadialGradient(48, 40, 8, 48, 48, 70); g.addColorStop(0, shade(color, 0.3)); g.addColorStop(1, shade(color, -0.4));
+    x.fillStyle = g; x.fillRect(0, 0, 96, 96);
+    x.fillStyle = 'rgba(0,0,0,.18)'; circ(x, 48, 50, 33); x.fill();
+    x.strokeStyle = '#f4ecd8'; x.fillStyle = '#f4ecd8'; x.lineWidth = 5; x.lineCap = 'round'; x.lineJoin = 'round';
+    if (type === 'maritime') {
+      line(x, 48, 26, 48, 74); line(x, 36, 36, 60, 36); circ(x, 48, 22, 5); x.stroke();
+      x.beginPath(); x.arc(48, 52, 22, Math.PI * 0.15, Math.PI * 0.85); x.stroke();
+      poly(x, [24, 60, 30, 54, 32, 63]); x.fill(); poly(x, [72, 60, 66, 54, 64, 63]); x.fill();
+    } else if (type === 'mercantile') {
+      [[36, 62], [60, 62], [48, 42]].forEach(function (p) { x.beginPath(); x.ellipse(p[0], p[1], 13, 13, 0, 0, 7); x.fill(); x.strokeStyle = shade(color, -0.3); x.lineWidth = 2; x.beginPath(); x.ellipse(p[0], p[1], 8.5, 8.5, 0, 0, 7); x.stroke(); });
+    } else if (type === 'cultured') {
+      x.beginPath(); x.moveTo(32, 26); x.quadraticCurveTo(22, 50, 38, 72); x.lineTo(58, 72); x.quadraticCurveTo(74, 50, 64, 26); x.stroke();
+      line(x, 30, 30, 66, 30); x.lineWidth = 2; for (var i = 0; i < 4; i++) line(x, 41 + i * 5, 30, 41 + i * 5, 70);
+    } else {
+      x.lineWidth = 6; line(x, 28, 26, 66, 70); line(x, 68, 26, 30, 70);
+      x.lineWidth = 5; line(x, 58, 58, 72, 58); line(x, 24, 58, 38, 58);
+      circ(x, 70, 74, 3.5); x.fill(); circ(x, 26, 74, 3.5); x.fill();
+    }
+    x.strokeStyle = 'rgba(255,255,255,.25)'; x.lineWidth = 3; x.strokeRect(1.5, 1.5, 93, 93);
+    cache[key] = c; return c;
+  }
   function mineSprite() {
     if (cache.mine) return cache.mine;
     var o = mk(32, 32), c = o[0], x = o[1];
@@ -769,7 +827,7 @@ var Render = (function () {
     if (t.fortress) fcBlit(ctx, FC.spr[front ? 'base.fortress_fg' : 'base.fortress_bg'], p, 0, 0, seen);
     if (t.airbase && !front) fcBlit(ctx, FC.spr['base.airbase'], p, 0, 0, seen);
   }
-  var CULTURE = {}; RULES.CIVS.forEach(function (c) { CULTURE[c.name] = c.style || 'european'; });
+  var CULTURE = {}; RULES.CIVS.concat(RULES.CITY_STATES).forEach(function (c) { CULTURE[c.name] = c.style || 'european'; });
   function fcCityStyle(cv) {
     var era = Engine.eraOf(cv);
     if (cv.techs.computers) return 'modern';
@@ -785,7 +843,8 @@ var Render = (function () {
   }
   function fcUnit(ctx, u, up) {
     var cv = Engine.S.civs[u.civ];
-    fcBlit(ctx, FC.spr['flag.' + cv.name], up, 25, -8, true);
+    if (FC.spr['flag.' + cv.name]) fcBlit(ctx, FC.spr['flag.' + cv.name], up, 25, -8, true);
+    else { var fk = FC.k; ctx.strokeStyle = '#2b2b2b'; ctx.lineWidth = 0.8; line(ctx, up[0] - 32 + 27 * fk, up[1] - 16 - 6 * fk, up[0] - 32 + 27 * fk, up[1] - 16 + 6 * fk); ctx.fillStyle = cv.color; ctx.fillRect(up[0] - 32 + 27 * fk, up[1] - 16 - 6 * fk, 9 * fk, 6 * fk); }
     fcBlit(ctx, FC.spr['unit.' + (U[u.type].art || u.type)], up, 19, -6, true);
     if (u.fort) fcBlit(ctx, FC.spr.fortified, up, 19, 18, true);
   }
@@ -934,6 +993,7 @@ var Render = (function () {
       var ds = (c || fc) ? null : decorSprite(t.t, t.v);
       if (ds) ctx.drawImage(seen ? ds : dim(ds), p[0] - 32, p[1] - 64, 64, 96);
       if (fc) {} else if (t.hut && !c) { var hs = hutSprite(); ctx.drawImage(seen ? hs : dim(hs), p[0] - 20, p[1] - 28, 40, 36); }
+      if (t.camp && !c) { var cs0 = campSprite(); ctx.drawImage(seen ? cs0 : dim(cs0), p[0] - 24, p[1] - 30, 48, 40); }
       if (!fc && t.mine && !c) { var ms = mineSprite(); ctx.drawImage(seen ? ms : dim(ms), p[0] - 26, p[1] - 22, 32, 32); }
       var svh = spv(t);
       if (svh && !c && (!fc || DRAWN_SP[svh])) { var sps = specialSprite(svh); ctx.drawImage(seen ? sps : dim(sps), p[0] + 4, p[1] - 16, 24, 24); }
@@ -1004,7 +1064,7 @@ var Render = (function () {
       ctx.fillText(label, X0 + 14.5, Y0 + 7);
       if (c.civ !== me) {   // whose city is it?
         ctx.font = '700 7px "Alegreya Sans", system-ui, sans-serif'; ctx.textAlign = 'center';
-        var nn = cv.barb ? 'Barbarians' : cv.name, nw = ctx.measureText(nn).width + 8;
+        var nn = cv.barb ? 'Barbarians' : cv.cs ? RULES.CS.TYPES[cv.cs.type].name + ' city-state' + (me >= 0 && S.civs[me] && S.civs[me].met[cv.id] ? ' \u00b7 ' + ({ ally: 'your ally', friend: 'friend', angry: 'angry', war: 'at war', neutral: 'neutral' })[E.csStatus(cv, me)] : '') : cv.name, nw = ctx.measureText(nn).width + 8;
         ctx.fillStyle = 'rgba(12,16,20,.78)'; rrect(ctx, p[0] - nw / 2, Y0 - 9.5, nw, 9, 4.5); ctx.fill();
         ctx.fillStyle = '#f3ead4'; ctx.fillText(nn, p[0], Y0 - 4.8);
       }
@@ -1062,6 +1122,10 @@ var Render = (function () {
       var p = worldOf(c.x, c.y); x.fillStyle = '#fff'; x.fillRect(g.ox + p[0] * k - 2, g.oy + p[1] * k - 2, 4, 4);
       x.fillStyle = S.civs[c.civ].color; x.fillRect(g.ox + p[0] * k - 1.2, g.oy + p[1] * k - 1.2, 2.4, 2.4);
     });
+    (S.camps || []).forEach(function (i) {
+      if (st.explored && !st.explored[i]) return;
+      var p = worldOf(i % S.w, (i / S.w) | 0); x.fillStyle = '#1a0c08'; x.fillRect(g.ox + p[0] * k - 2, g.oy + p[1] * k - 2, 4, 4); x.fillStyle = '#e0573a'; x.fillRect(g.ox + p[0] * k - 1.2, g.oy + p[1] * k - 1.2, 2.4, 2.4);
+    });
     x.strokeStyle = '#fff3c4'; x.lineWidth = 1.2;
     x.strokeRect(g.ox + (view.cx - view.W / 2 / view.z) * k, g.oy + (view.cy - view.H / 2 / view.z) * k, view.W / view.z * k, view.H / view.z * k);
   }
@@ -1074,6 +1138,6 @@ var Render = (function () {
   }
 
   var api = { waitSince: 0, loadArt: loadArt, art: FC, setArt: function (on) { FC.on = !!on; }, draw: draw, pick: pick, worldOf: worldOf, animate: animate, boom: boom, floatText: floatText, busy: busy,
-    drawMini: drawMini, miniToWorld: miniToWorld, paintUnit: paintUnit, portrait: portrait, specialSprite: specialSprite, lum: lum, unitSprite: unitSprite, citySprite: citySprite };
+    drawMini: drawMini, miniToWorld: miniToWorld, paintUnit: paintUnit, portrait: portrait, csEmblem: csEmblem, campSprite: campSprite, specialSprite: specialSprite, lum: lum, unitSprite: unitSprite, citySprite: citySprite };
   return api;
 })();
