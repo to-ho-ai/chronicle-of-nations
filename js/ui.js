@@ -51,6 +51,7 @@
     return p > 0 ? Math.ceil(rem / p) + 't' : '—';
   }
   function drawState() {
+    if (sel) Render.waitSince = waitPulse;
     return { me: started ? me : -1, explored: started ? myCiv().explored : null, vis: started ? vis : null, sel: sel, hover: hover,
              path: pathPrev, pathAttack: pathAttack, showBuild: started, turnsFor: turnsFor, unrest: started ? unrest : null };
   }
@@ -97,6 +98,15 @@
         modalQueue.push(function () { showModal('Civil disorder', '<p style="font-size:17px;margin-top:0">The people of ' + esc(rc ? rc.name : 'a city') + ' are rioting. While a city is in disorder it produces no shields, science or gold, and it stops growing.</p><p style="font-size:15.5px">A city riots when its unhappy citizens outnumber its happy ones. Larger cities and larger empires have more unhappy citizens. To restore order:</p><ul style="font-size:15.5px;line-height:1.6"><li>Build a <b>Temple</b> (Ceremonial Burial), later an <b>Amphitheatre</b> or <b>Cathedral</b>.</li><li>Station up to two military units in the city: each calms one citizen.</li><li>Raise the <b>Luxury</b> rate in the top bar.</li><li>Turn workers into <b>entertainers</b> in the city screen, or tick <b>Keep order automatically</b> there.</li></ul><div class="go"><button class="btn primary" id="rOpen">Open ' + esc(rc ? rc.name : 'city') + '</button><button class="btn" data-close>Close</button></div>');
           if ($('rOpen')) $('rOpen').onclick = function () { closeModal(); if (rc && E.cityById(rc.id)) openCity(rc); }; });
       }
+      if (e.type === 'contact' && (e.civ === me || e.other === me)) {
+        var nb = E.civ(e.civ === me ? e.other : e.civ);
+        modalQueue.push(function () { firstContact(nb); });
+        turnNews.push('You made contact with the ' + nb.name + '.');
+        return;
+      }
+      if (e.type === 'war' && e.other === me) turnNews.push('<b style="color:#ff8a70">The ' + esc(E.civ(e.civ).name) + ' declared war on you.</b>');
+      if ((e.type === 'captured' || e.type === 'razed' || e.type === 'sacked') && e.other === me) turnNews.push('<b style="color:#ff8a70">' + esc(e.text) + '</b>');
+      if (e.type === 'peace' && (e.civ === me || e.other === me)) turnNews.push(esc(e.text));
       if (e.type === 'hut' && e.civ === me) { toast(e.text, 'good', e); return; }
       if (e.type === 'gov' && e.civ === me) { toast(e.text, 'good', e); return; }
       if ((e.type === 'landing' || e.type === 'fleet') && e.other === me) { toast(e.text, 'alert', e); centerOn(e.x, e.y); return; }
@@ -137,6 +147,7 @@
     if (u && !onScreen(u.x, u.y)) centerOn(u.x, u.y);
     renderPanel(); dirty = true;
   }
+  var waitPulse = 0;
   function nextUnit() {
     clearTimeout(nextTimer);
     var list = E.unitsOf(me).filter(needsOrders);
@@ -146,6 +157,7 @@
     if (from) list.sort(function (a, b) { return E.dist(a.x, a.y, from[0], from[1]) - E.dist(b.x, b.y, from[0], from[1]); });
     select(list[0]);
     centerOn(list[0].x, list[0].y);
+    waitPulse = performance.now();
   }
   function updateVis() { vis = E.visibility(me).vis; dirty = miniDirty = true; }
   function afterAction() {
@@ -177,6 +189,7 @@
       });
       S.pending = [];
     }
+    modalQueue.push(turnReport);
     E.citiesOf(me).forEach(function (c) { if (c.pick) modalQueue.push(function () { if (E.cityById(c.id) && c.civ === me) openCity(c); else runModalQueue(); }); });
     if (!myCiv().research && E.researchOptions(myCiv()).length && E.citiesOf(me).length) modalQueue.push(function () { openResearch(true); });
     autosave(); renderTop();
@@ -310,6 +323,18 @@
     return turns;
   }
   function showTip(t, x, y) { var tp = $('tip'); tp.textContent = t; tp.hidden = false; tp.style.left = Math.min(x + 16, innerWidth - tp.offsetWidth - 8) + 'px'; tp.style.top = (y + 18) + 'px'; }
+  /* "Persian city of Susa" / "Persian Warriors" for anything foreign under the cursor */
+  function whoTip(x, y) {
+    if (!E.inb(x, y) || !vis || !vis[idx(x, y)]) return null;
+    var c = E.cityAt(x, y), us = E.unitsAt(x, y).filter(function (u) { return u.civ !== me && !u.on; });
+    var o = c && c.civ !== me ? E.civ(c.civ) : us.length ? E.civ(us[0].civ) : null;
+    if (!o) return null;
+    var rel = o.barb ? 'barbarians' : E.atWar(me, o.id) ? 'at war with you' : E.allied(me, o.id) ? 'your ally' : myCiv().met[o.id] ? 'at peace' : 'not yet met';
+    var who = o.barb ? 'Barbarian' : 'The ' + o.name + '\u2019';
+    if (c && c.civ !== me) return (o.barb ? '' : who + ' city of ') + c.name + ', size ' + c.size + ' (' + rel + ')' + (us.length ? ' \u00b7 ' + us.length + ' unit' + (us.length > 1 ? 's' : '') : '');
+    var u = us[0];
+    return (o.barb ? 'Barbarian ' : o.name + ': ') + U[u.type].name + (us.length > 1 ? ' and ' + (us.length - 1) + ' more' : '') + ' (' + rel + ')';
+  }
   function hideTip() { $('tip').hidden = true; }
 
   /* ---------- pointer input ---------- */
@@ -337,7 +362,9 @@
       var t = Render.pick(view, e.clientX, e.clientY);
       if (!hover || hover[0] !== t[0] || hover[1] !== t[1]) {
         hover = t; dirty = true;
-        if (sel) { var tip = preview(t[0], t[1]); if (tip) showTip(tip, e.clientX, e.clientY); else hideTip(); }
+        var tip = sel ? preview(t[0], t[1]) : null, who = whoTip(t[0], t[1]);
+        tip = tip && who ? who + ' \u00b7 ' + tip : tip || who;
+        if (tip) showTip(tip, e.clientX, e.clientY); else hideTip();
         renderTileInfo(t);
       } else if (!$('tip').hidden) showTip($('tip').textContent, e.clientX, e.clientY);
     }
@@ -564,6 +591,7 @@
     if (tl.pol) s += ' \u00b7 <b style="color:#d9a45a">Polluted (half output)</b>';
     if (tl.jp) s += ' \u00b7 ' + R.IMPROVE[tl.jp.k].name.toLowerCase() + ' under way';
     if (ow >= 0) s += ' \u00b7 ' + esc(E.civ(ow).name) + ' land';
+    var wt = whoTip(t[0], t[1]); if (wt && wt.indexOf('city') < 0) s += ' \u00b7 <b>' + esc(wt) + '</b>';
     el.innerHTML = s;
   }
   $('panel').addEventListener('click', function (e) {
@@ -863,6 +891,45 @@
     render();
   }
 
+  /* ---------- first contact and the turn report ---------- */
+  var turnNews = [];
+  function firstContact(o) {
+    var t = R.CIVS[o.ci] || {};
+    var h = '<div class="talkhead"><canvas id="fcPortrait" width="192" height="192"></canvas><div>' +
+      '<p style="font-size:17px;margin:0">You have met the <b>' + esc(o.name) + '</b> of ' + esc(o.land) + ', led by ' + esc(o.leader) + '.</p>' +
+      '<p class="greet">\u201c' + esc(greeting(o)) + '\u201d</p></div></div>' +
+      (t.ability ? '<p style="font-size:14.5px;margin:12px 0 0"><b>' + esc(t.ability.name) + ':</b> ' + esc(t.ability.desc) + ' Their unique unit is the ' + esc(U[t.uu].name) + ' and their unique building the ' + esc(R.BUILDINGS[t.ub].name) + '.</p>' : '') +
+      '<p style="font-size:14px;color:var(--mute)">Their cities and units are shown in <span class="sw" style="background:' + o.color + '"></span>this colour. You can talk to them from the Nations screen.</p>' +
+      '<div class="go"><button class="btn primary" id="fcTalk">Talk to the ' + esc(o.name) + '</button><button class="btn" data-close>Close</button></div>';
+    showModal('First contact', h);
+    $('fcPortrait').getContext('2d').drawImage(Render.portrait(o.name, o.color, 96), 0, 0, 192, 192);
+    $('fcTalk').onclick = function () { closeModal(); openTalk(o); };
+  }
+  /* a summary at the start of each turn of anything that needs attention */
+  function turnReport() {
+    var cs = E.citiesOf(me), rows = [];
+    cs.forEach(function (c) {
+      var y = E.cityYield(c), h = E.happiness(c, y);
+      if (c.riot) rows.push([c, '#c8432b', 'In disorder for ' + c.riot + (c.riot > 1 ? ' turns' : ' turn') + ': producing nothing. ' + h.unhappy + ' unhappy, ' + h.happy + ' happy.']);
+      else if (h.disorder) rows.push([c, '#c98a1e', 'Will riot next turn: ' + h.unhappy + ' unhappy, ' + h.happy + ' happy.']);
+      if (y.surplus < 0 && c.food + y.surplus * 3 < 0) rows.push([c, '#c98a1e', 'Starving: ' + y.surplus + ' food a turn' + (c.food + y.surplus < 0 ? ', will shrink next turn.' : '.')]);
+      var pol = 0; E.RAD.forEach(function (d) { var X = c.x + d[0], Y = c.y + d[1]; if (E.inb(X, Y) && E.tile(X, Y).pol) pol++; });
+      if (pol >= 2) rows.push([c, '#a08a5a', pol + ' polluted tiles nearby: send Workers to clean them (P).']);
+    });
+    var news = turnNews; turnNews = [];
+    if (!rows.length && !news.length) return;
+    var h = '';
+    if (news.length) h += '<div class="lbl">Since your last turn</div>' + news.map(function (n) { return '<div style="font-size:15px;margin:3px 0">' + n + '</div>'; }).join('');
+    if (rows.length) {
+      h += '<div class="lbl">Cities that need attention</div>';
+      rows.forEach(function (r, i) { h += '<div class="row" style="font-size:14.5px;align-items:center"><span><span class="sw" style="background:' + r[1] + '"></span><b>' + esc(r[0].name) + '</b> \u2014 ' + esc(r[2]) + '</span><button class="btn" data-rc="' + i + '">Open</button></div>'; });
+      h += '<p style="font-size:13px;color:var(--mute);margin-top:8px">Tips: raise the Luxury rate in the top bar, build Temples, station troops (under Despotism or Monarchy), or tick \u201cKeep order automatically\u201d in the city.</p>';
+    }
+    h += '<div class="go"><button class="btn primary" data-close>Continue</button></div>';
+    showModal('Report for ' + E.yearOf(E.S.turn), h);
+    $('mbody').querySelectorAll('[data-rc]').forEach(function (b) { b.onclick = function () { var c = rows[+b.dataset.rc][0]; closeModal(); if (E.cityById(c.id)) { centerOn(c.x, c.y); openCity(c); } }; });
+  }
+
   /* ---------- modal plumbing ---------- */
   function showModal(title, html, onClose) {
     $('mtitle').textContent = title; $('mbody').innerHTML = html;
@@ -875,7 +942,10 @@
     renderTop(); renderPanel(); dirty = miniDirty = true;
     setTimeout(runModalQueue, 50);
   }
-  function runModalQueue() { if (!modalOpen && modalQueue.length) modalQueue.shift()(); }
+  function runModalQueue() {
+    if (!modalOpen && modalQueue.length) { modalQueue.shift()(); return; }
+    if (!modalOpen && sel && E.unitById(sel.id) && started) centerOn(sel.x, sel.y);   // back to the unit awaiting orders
+  }
   $('mclose').onclick = closeModal;
   $('modal').addEventListener('click', function (e) { if (e.target.id === 'modal' || e.target.closest('[data-close]')) closeModal(); });
 
@@ -885,7 +955,6 @@
     var picking = !!(c.pick || c.justFounded);
     var note = c.justFounded ? 'Welcome to ' + c.name + '! Choose what it should build first.' : c.pick ? (c.lastBuilt ? c.lastBuilt + ' is finished in ' + c.name + '. ' : '') + 'Choose what to build next.' : '';
     c.pick = 0; c.justFounded = 0;
-    if (picking) centerOn(c.x, c.y);
     function render() {
       if (!E.cityById(c.id) || c.civ !== me) { closeModal(); return; }
       E.assign(c);
@@ -1173,10 +1242,10 @@
     var a = E.att(o.id, me), war = E.atWar(me, o.id), ally = E.allied(me, o.id), you = myCiv().name;
     var n = (o.id * 7 + E.S.turn) % 3;
     if (war) return ['The ' + o.name + ' will not forget what the ' + you + ' have done.', 'Have you come to beg for peace?', 'Speak quickly. Our armies are on the march.'][n];
-    if (ally) return ['Welcome, ally. Together the ' + o.land + ' and your people stand firm.', 'Our friendship is the envy of the world.', 'What does our ally need?'][n];
-    if (a >= 30) return ['Greetings, friend of the ' + o.land + '. What brings you to us?', 'The ' + o.name + ' are always glad to see the ' + you + '.', 'Welcome. Let us talk as friends.'][n];
+    if (ally) return ['Welcome, ally. Together ' + o.land + ' and your people stand firm.', 'Our friendship is the envy of the world.', 'What does our ally need?'][n];
+    if (a >= 30) return ['Greetings, friend of ' + o.land + '. What brings you to us?', 'The ' + o.name + ' are always glad to see the ' + you + '.', 'Welcome. Let us talk as friends.'][n];
     if (a <= -30) return ['What do the ' + you + ' want now?', 'We are watching you closely.', 'Our patience with the ' + you + ' wears thin.'][n];
-    return ['Greetings from the ' + o.land + '.', 'We receive the envoys of the ' + you + '.', 'Speak. The court of the ' + o.name + ' is listening.'][n];
+    return ['Greetings from ' + o.land + '.', 'We receive the envoys of the ' + you + '.', 'Speak. The court of the ' + o.name + ' is listening.'][n];
   }
   /* proposals that rivals bring to you */
   function proposal(o, p) {

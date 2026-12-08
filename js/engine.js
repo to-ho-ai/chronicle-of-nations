@@ -1286,7 +1286,7 @@ var Engine = (function () {
     emit({ type: 'war', civ: a, other: b, text: 'The ' + civ(a).name + ' declared war on the ' + civ(b).name + '!' });
     // the victim's allies come to its aid
     S.civs.forEach(function (c) {
-      if (c.id === a || c.id === b || !c.alive || c.barb || !allied(b, c.id) || atWar(c.id, a)) return;
+      if (c.id === a || c.id === b || !c.alive || c.barb || !allied(b, c.id) || atWar(c.id, a) || !c.met[a]) return;
       if (c.human) emit({ type: 'info', civ: c.id, other: b, text: 'Your ally, the ' + civ(b).name + ', has been attacked by the ' + civ(a).name + '. You may join the war from the Nations screen.' });
       else if (att(c.id, b) > 0) declareWar(c.id, a);
     });
@@ -1319,7 +1319,8 @@ var Engine = (function () {
     for (var a = 0; a < S.civs.length; a++) for (var b = a + 1; b < S.civs.length; b++) {
       if (S.civs[a].met[b] || !S.civs[a].alive || !S.civs[b].alive || S.civs[a].barb || S.civs[b].barb) continue;
       var hit = !!near[a + ',' + b], i, j;
-      if (!hit && (S.civs[a].techs.mapmaking || S.civs[b].techs.mapmaking)) {   // seafarers find each other
+      // computer nations who both sail find each other across the sea; a human meets a nation only by actually seeing it
+      if (!hit && !S.civs[a].human && !S.civs[b].human && (S.civs[a].techs.mapmaking || S.civs[b].techs.mapmaking)) {
         var ca = citiesOf(a), cb = citiesOf(b);
         for (i = 0; i < ca.length && !hit; i++) for (j = 0; j < cb.length; j++) if (dist(ca[i].x, ca[i].y, cb[j].x, cb[j].y) <= 16) { hit = true; break; }
       }

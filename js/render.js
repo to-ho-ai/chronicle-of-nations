@@ -952,6 +952,14 @@ var Render = (function () {
         var up = worldOf(ux, uy);
         if (c) up = [up[0] + 10, up[1] + 5];
         var isSel = us.indexOf(sel) >= 0;
+        if (isSel && top.civ === me) {
+          var age = now - (api.waitSince || 0), bounce = Math.abs(Math.sin(now / 260)) * 5, big = age < 900 ? 1 + (900 - age) / 900 : 1;
+          ctx.save(); ctx.translate(up[0], up[1] - 50 - bounce); ctx.scale(big, big);
+          ctx.fillStyle = '#ffd34d'; ctx.strokeStyle = 'rgba(40,24,0,.85)'; ctx.lineWidth = 1.5;
+          ctx.beginPath(); ctx.moveTo(-6, -9); ctx.lineTo(6, -9); ctx.lineTo(6, -2); ctx.lineTo(10, -2); ctx.lineTo(0, 8); ctx.lineTo(-10, -2); ctx.lineTo(-6, -2); ctx.closePath();
+          ctx.fill(); ctx.stroke(); ctx.restore();
+          if (age < 900) { ctx.strokeStyle = 'rgba(255,211,77,' + (1 - age / 900) + ')'; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(up[0], up[1] + 5, 16 + age / 25, 6.5 + age / 60, 0, 0, 7); ctx.stroke(); }
+        }
         if (top.civ === me && me >= 0) {   // green ring: moves left; red ring: no moves left
           var mvUnit = isSel ? sel : top, ok = mvUnit.mv > 0, pul = isSel ? 0.5 + 0.5 * Math.sin(now / 220) : 0;
           ctx.fillStyle = ok ? 'rgba(70,210,90,' + (isSel ? 0.30 + pul * 0.15 : 0.22) + ')' : 'rgba(225,60,50,' + (isSel ? 0.30 + pul * 0.15 : 0.22) + ')';
@@ -994,6 +1002,12 @@ var Render = (function () {
       ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.font = '800 8px "Alegreya Sans", system-ui, sans-serif'; ctx.fillText(c.size, X0 + 7, Y0 + 6.8);
       ctx.fillStyle = lum(cv.color) > 0.62 ? '#1d1a16' : '#fff'; ctx.textAlign = 'left'; ctx.font = '700 9.5px "Alegreya Sans", system-ui, sans-serif';
       ctx.fillText(label, X0 + 14.5, Y0 + 7);
+      if (c.civ !== me) {   // whose city is it?
+        ctx.font = '700 7px "Alegreya Sans", system-ui, sans-serif'; ctx.textAlign = 'center';
+        var nn = cv.barb ? 'Barbarians' : cv.name, nw = ctx.measureText(nn).width + 8;
+        ctx.fillStyle = 'rgba(12,16,20,.78)'; rrect(ctx, p[0] - nw / 2, Y0 - 9.5, nw, 9, 4.5); ctx.fill();
+        ctx.fillStyle = '#f3ead4'; ctx.fillText(nn, p[0], Y0 - 4.8);
+      }
       var warn = c.riot ? 'In disorder' : (c.civ === me && st.unrest && st.unrest(c)) ? 'Riots next turn' : null;
       if (warn) {
         ctx.font = '700 7.5px "Alegreya Sans", system-ui, sans-serif'; ctx.textAlign = 'center';
@@ -1025,7 +1039,7 @@ var Render = (function () {
   }
 
   /* ---------- minimap ---------- */
-  var MINI = { grass: '#6f9a40', plains: '#ad9f55', desert: '#d6c084', tundra: '#9ea493', forest: '#3f6e2d', hills: '#86955a', mountains: '#8a826e', ocean: '#1d4c6e' };
+  var MINI = { grass: '#6f9a40', plains: '#ad9f55', desert: '#d6c084', tundra: '#9ea493', forest: '#3f6e2d', hills: '#86955a', mountains: '#8a826e', ocean: '#1d4c6e', jungle: '#2f6a25', swamp: '#56705a', glacier: '#e8eef0' };
   function miniGeom(cw, ch) {
     var S = Engine.S, ww = (S.w + S.h) * 32, wh = (S.w + S.h) * 16, k = Math.min(cw / ww, ch / wh);
     return { k: k, ox: (cw - ww * k) / 2 + S.h * 32 * k, oy: (ch - wh * k) / 2 + 16 * k };
@@ -1059,6 +1073,7 @@ var Render = (function () {
     x.drawImage(unitSprite(type, color), 0, 0, canvas.width, canvas.height);
   }
 
-  return { loadArt: loadArt, art: FC, setArt: function (on) { FC.on = !!on; }, draw: draw, pick: pick, worldOf: worldOf, animate: animate, boom: boom, floatText: floatText, busy: busy,
+  var api = { waitSince: 0, loadArt: loadArt, art: FC, setArt: function (on) { FC.on = !!on; }, draw: draw, pick: pick, worldOf: worldOf, animate: animate, boom: boom, floatText: floatText, busy: busy,
     drawMini: drawMini, miniToWorld: miniToWorld, paintUnit: paintUnit, portrait: portrait, specialSprite: specialSprite, lum: lum, unitSprite: unitSprite, citySprite: citySprite };
+  return api;
 })();
