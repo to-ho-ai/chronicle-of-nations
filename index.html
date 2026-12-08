@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1280">
+<title>Chronicle of Nations</title>
+<meta name="claude:search" content="A turn-based historical strategy game in the tradition of classic empire builders. Lead one of 24 nations, each with a unique ability, unit and building, through 84 technologies from Bronze Working to Space Flight on maps up to 128x82 with 16 civilizations. Railroads, aircraft, diplomats and spies, pollution, and a race to Alpha Centauri. Freeciv Amplio2 artwork.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700&family=Alegreya+Sans:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a historical strategy game; atmospheric, map-first, calm chrome that stays out of the way.
+   IDEA: an atlas table at night — the world map lit in the middle, carved-stone headings, bone-paper panels.
+   PICTURE: the isometric world map itself, full-bleed, drawn in code.
+   COLOUR and TYPE: charcoal-green chrome, bone text, vermilion for the one call to action; Cinzel (inscriptions) + Alegreya Sans.
+   LAYOUT: map fills the screen; top status bar, unit card bottom-left, minimap and End Turn bottom-right; modals for cities, research, nations. */
+:root{color-scheme:dark;--bg:#10161c;--chrome:rgba(20,25,23,.9);--chrome2:#1c2320;--ink:#efe7d6;--mute:#b3ab9a;--line:rgba(239,231,214,.14);--acc:#e0573a;--acc2:#7fb7a4;--gold:#e6c35c;--sci:#8fc1e8;--food:#9fd468;--prod:#e0a35a}
+:root[data-theme=light],:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{margin:0;height:100%;min-width:1024px;background:var(--bg);color:var(--ink);font:15px/1.45 "Alegreya Sans",system-ui,sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none}
+button{font:inherit;color:inherit;cursor:pointer}
+h1,h2,h3{font-family:Cinzel,Georgia,serif;font-weight:700;margin:0;line-height:1.1}
+.btn{min-height:40px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:var(--chrome2);font-weight:700;letter-spacing:.01em}
+.btn:hover{background:#26302b}.btn:focus-visible,.chip:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.btn.primary{background:var(--acc);border-color:#f07a5f;color:#fff}.btn.primary:hover{background:#ec6646}
+.btn:disabled{opacity:.4;cursor:default}
+.scroll{overflow-x:auto}
+.bar{height:7px;border-radius:4px;background:rgba(255,255,255,.1);overflow:hidden}.bar>i{display:block;height:100%;border-radius:4px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<canvas id="map" aria-label="World map"></canvas>
+
+<style>
+#top{position:fixed;left:0;right:0;top:0;display:flex;align-items:center;gap:14px;padding:8px 12px;background:linear-gradient(var(--chrome),rgba(20,25,23,.82));border-bottom:1px solid var(--line);backdrop-filter:blur(6px);flex-wrap:wrap;z-index:5}
+#crest{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;font:700 17px Cinzel,serif;flex:none;box-shadow:inset 0 0 0 2px rgba(255,255,255,.35)}
+.who b{display:block;font:700 15px Cinzel,serif}.who span{color:var(--mute);font-size:13px}
+.date{font:700 20px Cinzel,serif;white-space:nowrap}.date small{display:block;font:500 12px "Alegreya Sans",sans-serif;color:var(--mute);letter-spacing:.02em}
+.stat{display:flex;flex-direction:column;gap:3px;font-size:13.5px;white-space:nowrap}
+.stat b{font-weight:800}.stat .bar{width:150px}
+#rate{display:flex;align-items:center;gap:4px;font-size:13px;color:var(--mute)}
+#rate button{width:30px;height:30px;border-radius:8px;border:1px solid var(--line);background:var(--chrome2);font-weight:800}
+#nav{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap}
+#nav .btn{min-height:36px;padding:0 11px;font-size:14px}
+#nav .btn.attn{box-shadow:0 0 0 2px var(--gold)}
+@media(max-width:1560px){#top{gap:10px}#nav{gap:4px}#nav .btn{padding:0 8px;font-size:13.5px}.stat .bar{width:120px}#rate button{width:26px;height:28px}}
+@media(max-width:1360px){#treasury{display:none}}
+@media(max-width:1180px){.who span,#treasury{display:none}.stat .bar{width:100px}}
+</style>
+<header id="top" hidden>
+  <div id="crest"></div>
+  <div class="who"><b id="civname"></b><span id="leader"></span></div>
+  <div class="date" id="date"></div>
+  <div class="stat"><span>Gold <b id="gold" style="color:var(--gold)"></b> <span id="net"></span></span><span id="treasury" style="color:var(--mute)"></span></div>
+  <div class="stat" id="resbox" role="button" tabindex="0"><span id="resname"></span><div class="bar"><i id="resbar" style="background:var(--sci)"></i></div></div>
+  <div id="rate"><span>Science</span><button id="rdown" aria-label="Less science">&minus;</button><b id="ratev" class="y-s"></b><button id="rup" aria-label="More science">+</button>
+    <span style="margin-left:8px">Luxury</span><button id="ldown" aria-label="Less luxury">&minus;</button><b id="luxv" class="y-l"></b><button id="lup" aria-label="More luxury">+</button>
+    <span style="margin-left:8px">Tax</span><b id="taxv" class="y-t"></b></div>
+  <nav id="nav">
+    <button class="btn" id="bGov" title="Government (V)">Despotism</button>
+    <button class="btn" id="bResearch">Research</button>
+    <button class="btn" id="bCities">Cities</button>
+    <button class="btn" id="bNations">Nations</button>
+    <button class="btn" id="bReports" title="Demographics, score history, wonders, the world replay">Reports</button>
+    <button class="btn" id="bLog">Log</button>
+    <button class="btn" id="bMenu">Menu</button>
+  </nav>
+</header>
+
+<style>
+#panel{position:fixed;left:12px;bottom:12px;width:330px;background:var(--chrome);border:1px solid var(--line);border-radius:14px;padding:12px;z-index:4;backdrop-filter:blur(6px)}
+.ucard{display:grid;grid-template-columns:64px 1fr;gap:10px;align-items:center}
+.ucard canvas{width:64px;height:64px;border-radius:10px;background:radial-gradient(circle at 50% 70%,#3a4a3c,#1a211e)}
+.ucard h3{font-size:16px}.ucard p{margin:2px 0 0;color:var(--mute);font-size:13.5px}
+.acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}.acts .btn{min-height:38px;padding:0 10px;font-size:14px}
+.acts kbd{font:700 11px "Alegreya Sans";opacity:.6;margin-left:4px}
+.stack{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
+.chip{border:1px solid var(--line);background:#222a26;border-radius:8px;padding:2px 8px;font-size:13px;min-height:30px}
+.chip.on{border-color:var(--gold);color:var(--gold)}
+#tileinfo{color:var(--mute);font-size:13px;margin-top:8px;border-top:1px solid var(--line);padding-top:7px}
+#tileinfo b{color:var(--ink)}
+.y-l{color:#c6a6f0}.optw{display:flex;gap:4px}.optw .opt{flex:1}.qadd{width:34px;border:1px solid var(--line);background:#202824;border-radius:10px;font-weight:800;color:var(--mute)}.qadd:hover{background:#28322d;color:var(--ink)}.talk label{display:flex;gap:8px;align-items:center;margin:6px 0;font-size:15px;flex-wrap:wrap}.talk select{background:#202824;color:var(--ink);border:1px solid var(--line);border-radius:8px;min-height:36px;padding:0 8px;font:inherit}.faces{display:flex;flex-wrap:wrap;gap:3px}.y-f{color:var(--food)}.y-p{color:var(--prod)}.y-t{color:var(--gold)}.y-s{color:var(--sci)}
+#right{position:fixed;right:12px;bottom:12px;display:flex;flex-direction:column;gap:8px;align-items:stretch;z-index:4;width:230px}
+#mini{width:230px;height:150px;border-radius:12px;border:1px solid var(--line);background:#0c1116;display:block;cursor:pointer}
+#endturn{min-height:52px;font:700 17px Cinzel,serif;letter-spacing:.03em}
+#endturn.pulse{animation:pulse 1.6s ease-in-out infinite}
+@keyframes pulse{50%{box-shadow:0 0 0 6px rgba(224,87,58,.25)}}
+#tip{position:fixed;pointer-events:none;background:rgba(16,20,18,.94);border:1px solid var(--line);border-radius:8px;padding:5px 9px;font-size:13px;z-index:6;white-space:nowrap}
+</style>
+<aside id="panel" hidden></aside>
+<div id="right" hidden>
+  <canvas id="mini" width="460" height="300" aria-label="Minimap"></canvas>
+  <button class="btn primary" id="endturn">End turn</button>
+</div>
+<div id="tip" hidden></div>
+
+<style>
+#toasts{position:fixed;left:12px;top:86px;display:flex;flex-direction:column;gap:6px;z-index:4;max-width:min(380px,calc(100vw - 24px))}
+.toast{background:var(--chrome);border:1px solid var(--line);border-left:4px solid var(--acc2);border-radius:10px;padding:7px 11px;font-size:14px;cursor:pointer;animation:tin .25s ease-out;transition:opacity .4s}
+.toast.alert{border-left-color:var(--acc)}.toast.good{border-left-color:var(--gold)}
+@keyframes tin{from{opacity:0;transform:translateY(-6px)}}
+
+#busy{position:fixed;inset:0;display:grid;place-items:center;pointer-events:none;z-index:7}
+#busy span{background:var(--chrome);border:1px solid var(--line);padding:10px 18px;border-radius:12px;font:700 15px Cinzel,serif}
+</style>
+<div id="toasts"></div>
+<div id="busy" hidden><span>The world turns&hellip;</span></div>
+
+<style>
+#modal{position:fixed;inset:0;background:rgba(6,9,12,.62);display:grid;place-items:center;z-index:10;padding:14px}
+.sheet{width:min(940px,100%);max-height:calc(100dvh - 28px);overflow:auto;background:#181e1b;border:1px solid var(--line);border-radius:16px;box-shadow:0 30px 80px rgba(0,0,0,.5);user-select:text;-webkit-user-select:text}
+.sheet header{display:flex;align-items:center;gap:12px;padding:14px 18px;border-bottom:1px solid var(--line);position:sticky;top:0;background:#181e1b;z-index:1}
+.sheet header h2{font-size:24px;flex:1}
+.sheet .x{width:40px;height:40px;border-radius:10px;border:1px solid var(--line);background:var(--chrome2);font-size:20px}
+.body{padding:16px 18px}
+.grid2{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:18px}
+@media(max-width:760px){.grid2{grid-template-columns:minmax(0,1fr)}}
+.lbl{font-size:12.5px;color:var(--mute);margin:12px 0 4px;font-weight:700}
+.row{display:flex;justify-content:space-between;gap:10px;align-items:baseline;font-size:14.5px}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+.opts{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:6px}
+.opt{display:flex;justify-content:space-between;align-items:center;gap:8px;text-align:left;border:1px solid var(--line);background:#202824;border-radius:10px;padding:7px 10px;min-height:44px}
+.opt:hover{background:#28322d}.opt.on{border-color:var(--gold);box-shadow:inset 0 0 0 1px var(--gold)}
+.opt small{color:var(--mute);display:block;font-size:12.5px;line-height:1.25}
+.opt .num{font-size:13px;color:var(--mute)}
+.opt.wonder{border-color:rgba(230,195,92,.4)}
+.tags{display:flex;flex-wrap:wrap;gap:5px}
+.tag{font-size:12.5px;padding:2px 8px;border-radius:999px;background:#26302b;border:1px solid var(--line)}
+.tag.w{color:var(--gold);border-color:rgba(230,195,92,.45)}
+#cityview{width:100%;aspect-ratio:16/10;border-radius:12px;background:#0c1116;display:block}
+.era{margin-bottom:10px}.era h3{font-size:14px;color:var(--mute);margin:0 0 6px}
+.tt{display:inline-block;margin:0 5px 5px 0;padding:3px 9px;border-radius:8px;font-size:13px;border:1px solid var(--line)}
+.tt.k{background:#24402f;border-color:#3e6b4c}.tt.a{background:#2a3a48;border-color:#4b6f8e}.tt.c{background:#4a3a20;border-color:var(--gold)}.tt.l{opacity:.55}
+table{border-collapse:collapse;width:100%;font-size:14px}td,th{padding:7px 8px;border-bottom:1px solid var(--line);text-align:left}th{font-size:12.5px;color:var(--mute)}
+td.r,th.r{text-align:right}
+.sw{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px;margin-right:6px}
+.war{color:#ff8a70;font-weight:800}.peace{color:var(--acc2);font-weight:700}
+</style>
+<div id="modal" hidden><div class="sheet" role="dialog" aria-modal="true"><header><h2 id="mtitle"></h2><button class="x" id="mclose" aria-label="Close">&times;</button></header><div class="body" id="mbody"></div></div></div>
+
+<style>
+#start{position:fixed;inset:0;z-index:20;display:grid;place-items:center;padding:16px;background:radial-gradient(ellipse at 50% 40%,rgba(16,22,28,.25),rgba(10,14,18,.86) 70%)}
+#start .card{width:min(940px,100%);max-height:calc(100dvh - 32px);overflow:auto;background:rgba(22,27,25,.92);border:1px solid var(--line);border-radius:18px;padding:26px clamp(16px,4vw,34px);backdrop-filter:blur(8px);box-shadow:0 30px 90px rgba(0,0,0,.55)}
+#start h1{font-size:clamp(32px,6vw,50px);letter-spacing:.02em;text-wrap:balance}
+#start .sub{color:var(--mute);margin:6px 0 18px;font-size:16.5px}
+.civs{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
+/* tabs, reports, civilopedia */
+.tabs{display:flex;gap:4px;flex-wrap:wrap;margin:-4px 0 12px;border-bottom:1px solid var(--line);padding-bottom:8px}
+.tab{background:none;border:1px solid transparent;border-radius:8px;padding:5px 11px;color:var(--mute);font:inherit;font-size:14.5px;cursor:pointer}
+.tab:hover{color:var(--ink);background:#202824}.tab.on{color:var(--ink);background:#26302b;border-color:var(--line)}
+.pedia{display:flex;gap:16px;min-height:430px}.plist{width:220px;flex:none;max-height:470px;overflow:auto;display:flex;flex-direction:column;gap:2px;padding-right:6px}
+.plist button{text-align:left;background:none;border:0;border-radius:7px;padding:4px 9px;color:var(--ink);font:inherit;font-size:14px;cursor:pointer}
+.plist button:hover{background:#202824}.plist button.on{background:#2c3a33;color:var(--gold)}
+.part{flex:1;font-size:15px;line-height:1.55}.part h3{font-family:Cinzel,serif;font-size:21px;margin:0 0 6px}.part table td:first-child{color:var(--mute);padding-right:16px;white-space:nowrap}
+.plink{color:var(--acc2);text-decoration:none}.plink:hover{text-decoration:underline}
+.picknote{margin:-4px 0 12px;padding:10px 14px;border-radius:10px;background:#2b2a1c;border:1px solid #6b5a2a;color:#f3dc9a;font-size:15.5px}.picknote span{color:var(--mute);font-size:13px;margin-left:6px}
+#start{overflow-y:auto}
+#advanced{margin-top:14px;border:1px solid var(--line);border-radius:12px;padding:8px 14px;background:#1a201d}
+#advanced summary{cursor:pointer;font-weight:700;color:var(--gold);font-size:15px}
+.advgrid{display:flex;flex-wrap:wrap;gap:10px 22px;margin-top:10px}.advgrid .wide{flex-basis:100%}
+.vicrow{display:flex;gap:16px;flex-wrap:wrap;font-size:14.5px}.vicrow label{display:flex;gap:6px;align-items:center;cursor:pointer}
+/* talks */
+.talkhead{display:flex;gap:14px;align-items:center}.talkhead canvas{width:96px;height:96px;border-radius:12px;flex:none;box-shadow:0 2px 10px rgba(0,0,0,.4)}.talkhead>div{flex:1}
+.greet{font-style:italic;font-size:15.5px;margin:6px 0 0;color:#e9e1cc}
+.restag{display:inline-block;border-radius:8px;padding:1px 8px;margin:0 2px 4px 0;font-size:13.5px;border:1px solid var(--line)}.restag.strategic{background:#1d2a3a;color:#bcd6ff}.restag.luxury{background:#33213a;color:#f0c8ea}.restag small{color:var(--mute)}
+#civinfo{margin-top:10px;padding:10px 14px;border:1px solid var(--line);border-radius:10px;background:#1b221f;font-size:14.5px;line-height:1.5;min-height:66px}
+.civ{display:flex;gap:8px;align-items:center;border:1px solid var(--line);background:#202824;border-radius:10px;padding:5px 8px;text-align:left;min-height:44px}
+.civ i{width:16px;height:16px;border-radius:50%;flex:none;box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.4)}
+.civ b{display:block;font-size:14px}.civ small{color:var(--mute);font-size:12px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:105px}
+.civ.on{border-color:var(--gold);box-shadow:inset 0 0 0 1px var(--gold)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{border:0;background:#202824;min-height:40px;padding:0 14px;font-weight:700}.seg button.on{background:#3a4a40;color:var(--gold)}
+.setrow{display:flex;flex-wrap:wrap;gap:14px 22px;margin-top:4px}
+.go{display:flex;gap:10px;margin-top:22px;flex-wrap:wrap}.go .btn{min-height:48px;font:700 17px Cinzel,serif;padding:0 22px}
+.note{color:var(--mute);font-size:13px;margin-top:14px}
+</style>
+<div id="start">
+  <div class="card">
+    <h1>Chronicle of Nations</h1>
+    <p class="sub">Lead a people from the Bronze Age to the Space Age. Found cities, advance through 84 technologies, and outlast your rivals.</p>
+    <div class="lbl">Choose your nation</div>
+    <div class="civs" id="civpick"></div>
+    <div id="civinfo"></div>
+    <div class="setrow">
+      <div><div class="lbl">Rivals</div><div class="seg" id="segR"></div></div>
+      <div><div class="lbl">World size</div><div class="seg" id="segS"></div></div>
+      <div><div class="lbl">Difficulty</div><div class="seg" id="segD"></div></div>
+      <div><div class="lbl">World</div><div class="seg" id="segM"></div>
+      <div id="earthnote" style="font-size:13px;color:var(--mute);margin-top:6px;min-height:0"></div></div>
+    </div>
+    <details id="advanced"><summary>Advanced settings</summary>
+      <div class="advgrid">
+        <div><div class="lbl">Starting era</div><div class="seg" id="aEra"></div></div>
+        <div><div class="lbl">Game length</div><div class="seg" id="aTurns"></div></div>
+        <div><div class="lbl">Barbarians</div><div class="seg" id="aBarbs"></div></div>
+        <div><div class="lbl">Tribal villages</div><div class="seg" id="aHuts"></div></div>
+        <div><div class="lbl">Rival temperament</div><div class="seg" id="aAggr"></div></div>
+        <div><div class="lbl">Sea level</div><div class="seg" id="aSea"></div></div>
+        <div><div class="lbl">Climate</div><div class="seg" id="aTemp"></div></div>
+        <div><div class="lbl">Rainfall</div><div class="seg" id="aRain"></div></div>
+        <div class="wide"><div class="lbl">Victory conditions <span style="text-transform:none;letter-spacing:0;color:var(--mute)">(conquest always counts)</span></div><div id="aVic" class="vicrow"></div></div>
+        <div class="wide"><div class="lbl">Map seed <span style="text-transform:none;letter-spacing:0;color:var(--mute)">(optional: the same number makes the same world)</span></div><input id="aSeed" inputmode="numeric" placeholder="Random" style="width:200px;background:#0f1412;color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font:inherit"></div>
+      </div>
+      <div id="advnote" style="font-size:13px;color:var(--mute);margin-top:8px"></div>
+    </details>
+    <div class="go"><button class="btn primary" id="begin">Begin</button><button class="btn" id="cont" hidden>Continue saved game</button></div>
+    <p class="note">Win by conquest, by landing the first spaceship on Alpha Centauri, with three Legendary cities, by a United Nations vote, or by holding the highest score in 2000 AD. Huge and Gigantic worlds with many rivals take longer between turns. Your game is saved in this browser at the start of each turn.</p>
+  </div>
+</div>
+
+<script src="js/rules.js"></script>
+<script src="js/earth.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/ai.js"></script>
+<script src="js/render.js"></script>
+<script src="js/ui.js"></script>
+</body>
+</html>

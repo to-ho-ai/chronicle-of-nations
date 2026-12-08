@@ -1,0 +1,105 @@
+Chronicle of Nations - artwork credits
+
+The map, unit, city and improvement graphics are taken from the "Amplio2" tileset of
+Freeciv (https://www.freeciv.org/, https://github.com/freeciv/freeciv), and the nation flags from Freeciv's data/flags.
+They are licensed under the GNU General Public License, version 2 (see COPYING.txt). The sprites were cropped
+and packed into amplio2.png without other changes. Chronicle of Nations itself is distributed under the GNU GPL v2 or later.
+
+amplio2/terrain1:
+    Hogne Håskjold
+    Daniel Speyer
+    Yautja
+    CapTVK
+    GriffonSpade
+    Gyubal Wahazar
+    Canik
+
+amplio2/terrain2:
+    Hogne Håskjold <haskjold@gmail.com>
+    Tim F. Smith <yoohootim@hotmail.com>
+    Yautja
+    Daniel Speyer
+    Eleazar
+
+amplio2/hills:
+    Peter Arbor <peter.arbor@gmail.com>
+
+amplio2/mountains:
+    Peter Arbor <peter.arbor@gmail.com>
+    Hogne Håskjold <haskjold@gmail.com>
+
+amplio2/ocean:
+    Hogne Håskjold
+    Tim F. Smith <yoohootim@hotmail.com>
+    Daniel Speyer
+    Yautja
+    CapTVK
+    Eleazar
+    William Allen Simpson
+
+amplio2/extra_units:
+    XYZ
+    GriffonSpade
+    VladimirSlavik
+    ngunjaca
+    omero (operative)
+
+amplio2/units:
+    Alex Mor [Alex]
+    Allard H.S. Höfelt [AHS]
+    Bebro [BB]
+    Captain Nemo [Nemo][MHN]
+    CapTVK [CT] <thomas@worldonline.nl>
+    Curt Sibling [CS]
+    Erwan [EW]
+    Fairline [GB]
+    GoPostal [GP]
+    Oprisan Sorin [Sor]
+    Tanelorn [T]
+    Paul Klein Lankhorst / GukGuk [GG]
+    Andrew ''Panda´´ Livings [APL]
+    Vodvakov
+    J. W. Bjerk / Eleazar <www.jwbjerk.com>
+    qwm
+    FiftyNine
+
+amplio2/worker_unit:
+    Fairline [GB]
+    Hani Ejeilat [EJ] <kode2457@gmail.com>
+
+amplio2/cities:
+    CaptainTVK[TVK]
+    Erwan[E]
+    Smiley <www.firstcultural.com>[S]
+    Hogne Håskjold <hogne@freeciv.org>[HH]
+
+amplio2/activities:
+    Tatu Rissanen <tatu.rissanen@hut.fi>
+    Jeff Mallatt <jjm@codewell.com> (miscellaneous)
+    GriffonSpade [GS]
+    Sveinung Kvilhaugsvik (action_decision_want)
+
+Flags (data/flags): see Freeciv's data/misc/flags.spec. Many flags are public-domain clip art from Sodipodi and the
+Open Clip Art Library; the rest are credited there, mostly to Wikimedia Commons contributors.
+
+amplio2/bases:
+    Hogne Håskjold <hogne@freeciv.org>[HH]
+    Eleazar [El](buoy)
+    Anton Ecker (Kaldred) (ruins)
+    GriffonSpade [GS]
+    Sveinung Kvilhaugsvik [SK]
+    Lexxie L. [Lexxie]
+
+amplio2/water:
+    Hogne Håskjold
+    Tim F. Smith <yoohootim@hotmail.com>
+    Yautja
+    Daniel Speyer
+    Eleazar
+
+Earth maps (js/earth.js):
+    Converted from Freeciv's scenarios data/scenarios/earth-small.sav and earth-large.sav (GPL v2 or later).
+    Map: Daniel Gudlat, Daniel Markstedt.
+    Start positions: Jason Dorje Short, Mateusz Stefek, Mathieu Roy, David Fernandez, Rhue.
+    Changes: columns rotated so the map edge falls in the Pacific, the outermost polar rows turned to sea,
+    terrain letters converted; resources are scattered fresh each game.

@@ -1,0 +1,1065 @@
+/* Chronicle of Nations — ai.js
+   Computer opponents: expansion, production, research, war and peace. Uses Engine only. */
+var AI = (function () {
+  'use strict';
+  var R = RULES, U = R.UNITS, B = R.BUILDINGS;
+  var E = function () { return Engine; };
+
+  function S() { return Engine.S; }
+  function wars(cv) { var o = []; for (var k in cv.war) if (cv.war[k] && S().civs[k].alive && !S().civs[k].barb) o.push(+k); return o; }
+  function barbNear(cv, r) {
+    var b = S().barb; if (b == null) return false;
+    var cs = Engine.citiesOf(cv.id);
+    return S().units.some(function (u) { return u.civ === b && cs.some(function (c) { return Engine.dist(c.x, c.y, u.x, u.y) <= (r || 6); }); });
+  }
+
+  function landMil(u) { return Engine.isMil(u) && !Engine.isShip(u) && !Engine.isAir(u); }
+  /* the civ's cities by production, best first (cached for the turn) */
+  function prodOrder(cid) {
+    var cv = S().civs[cid];
+    if (cv._po && cv._po.t === S().turn && cv._po.n === Engine.citiesOf(cid).length) return cv._po.l;
+    var l = Engine.citiesOf(cid).map(function (c) { return [c, Engine.cityYield(c).p]; }).sort(function (a, b) { return b[1] - a[1]; }).map(function (x) { return x[0]; });
+    Object.defineProperty(cv, '_po', { value: { t: S().turn, n: l.length, l: l }, enumerable: false, configurable: true, writable: true });
+    return l;
+  }
+  function kindOf(id) { return U[id] ? U[id].kind : null; }
+  /* the build id this city should use for a generic unit kind (workers -> engineers, caravan -> freight...) */
+  function bestOfKind(c, kind) {
+    var best = null; Engine.buildOptions(c).forEach(function (id) { if (U[id] && U[id].kind === kind && (!best || U[id].cost >= U[best].cost)) best = id; }); return best;
+  }
+  function compOf(x, y) { return Engine.tile(x, y).c; }
+  function bestShip(c, role) {
+    var best = null, bs = -1;
+    Engine.buildOptions(c).forEach(function (id) {
+      var u = U[id]; if (!u || u.kind !== 'ship') return;
+      if (u.aircap) return;
+      var sc = role === 'cargo' ? (u.cap || 0) * 10 + u.d - u.cost * 0.01 : u.a * 10 + u.d - u.cost * 0.01;
+      if ((role === 'cargo' ? u.cap || 0 : u.a) > 0 && sc > bs) { bs = sc; best = id; }
+    });
+    return best;
+  }
+  function bestUnit(c, role) {
+    var opts = Engine.buildOptions(c).filter(function (id) { return U[id] && U[id].a > 0 && U[id].kind !== 'ship' && U[id].kind !== 'air'; });
+    var best = 'warrior', bs = -1;
+    opts.forEach(function (id) {
+      var u = U[id];
+      var s = role === 'def' ? u.d * 1.0 + u.a * 0.15 - u.cost * 0.004 : u.a * 1.0 + u.m * 0.6 + u.d * 0.2 - u.cost * 0.004;
+      if (role === 'def' && u.kind === 'siege') s -= 5;
+      if (role === 'siege') s = u.a * 1.2 + (u.kind === 'siege' ? 3 : 0) - u.cost * 0.004;
+      if (s > bs) { bs = s; best = id; }
+    });
+    return best;
+  }
+
+  function chooseBuild(c) {
+    var s = S(), cv = Engine.civ(c.civ);
+    var here = Engine.unitsAt(c.x, c.y).filter(function (u) { return u.civ === c.civ && landMil(u) && !u.on; });
+    var war = wars(cv).length > 0;
+    var cs = Engine.citiesOf(c.civ), ncity = cs.length;
+    var settlersOut = s.units.filter(function (u) { return u.civ === c.civ && U[u.type].kind === 'settler'; }).length +
+      cs.filter(function (k) { return k !== c && k.build === 'settlers'; }).length;
+    var threatened = enemyNear(c, 3);
+    if (here.length < 1 || (threatened && here.length < 2) || (war && here.length < 2 && c.size >= 4)) return bestUnit(c, 'def');
+    var target = cv.human ? 12 : (cv.cityTarget || (cv.cityTarget = 8 + Math.floor(Math.random() * 5)));
+    var y = Engine.cityYield(c);
+    var bigMap = s.w * s.h > 4000;
+    if (!cv.human && !cv.cityTargetSet) { cv.cityTargetSet = 1; if (bigMap) cv.cityTarget = target = target + 4 + Math.floor(Math.random() * 5); }
+    if (ncity + settlersOut < target && settlersOut < (bigMap ? 3 : 2) && (c.size >= 2 || y.surplus >= 2) && y.surplus >= 1 && hasSites(cv) && !threatened) return 'settlers';
+    // the space race: top production cities build parts once the Apollo Program exists
+    if (Engine.canBuild(c, 'space_s') && !threatened) {
+      var sp = cv.ship || { s: 0, c: 0, m: 0 }, partQ = function (k) { return cs.filter(function (x) { return x !== c && x.build === 'space_' + k; }).length; };
+      var rank = prodOrder(c.civ).indexOf(c);
+      if (rank < Math.max(2, Math.ceil(ncity / 3))) {
+        if (Engine.canBuild(c, 'space_m') && sp.m + partQ('m') < 2) return 'space_m';
+        if (Engine.canBuild(c, 'space_c') && sp.c + partQ('c') < 4) return 'space_c';
+        if (sp.s + partQ('s') < 8) return 'space_s';
+      }
+    }
+    var inv = cv.inv;
+    if (inv && inv.stage === 'gather' && !threatened) {
+      var port = Engine.cityById(inv.p);
+      if (port === c) {
+        var shipsQueued = cs.filter(function (k) { return k !== c && U[k.build] && U[k.build].kind === 'ship'; }).length;
+        var tship = bestShip(c, 'cargo');
+        if ((inv.ships || []).length + shipsQueued < inv.nShips && tship && U[tship].cap >= 2) return tship;
+        var wship = bestShip(c, 'war');
+        if ((inv.esc || []).length + shipsQueued < inv.nEsc && wship && U[wship].a >= 4) return wship;
+      }
+      if (port && port !== c && Engine.coastal(c) && compOf(c.x, c.y) === compOf(port.x, port.y) && (inv.ships || []).length < inv.nShips && Math.random() < 0.3) {
+        var tship2 = bestShip(c, 'cargo'); if (tship2 && U[tship2].cap >= 2) return tship2;
+      }
+      if (port && compOf(c.x, c.y) === compOf(port.x, port.y) && inv.units.length < Math.min(inv.want, inv.cap || inv.want) && Math.random() < 0.6) return bestUnit(c, Math.random() < 0.35 ? 'siege' : 'atk');
+    }
+    var nWorkers = s.units.filter(function (u) { return u.civ === c.civ && U[u.type].kind === 'worker'; }).length +
+      cs.filter(function (k) { return k !== c && kindOf(k.build) === 'worker'; }).length;
+    var wk = bestOfKind(c, 'worker'), pol = (s.polCount || 0) > 0 && Engine.RAD.some(function (d) { var X = c.x + d[0], Y = c.y + d[1]; return Engine.inb(X, Y) && Engine.tile(X, Y).pol; });
+    if (wk && nWorkers < Math.ceil(ncity * (cv.techs.railroad ? 1 : 0.75)) + (pol ? 2 : 0) && c.size >= 2 && !threatened) return wk;
+    var car = bestOfKind(c, 'caravan');
+    if (car && c.size >= 4 && !war && Math.random() < 0.2) {
+      var nCar = s.units.filter(function (u) { return u.civ === c.civ && U[u.type].kind === 'caravan'; }).length + cs.filter(function (k) { return k !== c && kindOf(k.build) === 'caravan'; }).length;
+      if (nCar < Math.max(1, Math.floor(ncity / 3))) return car;
+    }
+    var dip = bestOfKind(c, 'diplomat');
+    if (dip && c.size >= 5 && Math.random() < 0.04) {
+      var nDip = s.units.filter(function (u) { return u.civ === c.civ && U[u.type].kind === 'diplomat'; }).length;
+      if (nDip < Math.max(1, Math.floor(ncity / 5))) return dip;
+    }
+    if (war && c.size >= 6 && Math.random() < 0.12) {
+      var nAir = s.units.filter(function (u) { return u.civ === c.civ && Engine.isAir(u); }).length;
+      var airOpts = Engine.buildOptions(c).filter(function (id) { return U[id] && U[id].kind === 'air'; }).sort(function (a, b) { return U[b].a - U[a].a; });
+      if (airOpts.length && nAir < Math.ceil(ncity / 3)) return airOpts[0];
+    }
+    if (Engine.coastal(c) && !threatened) {
+      var ships = s.units.filter(function (u) { return u.civ === c.civ && Engine.isShip(u); });
+      var carriers = ships.filter(function (u) { return U[u.type].cap > 0; }).length +
+        cs.filter(function (k) { return k !== c && U[k.build] && U[k.build].kind === 'ship' && U[k.build].cap > 0; }).length;
+      if (!hasSites(cv) && seaSite(cv)) {
+        if (carriers < 1) { var tr = bestShip(c, 'cargo'); if (tr) return tr; }
+        else if (settlersOut < 1 && ncity < target + 4 && c.size >= 3 && y.surplus >= 1) return 'settlers';
+      }
+      var warships = ships.filter(function (u) { return U[u.type].a > 0; }).length;
+      var ws0 = bestShip(c, 'war');
+      if (war && ws0 && U[ws0].a >= 4 && warships < Math.min(3, ncity / 2) && Math.random() < 0.25) return ws0;
+    }
+    var mil = s.units.filter(function (u) { return u.civ === c.civ && Engine.isMil(u); }).length;
+    if (war && mil < ncity * 3 && Math.random() < 0.55) return bestUnit(c, Math.random() < 0.7 ? 'atk' : 'def');
+    // wonders: best production city sometimes
+    var topCity = prodOrder(c.civ)[0];
+    if (topCity === c && Math.random() < 0.45) {
+      var ws = Object.keys(B).filter(function (id) { return B[id].wonder && Engine.canBuild(c, id); });
+      if (ws.length && !cs.some(function (k) { return k !== c && B[k.build] && B[k.build].wonder; })) return ws[Math.floor(Math.random() * ws.length)];
+    }
+    var order = [];
+    if (war || threatened) order.push('walls');
+    if (war && Engine.coastal(c)) order.push('coastalfort');
+    if (war && cv.techs.flight) order.push('sam');
+    if (c.ent > 0 || c.size >= 5) order.push('temple');
+    if (c.ent > 0 && ncity > 8) order.push('courthouse');
+    if (c.ent >= 2 || c.size >= 9) order.push('amphitheatre', 'cathedral');
+    order.push('library', 'market');
+    if (c.size >= 4 && Engine.coastal(c)) order.push('harbour');
+    if (c.size >= 3) order.push('granary');
+    if (c.size >= 6) order.push('aqueduct');
+    if (Engine.pollutionChance(c, y) > 0) order.push('masstransit', 'recycling');
+    order.push('university', 'bank');
+    if (c.size >= 14) order.push('sewer');
+    if (c.size >= 10) order.push('supermarket');
+    if (y.rawP >= 6) order.push('factory', 'powerplant');
+    order.push('stockexchange', 'researchlab');
+    if (y.rawP >= 14) order.push('mfgplant');
+    if (c.size >= 8 && Engine.coastal(c)) order.push('offshore');
+    if (war) order.push('barracks');
+    order = order.map(function (id) { return Engine.ownB(c.civ, id); });
+    for (var i = 0; i < order.length; i++) if (Engine.canBuild(c, order[i])) {
+      var b = B[order[i]];
+      if (b.up >= 2 && cv.lastNet < 2 && cv.gold < 60) continue;
+      return order[i];
+    }
+    if (mil < ncity * 1.5 + 1) return bestUnit(c, mil % 2 ? 'atk' : 'def');
+    if (here.length < 2 && c.size >= 6) return bestUnit(c, 'def');
+    if (cv.gold > 250 && mil < ncity * 3) return bestUnit(c, mil % 2 ? 'atk' : 'def');
+    return 'wealth';
+  }
+
+  function chooseTech(cv) {
+    var opts = Engine.researchOptions(cv);
+    if (!opts.length) return null;
+    var minEra = Math.min.apply(null, opts.map(function (id) { return Engine.TECH[id].era; }));
+    var war = wars(cv).length > 0;
+    var weights = opts.map(function (id) {
+      var t = Engine.TECH[id], w = t.era === minEra ? 4 : 1;
+      var un = Object.keys(U).filter(function (k) { return U[k].tech === id; });
+      if (war && un.length) w *= 2;
+      if (['writing', 'bronze', 'currency', 'philosophy', 'university', 'railroad', 'monarchy', 'republic', 'sanitation', 'industrialization', 'computers', 'spaceflight', 'plastics', 'superconductor'].indexOf(id) >= 0) w *= 1.5;
+      if (S().wonders.apollo != null && ['spaceflight', 'plastics', 'superconductor', 'computers', 'rocketry', 'nuclearpower', 'laser', 'refining', 'miniaturization', 'massproduction', 'advancedflight', 'nuclearfission'].indexOf(id) >= 0) w *= 3;
+      return w;
+    });
+    var tot = weights.reduce(function (a, b) { return a + b; }, 0), r = Math.random() * tot;
+    for (var i = 0; i < opts.length; i++) { r -= weights[i]; if (r <= 0) return opts[i]; }
+    return opts[0];
+  }
+
+  function enemyNear(c, r) {
+    var us = S().units, cx = c.x, cy = c.y, cid = c.civ;
+    for (var i = 0; i < us.length; i++) {
+      var u = us[i];
+      if (u.civ === cid || Math.abs(u.x - cx) > r || Math.abs(u.y - cy) > r) continue;
+      if (Engine.atWar(cid, u.civ) && Engine.isMil(u)) return true;
+    }
+    return false;
+  }
+  /* tiles closer than 4 to any city (rebuilt when cities change) */
+  var nearGrid = null, nearKey = '';
+  function cityNear(x, y) {
+    var s = S(), key = s.turn + ':' + s.cities.length + ':' + s.nid;
+    if (key !== nearKey || !nearGrid || nearGrid.length !== s.w * s.h) {
+      nearKey = key; nearGrid = new Uint8Array(s.w * s.h);
+      s.cities.forEach(function (c) { for (var dy = -3; dy <= 3; dy++) for (var dx = -3; dx <= 3; dx++) { var X = c.x + dx, Y = c.y + dy; if (X >= 0 && Y >= 0 && X < s.w && Y < s.h) nearGrid[Y * s.w + X] = 1; } });
+    }
+    return nearGrid[y * s.w + x] === 1;
+  }
+
+  /* ---------- expansion ---------- */
+  function siteOK(x, y, cid, minD) {
+    if (!Engine.inb(x, y)) return false;
+    var t = Engine.tile(x, y);
+    if (Engine.isWater(x, y) || t.t === 'mountains') return false;
+    if (t.own >= 0 && Engine.tileOwner(x, y) !== cid) return false;
+    if (minD === 4) return !cityNear(x, y);
+    var cs = S().cities;
+    for (var i = 0; i < cs.length; i++) if (Engine.dist(cs[i].x, cs[i].y, x, y) < minD) return false;
+    return true;
+  }
+  function hasSites(cv) {
+    if (cv._sitesTurn === S().turn) return cv._sites;
+    var cs = Engine.citiesOf(cv.id), found = false;
+    var origin = cs.length ? cs : (cv.start ? [{ x: cv.start[0], y: cv.start[1] }] : []);
+    for (var k = 0; k < origin.length && !found; k++) {
+      for (var dy = -8; dy <= 8 && !found; dy++) for (var dx = -8; dx <= 8; dx++) {
+        var x = origin[k].x + dx, y = origin[k].y + dy;
+        if (siteOK(x, y, cv.id, 4) && Engine.siteScore(x, y, true) > 16) { found = true; break; }
+      }
+    }
+    cv._sitesTurn = S().turn; cv._sites = found;
+    return found;
+  }
+  /* a city site on another landmass, reachable by ship from one of our ports */
+  function seaSite(cv) {
+    if (cv._seaTurn === S().turn) return cv._seaSite;
+    cv._seaTurn = S().turn; cv._seaSite = null;
+    var ports = Engine.citiesOf(cv.id).filter(Engine.coastal), best = null, bd = 1e9;
+    ports.forEach(function (c) {
+      var home = compOf(c.x, c.y);
+      for (var dy = -14; dy <= 14; dy++) for (var dx = -14; dx <= 14; dx++) {
+        var x = c.x + dx, y = c.y + dy;
+        if (!siteOK(x, y, cv.id, 4) || compOf(x, y) === home) continue;
+        var coast = Engine.DIR8.some(function (d) { return Engine.inb(x + d[0], y + d[1]) && Engine.isWater(x + d[0], y + d[1]); });
+        if (!coast || Engine.siteScore(x, y, true) < 16) continue;
+        var dd = Math.max(Math.abs(dx), Math.abs(dy)) - Engine.siteScore(x, y, true) * 0.15;
+        if (dd < bd) { bd = dd; best = [x, y]; }
+      }
+    });
+    cv._seaSite = best; return best;
+  }
+  function hasCarrier(cid) { return S().units.some(function (u) { return u.civ === cid && Engine.isShip(u) && U[u.type].cap > 0; }); }
+  /* aboard a ship: step ashore toward the target once the ship is close */
+  function disembark(u) {
+    if (!Engine.isWater(u.x, u.y)) { if (!u.sea) Engine.unload(u); return; }
+    var tg = u.sea || u.site, best = null, bd = 1e9;
+    Engine.DIR8.forEach(function (d) {
+      var x = u.x + d[0], y = u.y + d[1];
+      if (!Engine.inb(x, y) || Engine.isWater(x, y) || Engine.unitsAt(x, y).some(function (v) { return v.civ !== u.civ; })) return;
+      if (tg && compOf(x, y) !== compOf(tg[0], tg[1])) return;
+      var dd = tg ? Engine.dist(x, y, tg[0], tg[1]) : 0;
+      if (dd < bd) { bd = dd; best = [x, y]; }
+    });
+    if (!best || u.mv <= 0) return;
+    Engine.step(u, best[0], best[1]);
+    if (!u.on && u.sea) { u.site = u.sea; u.sea = null; }
+    if (u.site && u.x === u.site[0] && u.y === u.site[1] && U[u.type].kind === 'settler') { var r = Engine.foundCity(u); if (r.err) u.site = null; }
+  }
+  function findSite(u) {
+    var cv = Engine.civ(u.civ), taken = {};
+    S().units.forEach(function (o) { if (o !== u && o.civ === u.civ && o.site) taken[o.site[0] + ',' + o.site[1]] = 1; });
+    var comp = Engine.tile(u.x, u.y).c, best = null, bs = -1e9, R0 = 11;
+    var cs = Engine.citiesOf(u.civ);
+    for (var minD = 4; minD >= 3 && !best; minD--) {
+      for (var dy = -R0; dy <= R0; dy++) for (var dx = -R0; dx <= R0; dx++) {
+        var x = u.x + dx, y = u.y + dy;
+        if (!siteOK(x, y, u.civ, minD) || taken[x + ',' + y]) continue;
+        var t = Engine.tile(x, y);
+        if (t.c !== comp) continue;
+        var near = taken;
+        var tooClose = false;
+        for (var key in near) { var p = key.split(','); if (Engine.dist(+p[0], +p[1], x, y) < 4) { tooClose = true; break; } }
+        if (tooClose) continue;
+        var sc = Engine.siteScore(x, y, true);
+        if (sc < 14) continue;
+        var d = Engine.dist(u.x, u.y, x, y);
+        var home = 0;
+        if (cs.length) { home = 99; cs.forEach(function (c) { home = Math.min(home, Engine.dist(c.x, c.y, x, y)); }); }
+        var v = sc - d * 1.4 - Math.max(0, home - 6) * 2;
+        if (v > bs) { bs = v; best = [x, y]; }
+      }
+    }
+    return best;
+  }
+  function settlerTurn(u) {
+    var cv = Engine.civ(u.civ);
+    if (u.on) { disembark(u); return; }
+    if (u.sea) {   // waiting for a ship in a port
+      if (!siteOK(u.sea[0], u.sea[1], u.civ, 3) || !hasCarrier(u.civ)) u.sea = null;
+      else {
+        var pc = Engine.cityAt(u.x, u.y);
+        if (pc && pc.civ === u.civ && Engine.coastal(pc)) { Engine.board(u); return; }
+        var ports = Engine.citiesOf(u.civ).filter(function (c) { return Engine.coastal(c) && compOf(c.x, c.y) === compOf(u.x, u.y); });
+        ports.sort(function (a, b) { return Engine.dist(a.x, a.y, u.x, u.y) - Engine.dist(b.x, b.y, u.x, u.y); });
+        if (ports[0]) { u.path = Engine.findPath(u, ports[0].x, ports[0].y); if (u.path) { Engine.followPath(u); return; } }
+        u.sea = null; u.noSea = S().turn;
+      }
+    }
+    if (!Engine.citiesOf(u.civ).length && !u.site) {
+      if (!Engine.canFound(u)) { Engine.foundCity(u); return; }
+    }
+    for (var tries = 0; tries < 3; tries++) {
+      if (!u.site || !siteOK(u.site[0], u.site[1], u.civ, 3)) u.site = findSite(u);
+      if (!u.site && u.noSea !== S().turn && seaSite(cv) && hasCarrier(u.civ)) { u.sea = seaSite(cv); return settlerTurn(u); }
+      if (!u.site) {
+        // no room left: join the nearest city
+        var cs = Engine.citiesOf(u.civ);
+        if (!cs.length) { if (!Engine.canFound(u)) Engine.foundCity(u); return; }
+        cs.sort(function (a, b) { return Engine.dist(a.x, a.y, u.x, u.y) - Engine.dist(b.x, b.y, u.x, u.y); });
+        var c = cs[0];
+        if (c.x === u.x && c.y === u.y) { if (c.size < Engine.sizeCap(c)) { c.size++; Engine.removeUnit(u); } return; }
+        u.path = Engine.findPath(u, c.x, c.y); Engine.followPath(u); return;
+      }
+      if (u.x === u.site[0] && u.y === u.site[1]) { var r = Engine.foundCity(u); if (r.err) { u.site = null; continue; } return; }
+      u.path = Engine.findPath(u, u.site[0], u.site[1]);
+      if (!u.path) { u.site = null; continue; }
+      Engine.followPath(u);
+      if (Engine.unitById(u.id) && u.x === u.site[0] && u.y === u.site[1]) { var r2 = Engine.foundCity(u); if (r2.err) u.site = null; }
+      return;
+    }
+  }
+
+  /* ---------- military ---------- */
+  function garrisonNeed(c) { var cv = Engine.civ(c.civ); return (wars(cv).length ? 2 : 1) + (c.size >= 8 ? 1 : 0); }
+  function garrisonAt(c) { return S().units.filter(function (u) { return u.civ === c.civ && u.x === c.x && u.y === c.y && landMil(u) && u.g === c.id; }); }
+
+  function tryAdjacentAttack(u, minOdds) {
+    var best = null, bo = minOdds, ship = Engine.isShip(u);
+    Engine.DIR8.forEach(function (d) {
+      var x = u.x + d[0], y = u.y + d[1];
+      if (!Engine.inb(x, y) || (!ship && Engine.isWater(x, y))) return;
+      var foe = Engine.unitsAt(x, y).filter(function (v) { return v.civ !== u.civ && !v.on; });
+      var c = Engine.cityAt(x, y);
+      if (ship && !foe.length) return;
+      if (!foe.length && !(c && c.civ !== u.civ)) return;
+      var fc = foe.length ? foe[0].civ : c.civ;
+      if (!Engine.atWar(u.civ, fc)) return;
+      var o = Engine.odds(u, x, y);
+      if (c && !foe.length) o = 2;      // empty city: walk in
+      if (c) o += 0.1;
+      if (o > bo) { bo = o; best = [x, y]; }
+    });
+    if (best && u.mv > 0) { Engine.step(u, best[0], best[1]); return true; }
+    return false;
+  }
+
+  function milTurn(u, cv, again) {
+    var s = S();
+    if (u.inv && invUnitTurn(u, cv)) return;
+    if (u.on) { disembark(u); return; }
+    var comp = compOf(u.x, u.y);
+    // garrison duty
+    if (u.g) {
+      var gc = Engine.cityById(u.g);
+      if (!gc || gc.civ !== u.civ) u.g = 0;
+      else if (u.x === gc.x && u.y === gc.y) {
+        if (garrisonAt(gc).length > 1 || !enemyNear(gc, 1)) tryAdjacentAttack(u, 0.8);
+        if (Engine.unitById(u.id) && u.x === gc.x && u.y === gc.y) u.fort = 1;
+        return;
+      } else { u.path = Engine.findPath(u, gc.x, gc.y); if (!u.path) { u.g = 0; if (again) { u.fort = 1; return; } } else { Engine.followPath(u); if (Engine.unitById(u.id) && u.x === gc.x && u.y === gc.y) u.fort = 1; return; } }
+    }
+    var cs = Engine.citiesOf(u.civ).filter(function (c) { return compOf(c.x, c.y) === comp; });
+    var needy = cs.filter(function (c) { return garrisonAt(c).length < garrisonNeed(c); });
+    var ut = U[u.type];
+    if (needy.length && (ut.d >= ut.a || !wars(cv).length)) {
+      needy.sort(function (a, b) { return Engine.dist(a.x, a.y, u.x, u.y) - Engine.dist(b.x, b.y, u.x, u.y); });
+      if (again) { u.fort = 1; return; }
+      u.g = needy[0].id; return milTurn(u, cv, true);
+    }
+    var foes = wars(cv);
+    if (barbNear(cv, 6)) foes.push(s.barb);
+    if (foes.length) {
+      if (tryAdjacentAttack(u, 0.55)) { if (!Engine.unitById(u.id) || u.mv <= 0) return; }
+      // defend: enemy units near our cities
+      var threat = null, td = 99;
+      s.units.forEach(function (v) {
+        if (foes.indexOf(v.civ) < 0 || !landMil(v) || v.on) return;
+        cs.forEach(function (c) { var d = Engine.dist(v.x, v.y, c.x, c.y); if (d <= 3 && d < td) { td = d; threat = v; } });
+      });
+      var tgt = null;
+      if (threat && Engine.dist(u.x, u.y, threat.x, threat.y) <= 6) tgt = [threat.x, threat.y];
+      else {
+        var bd = 1e9;
+        s.cities.forEach(function (c) {
+          if (foes.indexOf(c.civ) < 0 || compOf(c.x, c.y) !== comp) return;
+          var d = Engine.dist(u.x, u.y, c.x, c.y);
+          if (d < bd) { bd = d; tgt = [c.x, c.y]; }
+        });
+      }
+      if (tgt) {
+        var dd = Engine.dist(u.x, u.y, tgt[0], tgt[1]);
+        if (dd === 1) {
+          var o = Engine.odds(u, tgt[0], tgt[1]);
+          var cc = Engine.cityAt(tgt[0], tgt[1]);
+          if (o >= 0.4 || (cc && !Engine.enemyOn(u.civ, tgt[0], tgt[1])) || Math.random() < 0.15) Engine.step(u, tgt[0], tgt[1]);
+          else u.fort = 1;
+          return;
+        }
+        u.path = Engine.findPath(u, tgt[0], tgt[1], 3000);
+        if (u.path && u.path.length > 1) { u.path = u.path.slice(0, -1); Engine.followPath(u); }
+        if (Engine.unitById(u.id) && u.mv > 0) tryAdjacentAttack(u, 0.5);
+        return;
+      }
+    }
+    // peacetime: explore tribal villages nearby
+    if (!u.g) {
+      var hut = null, hd = 9;
+      for (var dy = -8; dy <= 8; dy++) for (var dx = -8; dx <= 8; dx++) {
+        var hx = u.x + dx, hy = u.y + dy;
+        if (Engine.inb(hx, hy) && Engine.tile(hx, hy).hut && compOf(hx, hy) === comp && Math.max(Math.abs(dx), Math.abs(dy)) < hd) { hd = Math.max(Math.abs(dx), Math.abs(dy)); hut = [hx, hy]; }
+      }
+      if (hut) { u.path = Engine.findPath(u, hut[0], hut[1], 2000); if (u.path) { Engine.followPath(u); return; } }
+    }
+    // peacetime: park in the least-defended city
+    if (cs.length) {
+      var target = cs.slice().sort(function (a, b) {
+        var na = Engine.unitsAt(a.x, a.y).length, nb = Engine.unitsAt(b.x, b.y).length;
+        return na - nb || Engine.dist(a.x, a.y, u.x, u.y) - Engine.dist(b.x, b.y, u.x, u.y);
+      })[0];
+      if (Engine.cityAt(u.x, u.y) && Engine.cityAt(u.x, u.y).civ === u.civ && Engine.unitsAt(u.x, u.y).length <= Engine.unitsAt(target.x, target.y).length + 1) { u.fort = 1; return; }
+      u.path = Engine.findPath(u, target.x, target.y);
+      if (u.path) Engine.followPath(u); else u.fort = 1;
+    } else u.fort = 1;
+  }
+
+  /* ---------- workers ---------- */
+  function jobValue(cid, x, y, c, need) {
+    var t = Engine.tile(x, y), best = null, bv = 0;
+    function opt(k, v) { if (v > bv && !Engine.canImproveAt(cid, x, y, k)) { bv = v; best = k; } }
+    if (t.pol) { opt('clean', 6); return best ? [best, bv] : null; }
+    var sv = Engine.spSeen(t, cid);
+    if (sv && RULES.SPECIALS[sv].kind !== 'food' && !t.road && !t.mine && !t.farm) {   // hook up strategic and luxury resources
+      var fresh = !Engine.resOf(cid)[sv] ? 4 : 1.6;
+      opt('mine', fresh); opt('road', fresh * 0.95);
+    }
+    if ((t.t === 'jungle' || t.t === 'swamp') && need && !t.sp) opt('clear', 1.2);
+    if (!t.mine) opt('farm', t.t === 'hills' ? 0.8 : need ? 2.4 : 1.5);
+    if (!t.farm) opt('mine', t.t === 'hills' ? 2.6 : t.t === 'mountains' ? 1.0 : 0.7);
+    if (t.t === 'grass' || t.t === 'plains' || t.t === 'desert') opt('road', 1.3);
+    if (t.road) opt('rail', 1.1);
+    if (t.t === 'forest' && need && !t.sp) opt('clear', 1.0);
+    return best ? [best, bv] : null;
+  }
+  function workerTurn(u) {
+    if (u.job || u.mv <= 0) return;
+    if (u.on) { disembark(u); return; }
+    var cid = u.civ, comp = compOf(u.x, u.y), taken = {};
+    S().units.forEach(function (w) {
+      if (w === u || w.civ !== cid) return;
+      if (w.wt) taken[w.wt[0] + ',' + w.wt[1]] = 1;
+      if (w.job) taken[w.x + ',' + w.y] = 1;
+    });
+    if (u.wt && (taken[u.wt[0] + ',' + u.wt[1]] || Engine.canImproveAt(cid, u.wt[0], u.wt[1], u.wk))) u.wt = null;
+    if (!u.wt) {
+      var bs = 0;
+      Engine.citiesOf(cid).forEach(function (c) {
+        if (compOf(c.x, c.y) !== comp || Engine.dist(c.x, c.y, u.x, u.y) > 14) return;
+        var need = Engine.cityYield(c).surplus < 4;
+        var tiles = c.worked.map(function (i) { return [i % S().w, (i / S().w) | 0, 1]; });
+        Engine.RAD.forEach(function (d) {
+          var X = c.x + d[0], Y = c.y + d[1]; if (!Engine.inb(X, Y)) return;
+          var tt = Engine.tile(X, Y), sv = Engine.spSeen(tt, cid);
+          if (tt.pol || (sv && tt.own === c.id && RULES.SPECIALS[sv].kind !== 'food' && !tt.road && !tt.mine && !tt.farm)) tiles.push([X, Y, 1]);
+        });
+        Engine.DIR8.forEach(function (d) { tiles.push([c.x + d[0], c.y + d[1], 0.6]); });
+        tiles.forEach(function (p) {
+          if (!Engine.inb(p[0], p[1]) || taken[p[0] + ',' + p[1]] || compOf(p[0], p[1]) !== comp) return;
+          var jv = jobValue(cid, p[0], p[1], c, need); if (!jv) return;
+          var sc = jv[1] * p[2] * 10 / (Engine.jobTime(jv[0], Engine.tile(p[0], p[1]).t) / Engine.workRate(u, jv[0]) + 1.5 * Engine.dist(u.x, u.y, p[0], p[1]));
+          if (sc > bs) { bs = sc; u.wt = [p[0], p[1]]; u.wk = jv[0]; }
+        });
+      });
+    }
+    if (!u.wt) {
+      var home = Engine.citiesOf(cid).filter(function (c) { return compOf(c.x, c.y) === comp; })[0];
+      if (home && (home.x !== u.x || home.y !== u.y)) { u.path = Engine.findPath(u, home.x, home.y); if (u.path) Engine.followPath(u); }
+      return;
+    }
+    if (u.x !== u.wt[0] || u.y !== u.wt[1]) {
+      u.path = Engine.findPath(u, u.wt[0], u.wt[1]);
+      if (!u.path) { u.wt = null; return; }
+      Engine.followPath(u);
+    }
+    if (Engine.unitById(u.id) && u.x === u.wt[0] && u.y === u.wt[1]) { Engine.startJob(u, u.wk); u.wt = null; }
+  }
+
+  /* ---------- ships ---------- */
+  function waterNear(u, tg) {
+    var opts = Engine.DIR8.map(function (d) { return [tg[0] + d[0], tg[1] + d[1]]; })
+      .filter(function (p) { return Engine.inb(p[0], p[1]) && Engine.isWater(p[0], p[1]); })
+      .sort(function (a, b) { return Engine.dist(a[0], a[1], u.x, u.y) - Engine.dist(b[0], b[1], u.x, u.y); });
+    for (var i = 0; i < opts.length; i++) { var p = Engine.findPath(u, opts[i][0], opts[i][1], 5000); if (p) return p; }
+    return null;
+  }
+  function shipTurn(u, cv) {
+    var ut = U[u.type], foes = wars(cv);
+    if (u.inv && invShipTurn(u, cv)) return;
+    if (ut.a > 0 && foes.length && tryAdjacentAttack(u, 0.6) && (!Engine.unitById(u.id) || u.mv <= 0)) return;
+    if (ut.cap > 0) {
+      var pax = Engine.cargoOf(u).filter(function (c) { return c.sea; });
+      if (pax.length) {
+        var tg = pax[0].sea;
+        if (Engine.isWater(u.x, u.y) && Engine.dist(u.x, u.y, tg[0], tg[1]) <= 1) { u.fort = 0; return; }
+        u.path = waterNear(u, tg);
+        if (!u.path) { pax.forEach(function (p) { p.sea = null; }); return; }
+        Engine.followPath(u); return;
+      }
+      var waiting = S().units.filter(function (w) { var c = Engine.cityAt(w.x, w.y); return w.civ === u.civ && w.sea && !w.on && c && c.civ === u.civ && Engine.coastal(c); })[0];
+      if (waiting) {
+        if (u.x !== waiting.x || u.y !== waiting.y) { u.path = Engine.findPath(u, waiting.x, waiting.y, 5000); if (u.path) Engine.followPath(u); }
+        if (Engine.unitById(u.id) && u.x === waiting.x && u.y === waiting.y) Engine.board(waiting);
+        return;
+      }
+    }
+    if (ut.a > 0 && foes.length) {
+      var prey = null, pd = 11;
+      S().units.forEach(function (v) { if (foes.indexOf(v.civ) >= 0 && Engine.isShip(v) && Engine.isWater(v.x, v.y)) { var d = Engine.dist(u.x, u.y, v.x, v.y); if (d < pd) { pd = d; prey = v; } } });
+      if (prey) {
+        u.path = Engine.findPath(u, prey.x, prey.y, 4000);
+        if (u.path && u.path.length > 1) { u.path = u.path.slice(0, -1); Engine.followPath(u); }
+        if (Engine.unitById(u.id) && u.mv > 0) tryAdjacentAttack(u, 0.5);
+        return;
+      }
+    }
+    var here = Engine.cityAt(u.x, u.y);
+    if (here && here.civ === u.civ) { u.fort = 1; return; }
+    var ports = Engine.citiesOf(u.civ).filter(Engine.coastal).sort(function (a, b) { return Engine.dist(a.x, a.y, u.x, u.y) - Engine.dist(b.x, b.y, u.x, u.y); });
+    if (ports[0]) { u.path = Engine.findPath(u, ports[0].x, ports[0].y, 5000); if (u.path) Engine.followPath(u); else u.fort = 1; }
+    else u.fort = 1;
+  }
+
+  /* ---------- sea invasion fleets ----------
+     cv.inv = { t: target city, p: port city, ships: [transport ids], esc: [escort ids], units: [ids],
+                want, nShips, nEsc, stage: gather|sail|land, land: [x,y], start } */
+  function landingSite(tc, cid) {
+    var best = null, bs = -1e9;
+    for (var dy = -2; dy <= 2; dy++) for (var dx = -2; dx <= 2; dx++) {
+      var x = tc.x + dx, y = tc.y + dy;
+      if ((!dx && !dy) || !Engine.inb(x, y) || Engine.isWater(x, y) || Engine.cityAt(x, y)) continue;
+      if (Engine.unitsAt(x, y).some(function (v) { return v.civ !== cid; })) continue;
+      if (!Engine.DIR8.some(function (d) { return Engine.inb(x + d[0], y + d[1]) && Engine.isWater(x + d[0], y + d[1]); })) continue;
+      if (compOf(x, y) !== compOf(tc.x, tc.y)) continue;
+      var sc = RULES.TERRAIN[Engine.tile(x, y).t].def * 10 - (Engine.tile(x, y).t === 'mountains' ? 6 : 0) - Engine.dist(x, y, tc.x, tc.y) * 8;
+      if (sc > bs) { bs = sc; best = [x, y]; }
+    }
+    return best;
+  }
+  function fleetOf(inv) {
+    return (inv.ships || []).concat(inv.esc || []).map(function (id) { return Engine.unitById(id); }).filter(Boolean);
+  }
+  function endInvasion(cv) {
+    if (!cv.inv) return;
+    S().units.forEach(function (u) { if (u.civ === cv.id && u.inv) u.inv = 0; });
+    cv.inv = null; cv.invEnd = S().turn;
+  }
+  function planInvasion(cv) {
+    var s = S();
+    if (cv.inv || s.turn - (cv.invEnd || -99) < 12) return;
+    var foes = wars(cv); if (!foes.length) return;
+    var mine = Engine.citiesOf(cv.id); if (mine.length < 3) return;
+    var comps = {}; mine.forEach(function (c) { comps[compOf(c.x, c.y)] = 1; });
+    var targets = s.cities.filter(function (c) { return foes.indexOf(c.civ) >= 0; });
+    if (!targets.length || targets.some(function (c) { return comps[compOf(c.x, c.y)]; })) return;   // a land war is possible
+    var ports = mine.filter(function (c) { var b = bestShip(c, 'cargo'); return Engine.coastal(c) && b && U[b].cap >= 2; });
+    if (!ports.length) return;
+    var best = null, bd = 1e9;
+    targets.forEach(function (t) {
+      if (!Engine.coastal(t) || !landingSite(t, cv.id)) return;
+      ports.forEach(function (p) { var d = Engine.dist(p.x, p.y, t.x, t.y) + t.size * 0.5; if (d < bd) { bd = d; best = [t, p]; } });
+    });
+    if (!best || bd > 40) return;
+    var n = mine.length, nShips = n >= 9 ? 3 : n >= 5 ? 2 : 1;
+    cv.inv = { t: best[0].id, p: best[1].id, ships: [], esc: [], units: [], nShips: nShips, nEsc: nShips > 1 ? 2 : 1,
+               want: Math.min(10, 3 + Math.floor(n / 2)), stage: 'gather', start: s.turn, land: null };
+  }
+  function manageInvasion(cv) {
+    var inv = cv.inv, s = S(); if (!inv) return;
+    if (inv.ship && !inv.ships) { inv.ships = [inv.ship]; inv.esc = []; inv.nShips = 1; inv.nEsc = 1; delete inv.ship; }   // older saves
+    var tc = Engine.cityById(inv.t), port = Engine.cityById(inv.p);
+    if (!tc || !Engine.atWar(cv.id, tc.civ) || !port || port.civ !== cv.id || s.turn - inv.start > 80) { endInvasion(cv); return; }
+    inv.ships = inv.ships.filter(function (id) { return Engine.unitById(id); });
+    inv.esc = inv.esc.filter(function (id) { return Engine.unitById(id); });
+    if (inv.stage !== 'gather' && !inv.ships.length) { endInvasion(cv); return; }
+    if (inv.stage === 'gather') {
+      var free = s.units.filter(function (u) { return u.civ === cv.id && Engine.isShip(u) && !u.inv && !Engine.cargoOf(u).length && Engine.findPath(u, port.x, port.y, 3000); })
+        .sort(function (a, b) { return Engine.dist(a.x, a.y, port.x, port.y) - Engine.dist(b.x, b.y, port.x, port.y); });
+      free.forEach(function (u) {
+        var ut = U[u.type];
+        if (ut.cap >= 2 && inv.ships.length < inv.nShips) { u.inv = 1; inv.ships.push(u.id); }
+        else if (ut.a >= 4 && inv.esc.length < inv.nEsc) { u.inv = 1; inv.esc.push(u.id); }
+      });
+    }
+    var cap = 0; inv.ships.forEach(function (id) { cap += U[Engine.unitById(id).type].cap; });
+    inv.cap = cap;
+    inv.units = inv.units.filter(function (id) { var u = Engine.unitById(id); return u && u.inv; });
+    var want = Math.min(inv.want, cap || inv.want);
+    if (inv.stage === 'gather' && inv.units.length < want) {
+      var pc = compOf(port.x, port.y);
+      s.units.filter(function (u) { return u.civ === cv.id && landMil(u) && !u.inv && !u.on && compOf(u.x, u.y) === pc && U[u.type].a >= U[u.type].d; })
+        .sort(function (a, b) { return U[b.type].a - U[a.type].a; })
+        .forEach(function (u) {
+          if (inv.units.length >= want) return;
+          var gc = u.g && Engine.cityById(u.g);
+          if (gc && garrisonAt(gc).length <= garrisonNeed(gc)) return;    // never strip a garrison
+          u.inv = 1; u.g = 0; inv.units.push(u.id);
+        });
+    }
+    if (inv.stage === 'land') {
+      var aboard = 0; fleetOf(inv).forEach(function (f) { aboard += Engine.cargoOf(f).length; });
+      if (!aboard) {
+        emitAI({ type: 'landing', civ: cv.id, other: tc.civ, text: 'The ' + cv.name + ' have landed an army near ' + tc.name + '!', x: inv.land[0], y: inv.land[1] });
+        cv.invCount = (cv.invCount || 0) + 1;
+        endInvasion(cv);
+      }
+    }
+  }
+  function emitAI(e) { if (Engine.notify) Engine.notify(e); }
+  function invUnitTurn(u, cv) {
+    var inv = cv.inv;
+    if (!inv) { u.inv = 0; return false; }
+    var port = Engine.cityById(inv.p);
+    if (u.on) {
+      if (inv.stage === 'land' && Engine.isWater(u.x, u.y) && inv.land) {
+        var spot = inv.land, tc = Engine.cityById(inv.t);
+        if (Engine.dist(u.x, u.y, spot[0], spot[1]) !== 1 || Engine.unitsAt(spot[0], spot[1]).some(function (v) { return v.civ !== u.civ; })) {
+          spot = null;
+          Engine.DIR8.forEach(function (d) { var x = u.x + d[0], y = u.y + d[1]; if (!spot && Engine.inb(x, y) && !Engine.isWater(x, y) && !Engine.cityAt(x, y) && !Engine.unitsAt(x, y).some(function (v) { return v.civ !== u.civ; }) && tc && compOf(x, y) === compOf(tc.x, tc.y)) spot = [x, y]; });
+        }
+        if (spot && u.mv > 0) { Engine.step(u, spot[0], spot[1]); if (!u.on) { u.inv = 0; u.fort = 1; } }
+      }
+      return true;
+    }
+    if (inv.stage !== 'gather' || !port) { u.inv = 0; return false; }     // missed the boat
+    if (u.x === port.x && u.y === port.y) { if (Engine.shipWithRoom(u.civ, u.x, u.y)) Engine.board(u); else u.fort = 1; return true; }
+    u.path = Engine.findPath(u, port.x, port.y);
+    if (u.path) Engine.followPath(u); else { u.inv = 0; return false; }
+    if (Engine.unitById(u.id) && u.x === port.x && u.y === port.y && Engine.shipWithRoom(u.civ, u.x, u.y)) Engine.board(u);
+    return true;
+  }
+  /* the first transport leads; the whole fleet moves as one stack so escorts can defend it */
+  function invShipTurn(u, cv) {
+    var inv = cv.inv;
+    if (!inv || (inv.ships.indexOf(u.id) < 0 && inv.esc.indexOf(u.id) < 0)) { u.inv = 0; return false; }
+    var port = Engine.cityById(inv.p), tc = Engine.cityById(inv.t);
+    var leader = Engine.unitById(inv.ships[0]);
+    if (inv.stage === 'gather') {
+      if (u.x !== port.x || u.y !== port.y) { u.path = Engine.findPath(u, port.x, port.y, 6000); if (u.path) Engine.followPath(u); return true; }
+      u.fort = 1;
+      if (u !== leader) return true;
+      inv.units.forEach(function (id) { var w = Engine.unitById(id); if (w && !w.on && w.x === port.x && w.y === port.y) Engine.board(w); });
+      var aboard = 0; fleetOf(inv).forEach(function (f) { aboard += Engine.cargoOf(f).length; });
+      var fleet = fleetOf(inv), inPort = fleet.every(function (f) { return f.x === port.x && f.y === port.y; });
+      var waited = S().turn - inv.start, want = Math.min(inv.want, inv.cap || inv.want);
+      var ready = (aboard >= want && inPort && (inv.esc.length >= inv.nEsc || waited > 20)) ||
+                  (aboard >= Math.max(2, Math.ceil(want / 2)) && waited > 28) || (aboard >= 1 && waited > 45);
+      if (!ready) return true;
+      // ships not yet in port are left behind
+      inv.ships = inv.ships.filter(function (id) { var f = Engine.unitById(id); return f.x === port.x && f.y === port.y; });
+      inv.esc = inv.esc.filter(function (id) { var f = Engine.unitById(id); if (f.x !== port.x || f.y !== port.y) { f.inv = 0; return false; } return true; });
+      inv.stage = 'sail'; inv.land = landingSite(tc, cv.id); inv.warned = 0;
+    }
+    if (u !== leader) return true;   // the leader moves everyone
+    if (inv.stage === 'sail') {
+      if (!inv.land || Engine.unitsAt(inv.land[0], inv.land[1]).some(function (v) { return v.civ !== u.civ; })) inv.land = landingSite(tc, cv.id);
+      if (!inv.land) { endInvasion(cv); return false; }
+      var fleet2 = fleetOf(inv);
+      // escorts clear enemy ships next to the fleet first
+      fleet2.forEach(function (f) { if (inv.esc.indexOf(f.id) >= 0 && f.mv > 0) tryAdjacentAttack(f, 0.55); });
+      fleet2 = fleetOf(inv).filter(function (f) { return f.x === u.x && f.y === u.y; });
+      if (!Engine.unitById(u.id)) return true;
+      if (Engine.isWater(u.x, u.y) && Engine.dist(u.x, u.y, inv.land[0], inv.land[1]) === 1) { inv.stage = 'land'; inv.landTurn = S().turn; return true; }
+      var path = waterNear(u, inv.land);
+      if (!path) { endInvasion(cv); return false; }
+      var steps = Math.min.apply(null, fleet2.map(function (f) { return Math.floor(f.mv / 3); }));
+      for (var k = 0; k < steps && k < path.length; k++) {
+        var nx = path[k][0], ny = path[k][1];
+        if (Engine.unitsAt(nx, ny).some(function (v) { return v.civ !== u.civ; })) {
+          // an enemy blocks the way: the strongest escort attacks, the fleet waits
+          var esc = fleet2.filter(function (f) { return inv.esc.indexOf(f.id) >= 0 && f.mv > 0; }).sort(function (a, b) { return Engine.odds(b, nx, ny) - Engine.odds(a, nx, ny); })[0];
+          if (esc && Engine.atWar(u.civ, Engine.unitsAt(nx, ny)[0].civ)) Engine.step(esc, nx, ny);
+          break;
+        }
+        var moved = true;
+        fleet2.forEach(function (f) { if (Engine.unitById(f.id)) { var r = Engine.step(f, nx, ny); if (!r.moved) moved = false; } });
+        if (!moved) break;
+      }
+      warnTarget(cv, inv, u);
+      if (Engine.unitById(u.id) && Engine.isWater(u.x, u.y) && Engine.dist(u.x, u.y, inv.land[0], inv.land[1]) === 1) { inv.stage = 'land'; inv.landTurn = S().turn; }
+      return true;
+    }
+    // landing: wait while troops go ashore; if they can't, find another beach
+    var cargo = 0; fleetOf(inv).forEach(function (f) { cargo += Engine.cargoOf(f).length; });
+    if (cargo && S().turn - (inv.landTurn || 0) > 1) { inv.stage = 'sail'; inv.land = landingSite(tc, cv.id); return invShipTurn(u, cv); }
+    return true;
+  }
+  function warnTarget(cv, inv, lead) {
+    if (inv.warned) return;
+    var tc = Engine.cityById(inv.t); if (!tc) return;
+    var near = Engine.citiesOf(tc.civ).some(function (c) { return Engine.dist(c.x, c.y, lead.x, lead.y) <= 5; });
+    if (!near) return;
+    inv.warned = 1;
+    var n = fleetOf(inv).length;
+    emitAI({ type: 'fleet', civ: cv.id, other: tc.civ, text: (/^[AEIOU]/.test(cv.name) ? 'An ' : 'A ') + cv.name.replace(/s$/, '') + ' fleet of ' + n + ' ship' + (n > 1 ? 's' : '') + ' has been sighted off your coast near ' + tc.name + '!', x: lead.x, y: lead.y });
+  }
+
+  /* ---------- caravans ---------- */
+  function caravanTurn(u, cv) {
+    if (u.on) { disembark(u); return; }
+    var comp = compOf(u.x, u.y), home = Engine.cityById(u.home);
+    if (!home) { u.home = (Engine.citiesOf(u.civ)[0] || {}).id; home = Engine.cityById(u.home); if (!home) return; }
+    var here = Engine.cityAt(u.x, u.y);
+    if (here && u.dest === here.id) {
+      if (here.civ === u.civ && B[here.build] && B[here.build].wonder && u.wonder) { Engine.helpWonder(u, here); return; }
+      if (!Engine.establishRoute(u, here).err) return;
+      u.dest = null;
+    }
+    var dest = u.dest && Engine.cityById(u.dest);
+    if (!dest) {
+      var best = null, bv = 0;
+      Engine.citiesOf(u.civ).forEach(function (c) {
+        if (c.civ === u.civ && B[c.build] && B[c.build].wonder && compOf(c.x, c.y) === comp && Engine.dist(c.x, c.y, u.x, u.y) < 12) { var w = 30 - Engine.dist(c.x, c.y, u.x, u.y); if (w > bv) { bv = w; best = c; u.wonder = 1; } }
+      });
+      S().cities.forEach(function (c) {
+        if (compOf(c.x, c.y) !== comp || Engine.canRoute(u, c)) return;
+        var v = Engine.routeValue(home, c) * 10 / (6 + Engine.dist(c.x, c.y, u.x, u.y));
+        if (v > bv) { bv = v; best = c; u.wonder = 0; }
+      });
+      if (!best) { u.fort = 1; return; }
+      u.dest = best.id; dest = best;
+    }
+    if (u.x === dest.x && u.y === dest.y) return caravanTurn(u, cv);
+    u.path = Engine.findPath(u, dest.x, dest.y, 4000);
+    if (!u.path) { u.dest = null; u.fort = 1; return; }
+    var r = Engine.followPath(u);
+    if (Engine.unitById(u.id) && u.x === dest.x && u.y === dest.y) caravanTurn(u, cv);
+  }
+
+  /* ---------- explorers, diplomats, aircraft ---------- */
+  function explorerTurn(u, cv) {
+    if (u.on) { disembark(u); return; }
+    var ex = cv.exploredAI || (cv.exploredAI = {}), best = null, bd = 99;
+    for (var tries = 0; tries < 40; tries++) {
+      var x = u.x + Math.floor(Math.random() * 25) - 12, y = u.y + Math.floor(Math.random() * 25) - 12;
+      if (!Engine.inb(x, y) || Engine.isWater(x, y) || ex[x + ',' + y] || compOf(x, y) !== compOf(u.x, u.y)) continue;
+      var d = Engine.dist(x, y, u.x, u.y); if (d > 3 && d < bd) { bd = d; best = [x, y]; }
+    }
+    for (var dy = -2; dy <= 2; dy++) for (var dx = -2; dx <= 2; dx++) ex[(u.x + dx) + ',' + (u.y + dy)] = 1;
+    u.age = (u.age || 0) + 1;
+    if (!best || u.age > 60) { Engine.removeUnit(u); return; }
+    u.path = Engine.findPath(u, best[0], best[1], 3000); if (u.path) Engine.followPath(u);
+  }
+  function diplomatTurn(u, cv) {
+    if (u.on) { disembark(u); return; }
+    var tgt = u.dest && Engine.cityById(u.dest);
+    if (!tgt || tgt.civ === u.civ) {
+      tgt = null; var bv = 0;
+      S().cities.forEach(function (c) {
+        if (c.civ === u.civ || S().civs[c.civ].barb || compOf(c.x, c.y) !== compOf(u.x, u.y)) return;
+        var d = Engine.dist(c.x, c.y, u.x, u.y); if (d > 24) return;
+        var war = Engine.atWar(u.civ, c.civ), v = 0;
+        if (!(cv.emb || {})[c.civ]) v = 3;
+        if (Engine.techsOnlyA(c.civ, u.civ).length && !(c.stolen || {})[u.civ] && (war || Engine.att(u.civ, c.civ) < 0 || cv.aggr > 0.6)) v = 5;
+        if (war && !c.b.palace && Engine.inciteCost(c, u.civ) < cv.gold * 0.6) v = 8;
+        v = v * 10 / (5 + d);
+        if (v > bv) { bv = v; tgt = c; }
+      });
+      if (!tgt) { u.fort = 1; return; }
+      u.dest = tgt.id;
+    }
+    if (Engine.dist(u.x, u.y, tgt.x, tgt.y) === 1) {
+      var o = Engine.diploOptions(u, tgt), war2 = Engine.atWar(u.civ, tgt.civ), act;
+      if (o.indexOf('incite') >= 0 && war2 && Engine.inciteCost(tgt, u.civ) < cv.gold * 0.6) act = 'incite';
+      else if (o.indexOf('steal') >= 0) act = 'steal';
+      else if (o.indexOf('embassy') >= 0) act = 'embassy';
+      else if (war2) act = 'sabotage';
+      if (act) Engine.diploAction(u, tgt, act); else u.dest = null;
+      return;
+    }
+    u.path = Engine.findPath(u, tgt.x, tgt.y, 4000);
+    if (u.path && u.path.length > 1) { u.path = u.path.slice(0, -1); Engine.followPath(u); }
+    else u.dest = null;
+  }
+  function airTurn(u, cv) {
+    var ut = U[u.type], range = Math.floor(Engine.fullMv(u) / 3), fuel = ut.fuel;
+    var bases = Engine.citiesOf(cv.id).map(function (c) { return [c.x, c.y]; });
+    S().units.forEach(function (s) { if (s.civ === cv.id && U[s.type].aircap) bases.push([s.x, s.y]); });
+    function nearBase(x, y) { var bd = 99; bases.forEach(function (b) { bd = Math.min(bd, Engine.dist(b[0], b[1], x, y)); }); return bd; }
+    if (ut.a > 0 && wars(cv).length + (S().barb != null ? 1 : 0)) {
+      var best = null, bs = 0;
+      S().units.forEach(function (v) {
+        if (!Engine.atWar(u.civ, v.civ) || v.on) return;
+        var d = Engine.dist(u.x, u.y, v.x, v.y);
+        var budget = fuel ? range * fuel - nearBase(v.x, v.y) : range;
+        if (d > Math.min(range, budget) || d === 0) return;
+        if (Engine.aloft(v) && !ut.a2a) return;
+        var o = Engine.odds(u, v.x, v.y); if (o < 0.6) return;
+        var sc = o * (U[v.type].cost + (Engine.cityAt(v.x, v.y) ? 30 : 0)) / (3 + d);
+        if (sc > bs) { bs = sc; best = v; }
+      });
+      if (best) {
+        var p = Engine.findPath(u, best.x, best.y);
+        if (p && p.length) { u.path = p.slice(0, -1); Engine.followPath(u); if (Engine.unitById(u.id) && u.mv > 0 && Engine.dist(u.x, u.y, best.x, best.y) === 1) Engine.step(u, best.x, best.y); }
+      }
+    }
+    if (!Engine.unitById(u.id) || !fuel || Engine.canRefuel(u)) return;
+    var home = null, hd = 99;
+    bases.forEach(function (b) { var d = Engine.dist(b[0], b[1], u.x, u.y); if (d < hd) { hd = d; home = b; } });
+    if (home) { u.path = Engine.findPath(u, home[0], home[1]); if (u.path) Engine.followPath(u); }
+  }
+  function greatTurn(u, cv) {
+    var g = U[u.type].gp, acts = Engine.greatActs(u), c = Engine.cityAt(u.x, u.y);
+    if (!(cv.golden > 0) && Math.random() < 0.12) { Engine.greatAct(u, 'golden'); return; }
+    if (g === 'science') { Engine.greatAct(u, acts.indexOf('academy') >= 0 && Math.random() < 0.35 ? 'academy' : 'discover'); return; }
+    if (g === 'gold') { Engine.greatAct(u, acts[0]); return; }
+    if (g === 'culture') {
+      if (acts.indexOf('masterpiece') >= 0) { Engine.greatAct(u, 'masterpiece'); return; }
+      var home = Engine.cityById(u.home); if (!home || home.civ !== u.civ) { Engine.greatAct(u, 'golden'); return; }
+      u.path = Engine.findPath(u, home.x, home.y); if (u.path) Engine.followPath(u); else Engine.greatAct(u, 'golden');
+      return;
+    }
+    if (g === 'production') {
+      var tgt = null, bd = 99;
+      Engine.citiesOf(cv.id).forEach(function (k) { if (B[k.build] && B[k.build].wonder && compOf(k.x, k.y) === compOf(u.x, u.y)) { var d = Engine.dist(k.x, k.y, u.x, u.y); if (d < bd) { bd = d; tgt = k; } } });
+      if (!tgt && c && c.civ === u.civ && c.build && c.build !== 'wealth') tgt = c;
+      if (tgt && tgt === c) { Engine.greatAct(u, 'hurry'); return; }
+      if (tgt) { u.path = Engine.findPath(u, tgt.x, tgt.y); if (u.path) { Engine.followPath(u); return; } }
+      Engine.greatAct(u, 'golden'); return;
+    }
+    if (g === 'war') { Engine.greatAct(u, acts.indexOf('school') >= 0 ? 'school' : 'inspire'); return; }
+  }
+  function maybeLaunch(cv) {
+    var sp = cv.ship; if (!sp || sp.launched || !Engine.spaceReady(cv)) return;
+    var enough = sp.s >= 8 && sp.c >= 4 && sp.m >= 2;
+    var rival = S().civs.some(function (o) { return o !== cv && o.ship && o.ship.launched && !o.ship.lost; });
+    if (enough || rival || Engine.maxTurns() - S().turn < Engine.spaceTravel(cv) + 8) Engine.launch(cv);
+  }
+
+  /* ---------- governments ---------- */
+  var GOV_RANK = { anarchy: -1, despotism: 0, monarchy: 1, republic: 2, democracy: 3 };
+  function chooseGov(cv) {
+    if (cv.gov === 'anarchy' || S().turn - (cv.govAt || -99) < 40) return;
+    var war = wars(cv).length > 0, want = cv.gov || 'despotism';
+    ['monarchy', 'republic', 'democracy'].forEach(function (g) {
+      if (!Engine.canGov(cv, g)) return;
+      if (war && g !== 'monarchy' && GOV_RANK[cv.gov] < 2) return;    // no switching to a republic mid-war
+      if (cv.aggr > 0.7 && g !== 'monarchy' && Math.random() < 0.5) return;
+      if (GOV_RANK[g] > GOV_RANK[want]) want = g;
+    });
+    if (want !== cv.gov) Engine.revolution(cv, want);
+  }
+
+  /* ---------- diplomacy ---------- */
+  function sharedEnemy(a, b) {
+    var A = S().civs[a], Bc = S().civs[b];
+    for (var k in A.war) if (A.war[k] && Bc.war[k] && S().civs[k].alive) return +k;
+    return null;
+  }
+  function considerPeace(cv, other) {
+    var since = Engine.S.turn - (cv.war[other] || Engine.S.turn);
+    var ratio = Engine.militaryPower(cv.id) / Math.max(1, Engine.militaryPower(other));
+    var a = Engine.att(cv.id, other);
+    return since >= 5 && (ratio < 1 || Math.random() < 0.3 + Math.max(0, a + 60) / 300);
+  }
+  /* deals offered to an AI. offer/ask: { tech, gold } from the proposer's point of view */
+  /* what access to a resource is worth to nation cid */
+  function resValue(r, cid) {
+    var sp = RULES.SPECIALS[r], cv = S().civs[cid];
+    if (sp.kind === 'luxury') return 45;
+    var use = 0;
+    for (var k in U) if (U[k].res === r && Engine.knows(cv, U[k].tech)) use++;
+    for (k in B) if (B[k].res === r && Engine.knows(cv, B[k].tech)) use += 2;
+    return use ? 50 + use * 12 : 15;
+  }
+  function considerTrade(cv, other, offer, ask) {
+    if (Engine.atWar(cv.id, other)) return false;
+    var a = Engine.att(cv.id, other);
+    if ((ask.tech || ask.res) && a < -30) return false;
+    var gain = (offer.tech ? Engine.techValue(offer.tech) : 0) + (offer.gold || 0) + (offer.res ? resValue(offer.res, cv.id) : 0);
+    var cost = (ask.tech ? Engine.techValue(ask.tech) : 0) + (ask.gold || 0) + (ask.res ? resValue(ask.res, other) * 0.5 : 0);
+    if (!cost) return true;
+    var need = a >= 40 ? 0.75 : a >= 10 ? 0.9 : a >= -20 ? 1.0 : 1.35;
+    return gain >= cost * need;
+  }
+  function considerAlliance(cv, other) {
+    if (Engine.atWar(cv.id, other) || Engine.allied(cv.id, other)) return false;
+    var a = Engine.att(cv.id, other);
+    return sharedEnemy(cv.id, other) != null ? a >= 10 : a >= 60;
+  }
+  function considerTribute(cv, other, amount) {
+    var ratio = Engine.militaryPower(cv.id) / Math.max(1, Engine.militaryPower(other));
+    if (ratio < 0.6 && cv.gold >= amount) { Engine.adjAtt(cv.id, other, -25); return true; }
+    Engine.adjAtt(cv.id, other, -15);
+    if (ratio > 1.2 && Math.random() < cv.aggr * 0.6) Engine.declareWar(cv.id, other);
+    return false;
+  }
+  function tributeRefused(cv, other) {
+    Engine.adjAtt(cv.id, other, -20);
+    if (Math.random() < 0.35 + cv.aggr * 0.4) Engine.declareWar(cv.id, other);
+  }
+  function pickResSwap(a, b) {
+    var give = Engine.resOnlyA(a, b), get = Engine.resOnlyA(b, a);
+    if (!give.length || !get.length) return null;
+    give.sort(function (x, y) { return resValue(x, b) - resValue(y, b); });
+    get.sort(function (x, y) { return resValue(y, a) - resValue(x, a); });
+    return { give: give[0], get: get[0] };
+  }
+  function pickSwap(a, b) {
+    var give = Engine.techsOnlyA(a, b), get = Engine.techsOnlyA(b, a);
+    if (!give.length || !get.length) return null;
+    give.sort(function (x, y) { return Engine.techValue(x) - Engine.techValue(y); });
+    get.sort(function (x, y) { return Engine.techValue(y) - Engine.techValue(x); });
+    return { give: give[0], get: get[0] };
+  }
+  function ask(cv, kind, gap) { cv.askAt = cv.askAt || {}; if ((cv.askAt[kind] || -99) > S().turn - gap) return false; cv.askAt[kind] = S().turn; return true; }
+  function diplomacy(cv) {
+    var s = S();
+    if (s.turn < 30) return;
+    var myP = Engine.militaryPower(cv.id), myWars = wars(cv);
+    s.pending = s.pending || [];
+    s.civs.forEach(function (o) {
+      if (o.id === cv.id || !o.alive || !cv.met[o.id] || o.barb) return;
+      var ratio = myP / Math.max(1, Engine.militaryPower(o.id));
+      // attitude drifts toward how things stand between us
+      var shared = sharedEnemy(cv.id, o.id) != null;
+      var goal = (Engine.allied(cv.id, o.id) ? 60 : cv.war[o.id] ? -60 : 0) + (shared ? 20 : 0);
+      var cur = Engine.att(cv.id, o.id); if (cur !== goal) Engine.adjAtt(cv.id, o.id, cur < goal ? Math.min(2, goal - cur) : -Math.min(2, cur - goal));
+      var a = Engine.att(cv.id, o.id);
+      if (!cv.war[o.id]) {
+        if (o.human) {
+          if (s.turn > 50 && ratio > 1.8 && a < 10 && o.gold >= 30 && Math.random() < 0.02 && ask(cv, 'tribute', 30))
+            s.pending.push({ from: cv.id, kind: 'tribute', amount: Math.max(30, Math.min(300, Math.round(o.gold * 0.4))) });
+          else if (a >= -10 && Math.random() < 0.03 && ask(cv, 'trade', 25)) { var sw = pickSwap(cv.id, o.id); if (sw) s.pending.push({ from: cv.id, kind: 'trade', give: sw.give, get: sw.get }); }
+          else if (a >= -10 && Math.random() < 0.04 && ask(cv, 'restrade', 20)) { var rsw = pickResSwap(cv.id, o.id); if (rsw) s.pending.push({ from: cv.id, kind: 'restrade', give: rsw.give, get: rsw.get }); }
+          else if (shared && a >= 12 && !Engine.allied(cv.id, o.id) && Math.random() < 0.05 && ask(cv, 'alliance', 30)) s.pending.push({ from: cv.id, kind: 'alliance', vs: sharedEnemy(cv.id, o.id) });
+        } else if (cv.id < o.id) {
+          if (a >= 20 && Engine.att(o.id, cv.id) >= 20 && Math.random() < 0.03) { var sw2 = pickSwap(cv.id, o.id); if (sw2) { Engine.giveTech(cv.id, o.id, sw2.give); Engine.giveTech(o.id, cv.id, sw2.get); } }
+          if (a >= 0 && Engine.att(o.id, cv.id) >= 0 && Math.random() < 0.12) { var rs = pickResSwap(cv.id, o.id); if (rs) { Engine.giveRes(cv.id, o.id, rs.give); Engine.giveRes(o.id, cv.id, rs.get); } }
+          if (shared && a >= 15 && Engine.att(o.id, cv.id) >= 15 && !Engine.allied(cv.id, o.id) && Math.random() < 0.04) Engine.makeAlliance(cv.id, o.id);
+        }
+      }
+      if (cv.war[o.id]) {
+        var len = s.turn - cv.war[o.id];
+        var invading = (cv.inv && Engine.cityById(cv.inv.t) && Engine.cityById(cv.inv.t).civ === o.id) ||
+                       (o.inv && Engine.cityById(o.inv.t) && Engine.cityById(o.inv.t).civ === cv.id);
+        if (invading && ratio > 0.5) return;
+        if (len > (o.human ? 10 : 16) && (ratio < 0.8 || Math.random() < 0.05)) {
+          if (o.human) {
+            if ((cv.lastAsk || 0) < s.turn - 12) { cv.lastAsk = s.turn; s.pending = s.pending || []; s.pending.push({ from: cv.id, kind: 'peace' }); }
+          } else if (Math.random() < 0.5) Engine.makePeace(cv.id, o.id);
+        }
+        return;
+      }
+      if (cv.peaceAt && cv.peaceAt[o.id] && s.turn - cv.peaceAt[o.id] < 20) return;
+      if (Engine.allied(cv.id, o.id)) return;
+      if (o.human && s.turn < 45) return;
+      if (myWars.length && ratio < 2) return;
+      var near = 99;
+      Engine.citiesOf(cv.id).forEach(function (a) { Engine.citiesOf(o.id).forEach(function (b) { near = Math.min(near, Engine.dist(a.x, a.y, b.x, b.y)); }); });
+      var diffMul = s.diff === 'easy' ? 0.5 : s.diff === 'hard' ? 1.5 : 1;
+      var attMul = a > 40 ? 0.15 : a > 15 ? 0.5 : a < -30 ? 1.6 : 1;
+      var aggrMul = { peaceful: 0.4, normal: 1, aggressive: 1.8 }[s.aggr || 'normal'] || 1;
+      if (ratio > 1.3 && near < 26 && Math.random() < (0.01 + cv.aggr * 0.035) * diffMul * attMul * aggrMul) Engine.declareWar(cv.id, o.id);
+    });
+  }
+
+  /* ---------- turn ---------- */
+  function takeTurn(cv) {
+    var s = S();
+    chooseGov(cv);
+    var rate = Engine.govOf(cv).rate || 60;
+    if (cv.gold < 40 && cv.lastNet < 0) cv.sci = Math.max(20, cv.sci - 10);
+    else if (cv.gold > 150 && cv.lastNet >= 0) cv.sci = Math.min(cv.gold > 300 ? 100 : 80, cv.sci + 10);
+    cv.sci = Math.min(cv.sci, rate);
+    var ents = 0; Engine.citiesOf(cv.id).forEach(function (c) { ents += c.ent || 0; });
+    cv.lux = ents > Engine.citiesOf(cv.id).length * 1.2 ? Math.min(20, 100 - cv.sci) : 0;
+    if (!cv.research) cv.research = chooseTech(cv);
+    diplomacy(cv);
+    maybeLaunch(cv);
+    planInvasion(cv); manageInvasion(cv);
+    Engine.citiesOf(cv.id).forEach(function (c) {
+      var here = Engine.unitsAt(c.x, c.y).filter(function (u) { return u.civ === c.civ && landMil(u) && !u.on; });
+      if (!c.build || c.build === 'wealth' || (!here.length && !(U[c.build] && U[c.build].a > 0))) c.build = chooseBuild(c);
+      if (U[c.build] && U[c.build].a > 0 && enemyNear(c, 2) && here.length < 2 && Engine.buyCost(c) <= cv.gold) Engine.buy(c);
+    });
+    // spend surplus gold on the closest-to-done project
+    for (var n = 0; n < 2 && cv.gold > 120; n++) {
+      var best = null, bc = 1e9;
+      Engine.citiesOf(cv.id).forEach(function (c) {
+        if (c.build === 'wealth' || c.bought) return;
+        var bcost = Engine.buyCost(c);
+        if (bcost > 0 && bcost < bc) { bc = bcost; best = c; }
+      });
+      if (!best || bc > cv.gold - 60) break;
+      Engine.buy(best);
+    }
+    // modernise old troops sitting in cities
+    if (cv.gold > 150) {
+      var olds = Engine.unitsOf(cv.id).filter(function (u) { return Engine.isMil(u) && !Engine.canUpgrade(u); })
+        .sort(function (a, b) { return Engine.upgradeCost(a) - Engine.upgradeCost(b); });
+      for (var oi = 0; oi < olds.length && cv.gold - Engine.upgradeCost(olds[oi]) > 100; oi++) Engine.upgrade(olds[oi]);
+    }
+    var units = Engine.unitsOf(cv.id).slice();
+    var order = { settler: 0, worker: 1, caravan: 1, ship: 3, air: 4 };
+    units.sort(function (a, b) { return (order[U[a.type].kind] || 2) - (order[U[b.type].kind] || 2); });
+    units.forEach(function (u) {
+      if (!Engine.unitById(u.id) || s.over) return;
+      var k = U[u.type].kind;
+      if (k === 'settler') settlerTurn(u);
+      else if (k === 'worker') workerTurn(u);
+      else if (k === 'ship') shipTurn(u, cv);
+      else if (k === 'caravan') caravanTurn(u, cv);
+      else if (k === 'explorer') explorerTurn(u, cv);
+      else if (k === 'diplomat') diplomatTurn(u, cv);
+      else if (k === 'air') airTurn(u, cv);
+      else if (k === 'great') greatTurn(u, cv);
+      else milTurn(u, cv);
+    });
+  }
+
+  /* ---------- barbarians ---------- */
+  function barbTurn(cv) {
+    var s = S();
+    Engine.unitsOf(cv.id).slice().forEach(function (u) {
+      if (!Engine.unitById(u.id)) return;
+      u.age = (u.age || 0) + 1;
+      if (u.age > 40) { Engine.removeUnit(u); return; }
+      var tgt = u.raid && Engine.cityById(u.raid);
+      if (Engine.isShip(u)) {
+        var cargo = Engine.cargoOf(u);
+        if (!cargo.length) { if (u.age > 6) Engine.removeUnit(u); else tryAdjacentAttack(u, 0.5); return; }
+        if (!tgt) { Engine.removeUnit(u); return; }
+        var spot = landingSite(tgt, cv.id);
+        if (spot && Engine.dist(u.x, u.y, spot[0], spot[1]) === 1) return;   // cargo lands this turn
+        if (spot) { u.path = waterNear(u, spot); if (u.path) Engine.followPath(u); }
+        else Engine.removeUnit(u);
+        return;
+      }
+      if (u.on) {
+        var sp = tgt && landingSite(tgt, cv.id);
+        if (sp && Engine.dist(u.x, u.y, sp[0], sp[1]) === 1) Engine.step(u, sp[0], sp[1]);
+        return;
+      }
+      var comp = compOf(u.x, u.y);
+      if (!tgt || compOf(tgt.x, tgt.y) !== comp) {
+        tgt = null; var bd = 13;
+        s.cities.forEach(function (c) { var d = Engine.dist(c.x, c.y, u.x, u.y); if (d < bd && compOf(c.x, c.y) === comp) { bd = d; tgt = c; } });
+        u.raid = tgt ? tgt.id : 0;
+      }
+      if (tryAdjacentAttack(u, 0.5) && (!Engine.unitById(u.id) || u.mv <= 0)) return;
+      if (!tgt) { if (u.age > 15) Engine.removeUnit(u); return; }
+      if (Engine.dist(u.x, u.y, tgt.x, tgt.y) === 1) {
+        var o = Engine.odds(u, tgt.x, tgt.y);
+        if (o >= 0.25 || Math.random() < 0.35) Engine.step(u, tgt.x, tgt.y); else u.fort = 1;
+        return;
+      }
+      u.path = Engine.findPath(u, tgt.x, tgt.y, 3000);
+      if (u.path && u.path.length > 1) { u.path = u.path.slice(0, -1); Engine.followPath(u); }
+    });
+  }
+
+  return { takeTurn: takeTurn, barbTurn: barbTurn, considerTrade: considerTrade, resValue: resValue, pickResSwap: pickResSwap, considerAlliance: considerAlliance,
+    considerTribute: considerTribute, tributeRefused: tributeRefused, pickSwap: pickSwap, GOV_RANK: GOV_RANK, workerTurn: workerTurn, chooseBuild: chooseBuild, chooseTech: chooseTech, considerPeace: considerPeace, bestUnit: bestUnit };
+})();
