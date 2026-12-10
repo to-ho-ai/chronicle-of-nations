@@ -106,6 +106,58 @@ var RULES = {
   },
   NW_COUNT: { small: 3, standard: 5, large: 7, huge: 9, gigantic: 11 }, NW_EARTH: { small: 9, large: 15 },
   NW_FIND: { first: 60, perEra: 25, later: 15 },
+  /* Religion. Faith comes from temples, cathedrals, religious wonders, natural wonders inside your borders and holy cities.
+     pantheon = faith for a pantheon belief (one nation per pantheon). prophet = faith for the first Great Prophet; each
+     later one costs `growth` times more. At most `maxFor(nations)` religions can be founded. Each turn every city that
+     follows a religion presses it on cities within `range` tiles (holy cities press harder, trade routes too); pressure
+     fades by `decay` a turn, and a city converts when a religion's pressure passes `convert` and beats its current one. */
+  RELIGION: {
+    pantheon: 25, prophet: 60, growth: 1.5, missionary: 45, missionaryEra: 15, range: 10, holyPress: 3, routePress: 2,
+    festival: 200, festivalEra: 50, festivalTurns: 5, festivalEvery: 30,
+    decay: 0.92, convert: 25, spreadMissionary: 90, spreadProphet: 170, holyFaith: 2, nwFaith: 1,
+    maxFor: function (n) { return Math.max(2, Math.min(8, Math.floor(n / 2) + 1)); },
+    NAMES: [
+      { name: 'Buddhism', glyph: 'wheel', color: '#e3a13b' }, { name: 'Christianity', glyph: 'cross', color: '#5b8fd9' },
+      { name: 'Hinduism', glyph: 'lotus', color: '#e06c8a' }, { name: 'Islam', glyph: 'crescent', color: '#3fa86a' },
+      { name: 'Judaism', glyph: 'star', color: '#6d7fd8' }, { name: 'Shinto', glyph: 'torii', color: '#d24b3e' },
+      { name: 'Taoism', glyph: 'taiji', color: '#9a9a9a' }, { name: 'Zoroastrianism', glyph: 'flame', color: '#e07a2e' }
+    ],
+    /* the faith a computer nation would most like to found, if it is still free */
+    PREFER: { Romans: 'Christianity', English: 'Christianity', French: 'Christianity', Spanish: 'Christianity', Germans: 'Christianity', Russians: 'Christianity',
+              Americans: 'Christianity', Ethiopians: 'Christianity', Arabs: 'Islam', Ottomans: 'Islam', Malians: 'Islam', Persians: 'Zoroastrianism',
+              Indians: 'Hinduism', Chinese: 'Taoism', Japanese: 'Shinto', Koreans: 'Buddhism', Mongols: 'Buddhism' },
+    PANTHEONS: {
+      sun:        { name: 'Sun God',              desc: '+1 food in every city.', fx: { cityF: 1 } },
+      craftsmen:  { name: 'God of Craftsmen',     desc: '+1 shield in every city.', fx: { cityP: 1 } },
+      sea:        { name: 'God of the Sea',       desc: '+1 food and +1 shield in coastal cities.', fx: { coastF: 1, coastP: 1 } },
+      war:        { name: 'God of War',           desc: 'Earn 4 faith for every enemy unit your units defeat.', fx: { warFaith: 4 } },
+      messenger:  { name: 'Messenger of the Gods', desc: '+1 trade in every city.', fx: { cityT: 1 } },
+      oral:       { name: 'Oral Tradition',       desc: '+1 culture in every city.', fx: { cityCul: 1 } },
+      festivals:  { name: 'Goddess of Festivals', desc: 'One more content citizen in every city.', fx: { content: 1 } },
+      peaks:      { name: 'Sacred Peaks',         desc: '+2 faith from each natural wonder in your borders, +1 from each city beside mountains.', fx: { nwFaith: 2, peakFaith: 1 } },
+      monuments:  { name: 'Monument to the Gods', desc: '+15% production on wonders.', fx: { wonderProd: 0.15 } },
+      ancestors:  { name: 'Ancestor Worship',     desc: '+1 faith from every Temple.', fx: { templeFaith: 1 } }
+    },
+    /* founder beliefs: only the founding nation benefits, by how far its religion has spread */
+    FOUNDER: {
+      tithe:      { name: 'Tithe',                desc: '+1 gold for every city that follows your religion.' },
+      pilgrimage: { name: 'Pilgrimage',           desc: '+2 faith for every foreign city that follows your religion.' },
+      interfaith: { name: 'Interfaith Dialogue',  desc: '+2 science for every foreign city that follows your religion.' },
+      worldchurch:{ name: 'World Church',         desc: '+1 culture for every city that follows your religion.' },
+      holyland:   { name: 'Holy Land',            desc: '+1 faith for every city that follows your religion.' },
+      papal:      { name: 'Papal Primacy',        desc: 'Your influence with city-states that follow your religion never slips below 20.' }
+    },
+    /* follower beliefs: every city that follows the religion benefits, whoever owns it */
+    FOLLOWER: {
+      feed:       { name: 'Feed the World',       desc: '+2 food in each city following this religion.' },
+      guruship:   { name: 'Guruship',             desc: '+2 shields in each city following this religion.' },
+      zakat:      { name: 'Charitable Giving',    desc: '+2 gold in each city following this religion.' },
+      monastic:   { name: 'Monasteries',          desc: '+2 science in each city following this religion.' },
+      choral:     { name: 'Choral Music',         desc: '+2 culture in each city following this religion.' },
+      ascetic:    { name: 'Asceticism',           desc: 'One more content citizen in each city following this religion.' },
+      holywar:    { name: 'Holy Warriors',        desc: 'Land units built in cities following this religion are veterans.' }
+    }
+  },
   /* Random events: chance per nation per turn by setting. Disasters, good fortune and a few choices. */
   EVENTS: { chance: { few: 1 / 55, normal: 1 / 28, many: 1 / 15 }, start: 15 },
   CITY_STATES: [
@@ -315,6 +367,8 @@ var RULES = {
     explorer:   { name: 'Explorer',     tech: 'seafaring',    cost: 20,  a: 0,  d: 1,  m: 3,  kind: 'explorer', art: 'early_explorer', allTerrain: 1 },
     /* Great People are born, never built */
     gscientist: { name: 'Great Scientist', tech: 'nobuild', cost: 0, a: 0, d: 1, m: 1, kind: 'great', art: 'emissary', gp: 'science' },
+    gprophet:   { name: 'Great Prophet',   tech: 'nobuild', cost: 0, a: 0, d: 1, m: 1, kind: 'great', art: 'leader', gp: 'faith' },
+    missionary: { name: 'Missionary',      tech: 'nobuild', cost: 0, a: 0, d: 1, m: 2, kind: 'missionary', art: 'migrants' },
     gartist:    { name: 'Great Artist',    tech: 'nobuild', cost: 0, a: 0, d: 1, m: 1, kind: 'great', art: 'operative', gp: 'culture' },
     gmerchant:  { name: 'Great Merchant',  tech: 'nobuild', cost: 0, a: 0, d: 1, m: 2, kind: 'great', art: 'explorer', gp: 'gold' },
     gengineer:  { name: 'Great Engineer',  tech: 'nobuild', cost: 0, a: 0, d: 1, m: 1, kind: 'great', art: 'migrants', gp: 'production' },
@@ -400,14 +454,14 @@ var RULES = {
     barracks:    { name: 'Barracks',       tech: null,             cost: 30,  up: 1, vet: 'land', desc: 'New land units start as veterans (+50% strength).' },
     granary:     { name: 'Granary',        tech: 'pottery',        cost: 40,  up: 1, granary: 1, desc: 'Keeps half the food store when the city grows.' },
     walls:       { name: 'City Walls',     tech: 'masonry',        cost: 40,  up: 0, def: 2, desc: 'Doubles defence against land attacks.' },
-    temple:      { name: 'Temple', cult: 1,         tech: 'ceremonial',     cost: 30,  up: 1, calm: 2, desc: 'Makes 2 unhappy citizens content.' },
+    temple:      { name: 'Temple', cult: 1, faith: 1,         tech: 'ceremonial',     cost: 30,  up: 1, calm: 2, desc: 'Makes 2 unhappy citizens content.' },
     library:     { name: 'Library', cult: 1,        tech: 'writing',        cost: 60,  up: 1, sm: 0.5, desc: '+50% science.' },
     market:      { name: 'Marketplace',    tech: 'currency',       cost: 60,  up: 0, gm: 0.5, lm: 0.5, desc: '+50% gold and luxuries.' },
     courthouse:  { name: 'Courthouse', cult: 1,     tech: 'codeoflaws',     cost: 50,  up: 1, calm: 1, desc: 'Makes 1 unhappy citizen content.' },
     harbour:     { name: 'Harbour',        tech: 'seafaring',      cost: 60,  up: 1, coastal: 1, oceanFood: 1, desc: '+1 food on ocean tiles. Coastal cities only.' },
     amphitheatre:{ name: 'Amphitheatre', cult: 2,   tech: 'construction',   cost: 70,  up: 3, calm: 3, desc: 'Makes 3 unhappy citizens content.' },
     aqueduct:    { name: 'Aqueduct',       tech: 'construction',   cost: 60,  up: 1, cap: 16, desc: 'Lets the city grow past size 8.' },
-    cathedral:   { name: 'Cathedral', cult: 3,      tech: 'monotheism',     cost: 100, up: 2, calm: 3, desc: 'Makes 3 unhappy citizens content.' },
+    cathedral:   { name: 'Cathedral', cult: 3, faith: 2,      tech: 'monotheism',     cost: 100, up: 2, calm: 3, desc: 'Makes 3 unhappy citizens content.' },
     university:  { name: 'University', cult: 2,     tech: 'university',     cost: 120, up: 2, sm: 0.5, req: 'library', desc: '+50% science.' },
     bank:        { name: 'Bank',           tech: 'banking',        cost: 90,  up: 1, gm: 0.3, lm: 0.3, req: 'market', desc: '+30% gold and luxuries.' },
     coastalfort: { name: 'Coastal Fortress', tech: 'metallurgy',   cost: 60,  up: 1, coastal: 1, defSea: 2, desc: 'Doubles defence against ships. Coastal cities only.' },
@@ -440,16 +494,16 @@ var RULES = {
     lighthouse:  { name: 'Lighthouse', cult: 2,             tech: 'mapmaking',     cost: 180, wonder: 1, desc: 'Your ships get +1 move and start as veterans.' },
     greatwall:   { name: 'Great Wall', cult: 2,             tech: 'construction',  cost: 220, wonder: 1, desc: 'Counts as City Walls in all your cities until you learn Metallurgy.' },
     greatlib:    { name: 'Great Library', cult: 4,          tech: 'literacy',      cost: 220, wonder: 1, desc: 'You learn any technology already known to two nations you have met.' },
-    artemis:     { name: 'Temple of Artemis', cult: 5,      tech: 'mysticism',     cost: 200, wonder: 1, desc: 'Temples calm 2 more citizens in all your cities.' },
+    artemis:     { name: 'Temple of Artemis', cult: 5, faith: 3,      tech: 'mysticism',     cost: 200, wonder: 1, desc: 'Temples calm 2 more citizens in all your cities.' },
     marcopolo:   { name: "Marco Polo's Embassy", cult: 3,   tech: 'trade',         cost: 200, wonder: 1, desc: 'You make contact with every nation in the world.' },
     observatory: { name: "Copernicus' Observatory", cult: 3, tech: 'astronomy',    cost: 260, wonder: 1, sm: 1, desc: '+100% science in this city.' },
     suntzu:      { name: "Sun Tzu's War Academy", cult: 2,  tech: 'feudalism',     cost: 260, wonder: 1, desc: 'New land units in all your cities start as veterans.' },
     kingrichard: { name: "King Richard's Crusade", cult: 2, tech: 'engineering',   cost: 260, wonder: 1, pm: 0.5, desc: '+50% production in this city.' },
-    michelangelo:{ name: "Michelangelo's Chapel", cult: 6,  tech: 'monotheism',    cost: 300, wonder: 1, desc: 'Counts as a Cathedral in every city you own.' },
+    michelangelo:{ name: "Michelangelo's Chapel", cult: 6, faith: 3,  tech: 'monotheism',    cost: 300, wonder: 1, desc: 'Counts as a Cathedral in every city you own.' },
     magellan:    { name: "Magellan's Expedition", cult: 2,  tech: 'navigation',    cost: 300, wonder: 1, desc: 'Your ships get +2 moves.' },
     leonardo:    { name: "Leonardo's Workshop", cult: 3,    tech: 'invention',     cost: 350, wonder: 1, desc: 'Each turn one of your obsolete units is upgraded for free.' },
     shakespeare: { name: "Shakespeare's Theatre", cult: 6,  tech: 'sanitation',    cost: 300, wonder: 1, desc: 'No unhappy citizens in this city.' },
-    bach:        { name: "J.S. Bach's Cathedral", cult: 6,  tech: 'theology',      cost: 380, wonder: 1, desc: 'Two unhappy citizens become content in every city you own.' },
+    bach:        { name: "J.S. Bach's Cathedral", cult: 6, faith: 3,  tech: 'theology',      cost: 380, wonder: 1, desc: 'Two unhappy citizens become content in every city you own.' },
     newton:      { name: "Isaac Newton's College", cult: 4, tech: 'theoryofgravity', cost: 380, wonder: 1, sm: 1, desc: '+100% science in this city.' },
     smith:       { name: "A. Smith's Trading Co.", cult: 3, tech: 'economics',     cost: 400, wonder: 1, desc: 'Pays the upkeep of every building that costs 1 gold.' },
     darwin:      { name: "Darwin's Voyage", cult: 3,        tech: 'railroad',      cost: 400, wonder: 1, desc: 'Two free technologies at once.' },
@@ -464,7 +518,7 @@ var RULES = {
 
     /* unique buildings */
     forum:       { name: 'Forum',              civ: 'Romans',      replaces: 'market',       tech: 'currency',     cost: 60,  up: 0, gm: 0.5, lm: 0.5, calm: 1, desc: 'Marketplace that also makes 1 citizen content.' },
-    burialtomb:  { name: 'Burial Tomb',        civ: 'Egyptians',   replaces: 'temple',       tech: 'ceremonial',   cost: 30,  up: 0, calm: 3, desc: 'Temple that calms 3 citizens and costs no upkeep.' },
+    burialtomb:  { name: 'Burial Tomb',        civ: 'Egyptians',   replaces: 'temple', faith: 1, tech: 'ceremonial',   cost: 30,  up: 0, calm: 3, desc: 'Temple that calms 3 citizens and costs no upkeep.' },
     academy:     { name: 'Imperial Academy',   civ: 'Chinese',     replaces: 'library',      tech: 'writing',      cost: 60,  up: 1, sm: 0.75, desc: 'Library with +75% science.' },
     satrapcourt: { name: "Satrap's Court",     civ: 'Persians',    replaces: 'courthouse',   tech: 'codeoflaws',   cost: 50,  up: 1, calm: 2, gm: 0.25, desc: 'Courthouse that calms 2 citizens and adds 25% gold.' },
     tradingpost: { name: 'Trading Post',       civ: 'Malians',     replaces: 'market',       tech: 'currency',     cost: 60,  up: 0, gm: 0.75, lm: 0.5, desc: 'Marketplace with +75% gold.' },
@@ -473,7 +527,7 @@ var RULES = {
     floatinggardens: { name: 'Floating Gardens', civ: 'Aztecs',    replaces: 'granary',      tech: 'pottery',      cost: 40,  up: 1, granary: 1, food: 2, desc: 'Granary that adds 2 food.' },
     odeon:       { name: 'Odeon',              civ: 'Greeks',      replaces: 'amphitheatre', tech: 'construction', cost: 70,  up: 1, calm: 4, desc: 'Amphitheatre that calms 4 citizens for 1 gold.' },
     ordu:        { name: 'Ordu',               civ: 'Mongols',     replaces: 'barracks',     tech: null,           cost: 30,  up: 1, vet: 'land', desc: 'Barracks. Mongol horsemen already ride faster.' },
-    meadhall:    { name: 'Mead Hall',          civ: 'Vikings',     replaces: 'temple',       tech: 'ceremonial',   cost: 30,  up: 1, calm: 3, desc: 'Temple that calms 3 citizens.' },
+    meadhall:    { name: 'Mead Hall',          civ: 'Vikings',     replaces: 'temple', faith: 1, tech: 'ceremonial',   cost: 30,  up: 1, calm: 3, desc: 'Temple that calms 3 citizens.' },
     ikanda:      { name: 'Ikanda',             civ: 'Zulus',       replaces: 'barracks',     tech: null,           cost: 20,  up: 0, vet: 'land', desc: 'Barracks that is cheaper and free to run.' },
     bazaar:      { name: 'Grand Bazaar',       civ: 'Ottomans',    replaces: 'market',       tech: 'currency',     cost: 60,  up: 0, gm: 0.5, lm: 1, desc: 'Marketplace that doubles luxuries.' },
     kremlin:     { name: 'Kremlin',            civ: 'Russians',    replaces: 'walls',        tech: 'masonry',      cost: 40,  up: 0, def: 3, desc: 'City Walls that triple defence.' },
@@ -481,12 +535,12 @@ var RULES = {
     madrasa:     { name: 'Madrasa',            civ: 'Arabs',       replaces: 'university',   tech: 'university',   cost: 120, up: 2, sm: 0.5, calm: 1, req: 'library', desc: 'University that also calms 1 citizen.' },
     salon:       { name: 'Salon',              civ: 'French',      replaces: 'amphitheatre', tech: 'construction', cost: 70,  up: 2, calm: 3, lm: 0.5, desc: 'Amphitheatre that adds 50% luxuries.' },
     hanse:       { name: 'Hanse',              civ: 'Germans',     replaces: 'bank',         tech: 'banking',      cost: 90,  up: 1, gm: 0.3, lm: 0.3, pm: 0.15, req: 'market', desc: 'Bank that adds 15% production.' },
-    mission:     { name: 'Mission',            civ: 'Spanish',     replaces: 'temple',       tech: 'ceremonial',   cost: 30,  up: 1, calm: 2, gm: 0.15, desc: 'Temple that adds 15% gold.' },
+    mission:     { name: 'Mission',            civ: 'Spanish',     replaces: 'temple', faith: 1, tech: 'ceremonial',   cost: 30,  up: 1, calm: 2, gm: 0.15, desc: 'Temple that adds 15% gold.' },
     stepwell:    { name: 'Stepwell',           civ: 'Indians',     replaces: 'aqueduct',     tech: 'construction', cost: 60,  up: 1, cap: 16, food: 1, desc: 'Aqueduct that adds 1 food.' },
     seowon:      { name: 'Seowon',             civ: 'Koreans',     replaces: 'university',   tech: 'university',   cost: 120, up: 2, sm: 0.75, req: 'library', desc: 'University with +75% science.' },
     royallib:    { name: 'Royal Library',      civ: 'Babylonians', replaces: 'library',      tech: 'writing',      cost: 60,  up: 1, sm: 0.75, desc: 'Library with +75% science.' },
     assembly:    { name: 'Assembly Plant',     civ: 'Americans',   replaces: 'factory',      tech: 'industrialization', cost: 140, up: 3, pm: 0.75, pollutes: 1, desc: 'Factory with +75% production.' },
-    stele:       { name: 'Stele',              civ: 'Ethiopians',  replaces: 'temple',       tech: 'ceremonial',   cost: 30,  up: 1, calm: 2, sm: 0.1, desc: 'Temple that adds 10% science.' }
+    stele:       { name: 'Stele',              civ: 'Ethiopians',  replaces: 'temple', faith: 1, tech: 'ceremonial',   cost: 30,  up: 1, calm: 2, sm: 0.1, desc: 'Temple that adds 10% science.' }
   },
 
   /* Nations. style = city art; fx = unique ability effects understood by the engine. */

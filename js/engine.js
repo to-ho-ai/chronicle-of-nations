@@ -28,7 +28,7 @@ var Engine = (function () {
       return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
     };
   }
-  var CHRON = { nwfound: 1, liberated: 1, disaster: 1, wonder: 1, captured: 1, razed: 1, elim: 1, war: 1, peace: 1, alliance: 1, flip: 1, unvote: 1, warming: 1, space: 1, golden: 1, great: 1, gov: 1 };
+  var CHRON = { religion: 1, nwfound: 1, liberated: 1, disaster: 1, wonder: 1, captured: 1, razed: 1, elim: 1, war: 1, peace: 1, alliance: 1, flip: 1, unvote: 1, warming: 1, space: 1, golden: 1, great: 1, gov: 1 };
   function emit(e) {
     e.turn = S.turn;
     S.log.push(e); if (S.log.length > 150) S.log.shift();
@@ -86,6 +86,7 @@ var Engine = (function () {
     var o = {}; fxMerge(o, fxBase(cv));
     for (var i = 0; i < S.civs.length; i++) { var cs = S.civs[i]; if (cs.cs && cs.alive && cs.csAlly === cid) fxMerge(o, R.CITY_STATES[cs.cs.t].fx || {}); }
     polList(cv).forEach(function (id) { fxMerge(o, R.POLICIES[id].fx); });
+    if (cv.pantheon && R.RELIGION.PANTHEONS[cv.pantheon]) fxMerge(o, R.RELIGION.PANTHEONS[cv.pantheon].fx);
     fxCache[cid] = { S: S, g: S.fxGen || 0, v: o };
     return o;
   }
@@ -93,6 +94,194 @@ var Engine = (function () {
   /* the policy cards a nation has in play */
   function polList(cv) { var out = []; if (cv.pol) for (var k in cv.pol) (cv.pol[k] || []).forEach(function (id) { if (R.POLICIES && R.POLICIES[id]) out.push(id); }); return out; }
   /* natural wonders inside a city's borders add their culture to it */
+  /* ---------- religion ----------
+     S.rels[i] = { id, name, glyph, color, founder, holy (city id), fb (founder belief), fl: [follower beliefs], n, nf }.
+     Each city has c.rel (the religion it follows, or none) and c.fp = { religion: pressure }. */
+  var RL = R.RELIGION;
+  function relB(c, b) { if (c.rel == null || !S.rels) return false; var r = S.rels[c.rel]; return !!r && r.fl.indexOf(b) >= 0; }
+  function relMax() { return Math.min(RL.maxFor(S.civs.filter(function (o) { return isNation(o); }).length), RL.NAMES.length, Object.keys(RL.FOUNDER).length, Object.keys(RL.FOLLOWER).length); }
+  function faithYield(c) {
+    var cv = civ(c.civ); if (!isNation(cv)) return 0;
+    var f = bSum(c, 'faith'), F = fx(c.civ);
+    if (F.templeFaith && hasB(c, 'temple')) f += F.templeFaith;
+    if ((S.rels || []).some(function (r) { return r.holy === c.id; })) f += RL.holyFaith;
+    var nwf = 0; (S.nws || []).forEach(function (w) { if (tile(w.x, w.y).own === c.id) nwf += RL.nwFaith + (F.nwFaith || 0); }); f += nwf;
+    if (F.peakFaith && DIR8.some(function (d) { var X = c.x + d[0], Y = c.y + d[1]; return inb(X, Y) && tile(X, Y).t === 'mountains'; })) f += F.peakFaith;
+    return f;
+  }
+  function prophetCost(cv) { return Math.round(RL.prophet * Math.pow(RL.growth, cv.prophets || 0)); }
+  function missionaryCost(cv) { return RL.missionary + RL.missionaryEra * eraOf(cv); }
+  function freePantheons() { return Object.keys(RL.PANTHEONS).filter(function (k) { return S.panTaken[k] == null; }); }
+  function freeNames() { return RL.NAMES.filter(function (n) { return !S.rels.some(function (r) { return r.name === n.name; }); }); }
+  function freeBeliefs(kind) { var all = RL[kind === 'fb' ? 'FOUNDER' : 'FOLLOWER']; return Object.keys(all).filter(function (k) { return !S.rels.some(function (r) { return kind === 'fb' ? r.fb === k : r.fl.indexOf(k) >= 0; }); }); }
+  /* a pantheon to pick, or a Great Prophet born, as faith piles up */
+  function faithMilestones(cv) {
+    if (!cv.pantheon && cv.faith >= RL.pantheon && freePantheons().length) {
+      if (!cv.human) AI.choosePantheon(cv);
+      else if (!cv.panAsk) { cv.panAsk = S.turn; emit({ type: 'pantheon', civ: cv.id, quiet: true, text: 'Your people are ready to adopt a pantheon.' }); }
+    }
+    var cost = prophetCost(cv);
+    if (cv.faith >= cost && (cv.rel != null ? S.rels[cv.rel].founder === cv.id : S.rels.length < relMax())) {
+      var cs = citiesOf(cv.id); if (!cs.length) return;
+      var home = cs.slice().sort(function (a, b) { return faithYield(b) - faithYield(a) || b.size - a.size; })[0];
+      cv.faith -= cost; cv.prophets = (cv.prophets || 0) + 1;
+      var u = addUnit(cv.id, 'gprophet', home.x, home.y); u.home = home.id;
+      emit({ type: 'great', civ: cv.id, unit: u.id, x: home.x, y: home.y, city: home.id, quiet: !cv.human, text: 'A Great Prophet has appeared in ' + home.name + '!' + (cv.rel == null ? ' Bring them to one of your cities to found a religion.' : '') });
+    }
+  }
+  function choosePantheon(cid, k) {
+    var cv = civ(cid), P = RL.PANTHEONS[k];
+    if (!P) return { err: 'No such belief.' };
+    if (cv.pantheon) return { err: 'You already have a pantheon.' };
+    if (S.panTaken[k] != null) return { err: P.name + ' is already worshipped by the ' + civ(S.panTaken[k]).name + '.' };
+    if ((cv.faith || 0) < RL.pantheon) return { err: 'You need ' + RL.pantheon + ' faith.' };
+    cv.faith -= RL.pantheon; cv.pantheon = k; S.panTaken[k] = cid; fxChanged();
+    emit({ type: 'pantheonfound', civ: cid, quiet: !cv.human, text: Nm(cv) + ' adopted a pantheon: ' + P.name + '.', you: 'Your people adopt a pantheon: ' + P.name + '. ' + P.desc });
+    return { ok: true };
+  }
+  /* founding needs a Great Prophet standing in one of your cities */
+  function canFoundReligion(u) {
+    var cv = civ(u.civ), c = cityAt(u.x, u.y);
+    if (U[u.type].gp !== 'faith') return 'Only a Great Prophet can found a religion.';
+    if (cv.rel != null) return 'Your people already have a religion.';
+    if (S.rels.length >= relMax()) return 'The world has all the religions it will have.';
+    if (!c || c.civ !== u.civ) return 'The prophet must be in one of your cities.';
+    if (S.rels.some(function (r) { return r.holy === c.id; })) return c.name + ' is already a holy city.';
+    return null;
+  }
+  function foundReligion(u, o) {
+    var why = canFoundReligion(u); if (why) return { err: why };
+    var cv = civ(u.civ), c = cityAt(u.x, u.y);
+    var tpl = RL.NAMES.filter(function (n) { return n.name === o.name; })[0];
+    var name = String(o.custom || o.name || '').trim().slice(0, 28);
+    if (!name) return { err: 'Give your religion a name.' };
+    if (S.rels.some(function (r) { return r.name.toLowerCase() === name.toLowerCase(); })) return { err: name + ' has already been founded.' };
+    if (freeBeliefs('fb').indexOf(o.fb) < 0) return { err: 'Choose a founder belief no one else has.' };
+    if (freeBeliefs('fl').indexOf(o.fl) < 0) return { err: 'Choose a follower belief no one else has.' };
+    var look = tpl || RL.NAMES[(o.look != null ? o.look : S.rels.length) % RL.NAMES.length];
+    var r = { id: S.rels.length, name: name, glyph: look.glyph, color: look.color, founder: cv.id, holy: c.id, fb: o.fb, fl: [o.fl], at: S.turn, n: 1, nf: 0 };
+    S.rels.push(r); cv.rel = r.id;
+    c.rel = r.id; c.fp = {}; c.fp[r.id] = 100;
+    removeUnit(u);
+    emit({ type: 'religion', civ: cv.id, x: c.x, y: c.y, city: c.id, rel: r.id, text: Nm(cv) + ' founded ' + name + ' in ' + c.name + '.', you: 'You have founded ' + name + '! ' + c.name + ' is its holy city.' });
+    return { ok: true, rel: r.id };
+  }
+  function canEnhance(u) {
+    var cv = civ(u.civ), r = cv.rel != null ? S.rels[cv.rel] : null;
+    if (U[u.type].gp !== 'faith') return 'Only a Great Prophet can do that.';
+    if (!r || r.founder !== cv.id) return 'You have not founded a religion.';
+    if (r.fl.length >= 2) return r.name + ' already has all its beliefs.';
+    return null;
+  }
+  function enhanceReligion(u, b) {
+    var why = canEnhance(u); if (why) return { err: why };
+    if (freeBeliefs('fl').indexOf(b) < 0) return { err: 'Choose a follower belief no one else has.' };
+    var cv = civ(u.civ), r = S.rels[cv.rel]; r.fl.push(b); removeUnit(u);
+    emit({ type: 'religion', civ: cv.id, rel: r.id, quiet: !cv.human, text: r.name + ' now teaches ' + RL.FOLLOWER[b].name + '.', you: r.name + ' now teaches ' + RL.FOLLOWER[b].name + '.' });
+    return { ok: true };
+  }
+  /* which religion a unit carries: a missionary its own, a prophet its nation's */
+  function unitRel(u) { var k = U[u.type]; if (k.kind === 'missionary') return u.rel; if (k.gp === 'faith') return civ(u.civ).rel; return null; }
+  /* cities this unit can preach to: the city it stands in (if its own) or any city next to it not at war */
+  function spreadTargets(u) {
+    var r = unitRel(u); if (r == null || r === undefined) return [];
+    var out = [];
+    for (var k = -1; k < 8; k++) {
+      var X = k < 0 ? u.x : u.x + DIR8[k][0], Y = k < 0 ? u.y : u.y + DIR8[k][1];
+      if (!inb(X, Y)) continue; var c = cityAt(X, Y); if (!c || out.indexOf(c) >= 0) continue;
+      if (isBarb(c.civ) || atWar(u.civ, c.civ) || (k < 0 && c.civ !== u.civ)) continue;
+      if (c.rel === r || S.rels.some(function (q) { return q.holy === c.id && q.id !== r; })) continue;
+      out.push(c);
+    }
+    return out;
+  }
+  function spreadReligion(u, c) {
+    if (spreadTargets(u).indexOf(c) < 0) return { err: 'This unit cannot preach there.' };
+    var r = unitRel(u), prophet = U[u.type].gp === 'faith', cv = civ(u.civ);
+    c.fp = c.fp || {};
+    for (var k in c.fp) if (+k !== r) c.fp[k] *= 0.5;
+    c.fp[r] = (c.fp[r] || 0) + (prophet ? RL.spreadProphet : RL.spreadMissionary);
+    var was = c.rel;
+    if (c.fp[r] >= RL.convert && (c.rel == null || c.fp[r] > (c.fp[c.rel] || 0) * 1.25)) convertCity(c, r);
+    if (isNation(civ(c.civ)) && c.civ !== u.civ && (civ(c.civ).rel == null || civ(c.civ).rel !== r)) adjAtt(c.civ, u.civ, -4);   // not everyone welcomes foreign preachers
+    if (prophet) removeUnit(u); else { u.ch = (u.ch || 2) - 1; u.mv = 0; if (u.ch <= 0) removeUnit(u); }
+    return { ok: true, converted: c.rel === r && was !== r, name: S.rels[r].name };
+  }
+  /* a great religious festival: faith for a short golden age, once in a while */
+  function festivalCost(cv) { return RL.festival + RL.festivalEra * eraOf(cv); }
+  function canFestival(cid) {
+    var cv = civ(cid);
+    if (cv.golden > 0) return 'A golden age is already under way.';
+    if (S.turn - (cv.festAt == null ? -999 : cv.festAt) < RL.festivalEvery) return 'The next festival can be held in ' + (RL.festivalEvery - (S.turn - cv.festAt)) + ' turns.';
+    if ((cv.faith || 0) < festivalCost(cv)) return 'You need ' + festivalCost(cv) + ' faith.';
+    return null;
+  }
+  function holyFestival(cid) {
+    var why = canFestival(cid); if (why) return { err: why };
+    var cv = civ(cid); cv.faith -= festivalCost(cv); cv.festAt = S.turn; startGolden(cv, RL.festivalTurns);
+    return { ok: true };
+  }
+  /* temples, cathedrals and their like can be bought with faith instead of gold */
+  function faithBuyCost(c) {
+    var b = B[c.build]; if (!b || b.wonder || !b.faith) return 0;
+    return Math.max(1, Math.ceil((itemCost(c.build, c.civ) - c.shields) * 2));
+  }
+  function buyWithFaith(c) {
+    var cost = faithBuyCost(c), cv = civ(c.civ);
+    if (!cost) return { err: 'Only temples, cathedrals and the like can be bought with faith.' };
+    if ((cv.faith || 0) < cost) return { err: 'You need ' + cost + ' faith.' };
+    cv.faith -= cost; c.shields = itemCost(c.build, c.civ); c.bought = 1; return { ok: true };
+  }
+  function buyMissionary(c) {
+    var cv = civ(c.civ), cost = missionaryCost(cv);
+    if (c.rel == null) return { err: c.name + ' follows no religion to send out.' };
+    if ((cv.faith || 0) < cost) return { err: 'You need ' + cost + ' faith.' };
+    cv.faith -= cost;
+    var u = addUnit(c.civ, 'missionary', c.x, c.y); u.rel = c.rel; u.ch = 2; u.home = c.id;
+    return { ok: true, unit: u };
+  }
+  function convertCity(c, r) {
+    var was = c.rel; c.rel = r;
+    var R0 = S.rels[r], owner = civ(c.civ);
+    emit({ type: 'convert', civ: c.civ, other: R0.founder, rel: r, x: c.x, y: c.y, city: c.id, quiet: true,
+      text: c.name + ' now follows ' + R0.name + (was != null ? ' instead of ' + S.rels[was].name : '') + '.' });
+    if (isCS(c.civ)) csRefresh(owner);
+  }
+  function papalFloor(cs, cid) {
+    var c = csCity(cs); if (!c || c.rel == null) return 0;
+    var r = S.rels[c.rel]; return r.founder === cid && r.fb === 'papal' ? 20 : 0;
+  }
+  function religionTick() {
+    if (!S.rels || !S.rels.length) return;
+    var add = {};
+    function push(cid, r, v) { var a = add[cid] = add[cid] || {}; a[r] = (a[r] || 0) + v; }
+    var holyOf = {}; S.rels.forEach(function (r) { if (r.holy != null) holyOf[r.holy] = r.id; });
+    S.cities.forEach(function (a) {
+      if (a.rel == null) return;
+      var s = 1 + (holyOf[a.id] === a.rel ? RL.holyPress : 0) + Math.floor(a.size / 6);
+      for (var i = 0; i < S.cities.length; i++) {
+        var b = S.cities[i]; if (b === a) continue;
+        var d = dist(a.x, a.y, b.x, b.y); if (d > RL.range) continue;
+        push(b.id, a.rel, s * (d <= 5 ? 1 : 0.5));
+      }
+      (a.routes || []).forEach(function (id) { if (cmap[id]) push(id, a.rel, RL.routePress); });
+    });
+    S.rels.forEach(function (r) { r.n = 0; r.nf = 0; });
+    S.cities.forEach(function (c) {
+      c.fp = c.fp || {};
+      for (var k in c.fp) { c.fp[k] *= RL.decay; if (c.fp[k] < 0.5) delete c.fp[k]; }
+      var a = add[c.id]; if (a) for (var k2 in a) c.fp[k2] = (c.fp[k2] || 0) + a[k2];
+      if (c.rel != null) c.fp[c.rel] = (c.fp[c.rel] || 0) + 1;
+      if (holyOf[c.id] != null) { var h = holyOf[c.id]; c.fp[h] = Math.max(c.fp[h] || 0, 100); if (c.rel !== h) convertCity(c, h); }
+      else {
+        var best = null, bv = RL.convert;
+        for (var k3 in c.fp) if (c.fp[k3] > bv) { bv = c.fp[k3]; best = +k3; }
+        if (best != null && best !== c.rel && (c.rel == null || bv > (c.fp[c.rel] || 0) * 1.25)) convertCity(c, best);
+      }
+      if (c.rel != null) { var R1 = S.rels[c.rel]; R1.n++; if (c.civ !== R1.founder) R1.nf++; }
+    });
+  }
+
   /* ---------- policy cards ---------- */
   function polSlots(cv) { return R.POLICY_SLOTS[cv.gov || 'despotism'] || R.POLICY_SLOTS.despotism; }
   function polAvailable(cv) { return Object.keys(R.POLICIES).filter(function (id) { return knows(cv, R.POLICIES[id].tech); }); }
@@ -506,7 +695,7 @@ var Engine = (function () {
     var nStates = adv.cs != null && adv.cs !== 'auto' ? +adv.cs : earth ? R.CS.earthCount[earthSize(o.size)] : R.CS.count[o.size] || R.CS.count.standard;
     var csSpots = placeCityStates(nStates, earth ? earthSize(o.size) : null, starts, g);
     var avoid = starts.concat(csSpots);
-    S.nws = []; S.nwFirst = {};
+    S.nws = []; S.nwFirst = {}; S.rels = []; S.panTaken = {};
     if (adv.nw !== 'none') placeNaturalWonders(earth ? earthSize(o.size) : null, o.size, avoid, adv.nw);
     avoid = avoid.concat(S.nws);
     while (nv > 0 && tries++ < 3000) {
@@ -560,7 +749,7 @@ var Engine = (function () {
     });
     S = s;
     if (S.barb == null) { S.barb = S.civs.length; S.civs.push(barbCiv(S.barb)); }
-    S.nws = S.nws || []; S.nwFirst = S.nwFirst || {};
+    S.nws = S.nws || []; S.nwFirst = S.nwFirst || {}; S.rels = S.rels || []; S.panTaken = S.panTaken || {};
     S.camps = (S.camps || []).filter(function (i) { return S.tiles[i] && S.tiles[i].camp; });
     if (!S.landN) S.landN = S.tiles.filter(function (t) { return !T[t.t].water; }).length;
     S.civs.forEach(function (cv) { if (cv.cs) { cv.inf = cv.inf || {}; cv.tier = cv.tier || {}; if (cv.csAlly == null) cv.csAlly = -1; } });
@@ -641,6 +830,8 @@ var Engine = (function () {
     f += f0.cityF || 0; p += f0.cityP || 0; t += f0.cityT || 0;
     if ((f0.coastF || f0.coastP || f0.coastT) && coastal(c)) { f += f0.coastF || 0; p += f0.coastP || 0; t += f0.coastT || 0; }
     if (c.silt > S.turn) f += 2;                    // floodwaters left rich soil
+    if (relB(c, 'feed')) f += 2;
+    if (relB(c, 'guruship')) p += 2;
     if (c.drought > S.turn) f -= 2;
     f = Math.floor(f * (1 + bSum(c, 'foodPct')));
     if (hasWonder(c.civ, 'eiffel')) t += 2;
@@ -656,6 +847,8 @@ var Engine = (function () {
     var gm = 1 + bSum(c, 'gm') + (f0.goldMul || 0);
     var lm = 1 + bSum(c, 'lm') + (f0.luxMul || 0);
     sci = Math.floor(sci * sm); gold = Math.floor(gold * gm); lux = Math.floor(lux * lm);
+    if (relB(c, 'zakat')) gold += 2;
+    if (relB(c, 'monastic')) sci += 2;
     if (S.diff === 'hard' && !cv.human) { prod = Math.round(prod * 1.15); sci = Math.round(sci * 1.15); }
     var upkeep = 0, smith = hasWonder(c.civ, 'smith');
     bList(c).forEach(function (b) { var u0 = B[b].up || 0; if (!(smith && u0 === 1)) upkeep += u0; });
@@ -693,6 +886,7 @@ var Engine = (function () {
     if (hasWonder(c.civ, 'cancer')) calm += 1;
     var lx = nLux(c.civ); calm += lx;
     if (c.fest > S.turn) calm += 2;            // festival
+    if (relB(c, 'ascetic')) calm += 1;
     if (cv.omen > S.turn) calm += 1;           // a good omen
     var bc = Math.min(unhappy, calm); unhappy -= bc; content += bc;
     if (c.strain > S.turn && content > 0) { content--; unhappy++; }   // newcomers settling in
@@ -921,6 +1115,7 @@ var Engine = (function () {
         if (cat === 'land' && hasWonder(c.civ, 'suntzu')) u.vet = 1;
         if (cat === 'sea' && hasWonder(c.civ, 'lighthouse') && eraOf(cv) < 4) u.vet = 1;
         var fv = fx(c.civ); if ((cat === 'land' && fv.landVet) || (cat === 'sea' && fv.shipVet)) u.vet = 1;
+        if (cat === 'land' && relB(c, 'holywar')) u.vet = 1;
       }
       if (cv.human && c.rally && (c.rally[0] !== c.x || c.rally[1] !== c.y) && ut.kind !== 'ship' && ut.kind !== 'air') { u.path = findPath(u, c.rally[0], c.rally[1]); }
       if (ut.kind === 'settler') { c.size--; assign(c); }
@@ -1178,6 +1373,7 @@ var Engine = (function () {
     }
     res.hpLeft = res.win ? ah : dh;
     if (res.win) csKill(u.civ, d.civ, x, y); else csKill(d.civ, u.civ, from[0], from[1]);
+    var wk = res.win ? u.civ : d.civ, wf = fx(wk).warFaith; if (wf) civ(wk).faith = (civ(wk).faith || 0) + wf;
     var an = civ(u.civ).name, dn = civ(d.civ).name;
     emit({ type: 'combat', civ: u.civ, other: d.civ, win: res.win, x: x, y: y,
       text: res.win ? an + ' ' + U[u.type].name + ' defeated ' + dn + ' ' + U[d.type].name + '.'
@@ -1821,7 +2017,8 @@ var Engine = (function () {
         var id = +k, v = cs.inf[k];
         if (!civ(id) || !civ(id).alive) { delete cs.inf[k]; continue; }
         if (atWar(cs.id, id) || (S.turn + id) % (fx(id).infSlow ? 4 : 2)) continue;
-        if (v > 0) cs.inf[k] = v - 1; else if (v < 0) cs.inf[k] = v + 1;
+        var floor0 = papalFloor(cs, id);
+        if (v > floor0) cs.inf[k] = v - 1; else if (v < floor0) cs.inf[k] = v + 1;
       }
       if ((S.turn + cs.id) % 5 === 0) csCatchUp(cs);
       var q = cs.q;
@@ -2247,6 +2444,19 @@ var Engine = (function () {
       for (var li = 0; li < us0.length; li++) { var to = upgradeOf(us0[li]); if (to && !(isShip(us0[li]) && (U[to].cap || 0) < cargoOf(us0[li]).length)) { var fromN = U[us0[li].type].name; us0[li].type = to; us0[li].vet = 0; if (U[to].fuel) us0[li].fl = U[to].fuel; emit({ type: 'info', civ: cv.id, text: "Leonardo's Workshop upgraded " + fromN + ' to ' + U[to].name + '.', x: us0[li].x, y: us0[li].y, quiet: !cv.human }); break; } }
     }
     gold += csb.gold;      // mercantile city-states
+    if (!cv.cs) {
+      var fa = 0; cs.forEach(function (c) { fa += faithYield(c); });
+      var myr = cv.rel != null ? S.rels[cv.rel] : null;
+      if (myr && myr.founder === cv.id) {
+        if (myr.fb === 'tithe') gold += myr.n || 0;
+        if (myr.fb === 'pilgrimage') fa += 2 * (myr.nf || 0);
+        if (myr.fb === 'holyland') fa += myr.n || 0;
+        if (myr.fb === 'interfaith') sci += 2 * (myr.nf || 0);
+        if (myr.fb === 'worldchurch' && myr.n) { var cap1 = cs.filter(function (k) { return k.b.palace; })[0] || cs[0]; if (cap1) { cap1.cul = (cap1.cul || 0) + myr.n; cv.culture = (cv.culture || 0) + myr.n; } }
+      }
+      cv.faith = (cv.faith || 0) + fa; cv.lastFaith = fa;
+      faithMilestones(cv);
+    }
     var mil = S.units.filter(function (u) { return u.civ === cv.id; }).length;
     var free = cs.length * (govOf(cv).free + (fx(cv.id).unitFree || 0)) + 2;
     var unitCost = Math.max(0, mil - free);
@@ -2285,7 +2495,7 @@ var Engine = (function () {
 
   /* ---------- culture, borders, Great People, golden ages ---------- */
   function cultureYield(c) {
-    var v = bSum(c, 'cult') + (c.b.palace ? R.CULTURE.palace : 0) + (fx(c.civ).cityCul || 0) + nwCulture(c);
+    var v = bSum(c, 'cult') + (c.b.palace ? R.CULTURE.palace : 0) + (fx(c.civ).cityCul || 0) + nwCulture(c) + (relB(c, 'choral') ? 2 : 0);
     if (civ(c.civ).golden > 0) v = Math.round(v * 1.5);
     return v;
   }
@@ -2336,6 +2546,11 @@ var Engine = (function () {
     if (g === 'gold') out.push(c && c.civ !== u.civ && !atWar(u.civ, c.civ) ? 'mission' : 'fortune');
     if (g === 'production' && own && c.build && c.build !== 'wealth') out.push('hurry');
     if (g === 'war') { out.push('inspire'); if (own && !c.b.gpschool) out.push('school'); }
+    if (g === 'faith') {
+      if (!canFoundReligion(u)) out.push('found');
+      if (!canEnhance(u)) out.push('enhance');
+      if (spreadTargets(u).length) out.push('spread');
+    }
     out.push('golden');
     return out;
   }
@@ -2347,11 +2562,15 @@ var Engine = (function () {
     mission: ['Trade mission', 'A large sum of gold, and the hosts like you better.'],
     hurry: ['Hurry production', 'Finish what this city is building, wonders included.'],
     inspire: ['Inspire the troops', 'Your land units on and next to this tile become veterans and heal fully.'],
+    found: ['Found a religion', 'Found a new religion with this city as its holy city, and choose its beliefs.'],
+    enhance: ['Enhance religion', 'Add a second follower belief to your religion.'],
+    spread: ['Spread religion', 'Preach powerfully in this or a neighbouring city.'],
     school: ['Found a Military Academy', 'Every unit built in this city starts as a veteran.'],
     golden: ['Start a golden age', '+1 shield and +1 trade on productive tiles and +50% culture for ' + R.GOLDEN_TURNS + ' turns.']
   };
   function greatAct(u, act) {
     if (greatActs(u).indexOf(act) < 0) return { err: 'That cannot be done here.' };
+    if (act === 'found' || act === 'enhance' || act === 'spread') return { err: 'Choose the details first.' };
     var cv = civ(u.civ), c = cityAt(u.x, u.y), era = eraOf(cv), text;
     if (act === 'discover') {
       var opts = researchOptions(cv); if (!opts.length) return { err: 'There is nothing left to discover.' };
@@ -2503,6 +2722,7 @@ var Engine = (function () {
     fuel();
     S.civs.forEach(function (cv) { if (cv.alive && !cv.barb) civEndTurn(cv); });
     cityStates();
+    religionTick();
     nwScan();
     randomEvents();
     globalWarming();
@@ -2657,6 +2877,9 @@ var Engine = (function () {
     isCS: isCS, isNation: isNation, nm: nm, Nm: Nm, csCity: csCity, csInf: inf, csTier: csTier, csStatus: csStatus, csBonus: csBonus,
     giftValue: giftValue, giftGold: giftGold, giftUnitTo: giftUnitTo, giftUnit: giftUnit, unitGiftValue: unitGiftValue, questText: questText, liberate: liberate, addInf: addInf,
     campAt: campAt, campCap: campCap, nwCulture: nwCulture, resolveEvent: resolveEvent,
+    faithYield: faithYield, prophetCost: prophetCost, missionaryCost: missionaryCost, freePantheons: freePantheons, freeNames: freeNames, freeBeliefs: freeBeliefs,
+    choosePantheon: choosePantheon, canFoundReligion: canFoundReligion, foundReligion: foundReligion, canEnhance: canEnhance, enhanceReligion: enhanceReligion,
+    festivalCost: festivalCost, canFestival: canFestival, holyFestival: holyFestival, faithBuyCost: faithBuyCost, buyWithFaith: buyWithFaith, spreadTargets: spreadTargets, spreadReligion: spreadReligion, buyMissionary: buyMissionary, relMax: relMax, unitRel: unitRel, relB: relB,
     polSlots: polSlots, polAvailable: polAvailable, polCanChange: polCanChange, polWait: polWait, setPolicies: setPolicies, fx: fx, fxChanged: fxChanged, canBully: canBully, bully: bully, bullyPower: bullyPower, bullyTribute: bullyTribute
   };
 })();

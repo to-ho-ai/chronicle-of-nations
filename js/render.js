@@ -238,6 +238,25 @@ var Render = (function () {
     }
     cache[key] = c; return c;
   }
+  /* a religion's symbol, drawn in cream on a disc of its colour */
+  function relGlyph(glyph, color, size) {
+    var key = 'rg' + glyph + color + size; if (cache[key]) return cache[key];
+    var o = mk(size, size), c = o[0], x = o[1], k = size / 32;
+    x.scale(k, k);
+    x.fillStyle = shade(color, -0.25); circ(x, 16, 16, 15.5); x.fill();
+    x.fillStyle = color; circ(x, 16, 16, 13.5); x.fill();
+    x.strokeStyle = '#fbf3dd'; x.fillStyle = '#fbf3dd'; x.lineWidth = 2.4; x.lineCap = 'round'; x.lineJoin = 'round';
+    if (glyph === 'wheel') { circ(x, 16, 16, 7.5); x.stroke(); for (var i = 0; i < 8; i++) { var a = i * Math.PI / 4; line(x, 16, 16, 16 + Math.cos(a) * 9.5, 16 + Math.sin(a) * 9.5); } circ(x, 16, 16, 2); x.fill(); }
+    else if (glyph === 'cross') { x.lineWidth = 3.2; line(x, 16, 6, 16, 26); line(x, 10, 12, 22, 12); }
+    else if (glyph === 'lotus') { [[16, 9, 0], [10, 13, -0.6], [22, 13, 0.6]].forEach(function (p) { x.beginPath(); x.ellipse(p[0], p[1] + 3, 3.2, 7, p[2], 0, 7); x.fill(); }); x.fillRect(8, 21, 16, 2.4); }
+    else if (glyph === 'crescent') { circ(x, 15, 16, 9); x.fill(); x.fillStyle = color; circ(x, 18.5, 14.5, 7.6); x.fill(); x.fillStyle = '#fbf3dd'; star(x, 22.5, 13, 2.8, 1.2, 5); }
+    else if (glyph === 'star') { x.lineWidth = 2; poly(x, [16, 6.5, 24.5, 21, 7.5, 21]); x.stroke(); poly(x, [16, 25.5, 7.5, 11, 24.5, 11]); x.stroke(); }
+    else if (glyph === 'torii') { x.lineWidth = 2.8; line(x, 7, 10, 25, 10); line(x, 9, 14.5, 23, 14.5); line(x, 11.5, 10, 11.5, 25); line(x, 20.5, 10, 20.5, 25); }
+    else if (glyph === 'taiji') { circ(x, 16, 16, 9); x.fill(); x.fillStyle = shade(color, -0.45); x.beginPath(); x.arc(16, 16, 9, -Math.PI / 2, Math.PI / 2); x.arc(16, 20.5, 4.5, Math.PI / 2, -Math.PI / 2, true); x.arc(16, 11.5, 4.5, Math.PI / 2, -Math.PI / 2); x.fill(); circ(x, 16, 11.5, 1.4); x.fill(); x.fillStyle = '#fbf3dd'; circ(x, 16, 20.5, 1.4); x.fill(); }
+    else { x.beginPath(); x.moveTo(16, 6); x.quadraticCurveTo(25, 15, 21, 22); x.quadraticCurveTo(16, 27, 11, 22); x.quadraticCurveTo(8, 16, 13, 13); x.quadraticCurveTo(13, 18, 16, 18); x.quadraticCurveTo(14, 12, 16, 6); x.fill(); }
+    cache[key] = c; return c;
+  }
+  function star(x, cx, cy, ro, ri, n) { x.beginPath(); for (var i = 0; i < n * 2; i++) { var r = i % 2 ? ri : ro, a = -Math.PI / 2 + i * Math.PI / n; x.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r); } x.closePath(); x.fill(); }
   /* a city-state's emblem: anchor (maritime), coins (mercantile), lyre (cultured) or crossed swords (militaristic) */
   function csEmblem(type, color, size) {
     var key = 'cse' + type + color + size; if (cache[key]) return cache[key];
@@ -663,6 +682,12 @@ var Render = (function () {
     if (ut.kind === 'air') { plane(x, px, py, type, color); cache[key] = c; return c; }
     if (ut.kind === 'explorer') { figure(x, px, py, { color: color, helm: 'straw', arm: 'club' }); cache[key] = c; return c; }
     if (ut.kind === 'diplomat') { figure(x, px, py, { color: color, helm: ut.spy ? 'kepi' : 'great', arm: 'none' }); cache[key] = c; return c; }
+    if (ut.kind === 'missionary' || ut.gp === 'faith') {      // robed figure with a halo
+      figure(x, px, py, { color: color, helm: 'none', arm: 'none' });
+      x.strokeStyle = '#ffe08a'; x.lineWidth = 1.6; x.beginPath(); x.ellipse(px, py - 33, 6, 2.2, 0, 0, 7); x.stroke();
+      if (ut.gp === 'faith') { x.fillStyle = 'rgba(255,224,138,.25)'; circ(x, px, py - 24, 13); x.fill(); }
+      cache[key] = c; return c;
+    }
     if (ut.kind === 'great') {
       figure(x, px, py, { color: color, helm: { war: 'great', science: 'none', culture: 'plume', gold: 'tricorn', production: 'brodie' }[ut.gp] || 'none', arm: ut.gp === 'war' ? 'saber' : 'none' });
       x.fillStyle = '#f2c94c'; x.strokeStyle = '#6b4a10'; x.lineWidth = 0.8; var sx = px + 9, sy = py - 30;
@@ -1152,6 +1177,7 @@ var Render = (function () {
       ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.font = '800 8px "Alegreya Sans", system-ui, sans-serif'; ctx.fillText(c.size, X0 + 7, Y0 + 6.8);
       ctx.fillStyle = lum(cv.color) > 0.62 ? '#1d1a16' : '#fff'; ctx.textAlign = 'left'; ctx.font = '700 9.5px "Alegreya Sans", system-ui, sans-serif';
       ctx.fillText(label, X0 + 14.5, Y0 + 7);
+      if (c.rel != null && S.rels && S.rels[c.rel]) { var rr0 = S.rels[c.rel]; ctx.drawImage(relGlyph(rr0.glyph, rr0.color, 28), X0 + w - 3, Y0 - 1, 14, 14); }
       if (c.civ !== me) {   // whose city is it?
         ctx.font = '700 7px "Alegreya Sans", system-ui, sans-serif'; ctx.textAlign = 'center';
         var nn = cv.barb ? 'Barbarians' : cv.cs ? RULES.CS.TYPES[cv.cs.type].name + ' city-state' + (me >= 0 && S.civs[me] && S.civs[me].met[cv.id] ? ' \u00b7 ' + ({ ally: 'your ally', friend: 'friend', angry: 'angry', war: 'at war', neutral: 'neutral' })[E.csStatus(cv, me)] : '') : cv.name, nw = ctx.measureText(nn).width + 8;
@@ -1232,6 +1258,6 @@ var Render = (function () {
   }
 
   var api = { waitSince: 0, loadArt: loadArt, art: FC, setArt: function (on) { FC.on = !!on; }, draw: draw, pick: pick, worldOf: worldOf, animate: animate, boom: boom, floatText: floatText, busy: busy,
-    drawMini: drawMini, miniToWorld: miniToWorld, paintUnit: paintUnit, portrait: portrait, csEmblem: csEmblem, campSprite: campSprite, nwSprite: nwSprite, specialSprite: specialSprite, lum: lum, unitSprite: unitSprite, citySprite: citySprite };
+    drawMini: drawMini, miniToWorld: miniToWorld, paintUnit: paintUnit, portrait: portrait, csEmblem: csEmblem, relGlyph: relGlyph, campSprite: campSprite, nwSprite: nwSprite, specialSprite: specialSprite, lum: lum, unitSprite: unitSprite, citySprite: citySprite };
   return api;
 })();
