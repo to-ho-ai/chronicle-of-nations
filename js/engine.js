@@ -28,7 +28,7 @@ var Engine = (function () {
       return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
     };
   }
-  var CHRON = { nwfound: 1, liberated: 1, event: 1, wonder: 1, captured: 1, razed: 1, elim: 1, war: 1, peace: 1, alliance: 1, flip: 1, unvote: 1, warming: 1, space: 1, golden: 1, great: 1, gov: 1 };
+  var CHRON = { nwfound: 1, liberated: 1, disaster: 1, wonder: 1, captured: 1, razed: 1, elim: 1, war: 1, peace: 1, alliance: 1, flip: 1, unvote: 1, warming: 1, space: 1, golden: 1, great: 1, gov: 1 };
   function emit(e) {
     e.turn = S.turn;
     S.log.push(e); if (S.log.length > 150) S.log.shift();
@@ -469,6 +469,7 @@ var Engine = (function () {
     S.landN = g.landCount; S.camps = [];
     var nv = Math.floor(g.landCount / R.BARB.villages * ({ none: 0, few: 0.5, normal: 1, many: 1.8 }[adv.huts || 'normal'])), tries = 0;
     if (S.era) advancedStart(S.era);
+    S.events = adv.events || 'normal';
     var nStates = adv.cs != null && adv.cs !== 'auto' ? +adv.cs : earth ? R.CS.earthCount[earthSize(o.size)] : R.CS.count[o.size] || R.CS.count.standard;
     var csSpots = placeCityStates(nStates, earth ? earthSize(o.size) : null, starts, g);
     var avoid = starts.concat(csSpots);
@@ -658,7 +659,10 @@ var Engine = (function () {
     if (hasWonder(c.civ, 'bach')) calm += 2;
     if (hasWonder(c.civ, 'cancer')) calm += 1;
     var lx = nLux(c.civ); calm += lx;
+    if (c.fest > S.turn) calm += 2;            // festival
+    if (cv.omen > S.turn) calm += 1;           // a good omen
     var bc = Math.min(unhappy, calm); unhappy -= bc; content += bc;
+    if (c.strain > S.turn && content > 0) { content--; unhappy++; }   // newcomers settling in
     if (c.b.shakespeare) { content += unhappy; bc += unhappy; unhappy = 0; }
     var troops = 0;
     for (var i = 0; i < S.units.length; i++) { var u = S.units[i]; if (u.civ === c.civ && u.x === c.x && u.y === c.y && !u.on && isMil(u) && !isShip(u)) troops++; }
@@ -779,6 +783,7 @@ var Engine = (function () {
       if (c.b.walls && Math.random() < 0.5) delete c.b.walls;
       c.stolen = {};
       if (ov.cs) c.csOf = old;     // remembered, so the city can be set free one day
+      c.taken = S.turn;
       c.queue = []; c.rally = null;
       c.shields = 0; c.food = 0; reindex(); assign(c); c.build = AI.chooseBuild(c);
       emit({ type: 'captured', civ: newCiv, other: old, text: Nm(nv) + ' captured ' + c.name + (loot ? ' and seized ' + loot + ' gold' : '') + '.', x: c.x, y: c.y });
@@ -1287,6 +1292,112 @@ var Engine = (function () {
       emit({ type: 'barbs', civ: S.barb, other: near.civ, text: 'Barbarian raiders have been sighted at sea near ' + near.name + '!', x: x, y: y, city: near.id });
       return;
     }
+  }
+
+  /* ---------- random events ----------
+     Each nation has a small chance each turn of one event in one of its cities. Choice events wait for the player
+     (cv.pendingEv, resolved with resolveEvent) and are decided at once for the computer. */
+  function near(c, test) { for (var k = 0; k < RAD.length; k++) { var X = c.x + RAD[k][0], Y = c.y + RAD[k][1]; if (inb(X, Y) && test(tile(X, Y), X, Y)) return [X, Y]; } return null; }
+  function loseBuilding(c) {
+    var bs = Object.keys(c.b).filter(function (k) { return B[k] && !B[k].wonder && !B[k].space && k !== 'palace' && !B[k].civ; });
+    if (!bs.length) return null;
+    var k = bs[Math.floor(Math.random() * bs.length)]; delete c.b[k]; return B[k].name;
+  }
+  function evEmit(cv, c, kind, text, you, good, big) {
+    emit({ type: big ? 'disaster' : 'event', kind: kind, civ: cv.id, x: c ? c.x : undefined, y: c ? c.y : undefined, city: c ? c.id : undefined, good: good, quiet: !cv.human, text: text, you: you });
+  }
+  var EVENTS = {
+    earthquake: { w: 3, ok: function (cv, c) { return near(c, function (t) { return t.t === 'mountains' || t.t === 'hills'; }) && S.turn > 30; },
+      run: function (cv, c) { var lost = loseBuilding(c); if (!lost) c.shields = Math.floor(c.shields / 2); evEmit(cv, c, 'earthquake', 'An earthquake struck ' + c.name + '.', 'An earthquake shook ' + c.name + '! ' + (lost ? 'The ' + lost + ' collapsed.' : 'Half the work on ' + itemName(c.build || 'wealth') + ' was lost.'), false, true); } },
+    flood: { w: 3, ok: function (cv, c) { return tile(c.x, c.y).river || near(c, function (t, X, Y) { return t.river && dist(X, Y, c.x, c.y) <= 1; }); },
+      run: function (cv, c) {
+        c.food = Math.floor(c.food / 2); var drown = c.size > 4 && Math.random() < 0.4; if (drown) { c.size--; assign(c); }
+        c.silt = S.turn + 15;
+        evEmit(cv, c, 'flood', 'The river flooded ' + c.name + '.', 'The river burst its banks at ' + c.name + '! Half the stored food was lost' + (drown ? ', and the city shrank' : '') + '. When the waters go down the silt will feed the fields: +2 food for 15 turns.', false, true);
+      } },
+    plague: { w: 2, ok: function (cv, c) { return c.size >= 7 && eraOf(cv) >= 1 && !(hasB(c, 'aqueduct') && knows(cv, 'medicine')) && (!hasB(c, 'aqueduct') || Math.random() < 0.5); },
+      run: function (cv, c) { var n = c.size >= 12 ? 2 : 1; c.size -= n; assign(c); evEmit(cv, c, 'plague', 'Plague broke out in ' + c.name + '.', 'Plague has broken out in ' + c.name + '! ' + n + ' population lost. Aqueducts and Medicine protect cities.', false, true); } },
+    drought: { w: 2, ok: function (cv, c) { var t = tile(c.x, c.y); return !t.river && (t.t === 'plains' || t.t === 'desert' || t.t === 'grass') && !(c.drought > S.turn); },
+      run: function (cv, c) { c.drought = S.turn + 8; evEmit(cv, c, 'drought', 'Drought in ' + c.name + '.', 'Drought around ' + c.name + ': -2 food a turn for 8 turns.', false); } },
+    wildfire: { w: 2, ok: function (cv, c) { return near(c, function (t) { return (t.t === 'forest' || t.t === 'jungle') && !t.nw; }); },
+      run: function (cv, c) { var p = near(c, function (t) { return (t.t === 'forest' || t.t === 'jungle') && !t.nw; }), t = tile(p[0], p[1]), was = T[t.t].name; t.t = t.t === 'forest' ? 'plains' : 'grass'; delete t.v; assign(c);
+        evEmit(cv, c, 'wildfire', 'Wildfire near ' + c.name + '.', 'A wildfire burned through the ' + was.toLowerCase() + ' near ' + c.name + '. The land is now ' + T[t.t].name.toLowerCase() + '.', false); } },
+    fire: { w: 1, ok: function (cv, c) { return c.size >= 6 && eraOf(cv) <= 2 && !hasB(c, 'aqueduct') && Object.keys(c.b).length > 2; },
+      run: function (cv, c) { var lost = loseBuilding(c); if (lost) evEmit(cv, c, 'fire', 'A great fire swept ' + c.name + '.', 'A great fire swept through ' + c.name + ' and destroyed the ' + lost + '. An Aqueduct would have helped fight it.', false, true); } },
+    goldrush: { w: 2, ok: function (cv, c) { return near(c, function (t) { return t.sp === 'gold' || t.sp === 'gems' || t.t === 'hills' || t.t === 'mountains'; }); },
+      run: function (cv, c) { var g = 40 + 20 * eraOf(cv); cv.gold += g; evEmit(cv, c, 'goldrush', 'Gold was struck near ' + c.name + '.', 'Gold rush! Prospectors struck it rich near ' + c.name + ': +' + g + ' gold.', true); } },
+    harvest: { w: 3, ok: function (cv, c) { return c.size < sizeCap(c); },
+      run: function (cv, c) { c.food = growCost(c.size) - 1; evEmit(cv, c, 'harvest', 'A bumper harvest in ' + c.name + '.', 'A bumper harvest in ' + c.name + ': its granaries are full and it will grow next turn.', true); } },
+    migrants: { w: 2, ok: function (cv, c) { return c.size < sizeCap(c) && !c.riot && c.size >= 3; },
+      run: function (cv, c) { c.size++; assign(c); evEmit(cv, c, 'migrants', 'Migrants settled in ' + c.name + '.', 'Migrants drawn by its prosperity have settled in ' + c.name + ' (+1 population).', true); } },
+    breakthrough: { w: 2, ok: function (cv) { return !!cv.research; },
+      run: function (cv, c) { var b = Math.round(techCost(cv) * 0.3); cv.beakers += b; evEmit(cv, c, 'breakthrough', 'A scholar of ' + c.name + ' made a breakthrough.', 'A scholar in ' + c.name + ' has made a breakthrough: +' + b + ' science toward ' + TECH[cv.research].name + '.', true); } },
+    festival: { w: 2, ok: function (cv, c) { return c.size >= 4 && !(c.fest > S.turn); },
+      run: function (cv, c) { c.fest = S.turn + 10; evEmit(cv, c, 'festival', c.name + ' held a great festival.', 'The people of ' + c.name + ' hold a great festival: 2 more content citizens for 10 turns.', true); } },
+    comet: { w: 1, ok: function (cv) { return !(cv.omen > S.turn) && S.turn - (S.cometAt || -99) > 80; },
+      run: function (cv, c) { S.cometAt = S.turn; S.civs.forEach(function (o) { if (isNation(o) && o.alive) o.omen = S.turn + 6; });
+        emit({ type: 'disaster', kind: 'comet', civ: cv.id, good: true, text: 'A great comet blazed across the sky, seen by every people on Earth.', you: 'A great comet blazes across the sky! Every nation takes it as a good omen: 1 more content citizen in every city for 6 turns.' }); } },
+    // choices
+    rebels: { w: 2, choice: true, ok: function (cv, c) { return (c.riot > 0 || (c.taken && S.turn - c.taken < 15)) && c.size >= 3; },
+      opts: function (cv, c) { var g = 30 + 20 * eraOf(cv); return [['Pay ' + g + ' gold', g], ['Refuse']]; },
+      text: function (cv, c) { return 'Rebels in ' + c.name + ' demand ' + (30 + 20 * eraOf(cv)) + ' gold, or they will take up arms.'; },
+      pick: function (cv) { return cv.gold >= 30 + 20 * eraOf(cv) + 40 ? 0 : 1; },
+      run: function (cv, c, i) {
+        var g = 30 + 20 * eraOf(cv);
+        if (i === 0 && cv.gold >= g) { cv.gold -= g; evEmit(cv, c, 'rebels', 'Rebels in ' + c.name + ' were paid off.', 'You paid the rebels of ' + c.name + '. They go home.', true); return; }
+        var spots = DIR8.map(function (d) { return [c.x + d[0], c.y + d[1]]; }).filter(function (p) { return inb(p[0], p[1]) && !isWater(p[0], p[1]) && !cityAt(p[0], p[1]) && !unitsAt(p[0], p[1]).length; });
+        var n = Math.min(spots.length, 1 + (c.size >= 8 ? 1 : 0) + (eraOf(cv) >= 2 ? 1 : 0));
+        for (var k = 0; k < n; k++) { var r = addUnit(S.barb, barbType(), spots[k][0], spots[k][1]); r.raid = c.id; }
+        evEmit(cv, c, 'rebels', 'Rebels rose up against ' + nm(cv) + ' at ' + c.name + '.', n ? n + ' bands of rebels have risen up outside ' + c.name + '!' : 'The rebels of ' + c.name + ' found no room to gather and melted away.', false, true);
+      } },
+    merchant: { w: 2, choice: true, ok: function (cv) { return !!luxOffer(cv); },
+      opts: function (cv) { var r = luxOffer(cv); return [['Buy for ' + (60 + 20 * eraOf(cv)) + ' gold', r], ['Send them away']]; },
+      text: function (cv, c) { return 'A foreign merchant in ' + c.name + ' offers a cargo of ' + R.SPECIALS[luxOffer(cv)].name + ': enough for ' + R.RES_TRADE_TURNS + ' turns, for ' + (60 + 20 * eraOf(cv)) + ' gold.'; },
+      pick: function (cv) { return cv.gold > 200 && nLux(cv.id) < 3 ? 0 : 1; },
+      run: function (cv, c, i, data) {
+        var g = 60 + 20 * eraOf(cv), r = data || luxOffer(cv);
+        if (i !== 0 || cv.gold < g || !r) return;
+        cv.gold -= g; cv.imp = cv.imp || {}; cv.imp[r] = { from: -1, until: S.turn + R.RES_TRADE_TURNS }; resChanged();
+        evEmit(cv, c, 'merchant', 'Merchants sold ' + R.SPECIALS[r].name + ' to ' + nm(cv) + '.', 'You bought the merchant\u2019s ' + R.SPECIALS[r].name + ' for ' + R.RES_TRADE_TURNS + ' turns.', true);
+      } },
+    refugees: { w: 2, choice: true, ok: function (cv, c) { return c.size < sizeCap(c) && S.civs.some(function (o) { return isNation(o) && o.alive && o.id !== cv.id && Object.keys(o.war).some(function (k) { return o.war[k] && isNation(civ(+k)); }); }); },
+      opts: function () { return [['Welcome them'], ['Turn them away']]; },
+      text: function (cv, c) { return 'Refugees fleeing war abroad have reached ' + c.name + '. Welcome them (+1 population, one unhappy citizen for 10 turns) or turn them away?'; },
+      pick: function (cv, c) { return happiness(c).disorder ? 1 : 0; },
+      run: function (cv, c, i) { if (i !== 0) return; c.size++; c.strain = S.turn + 10; assign(c); evEmit(cv, c, 'refugees', c.name + ' took in refugees.', 'Refugees have settled in ' + c.name + ' (+1 population).', true); } }
+  };
+  function luxOffer(cv) {
+    var have = resOf(cv.id), l = Object.keys(R.SPECIALS).filter(function (k) { return R.SPECIALS[k].kind === 'luxury' && !have[k]; });
+    if (!l.length) return null;
+    return l[(S.turn + cv.id) % l.length];
+  }
+  function randomEvents() {
+    var lvl = S.events || 'normal'; if (lvl === 'off' || S.turn < R.EVENTS.start) return;
+    var p = R.EVENTS.chance[lvl] || R.EVENTS.chance.normal;
+    S.civs.forEach(function (cv) {
+      if (!isNation(cv) || !cv.alive) return;
+      if (cv.pendingEv && S.turn - cv.pendingEv.t >= 1) resolveEvent(cv.id, 1);    // no answer counts as the second choice
+      if (cv.pendingEv || Math.random() >= p) return;
+      var cs = citiesOf(cv.id); if (!cs.length) return;
+      var c = cs[Math.floor(Math.random() * cs.length)];
+      var opts = Object.keys(EVENTS).filter(function (k) { return EVENTS[k].ok(cv, c); });
+      if (!opts.length) return;
+      var tot = 0; opts.forEach(function (k) { tot += EVENTS[k].w; });
+      var r = Math.random() * tot, k = opts[0];
+      for (var i = 0; i < opts.length; i++) { r -= EVENTS[opts[i]].w; if (r <= 0) { k = opts[i]; break; } }
+      var ev = EVENTS[k];
+      if (!ev.choice) { ev.run(cv, c); return; }
+      var o = ev.opts(cv, c);
+      if (!cv.human) { ev.run(cv, c, ev.pick(cv, c), o[0][1]); return; }
+      cv.pendingEv = { k: k, city: c.id, t: S.turn, data: o[0][1], text: ev.text(cv, c), opts: o.map(function (x) { return x[0]; }) };
+      emit({ type: 'eventchoice', civ: cv.id, x: c.x, y: c.y, city: c.id, quiet: true, text: cv.pendingEv.text });
+    });
+  }
+  function resolveEvent(cid, i) {
+    var cv = civ(cid), pe = cv.pendingEv; if (!pe) return;
+    cv.pendingEv = null;
+    var c = cmap[pe.city]; if (!c || c.civ !== cid) return;
+    EVENTS[pe.k].run(cv, c, i, pe.data);
   }
 
   /* ---------- natural wonders ---------- */
@@ -2360,6 +2471,7 @@ var Engine = (function () {
     S.civs.forEach(function (cv) { if (cv.alive && !cv.barb) civEndTurn(cv); });
     cityStates();
     nwScan();
+    randomEvents();
     globalWarming();
     cultureFlips();
     spawnBarbarians();
@@ -2511,6 +2623,6 @@ var Engine = (function () {
     snapId: snapId, snapCity: snapCity, worldEra: worldEra,
     isCS: isCS, isNation: isNation, nm: nm, Nm: Nm, csCity: csCity, csInf: inf, csTier: csTier, csStatus: csStatus, csBonus: csBonus,
     giftValue: giftValue, giftGold: giftGold, giftUnitTo: giftUnitTo, giftUnit: giftUnit, unitGiftValue: unitGiftValue, questText: questText, liberate: liberate, addInf: addInf,
-    campAt: campAt, campCap: campCap, nwCulture: nwCulture, fx: fx, fxChanged: fxChanged, canBully: canBully, bully: bully, bullyPower: bullyPower, bullyTribute: bullyTribute
+    campAt: campAt, campCap: campCap, nwCulture: nwCulture, resolveEvent: resolveEvent, fx: fx, fxChanged: fxChanged, canBully: canBully, bully: bully, bullyPower: bullyPower, bullyTribute: bullyTribute
   };
 })();

@@ -73,6 +73,8 @@ var RULES = {
   },
   NW_COUNT: { small: 3, standard: 5, large: 7, huge: 9, gigantic: 11 }, NW_EARTH: { small: 9, large: 15 },
   NW_FIND: { first: 60, perEra: 25, later: 15 },
+  /* Random events: chance per nation per turn by setting. Disasters, good fortune and a few choices. */
+  EVENTS: { chance: { few: 1 / 55, normal: 1 / 28, many: 1 / 15 }, start: 15 },
   CITY_STATES: [
     { name: 'Venice', type: 'maritime', leader: 'the Doge', style: 'classical', color: '#3fa7b5', bonus: 'Each of your trade routes earns +2 trade.', fx: { routeBonus: 2 }, earth: { small: [46, 15], large: [81, 29] } },
     { name: 'Sidon', type: 'maritime', leader: 'the King of Sidon', style: 'babylonian', color: '#2f86a6', bonus: '+1 shield in every coastal city.', fx: { coastP: 1 }, earth: { small: [50, 18], large: [92, 37] } },
