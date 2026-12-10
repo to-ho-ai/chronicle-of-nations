@@ -28,7 +28,7 @@ var Engine = (function () {
       return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
     };
   }
-  var CHRON = { wonder: 1, captured: 1, razed: 1, elim: 1, war: 1, peace: 1, alliance: 1, flip: 1, unvote: 1, warming: 1, space: 1, golden: 1, great: 1, gov: 1 };
+  var CHRON = { nwfound: 1, liberated: 1, event: 1, wonder: 1, captured: 1, razed: 1, elim: 1, war: 1, peace: 1, alliance: 1, flip: 1, unvote: 1, warming: 1, space: 1, golden: 1, great: 1, gov: 1 };
   function emit(e) {
     e.turn = S.turn;
     S.log.push(e); if (S.log.length > 150) S.log.shift();
@@ -92,7 +92,12 @@ var Engine = (function () {
   function fxChanged() { S.fxGen = (S.fxGen || 0) + 1; }
   /* the policy cards a nation has in play */
   function polList(cv) { var out = []; if (cv.pol) for (var k in cv.pol) (cv.pol[k] || []).forEach(function (id) { if (R.POLICIES && R.POLICIES[id]) out.push(id); }); return out; }
-  function nwCulture(c) { return 0; }
+  /* natural wonders inside a city's borders add their culture to it */
+  function nwCulture(c) {
+    var v = 0, l = S.nws || [];
+    for (var i = 0; i < l.length; i++) if (tile(l[i].x, l[i].y).own === c.id) v += R.NATURAL[l[i].k].cult || 0;
+    return v;
+  }
   function isAir(u) { return U[u.type].kind === 'air'; }
   /* buildings whose effects count: a unique building replaces (and also counts as) a standard one */
   function bList(c) {
@@ -467,9 +472,12 @@ var Engine = (function () {
     var nStates = adv.cs != null && adv.cs !== 'auto' ? +adv.cs : earth ? R.CS.earthCount[earthSize(o.size)] : R.CS.count[o.size] || R.CS.count.standard;
     var csSpots = placeCityStates(nStates, earth ? earthSize(o.size) : null, starts, g);
     var avoid = starts.concat(csSpots);
+    S.nws = []; S.nwFirst = {};
+    if (adv.nw !== 'none') placeNaturalWonders(earth ? earthSize(o.size) : null, o.size, avoid, adv.nw);
+    avoid = avoid.concat(S.nws);
     while (nv > 0 && tries++ < 3000) {
       var vx = Math.floor(Math.random() * S.w), vy = Math.floor(Math.random() * S.h), vt = tile(vx, vy);
-      if (T[vt.t].water || vt.t === 'mountains' || vt.hut || vt.own >= 0) continue;
+      if (T[vt.t].water || vt.t === 'mountains' || vt.hut || vt.nw || vt.own >= 0) continue;
       if (avoid.some(function (st) { return dist(st.x, st.y, vx, vy) < 4; })) continue;
       var close = false;
       for (var d8 = 0; d8 < 8; d8++) { var hx = vx + DIR8[d8][0], hy = vy + DIR8[d8][1]; if (inb(hx, hy) && tile(hx, hy).hut) close = true; }
@@ -518,6 +526,7 @@ var Engine = (function () {
     });
     S = s;
     if (S.barb == null) { S.barb = S.civs.length; S.civs.push(barbCiv(S.barb)); }
+    S.nws = S.nws || []; S.nwFirst = S.nwFirst || {};
     S.camps = (S.camps || []).filter(function (i) { return S.tiles[i] && S.tiles[i].camp; });
     if (!S.landN) S.landN = S.tiles.filter(function (t) { return !T[t.t].water; }).length;
     S.civs.forEach(function (cv) { if (cv.cs) { cv.inf = cv.inf || {}; cv.tier = cv.tier || {}; if (cv.csAlly == null) cv.csAlly = -1; } });
@@ -547,6 +556,7 @@ var Engine = (function () {
       if (gv.trade && tr > 0) tr += gv.trade;
       if (gv.penalty) { if (f > 2) f--; if (p > 2) p--; if (tr > 2) tr--; }
     }
+    if (t.nw) { var nw = R.NATURAL[t.nw]; f += nw.f || 0; p += nw.p || 0; tr += nw.t || 0; }
     if (t.pol) { f = Math.floor(f / 2); p = Math.floor(p / 2); tr = Math.floor(tr / 2); }
     return { f: f, p: p, t: tr };
   }
@@ -720,6 +730,7 @@ var Engine = (function () {
     var t = tile(u.x, u.y);
     if (T[t.t].water) return 'Cannot build on water.';
     if (t.camp) return 'Clear the barbarian camp first.';
+    if (t.nw) return 'No city can be built on ' + R.NATURAL[t.nw].name + '.';
     for (var i = 0; i < S.cities.length; i++) if (dist(S.cities[i].x, S.cities[i].y, u.x, u.y) < 3) return 'Too close to another city.';
     if (t.own >= 0 && tileOwner(u.x, u.y) !== u.civ) return 'This land belongs to another nation.';
     return null;
@@ -1278,6 +1289,68 @@ var Engine = (function () {
     }
   }
 
+  /* ---------- natural wonders ---------- */
+  function nwFits(k, x, y) {
+    var N = R.NATURAL[k], t = tile(x, y);
+    if (t.hut || t.camp || t.nw || t.river && N.kind === 'water' || cityAt(x, y) || unitsAt(x, y).length) return false;
+    if (N.kind === 'water') return T[t.t].water && !t.deep && DIR8.some(function (d) { var X = x + d[0], Y = y + d[1]; return inb(X, Y) && !T[tile(X, Y).t].water; });
+    return !T[t.t].water && N.terrain.indexOf(t.t) >= 0;
+  }
+  function placeNW(k, x, y) {
+    var t = tile(x, y); t.nw = k; t.sp = null; t.farm = 0; t.mine = 0; t.road = 0; t.rail = 0;
+    if (R.NATURAL[k].kind === 'land' && T[t.t].water !== true && R.NATURAL[k].terrain.indexOf(t.t) < 0) t.t = R.NATURAL[k].set;
+    S.nws.push({ k: k, x: x, y: y });
+  }
+  function placeNaturalWonders(earthKey, size, avoid, amount) {
+    var keys = Object.keys(R.NATURAL);
+    for (var i = keys.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), tmp = keys[i]; keys[i] = keys[j]; keys[j] = tmp; }
+    var mul = amount === 'many' ? 1.6 : amount === 'few' ? 0.6 : 1;
+    var n = Math.round((earthKey ? R.NW_EARTH[earthKey] : R.NW_COUNT[size] || 5) * mul);
+    var far = function (x, y, d) { return !avoid.some(function (a) { return dist(a.x, a.y, x, y) < d; }) && !S.nws.some(function (w) { return dist(w.x, w.y, x, y) < (earthKey ? 3 : 7); }); };
+    keys.forEach(function (k) {
+      if (S.nws.length >= n) return;
+      var N = R.NATURAL[k], best = null, bd = 99;
+      if (earthKey) {          // its real place, or the nearest tile of the right kind
+        var p = N.earth[earthKey];
+        for (var dy = -2; dy <= 2; dy++) for (var dx = -2; dx <= 2; dx++) {
+          var X = p[0] + dx, Y = p[1] + dy; if (!inb(X, Y)) continue;
+          var t = tile(X, Y), ok = N.kind === 'water' ? nwFits(k, X, Y) : !T[t.t].water && !t.hut && !t.camp && !t.nw && !cityAt(X, Y) && !unitsAt(X, Y).length;
+          var d = Math.max(Math.abs(dx), Math.abs(dy)) - (N.terrain.indexOf(t.t) >= 0 ? 0.5 : 0);
+          if (ok && d < bd && far(X, Y, 3)) { bd = d; best = [X, Y]; }
+        }
+      } else {
+        for (var tries = 0; tries < 600 && !best; tries++) {
+          var x = Math.floor(Math.random() * S.w), y = 1 + Math.floor(Math.random() * (S.h - 2));
+          if (nwFits(k, x, y) && far(x, y, 4)) best = [x, y];
+        }
+      }
+      if (best) placeNW(k, best[0], best[1]);
+    });
+  }
+  function nwFound(cid, w) {
+    var cv = civ(cid), N = R.NATURAL[w.k];
+    cv.nwSeen = cv.nwSeen || {}; cv.nwSeen[w.k] = S.turn;
+    var first = S.nwFirst[w.k] == null, g = first ? R.NW_FIND.first + R.NW_FIND.perEra * eraOf(cv) : R.NW_FIND.later;
+    if (first) S.nwFirst[w.k] = cid;
+    cv.gold += g;
+    emit({ type: first ? 'nwfound' : 'nwseen', civ: cid, nw: w.k, x: w.x, y: w.y, gold: g, first: first, quiet: !cv.human && !first,
+      text: first ? Nm(cv) + ' were the first to find ' + N.name + '.' : Nm(cv) + ' found ' + N.name + '.',
+      you: first ? 'You are the first to discover ' + N.name + '! Its fame brings ' + g + ' gold.' : 'Your people have found ' + N.name + ' (+' + g + ' gold).' });
+  }
+  /* what each nation's units and cities can see of the natural wonders */
+  function nwScan() {
+    var l = S.nws || []; if (!l.length) return;
+    S.units.forEach(function (u) {
+      var cv = civ(u.civ); if (!isNation(cv)) return;
+      var r = U[u.type].sight || (isAir(u) ? 2 : 1);
+      for (var i = 0; i < l.length; i++) if (dist(u.x, u.y, l[i].x, l[i].y) <= r && !(cv.nwSeen || {})[l[i].k]) nwFound(u.civ, l[i]);
+    });
+    S.cities.forEach(function (c) {
+      var cv = civ(c.civ); if (!isNation(cv)) return;
+      for (var i = 0; i < l.length; i++) if ((dist(c.x, c.y, l[i].x, l[i].y) <= 2 || tile(l[i].x, l[i].y).own === c.id) && !(cv.nwSeen || {})[l[i].k]) nwFound(c.civ, l[i]);
+    });
+  }
+
   /* ---------- barbarian camps ----------
      A camp (tile.camp, listed in S.camps) keeps a fortified defender and every so often sends raiders at the nearest
      city on its landmass. Any military unit that walks into an empty camp destroys it and takes its gold. */
@@ -1288,7 +1361,7 @@ var Engine = (function () {
   function campSpotOK(x, y, minCity) {
     if (!inb(x, y)) return false;
     var t = tile(x, y);
-    if (T[t.t].water || t.t === 'glacier' || t.hut || t.camp || t.own >= 0 || unitsAt(x, y).length) return false;
+    if (T[t.t].water || t.t === 'glacier' || t.hut || t.camp || t.nw || t.own >= 0 || unitsAt(x, y).length) return false;
     for (var i = 0; i < S.cities.length; i++) if (dist(S.cities[i].x, S.cities[i].y, x, y) < minCity) return false;
     var cs = S.camps || [];
     for (i = 0; i < cs.length; i++) if (dist(cs[i] % S.w, (cs[i] / S.w) | 0, x, y) < 6) return false;
@@ -2228,6 +2301,7 @@ var Engine = (function () {
     var t = tile(x, y), I = R.IMPROVE[k];
     if (!I) return 'Unknown job.';
     if (T[t.t].water) return 'Workers must be on land.';
+    if (t.nw) return R.NATURAL[t.nw].name + ' cannot be changed.';
     if (I.tech && !knows(civ(cid), I.tech)) return 'Needs ' + TECH[I.tech].name + '.';
     var ow = tileOwner(x, y); if (ow >= 0 && ow !== cid) return 'This land belongs to another nation.';
     if (k === 'clean') return t.pol ? null : 'There is no pollution here.';
@@ -2285,6 +2359,7 @@ var Engine = (function () {
     fuel();
     S.civs.forEach(function (cv) { if (cv.alive && !cv.barb) civEndTurn(cv); });
     cityStates();
+    nwScan();
     globalWarming();
     cultureFlips();
     spawnBarbarians();
@@ -2391,6 +2466,7 @@ var Engine = (function () {
     S.cities.forEach(function (c) { if (c.civ === cid) { RAD.forEach(function (d) { var X = c.x + d[0], Y = c.y + d[1]; if (inb(X, Y)) v[Y * S.w + X] = 1; }); mark(c.x, c.y, 2); } });
     var cv = civ(cid), added = 0;
     if (cv.explored) for (var i = 0; i < v.length; i++) if (v[i] && !cv.explored[i]) { cv.explored[i] = 1; added++; }
+    if (isNation(cv)) (S.nws || []).forEach(function (w) { if (v[idx(w.x, w.y)] && !(cv.nwSeen || {})[w.k]) nwFound(cid, w); });
     return { vis: v, added: added };
   }
 
@@ -2435,6 +2511,6 @@ var Engine = (function () {
     snapId: snapId, snapCity: snapCity, worldEra: worldEra,
     isCS: isCS, isNation: isNation, nm: nm, Nm: Nm, csCity: csCity, csInf: inf, csTier: csTier, csStatus: csStatus, csBonus: csBonus,
     giftValue: giftValue, giftGold: giftGold, giftUnitTo: giftUnitTo, giftUnit: giftUnit, unitGiftValue: unitGiftValue, questText: questText, liberate: liberate, addInf: addInf,
-    campAt: campAt, campCap: campCap, fx: fx, fxChanged: fxChanged, canBully: canBully, bully: bully, bullyPower: bullyPower, bullyTribute: bullyTribute
+    campAt: campAt, campCap: campCap, nwCulture: nwCulture, fx: fx, fxChanged: fxChanged, canBully: canBully, bully: bully, bullyPower: bullyPower, bullyTribute: bullyTribute
   };
 })();

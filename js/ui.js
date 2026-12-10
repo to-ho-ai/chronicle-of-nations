@@ -127,12 +127,33 @@
     });
   }
   /* city-state and camp news: what you did gets a toast, what rivals did goes into the turn report */
+  function nwModal(k, text, at) {
+    var N = R.NATURAL[k];
+    showModal(N.name, '<div class="talkhead"><canvas id="nwPic" width="128" height="112" style="width:128px;height:112px;box-shadow:none"></canvas><div><p style="font-size:17px;margin:0">' + esc(text) + '</p>' +
+      '<p style="font-size:15px;color:var(--mute);margin:8px 0 0">' + esc(N.desc) + '</p>' +
+      '<p style="font-size:14.5px;margin:8px 0 0">' + nwYieldText(N) + '</p></div></div>' +
+      '<div class="go"><button class="btn primary" id="nwGo">Show me</button><button class="btn" data-close>Close</button></div>');
+    $('nwPic').getContext('2d').drawImage(Render.nwSprite(k), 0, 0, 128, 112);
+    $('nwGo').onclick = function () { closeModal(); centerOn(at.x, at.y); };
+  }
+  function nwYieldText(N) {
+    var y = []; if (N.f) y.push('+' + N.f + ' food'); if (N.p) y.push('+' + N.p + ' shields'); if (N.t) y.push('+' + N.t + ' trade');
+    return 'Worked by a city: ' + y.join(', ') + '. Inside your borders: +' + N.cult + ' culture a turn. Nothing can be built on it.';
+  }
   function csEvent(e) {
     var met = myCiv().met, t = e.type;
     if (t === 'war' && e.join != null) {       // a city-state joined its ally's war
       if (e.join === me) { toast(e.civ != null ? E.civ(e.civ).name + ' joins your war against the ' + E.civ(e.other).name + '.' : e.text, 'good', e); turnNews.push(esc(e.text)); }
       else if (e.other === me) { toast(e.text.replace('against the ' + E.civ(me).name, 'against you'), 'alert', e); turnNews.push('<b style="color:#ff8a70">' + esc(e.text) + '</b>'); }
       else if (met[e.civ] && met[e.join]) turnNews.push(esc(e.text));
+      return true;
+    }
+    if (t === 'nwfound' || t === 'nwseen') {
+      if (e.civ === me) {
+        if (e.first) modalQueue.push(function () { nwModal(e.nw, e.you, { x: e.x, y: e.y }); });
+        else toast(e.you, 'good', e);
+        turnNews.push(esc(e.you));
+      } else if (e.first && myCiv().nwSeen && myCiv().nwSeen[e.nw]) turnNews.push(esc(e.text));
       return true;
     }
     if (t === 'csbully') { if (e.civ === me) toast(e.you, '', e); else if (met[e.other] && met[e.civ]) turnNews.push(esc(e.text)); return true; }
@@ -644,6 +665,7 @@
     if (imp.length) s += ' \u00b7 <b>' + imp.join(', ') + '</b>';
     if (tl.pol) s += ' \u00b7 <b style="color:#d9a45a">Polluted (half output)</b>';
     if (tl.camp) s += ' \u00b7 <b style="color:#ff8a70">Barbarian camp</b> (raiders come from here; clear it for gold)';
+    if (tl.nw) s = '<b style="color:#ffd34d">' + esc(R.NATURAL[tl.nw].name) + '</b> \u00b7 natural wonder: ' + nwYieldText(R.NATURAL[tl.nw]) + '<br>' + s;
     if (tl.jp) s += ' \u00b7 ' + R.IMPROVE[tl.jp.k].name.toLowerCase() + ' under way';
     if (ow >= 0) s += ' \u00b7 ' + esc(E.civ(ow).name) + ' land';
     var wt = whoTip(t[0], t[1]); if (wt && wt.indexOf('city') < 0) s += ' \u00b7 <b>' + esc(wt) + '</b>';
@@ -856,7 +878,7 @@
   /* ---------- Civilopedia ---------- */
   function openPedia(cat, key) {
     var TT = R.TERRAIN, SP = R.SPECIALS;
-    var CATS = [['concepts', 'Concepts'], ['units', 'Units'], ['buildings', 'Buildings'], ['wonders', 'Wonders'], ['techs', 'Technologies'], ['terrain', 'Terrain'], ['resources', 'Resources'], ['govs', 'Governments'], ['nations', 'Nations'], ['cstates', 'City-states']];
+    var CATS = [['concepts', 'Concepts'], ['units', 'Units'], ['buildings', 'Buildings'], ['wonders', 'Wonders'], ['techs', 'Technologies'], ['terrain', 'Terrain'], ['resources', 'Resources'], ['govs', 'Governments'], ['nations', 'Nations'], ['cstates', 'City-states'], ['natural', 'Natural wonders']];
     var CONCEPTS = {
       cities: ['Cities', 'Found cities with Settlers. A city works the land in a wide cross around it (21 tiles) for food, shields and trade. Food grows the city, shields build things, trade becomes science, gold and luxuries in the proportions you set in the top bar. Cities need an Aqueduct to pass size 8 and a Sewer System to pass 16.'],
       happiness: ['Happiness', 'A few citizens in each city are content; the rest are unhappy, and a big empire makes more of them unhappy. If unhappy citizens outnumber happy ones the city riots and produces nothing. Temples, Amphitheatres, Cathedrals and more calm citizens; luxuries make them happy; each different luxury resource you own makes one citizen content everywhere; troops keep order under Despotism and Monarchy.'],
@@ -869,6 +891,7 @@
       diplomacy: ['Diplomacy', 'In Nations you can talk to any leader you have met: exchange technologies, resources and gold, make or break alliances, demand tribute, declare war or ask for peace. Diplomats and Spies can open embassies, steal technology, sabotage and incite revolts.'],
       pollution: ['Pollution', 'Factories, power plants and large industrial cities pollute nearby land, halving its output until Workers clean it. Too much pollution across the world brings global warming, which dries out farmland and forest. Mass Transit, Recycling Centers and Nuclear Plants help.'],
       citystates: ['City-states', 'Small independent nations of one city each. They never expand, defend themselves, and ask for help when attacked. Every nation has influence with each city-state: gifts of gold or military units, completed quests, trade routes and defeating barbarians or their enemies near the city raise it; it slips back toward zero by a point every other turn. At ' + R.CS.friend + ' you are a friend; at ' + R.CS.ally + ', with more influence than anyone else, you are its one ally. Maritime friends add food to your capital, mercantile ones gold and a luxury, cultured ones culture, militaristic ones a free unit now and then; allies get more, plus the city-state\u2019s resources and its vote in the United Nations. Declaring war drops your influence to ' + R.CS.war + ', and conquering one angers all the others (' + R.CS.capture + '). Take a conquered city-state back from its conqueror and you may set it free, which makes you its ally. Each city-state also has a unique bonus that only its ally gets, and it joins its ally\u2019s wars (making peace when the ally does). Quests include clearing camps, trade routes, wonders, resources, natural wonders, technologies, sending a Great Person and settling an old feud with another city-state. With enough troops near its city you can demand tribute of gold or workers, at a cost in influence with it and every other city-state you know.'],
+      natural: ['Natural wonders', 'Rare landmarks such as Mount Kilimanjaro, the Great Barrier Reef and Uluru (in their real places on the Earth map). A city working one gets extra food, shields or trade, and a city whose borders hold one gains culture every turn. Nothing can be built on them. The first nation to find each one earns gold; city-states sometimes ask you to find one.'],
       camps: ['Barbarian camps', 'Barbarian raiders on land come from camps in unclaimed land. Each camp keeps a guard and every so often sends raiders at the nearest city. Defeat the guard and move a military unit into the camp to destroy it and take its gold (more in later eras). New camps appear in wild land no one is watching; once borders cover the land they stop appearing. Raiders can still arrive by sea.'],
       space: ['The space race', 'Once any nation builds the Apollo Program, nations with Space Flight can build spaceship Structurals (which need Aluminium), with Plastics Components and with Superconductors Modules. Launch from the Nations screen. More Components make the flight shorter; if your capital falls during the flight the ship is lost.']
     };
@@ -883,6 +906,7 @@
       if (c0 === 'govs') return Object.keys(R.GOVS).map(function (k) { return [k, R.GOVS[k].name]; });
       if (c0 === 'nations') return R.CIVS.map(function (cc, i) { return [String(i), cc.name]; });
       if (c0 === 'cstates') return R.CITY_STATES.map(function (cc, i) { return [String(i), cc.name]; });
+      if (c0 === 'natural') return Object.keys(R.NATURAL).map(function (k) { return [k, R.NATURAL[k].name]; });
     }
     function techName(t) { return t && t !== 'nobuild' && E.TECH[t] ? E.TECH[t].name : t === 'nobuild' ? 'cannot be built' : 'none'; }
     function link(c0, k, label) { return '<a href="#" class="plink" data-pc="' + c0 + '" data-pk="' + k + '">' + esc(label) + '</a>'; }
@@ -934,6 +958,13 @@
           '<p><b>' + esc(nc.ability.name) + ':</b> ' + esc(nc.ability.desc) + '</p><p>Unique unit: ' + link('units', nc.uu, U[nc.uu].name) + ' (replaces ' + esc(U[U[nc.uu].replaces].name) + '). Unique building: ' + link('buildings', nc.ub, R.BUILDINGS[nc.ub].name) + ' (replaces ' + esc(R.BUILDINGS[R.BUILDINGS[nc.ub].replaces].name) + ').</p>' +
           '<p style="color:var(--mute)">Cities: ' + esc(nc.cities.join(', ')) + '.</p>';
       }
+      if (c0 === 'natural') {
+        var Nw = R.NATURAL[k], inW = E.S && started ? (E.S.nws || []).filter(function (w) { return w.k === k; })[0] : null, seen = inW && (myCiv().nwSeen || {})[k];
+        var first = E.S && E.S.nwFirst && E.S.nwFirst[k] != null ? E.civ(E.S.nwFirst[k]) : null;
+        return '<div style="display:flex;gap:14px;align-items:center"><canvas id="pIcon" width="256" height="224" style="width:128px;height:112px;border-radius:12px;background:#1a211d"></canvas><div><h3 style="margin:0">' + esc(Nw.name) + '</h3><div style="color:var(--mute)">Natural wonder \u00b7 ' + (Nw.kind === 'water' ? 'at sea' : esc(R.TERRAIN[Nw.set].name.toLowerCase())) + '</div></div></div>' +
+          '<p>' + esc(Nw.desc) + '</p><p>' + nwYieldText(Nw) + ' The first nation to find it gains ' + R.NW_FIND.first + ' gold (+' + R.NW_FIND.perEra + ' per era); later finders ' + R.NW_FIND.later + '.</p>' +
+          '<p style="color:var(--mute)">' + (inW ? (seen ? 'In this world, and you have found it' + (first ? ' (first found by ' + esc(first.id === me ? 'you' : 'the ' + first.name) + ')' : '') + '.' : 'Somewhere in this world, not yet found.') : 'Not in this world.') + ' On the Earth map it sits in its real place.</p>';
+      }
       if (c0 === 'cstates') {
         var cst = R.CITY_STATES[+k], cty = R.CS.TYPES[cst.type], live = E.S && started ? E.S.civs.filter(function (o) { return o.cs && o.name === cst.name; })[0] : null;
         return '<div style="display:flex;gap:14px;align-items:center"><canvas id="pIcon" width="192" height="192" style="width:96px;height:96px;border-radius:12px"></canvas><div><h3 style="margin:0">' + esc(cst.name) + '</h3><div style="color:var(--mute)">' + cty.name + ' city-state \u00b7 ruled by ' + esc(cst.leader) + '</div></div></div>' +
@@ -956,6 +987,7 @@
         if (curC === 'units') Render.paintUnit(ic, curK, started ? myCiv().color : '#c23a2b');
         else if (curC === 'resources') g2.drawImage(Render.specialSprite(curK), 0, 0, 48, 48);
         else if (curC === 'nations') { var nc2 = R.CIVS[+curK]; g2.drawImage(Render.portrait(nc2.name, nc2.color, 96), 0, 0, 192, 192); }
+        else if (curC === 'natural') g2.drawImage(Render.nwSprite(curK), 0, 0, 256, 224);
         else if (curC === 'cstates') { var cs2 = R.CITY_STATES[+curK]; g2.drawImage(Render.csEmblem(cs2.type, cs2.color, 96), 0, 0, 192, 192); }
       }
       var sc = $('mbody').querySelector('.plist .on'); if (sc) sc.scrollIntoView({ block: 'nearest' });
@@ -1595,7 +1627,7 @@
 
   /* ---------- start screen ---------- */
   var opt = { civ: Math.floor(Math.random() * R.CIVS.length), rivals: 4, size: 'standard', difficulty: 'normal', mapType: 'continents' };
-  var adv = { era: 0, turns: 400, barbs: 'normal', huts: 'normal', cs: 'auto', aggr: 'normal', sea: 'normal', temp: 'normal', rain: 'normal', space: true, culture: true, diplo: true, score: true };
+  var adv = { era: 0, turns: 400, barbs: 'normal', huts: 'normal', nw: 'normal', cs: 'auto', aggr: 'normal', sea: 'normal', temp: 'normal', rain: 'normal', space: true, culture: true, diplo: true, score: true };
   function csSuggested() { var big = opt.size === 'large' || opt.size === 'huge' || opt.size === 'gigantic'; return opt.mapType === 'earth' ? R.CS.earthCount[big ? 'large' : 'small'] : R.CS.count[opt.size] || 6; }
   function renderCS() {
     var sug = csSuggested(), n = adv.cs === 'auto' ? sug : adv.cs;
@@ -1615,6 +1647,7 @@
     advSeg('aTurns', [250, 400, 550], 'turns', ['Quick (250)', 'Standard (400)', 'Epic (550)']);
     advSeg('aBarbs', ['none', 'rare', 'normal', 'raging'], 'barbs', ['None', 'Rare', 'Normal', 'Raging']);
     advSeg('aHuts', ['none', 'few', 'normal', 'many'], 'huts', ['None', 'Few', 'Normal', 'Many']);
+    advSeg('aNW', ['none', 'few', 'normal', 'many'], 'nw', ['None', 'Few', 'Normal', 'Many']);
     renderCS();
     advSeg('aAggr', ['peaceful', 'normal', 'aggressive'], 'aggr', ['Peaceful', 'Normal', 'Aggressive']);
     advSeg('aSea', ['low', 'normal', 'high'], 'sea', ['Low', 'Normal', 'High']);

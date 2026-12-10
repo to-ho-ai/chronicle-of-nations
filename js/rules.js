@@ -52,6 +52,27 @@ var RULES = {
           militaristic: { name: 'Militaristic', friend: { unit: 20 }, ally: { unit: 11 },
                           desc: 'Friends receive a free military unit every 20 turns; the ally every 11 turns.' }
         } },
+  /* Natural wonders: rare tiles with extra yield (f, p, t when worked) and culture for the city whose borders hold them.
+     No city or improvement can be built on one. The first nation to find each one is rewarded. */
+  NATURAL: {
+    kilimanjaro: { name: 'Mount Kilimanjaro', kind: 'land', terrain: ['mountains'], set: 'mountains', art: 'peak', f: 2, p: 1, t: 0, cult: 2, desc: 'A lone snow-capped volcano rising from the African plains.', earth: { small: [51, 29], large: [93, 57] } },
+    everest: { name: 'Mount Everest', kind: 'land', terrain: ['mountains'], set: 'mountains', art: 'peak', f: 0, p: 2, t: 1, cult: 3, desc: 'The highest mountain on Earth.', earth: { small: [62, 20], large: [116, 40] } },
+    fuji: { name: 'Mount Fuji', kind: 'land', terrain: ['mountains'], set: 'mountains', art: 'cone', f: 1, p: 1, t: 1, cult: 3, desc: 'A perfect volcanic cone, sacred and endlessly painted.', earth: { small: [77, 15], large: [141, 34] } },
+    matterhorn: { name: 'Matterhorn', kind: 'land', terrain: ['mountains'], set: 'mountains', art: 'horn', f: 0, p: 2, t: 1, cult: 2, desc: 'A sheer pyramid of rock above the Alpine valleys.', earth: { small: [45, 15], large: [79, 28] } },
+    paine: { name: 'Torres del Paine', kind: 'land', terrain: ['mountains'], set: 'mountains', art: 'horn', f: 1, p: 1, t: 1, cult: 2, desc: 'Granite towers over glacial lakes at the end of the world.', earth: { small: [26, 33], large: [42, 70] } },
+    krakatoa: { name: 'Krakatoa', kind: 'water', terrain: ['ocean'], set: 'ocean', art: 'volcano', f: 0, p: 2, t: 2, cult: 2, desc: 'A smoking volcanic island in the strait between two seas.', earth: { small: [67, 29], large: [125, 57] } },
+    reef: { name: 'Great Barrier Reef', kind: 'water', terrain: ['ocean'], set: 'ocean', art: 'reef', f: 2, p: 0, t: 2, cult: 2, desc: 'The largest living structure on Earth, teeming with life.', earth: { small: [77, 31], large: [145, 62] } },
+    halong: { name: 'Ha Long Bay', kind: 'water', terrain: ['ocean'], set: 'ocean', art: 'karst', f: 1, p: 0, t: 3, cult: 2, desc: 'Thousands of limestone pillars rising from emerald water.', earth: { small: [69, 22], large: [127, 43] } },
+    galapagos: { name: 'Galápagos Islands', kind: 'water', terrain: ['ocean'], set: 'ocean', art: 'islets', f: 1, p: 1, t: 2, cult: 2, desc: 'Remote islands whose strange creatures changed how we see life.', earth: { small: [22, 28], large: [34, 55] } },
+    uluru: { name: 'Uluru', kind: 'land', terrain: ['desert',  'plains'], set: 'desert', art: 'mesa', f: 1, p: 1, t: 2, cult: 3, desc: 'A great red monolith, sacred for tens of thousands of years.', earth: { small: [74, 33], large: [138, 66] } },
+    canyon: { name: 'Grand Canyon', kind: 'land', terrain: ['desert',  'plains',  'hills'], set: 'desert', art: 'canyon', f: 0, p: 1, t: 2, cult: 3, desc: 'A mile-deep gorge carved through two billion years of rock.', earth: { small: [16, 18], large: [22, 34] } },
+    victoria: { name: 'Victoria Falls', kind: 'land', terrain: ['grass',  'plains',  'jungle',  'forest'], set: 'grass', art: 'falls', f: 2, p: 0, t: 2, cult: 2, desc: '"The smoke that thunders": a curtain of falling water a mile wide.', earth: { small: [48, 33], large: [87, 63] } },
+    iguazu: { name: 'Iguazu Falls', kind: 'land', terrain: ['jungle',  'grass',  'forest',  'plains'], set: 'jungle', art: 'falls', f: 2, p: 0, t: 2, cult: 2, desc: 'Hundreds of waterfalls in a horseshoe of rainforest.', earth: { small: [29, 33], large: [49, 66] } },
+    causeway: { name: 'Giant’s Causeway', kind: 'land', terrain: ['grass',  'hills',  'plains'], set: 'hills', art: 'columns', f: 0, p: 2, t: 1, cult: 2, desc: 'Forty thousand basalt columns stepping into the sea.', earth: { small: [41, 12], large: [71, 20] } },
+    pamukkale: { name: 'Pamukkale', kind: 'land', terrain: ['hills',  'plains',  'grass'], set: 'hills', art: 'terraces', f: 1, p: 0, t: 2, cult: 2, desc: 'Terraces of white travertine filled with warm blue pools.', earth: { small: [50, 18], large: [92, 35] } }
+  },
+  NW_COUNT: { small: 3, standard: 5, large: 7, huge: 9, gigantic: 11 }, NW_EARTH: { small: 9, large: 15 },
+  NW_FIND: { first: 60, perEra: 25, later: 15 },
   CITY_STATES: [
     { name: 'Venice', type: 'maritime', leader: 'the Doge', style: 'classical', color: '#3fa7b5', bonus: 'Each of your trade routes earns +2 trade.', fx: { routeBonus: 2 }, earth: { small: [46, 15], large: [81, 29] } },
     { name: 'Sidon', type: 'maritime', leader: 'the King of Sidon', style: 'babylonian', color: '#2f86a6', bonus: '+1 shield in every coastal city.', fx: { coastP: 1 }, earth: { small: [50, 18], large: [92, 37] } },
