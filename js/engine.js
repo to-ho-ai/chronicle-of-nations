@@ -93,6 +93,39 @@ var Engine = (function () {
   /* the policy cards a nation has in play */
   function polList(cv) { var out = []; if (cv.pol) for (var k in cv.pol) (cv.pol[k] || []).forEach(function (id) { if (R.POLICIES && R.POLICIES[id]) out.push(id); }); return out; }
   /* natural wonders inside a city's borders add their culture to it */
+  /* ---------- policy cards ---------- */
+  function polSlots(cv) { return R.POLICY_SLOTS[cv.gov || 'despotism'] || R.POLICY_SLOTS.despotism; }
+  function polAvailable(cv) { return Object.keys(R.POLICIES).filter(function (id) { return knows(cv, R.POLICIES[id].tech); }); }
+  function polCanChange(cv) { return !!cv.polFree || S.turn - (cv.polAt == null ? -999 : cv.polAt) >= R.POLICY_EVERY; }
+  function polWait(cv) { return polCanChange(cv) ? 0 : R.POLICY_EVERY - (S.turn - cv.polAt); }
+  /* drop cards that no longer have a slot (after a change of government) */
+  function polTrim(cv) {
+    cv.pol = cv.pol || {}; var sl = polSlots(cv);
+    for (var k in R.POLICY_KINDS) { cv.pol[k] = (cv.pol[k] || []).filter(function (id) { return R.POLICIES[id] && R.POLICIES[id].slot === k; }).slice(0, sl[k]); }
+    fxChanged();
+  }
+  /* put a whole new set of cards in play: { military: [...], economic: [...], civic: [...] } */
+  function setPolicies(cid, set) {
+    var cv = civ(cid);
+    if (!polCanChange(cv)) return { err: 'You can change policies again in ' + polWait(cv) + ' turns.' };
+    var sl = polSlots(cv), out = {}, used = {};
+    for (var k in R.POLICY_KINDS) {
+      var l = (set[k] || []).filter(function (id) { return id && !used[id]; });
+      if (l.length > sl[k]) return { err: 'Your government has only ' + sl[k] + ' ' + R.POLICY_KINDS[k].toLowerCase() + ' slot' + (sl[k] === 1 ? '' : 's') + '.' };
+      for (var i = 0; i < l.length; i++) {
+        var P = R.POLICIES[l[i]];
+        if (!P || P.slot !== k) return { err: 'That card does not fit that slot.' };
+        if (!knows(cv, P.tech)) return { err: P.name + ' needs ' + TECH[P.tech].name + '.' };
+        used[l[i]] = 1;
+      }
+      out[k] = l;
+    }
+    var same = cv.pol && Object.keys(R.POLICY_KINDS).every(function (k) { return (cv.pol[k] || []).join() === out[k].join(); });
+    if (same) return { ok: true, same: true };
+    cv.pol = out; cv.polAt = S.turn; cv.polFree = 0; fxChanged(); resChanged();
+    if (cv.human) emit({ type: 'policy', civ: cid, quiet: true, text: 'New policies are in force.' });
+    return { ok: true };
+  }
   function nwCulture(c) {
     var v = 0, l = S.nws || [];
     for (var i = 0; i < l.length; i++) if (tile(l[i].x, l[i].y).own === c.id) v += R.NATURAL[l[i].k].cult || 0;
@@ -2131,11 +2164,11 @@ var Engine = (function () {
   function revolution(cv, g) {
     if (!canGov(cv, g) || cv.gov === g) return false;
     if (hasWonder(cv.id, 'liberty')) {
-      cv.gov = g; cv.govAt = S.turn;
+      cv.gov = g; cv.govAt = S.turn; polTrim(cv); cv.polFree = 1;
       emit({ type: 'gov', civ: cv.id, text: 'Thanks to the Statue of Liberty, the ' + cv.name + ' adopted ' + R.GOVS[g].name + ' without anarchy.', quiet: !cv.human });
       return true;
     }
-    cv.gov = 'anarchy'; cv.anarchy = fx(cv.id).fastRevolution ? 1 : R.REVOLUTION_TURNS; cv.nextGov = g; cv.govAt = S.turn;
+    cv.gov = 'anarchy'; cv.anarchy = fx(cv.id).fastRevolution ? 1 : R.REVOLUTION_TURNS; cv.nextGov = g; cv.govAt = S.turn; polTrim(cv);
     emit({ type: 'gov', civ: cv.id, text: 'Revolution! The ' + cv.name + ' fall into anarchy on the way to ' + R.GOVS[g].name + '.' , quiet: !cv.human });
     return true;
   }
@@ -2230,7 +2263,7 @@ var Engine = (function () {
     if (cv.imp) for (var ri in cv.imp) if (cv.imp[ri].until <= S.turn) { delete cv.imp[ri]; resChanged(); if (cv.human) emit({ type: 'info', civ: cv.id, text: 'Your ' + R.SPECIALS[ri].name + ' deal has ended.' }); }
     if (cv.ship && cv.ship.launched && !cv.ship.lost && !citiesOf(cv.id).some(function (k) { return k.b.palace; })) cv.ship.lost = 1;
     if (cv.gov === 'anarchy' && --cv.anarchy <= 0) {
-      cv.gov = cv.nextGov || 'despotism';
+      cv.gov = cv.nextGov || 'despotism'; polTrim(cv); cv.polFree = 1;
       emit({ type: 'gov', civ: cv.id, text: 'The ' + cv.name + ' have established ' + R.GOVS[cv.gov].name + '.', quiet: !cv.human });
     }
     if (cv.gold < 0) {
@@ -2623,6 +2656,7 @@ var Engine = (function () {
     snapId: snapId, snapCity: snapCity, worldEra: worldEra,
     isCS: isCS, isNation: isNation, nm: nm, Nm: Nm, csCity: csCity, csInf: inf, csTier: csTier, csStatus: csStatus, csBonus: csBonus,
     giftValue: giftValue, giftGold: giftGold, giftUnitTo: giftUnitTo, giftUnit: giftUnit, unitGiftValue: unitGiftValue, questText: questText, liberate: liberate, addInf: addInf,
-    campAt: campAt, campCap: campCap, nwCulture: nwCulture, resolveEvent: resolveEvent, fx: fx, fxChanged: fxChanged, canBully: canBully, bully: bully, bullyPower: bullyPower, bullyTribute: bullyTribute
+    campAt: campAt, campCap: campCap, nwCulture: nwCulture, resolveEvent: resolveEvent,
+    polSlots: polSlots, polAvailable: polAvailable, polCanChange: polCanChange, polWait: polWait, setPolicies: setPolicies, fx: fx, fxChanged: fxChanged, canBully: canBully, bully: bully, bullyPower: bullyPower, bullyTribute: bullyTribute
   };
 })();

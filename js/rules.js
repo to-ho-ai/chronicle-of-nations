@@ -15,6 +15,39 @@ var RULES = {
     democracy: { name: 'Democracy', tech: 'democracy', penalty: 0, trade: 1, free: 1, martial: 0, weary: 2, rate: 90,  noSprawl: 1, desc: '+1 trade on tiles with trade and no unrest from empire size. War weariness is twice as heavy.' }
   },
   REVOLUTION_TURNS: 2,
+  /* Policy cards: each government has slots of three kinds. Cards unlock with technologies. Cards can be rearranged
+     once every POLICY_EVERY turns, and freely right after a change of government. */
+  POLICY_SLOTS: { anarchy: { military: 0, economic: 0, civic: 0 }, despotism: { military: 1, economic: 1, civic: 0 },
+                  monarchy: { military: 2, economic: 1, civic: 1 }, republic: { military: 1, economic: 2, civic: 1 }, democracy: { military: 1, economic: 2, civic: 2 } },
+  POLICY_EVERY: 10,
+  POLICY_KINDS: { military: 'Military', economic: 'Economic', civic: 'Civic' },
+  POLICIES: {
+    drill:        { name: 'Drill Grounds',      slot: 'military', tech: 'bronze',        desc: 'New land units are veterans.', fx: { landVet: 1 } },
+    garrison:     { name: 'Garrisons',          slot: 'military', tech: 'masonry',       desc: 'Units in your cities get +25% defence, and martial law calms one more citizen.', fx: { cityDef: 0.25, martial: 1 } },
+    naval:        { name: 'Naval Tradition',    slot: 'military', tech: 'seafaring',     desc: 'Ships get +1 move, and new ships are veterans.', fx: { shipMoves: 1, shipVet: 1 } },
+    levies:       { name: 'Feudal Levies',      slot: 'military', tech: 'feudalism',     desc: 'Each city supports one more unit without upkeep.', fx: { unitFree: 1 } },
+    medics:       { name: 'Field Medicine',     slot: 'military', tech: 'medicine',      desc: 'Your units heal twice as fast.', fx: { healFast: 1 } },
+    professional: { name: 'Professional Army',  slot: 'military', tech: 'leadership',    desc: 'Upgrading units costs half.', fx: { upgradeCost: 0.5 } },
+    wareconomy:   { name: 'War Economy',        slot: 'military', tech: 'conscription',  desc: '+25% production on military units.', fx: { milProd: 0.25 } },
+    totalwar:     { name: 'Total War',          slot: 'military', tech: 'tactics',       desc: '+15% attack for land units.', fx: { attackMul: 0.15 } },
+    granary:      { name: 'Granary Laws',       slot: 'economic', tech: 'pottery',       desc: '+1 food in every city.', fx: { cityF: 1 } },
+    godking:      { name: 'God King',           slot: 'economic', tech: 'ceremonial',    desc: '+15% production on wonders.', fx: { wonderProd: 0.15 } },
+    colonies:     { name: 'Colonization',       slot: 'economic', tech: 'mapmaking',     desc: 'Settlers cost a third less.', fx: { settlerCost: 0.67 } },
+    craftsmen:    { name: 'Craftsmen\u2019s Guilds', slot: 'economic', tech: 'currency', desc: '+1 shield in every city.', fx: { cityP: 1 } },
+    caravans:     { name: 'Caravan Trade',      slot: 'economic', tech: 'trade',         desc: 'Each trade route earns +2 trade, and caravans cost a quarter less.', fx: { routeBonus: 2, caravanCost: 0.75 } },
+    scholasticism:{ name: 'Scholasticism',      slot: 'economic', tech: 'university',    desc: '+10% science.', fx: { sciMul: 0.1 } },
+    mercantilism: { name: 'Mercantilism',       slot: 'economic', tech: 'banking',       desc: '+15% gold, and buying costs 15% less.', fx: { goldMul: 0.15, buyDisc: 0.15 } },
+    freemarket:   { name: 'Free Market',        slot: 'economic', tech: 'economics',     desc: '+2 trade in every city.', fx: { cityT: 2 } },
+    fiveyear:     { name: 'Five-Year Plan',     slot: 'economic', tech: 'industrialization', desc: '+15% production in every city.', fx: { prodMul: 0.15 } },
+    faith:        { name: 'Faith',              slot: 'civic',    tech: 'ceremonial',    desc: 'Temples make one more citizen content.', fx: { templeContent: 1 } },
+    patronage:    { name: 'Patronage',          slot: 'civic',    tech: 'writing',       desc: 'Gifts of gold to city-states win 50% more influence.', fx: { giftMul: 0.5 } },
+    meritocracy:  { name: 'Meritocracy',        slot: 'civic',    tech: 'codeoflaws',    desc: 'Two more cities before empire size causes unrest.', fx: { empireFree: 2 } },
+    diplomacy:    { name: 'Diplomatic Corps',   slot: 'civic',    tech: 'philosophy',    desc: 'Your influence with city-states slips half as fast.', fx: { infSlow: 1 } },
+    bread:        { name: 'Bread and Circuses', slot: 'civic',    tech: 'construction',  desc: 'One more content citizen in every city.', fx: { content: 1 } },
+    aesthetics:   { name: 'Aesthetics',         slot: 'civic',    tech: 'literacy',      desc: '+1 culture in every city.', fx: { cityCul: 1 } },
+    arts:         { name: 'Patron of the Arts', slot: 'civic',    tech: 'monotheism',    desc: 'Great people come 25% faster.', fx: { gpMul: 0.25 } },
+    propaganda:   { name: 'Propaganda',         slot: 'civic',    tech: 'radio',         desc: 'War weariness is halved.', fx: { wearyHalf: 1 } }
+  },
 
   TRADE: { minDist: 9, maxRoutes: 3 },
   /* Culture: each city collects culture every turn from its buildings and wonders. As it passes each level the city's

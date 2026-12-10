@@ -109,7 +109,7 @@
       if ((e.type === 'captured' || e.type === 'razed' || e.type === 'sacked') && e.other === me) turnNews.push('<b style="color:#ff8a70">' + esc(e.text) + '</b>');
       if (e.type === 'peace' && (e.civ === me || e.other === me)) turnNews.push(esc(e.text));
       if (e.type === 'hut' && e.civ === me) { toast(e.text, 'good', e); return; }
-      if (e.type === 'gov' && e.civ === me) { toast(e.text, 'good', e); return; }
+      if (e.type === 'gov' && e.civ === me) { toast(e.text + (myCiv().polFree ? ' Choose your policies in the Government screen.' : ''), 'good', e); return; }
       if ((e.type === 'landing' || e.type === 'fleet') && e.other === me) { toast(e.text, 'alert', e); centerOn(e.x, e.y); return; }
       if (e.type === 'war' && e.other === me) {
         var foe = E.civ(e.civ);
@@ -580,7 +580,9 @@
     $('resbar').style.width = Math.min(100, c.beakers / cost * 100) + '%';
     var gvn = E.govOf(c);
     $('bGov').textContent = c.gov === 'anarchy' ? 'Anarchy (' + c.anarchy + ')' : gvn.name;
-    $('bGov').classList.toggle('attn', c.gov === 'anarchy');
+    var polIdle = c.gov !== 'anarchy' && E.polCanChange(c) && Object.keys(R.POLICY_KINDS).some(function (k) { return ((c.pol || {})[k] || []).length < E.polSlots(c)[k] && E.polAvailable(c).some(function (id) { return R.POLICIES[id].slot === k && ((c.pol || {})[k] || []).indexOf(id) < 0; }); });
+    $('bGov').classList.toggle('attn', c.gov === 'anarchy' || polIdle);
+    $('bGov').title = polIdle ? 'You have empty policy slots' : '';
     $('rate').title = 'Under ' + gvn.name + ' neither science nor luxury can go above ' + gvn.rate + '%.';
     $('ratev').textContent = Math.min(c.sci, gvn.rate) + '%'; $('luxv').textContent = (c.lux || 0) + '%'; $('taxv').textContent = (c.gov === 'anarchy' ? 0 : Math.max(0, 100 - Math.min(c.sci, gvn.rate) - Math.min(c.lux || 0, gvn.rate))) + '%';
     $('bResearch').classList.toggle('attn', !c.research && E.researchOptions(c).length > 0);
@@ -906,6 +908,7 @@
       diplomacy: ['Diplomacy', 'In Nations you can talk to any leader you have met: exchange technologies, resources and gold, make or break alliances, demand tribute, declare war or ask for peace. Diplomats and Spies can open embassies, steal technology, sabotage and incite revolts.'],
       pollution: ['Pollution', 'Factories, power plants and large industrial cities pollute nearby land, halving its output until Workers clean it. Too much pollution across the world brings global warming, which dries out farmland and forest. Mass Transit, Recycling Centers and Nuclear Plants help.'],
       citystates: ['City-states', 'Small independent nations of one city each. They never expand, defend themselves, and ask for help when attacked. Every nation has influence with each city-state: gifts of gold or military units, completed quests, trade routes and defeating barbarians or their enemies near the city raise it; it slips back toward zero by a point every other turn. At ' + R.CS.friend + ' you are a friend; at ' + R.CS.ally + ', with more influence than anyone else, you are its one ally. Maritime friends add food to your capital, mercantile ones gold and a luxury, cultured ones culture, militaristic ones a free unit now and then; allies get more, plus the city-state\u2019s resources and its vote in the United Nations. Declaring war drops your influence to ' + R.CS.war + ', and conquering one angers all the others (' + R.CS.capture + '). Take a conquered city-state back from its conqueror and you may set it free, which makes you its ally. Each city-state also has a unique bonus that only its ally gets, and it joins its ally\u2019s wars (making peace when the ally does). Quests include clearing camps, trade routes, wonders, resources, natural wonders, technologies, sending a Great Person and settling an old feud with another city-state. With enough troops near its city you can demand tribute of gold or workers, at a cost in influence with it and every other city-state you know.'],
+      policies: ['Policy cards', 'Each government has slots for military, economic and civic policy cards: Despotism 1 military and 1 economic; Monarchy 2, 1 and 1; Republic 1, 2 and 1; Democracy 1, 2 and 2. Technologies unlock new cards, such as Drill Grounds (Bronze Working), Caravan Trade (Trade), Patronage (Writing) or the Five-Year Plan (Industrialization). Open the Government screen to slot them. Once adopted, cards can be rearranged only every ' + R.POLICY_EVERY + ' turns, except right after a change of government, when your new government chooses freely. Anarchy suspends all policies.'],
       events: ['Random events', 'Now and then something happens in one of your cities. Disasters: earthquakes (near hills and mountains) can bring down a building; rivers flood, losing stored food but leaving rich silt (+2 food for 15 turns); plague strikes big cities without an Aqueduct and Medicine; droughts, wildfires and great fires. Good fortune: gold rushes, bumper harvests, migrants, a scholar\u2019s breakthrough, festivals and comets. Sometimes you must choose: pay rebels or fight them, buy a merchant\u2019s luxury, take in refugees. The frequency is set in Advanced settings.'],
       natural: ['Natural wonders', 'Rare landmarks such as Mount Kilimanjaro, the Great Barrier Reef and Uluru (in their real places on the Earth map). A city working one gets extra food, shields or trade, and a city whose borders hold one gains culture every turn. Nothing can be built on them. The first nation to find each one earns gold; city-states sometimes ask you to find one.'],
       camps: ['Barbarian camps', 'Barbarian raiders on land come from camps in unclaimed land. Each camp keeps a guard and every so often sends raiders at the nearest city. Defeat the guard and move a military unit into the camp to destroy it and take its gold (more in later eras). New camps appear in wild land no one is watching; once borders cover the land they stop appearing. Raiders can still arrive by sea.'],
@@ -1537,6 +1540,7 @@
   }
   /* ---------- government ---------- */
   function openGov() {
+    polDraft = null;
     var c = myCiv();
     var h = '<p style="margin-top:0;font-size:15.5px">' + (c.gov === 'anarchy' ? 'Your people are in anarchy for ' + c.anarchy + ' more turn' + (c.anarchy > 1 ? 's' : '') + ', then ' + esc(R.GOVS[c.nextGov].name) + ' begins.' : 'You rule under <b>' + esc(E.govOf(c).name) + '</b>. Changing government brings ' + R.REVOLUTION_TURNS + ' turns of anarchy: no science, no taxes.') + '</p><div class="opts" style="grid-template-columns:repeat(auto-fill,minmax(260px,1fr))">';
     ['despotism', 'monarchy', 'republic', 'democracy'].forEach(function (g) {
@@ -1544,9 +1548,43 @@
       h += '<div class="opt' + (cur ? ' on' : '') + '" style="flex-direction:column;align-items:stretch;gap:6px"><span><b style="font-size:16px">' + G.name + '</b><small>' + esc(G.desc) + '</small><small>Max rate ' + G.rate + '% \u00b7 ' + G.free + ' free unit' + (G.free > 1 ? 's' : '') + ' per city' + (G.martial ? ' \u00b7 martial law ' + G.martial : '') + (G.weary ? ' \u00b7 war weariness' : '') + '</small></span>' +
         (cur ? '<span style="color:var(--gold);font-weight:700;font-size:13.5px">' + (c.gov === 'anarchy' ? 'Coming' : 'Current') + '</span>' : ok && c.gov !== 'anarchy' ? '<button class="btn" data-gov="' + g + '">Start revolution</button>' : '<span style="color:var(--mute);font-size:13px">' + (G.tech ? 'Needs ' + esc(E.TECH[G.tech].name) : '') + '</span>') + '</div>';
     });
-    h += '</div>';
-    showModal('Government', h);
+    h += '</div><div id="polBox"></div>';
+    showModal('Government and policies', h);
     $('mbody').querySelectorAll('[data-gov]').forEach(function (b) { b.onclick = function () { E.revolution(c, b.dataset.gov); flushEvents(); closeModal(); renderTop(); }; });
+    renderPolicies();
+  }
+  /* policy cards: click a card to put it in a free slot or take it out, then adopt the set */
+  var polDraft = null;
+  function renderPolicies(msg) {
+    var c = myCiv(), sl = E.polSlots(c), can = E.polCanChange(c), avail = E.polAvailable(c);
+    if (!polDraft) { polDraft = {}; Object.keys(R.POLICY_KINDS).forEach(function (k) { polDraft[k] = ((c.pol || {})[k] || []).slice(); }); }
+    var changed = Object.keys(R.POLICY_KINDS).some(function (k) { return polDraft[k].join() !== ((c.pol || {})[k] || []).join(); });
+    var h = '<div class="lbl">Policies</div><p style="font-size:14.5px;margin:0 0 8px">' + (c.gov === 'anarchy' ? 'No policies can be in force during anarchy.' :
+      'Your government has ' + Object.keys(R.POLICY_KINDS).map(function (k) { return sl[k] + ' ' + R.POLICY_KINDS[k].toLowerCase(); }).join(', ') + ' slot' + '. ' +
+      (can ? (c.polFree ? '<b style="color:var(--gold)">Your new government may choose its policies now.</b>' : 'You can rearrange them now; after that, not for ' + R.POLICY_EVERY + ' turns.') : 'You can rearrange them again in ' + E.polWait(c) + ' turn' + (E.polWait(c) === 1 ? '' : 's') + '.')) + '</p>';
+    if (msg) h += '<p style="font-size:14.5px;margin:0 0 8px;padding:6px 10px;border-radius:9px;background:#222a26;border:1px solid var(--line)">' + msg + '</p>';
+    Object.keys(R.POLICY_KINDS).forEach(function (k) {
+      var cards = Object.keys(R.POLICIES).filter(function (id) { return R.POLICIES[id].slot === k; });
+      h += '<div style="font-weight:700;margin:10px 0 4px">' + R.POLICY_KINDS[k] + ' <span style="color:var(--mute);font-weight:500">\u00b7 ' + polDraft[k].length + ' of ' + sl[k] + ' slot' + (sl[k] === 1 ? '' : 's') + ' used</span></div><div class="opts" style="grid-template-columns:repeat(auto-fill,minmax(210px,1fr))">';
+      cards.forEach(function (id) {
+        var P = R.POLICIES[id], have = avail.indexOf(id) >= 0, on = polDraft[k].indexOf(id) >= 0;
+        var clickable = have && can && c.gov !== 'anarchy' && (on || polDraft[k].length < sl[k]);
+        h += '<div class="opt' + (on ? ' on' : '') + '" ' + (clickable ? 'data-pol="' + id + '" style="cursor:pointer"' : 'style="opacity:' + (have ? '.75' : '.4') + '"') + '><span><b>' + esc(P.name) + '</b><small>' + esc(P.desc) + '</small>' + (have ? '' : '<small>Needs ' + esc(E.TECH[P.tech].name) + '</small>') + '</span></div>';
+      });
+      h += '</div>';
+    });
+    if (can && c.gov !== 'anarchy') h += '<div class="go"><button class="btn primary" id="polAdopt"' + (changed ? '' : ' disabled') + '>Adopt these policies</button>' + (changed ? '<button class="btn" id="polReset">Undo changes</button>' : '') + '</div>';
+    $('polBox').innerHTML = h;
+    $('polBox').querySelectorAll('[data-pol]').forEach(function (b) { b.onclick = function () {
+      var id = b.dataset.pol, k = R.POLICIES[id].slot, i = polDraft[k].indexOf(id);
+      if (i >= 0) polDraft[k].splice(i, 1); else polDraft[k].push(id);
+      renderPolicies();
+    }; });
+    if ($('polAdopt')) $('polAdopt').onclick = function () {
+      var r = E.setPolicies(me, polDraft); polDraft = null;
+      renderPolicies(r.err ? esc(r.err) : 'The new policies are in force.'); renderTop(); dirty = true;
+    };
+    if ($('polReset')) $('polReset').onclick = function () { polDraft = null; renderPolicies(); };
   }
 
   /* ---------- log, menu, game over ---------- */

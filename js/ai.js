@@ -1011,10 +1011,40 @@ var AI = (function () {
     });
   }
 
+  /* ---------- policy cards ---------- */
+  function polScore(cv, id) {
+    var s = S(), war = wars(cv).length > 0, cs = Engine.citiesOf(cv.id), n = cs.length;
+    var coastN = cs.filter(function (c) { return Engine.coastal(c); }).length, routes = 0;
+    cs.forEach(function (c) { routes += (c.routes || []).length; });
+    var met = s.civs.filter(function (o) { return o.cs && o.alive && cv.met[o.id]; }).length;
+    var building = cs.some(function (c) { return B[c.build] && B[c.build].wonder; });
+    var v = {
+      drill: war ? 6 : 2 + cv.aggr * 3, garrison: war ? 5 : 2, naval: coastN > n / 2 ? 3 + (war ? 2 : 0) : 1, levies: 1 + n * 0.4,
+      medics: war ? 5 : 1, professional: 2 + (war ? 2 : 0), wareconomy: war ? 7 : 1 + cv.aggr * 2, totalwar: war ? 7 : 1 + cv.aggr * 2,
+      granary: 1 + n * 0.8, godking: building ? 5 : 1.5, colonies: n < 6 && hasSites(cv) ? 5 : 0.5, craftsmen: 1 + n * 0.8,
+      caravans: 1 + routes * 1.2, scholasticism: 1 + n * 0.6, mercantilism: 2 + n * 0.5, freemarket: 1 + n * 1.2, fiveyear: 1 + n * 1.1,
+      faith: 1 + cs.filter(function (c) { return Engine.hasB(c, 'temple'); }).length * 0.5, patronage: met ? 1 + met * 0.6 : 0, diplomacy: met ? 1 + met * 0.5 : 0,
+      meritocracy: n > 6 ? 2 + (n - 6) * 0.6 : 0.5, bread: 1 + n * 0.9, aesthetics: 1 + n * 0.5, arts: 3, propaganda: war && Engine.govOf(cv).weary ? 6 : 0.5
+    }[id];
+    return (v || 1) + Math.random() * 0.5;
+  }
+  function choosePolicies(cv) {
+    if (!Engine.polCanChange(cv) || !(cv.polFree || S().turn % 15 === cv.id % 15 || cv.pol == null)) return;
+    var sl = Engine.polSlots(cv), avail = Engine.polAvailable(cv), set = {};
+    Object.keys(R.POLICY_KINDS).forEach(function (k) {
+      set[k] = avail.filter(function (id) { return R.POLICIES[id].slot === k; })
+        .map(function (id) { return [id, polScore(cv, id) + (((cv.pol || {})[k] || []).indexOf(id) >= 0 ? 1 : 0)]; })   // a little loyalty to cards in play
+        .sort(function (a, b) { return b[1] - a[1]; }).slice(0, sl[k]).map(function (p) { return p[0]; });
+    });
+    Engine.setPolicies(cv.id, set);
+    cv.polFree = 0;
+  }
+
   /* ---------- turn ---------- */
   function takeTurn(cv) {
     var s = S();
     chooseGov(cv);
+    if (cv.gov !== 'anarchy') choosePolicies(cv);
     var rate = Engine.govOf(cv).rate || 60;
     if (cv.gold < 40 && cv.lastNet < 0) cv.sci = Math.max(20, cv.sci - 10);
     else if (cv.gold > 150 && cv.lastNet >= 0) cv.sci = Math.min(cv.gold > 300 ? 100 : 80, cv.sci + 10);
@@ -1242,6 +1272,6 @@ var AI = (function () {
     }
   }
 
-  return { takeTurn: takeTurn, barbTurn: barbTurn, csTurn: csTurn, csPeace: csPeace, csBuild: csBuild, considerTrade: considerTrade, resValue: resValue, pickResSwap: pickResSwap, considerAlliance: considerAlliance,
+  return { polScore: polScore, takeTurn: takeTurn, barbTurn: barbTurn, csTurn: csTurn, csPeace: csPeace, csBuild: csBuild, considerTrade: considerTrade, resValue: resValue, pickResSwap: pickResSwap, considerAlliance: considerAlliance,
     considerTribute: considerTribute, tributeRefused: tributeRefused, pickSwap: pickSwap, GOV_RANK: GOV_RANK, workerTurn: workerTurn, chooseBuild: chooseBuild, chooseTech: chooseTech, considerPeace: considerPeace, bestUnit: bestUnit };
 })();
