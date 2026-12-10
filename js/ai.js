@@ -836,6 +836,26 @@ var AI = (function () {
     if (home) { u.path = Engine.findPath(u, home[0], home[1]); if (u.path) Engine.followPath(u); }
   }
   function greatTurn(u, cv) {
+    // a city-state nearby asked for a great person: walk over and hand it in
+    if (u.toCS == null && Math.random() < 0.5) {
+      u.toCS = -1;
+      S().civs.forEach(function (cs) {
+        var cc = cs.cs && cs.alive && cs.q && cs.q.k === 'gp' && cv.met[cs.id] && !Engine.atWar(cv.id, cs.id) ? Engine.csCity(cs) : null;
+        if (cc && u.toCS < 0 && compOf(cc.x, cc.y) === compOf(u.x, u.y) && Engine.dist(cc.x, cc.y, u.x, u.y) <= 16) u.toCS = cs.id;
+      });
+    }
+    if (u.toCS >= 0) {
+      var tcs = Engine.civ(u.toCS), tc = tcs && tcs.alive && tcs.q && tcs.q.k === 'gp' ? Engine.csCity(tcs) : null;
+      if (!tc) u.toCS = -1;
+      else {
+        if (Engine.giftUnitTo(u) === tcs.id) { Engine.giftUnit(u); return; }
+        var spot = null;
+        Engine.DIR8.forEach(function (d) { var x = tc.x + d[0], y = tc.y + d[1]; if (!spot && Engine.inb(x, y) && !Engine.isWater(x, y) && Engine.tileOwner(x, y) === tcs.id && !Engine.unitsAt(x, y).some(function (v) { return v.civ !== u.civ; })) spot = [x, y]; });
+        u.path = spot ? Engine.findPath(u, spot[0], spot[1], 2500) : null;
+        if (u.path) { Engine.followPath(u); if (Engine.unitById(u.id) && Engine.giftUnitTo(u) === tcs.id) Engine.giftUnit(u); return; }
+        u.toCS = -1;
+      }
+    }
     var g = U[u.type].gp, acts = Engine.greatActs(u), c = Engine.cityAt(u.x, u.y);
     if (!(cv.golden > 0) && Math.random() < 0.12) { Engine.greatAct(u, 'golden'); return; }
     if (g === 'science') { Engine.greatAct(u, acts.indexOf('academy') >= 0 && Math.random() < 0.35 ? 'academy' : 'discover'); return; }
@@ -1152,12 +1172,29 @@ var AI = (function () {
       });
       var home = u.x === c.x && u.y === c.y;
       if (best && u.mv > 0 && !(home && here.length <= 1)) { Engine.step(u, best[0], best[1]); if (!Engine.unitById(u.id)) return; }
+      // fighting at its ally's side: spare troops go out after enemies within reach
+      if (u.mv > 0 && Object.keys(cv.joined || {}).length && U[u.type].a > 0 && (!home || here.length > 2) && csSortie(u, cv, c)) { if (home) here = here.filter(function (v) { return v !== u; }); return; }
       if (!home && u.mv > 0) { u.path = Engine.findPath(u, c.x, c.y, 2500); if (u.path) Engine.followPath(u); else u.fort = 1; }
       else u.fort = 1;
     });
   }
-  /* a city-state makes peace once a war has run a few turns */
-  function csPeace(cs, other) { return S().turn - (cs.war[other] || S().turn) >= 4; }
+  function csSortie(u, cv, c) {
+    var comp = compOf(u.x, u.y), tgt = null, td = 9;
+    S().units.forEach(function (v) {
+      if (v.on || !Engine.atWar(cv.id, v.civ) || Engine.isBarb(v.civ) || Engine.isWater(v.x, v.y) || compOf(v.x, v.y) !== comp) return;
+      var d = Engine.dist(c.x, c.y, v.x, v.y); if (d >= td || Engine.cityAt(v.x, v.y)) return;
+      if (Engine.odds(u, v.x, v.y) < 0.55) return;
+      td = d; tgt = v;
+    });
+    if (!tgt) return false;
+    if (Engine.dist(u.x, u.y, tgt.x, tgt.y) === 1) { Engine.step(u, tgt.x, tgt.y); return true; }
+    var p = Engine.findPath(u, tgt.x, tgt.y, 2000); if (!p || p.length < 2) return false;
+    u.path = p.slice(0, -1); Engine.followPath(u);
+    if (Engine.unitById(u.id) && u.mv > 0 && Engine.dist(u.x, u.y, tgt.x, tgt.y) === 1 && Engine.unitById(tgt.id)) Engine.step(u, tgt.x, tgt.y);
+    return true;
+  }
+  /* a city-state makes peace once a war has run a few turns, unless it is fighting for its ally */
+  function csPeace(cs, other) { return (cs.joined || {})[other] == null && S().turn - (cs.war[other] || S().turn) >= 4; }
   /* nations court the city-states: gifts to win or keep an alliance, and now and then a war of conquest */
   var CS_TASTE = { maritime: 1, mercantile: 1.1, cultured: 0.9, militaristic: 1 };
   function csDiplomacy(cv) {
@@ -1167,10 +1204,15 @@ var AI = (function () {
       if (!cs.cs || !cs.alive || !cv.met[cs.id]) return;
       var my = Engine.csInf(cs, cv.id);
       if (Engine.atWar(cv.id, cs.id)) {
+        if ((cs.joined || {})[cv.id] != null) return;     // it fights for its ally; peace comes through the ally
         var since = s.turn - (cv.war[cs.id] || s.turn);
         var cc = Engine.csCity(cs), near = cc && S().units.some(function (u) { return u.civ === cv.id && landMil(u) && Engine.dist(u.x, u.y, cc.x, cc.y) <= 3; });
         if (since > 12 && !near && Math.random() < 0.1) Engine.makePeace(cv.id, cs.id);
         return;
+      }
+      // the strong and greedy lean on weak neighbours
+      if (cv.aggr > 0.55 && cv.gold < 120 && my < R.CS.friend && cs.csAlly !== cv.id && !Engine.canBully(cv.id, cs.id) && Math.random() < 0.06 * aggrMul) {
+        Engine.bully(cv.id, cs.id, Math.random() < 0.3 && cv.techs.pottery ? 'worker' : 'gold'); return;
       }
       if (cv.gold < 100 || (cv.csGiftAt || -99) > s.turn - 4) return;
       var taste = (CS_TASTE[cs.cs.type] || 1) * (cs.cs.type === 'militaristic' ? 0.7 + cv.aggr : 1);

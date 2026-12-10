@@ -129,6 +129,13 @@
   /* city-state and camp news: what you did gets a toast, what rivals did goes into the turn report */
   function csEvent(e) {
     var met = myCiv().met, t = e.type;
+    if (t === 'war' && e.join != null) {       // a city-state joined its ally's war
+      if (e.join === me) { toast(e.civ != null ? E.civ(e.civ).name + ' joins your war against the ' + E.civ(e.other).name + '.' : e.text, 'good', e); turnNews.push(esc(e.text)); }
+      else if (e.other === me) { toast(e.text.replace('against the ' + E.civ(me).name, 'against you'), 'alert', e); turnNews.push('<b style="color:#ff8a70">' + esc(e.text) + '</b>'); }
+      else if (met[e.civ] && met[e.join]) turnNews.push(esc(e.text));
+      return true;
+    }
+    if (t === 'csbully') { if (e.civ === me) toast(e.you, '', e); else if (met[e.other] && met[e.civ]) turnNews.push(esc(e.text)); return true; }
     if (t === 'csally') {
       if (e.civ === me) { toast(e.you, 'good', e); turnNews.push(esc(e.you)); }
       else if (e.prev === me && e.lost) { toast(e.lost, 'alert', e); turnNews.push('<b style="color:#f0b050">' + esc(e.lost) + '</b>'); }
@@ -861,7 +868,7 @@
       victory: ['Victory', 'There are five ways to win: conquer every rival; land a spaceship on Alpha Centauri; own three Legendary cities (culture); be elected World Leader by the United Nations (two thirds of the world’s people); or have the highest score when the age ends in 2000 AD (turn ' + R.MAX_TURNS + ').'],
       diplomacy: ['Diplomacy', 'In Nations you can talk to any leader you have met: exchange technologies, resources and gold, make or break alliances, demand tribute, declare war or ask for peace. Diplomats and Spies can open embassies, steal technology, sabotage and incite revolts.'],
       pollution: ['Pollution', 'Factories, power plants and large industrial cities pollute nearby land, halving its output until Workers clean it. Too much pollution across the world brings global warming, which dries out farmland and forest. Mass Transit, Recycling Centers and Nuclear Plants help.'],
-      citystates: ['City-states', 'Small independent nations of one city each. They never expand, defend themselves, and ask for help when attacked. Every nation has influence with each city-state: gifts of gold or military units, completed quests, trade routes and defeating barbarians or their enemies near the city raise it; it slips back toward zero by a point every other turn. At ' + R.CS.friend + ' you are a friend; at ' + R.CS.ally + ', with more influence than anyone else, you are its one ally. Maritime friends add food to your capital, mercantile ones gold and a luxury, cultured ones culture, militaristic ones a free unit now and then; allies get more, plus the city-state\u2019s resources and its vote in the United Nations. Declaring war drops your influence to ' + R.CS.war + ', and conquering one angers all the others (' + R.CS.capture + '). Take a conquered city-state back from its conqueror and you may set it free, which makes you its ally.'],
+      citystates: ['City-states', 'Small independent nations of one city each. They never expand, defend themselves, and ask for help when attacked. Every nation has influence with each city-state: gifts of gold or military units, completed quests, trade routes and defeating barbarians or their enemies near the city raise it; it slips back toward zero by a point every other turn. At ' + R.CS.friend + ' you are a friend; at ' + R.CS.ally + ', with more influence than anyone else, you are its one ally. Maritime friends add food to your capital, mercantile ones gold and a luxury, cultured ones culture, militaristic ones a free unit now and then; allies get more, plus the city-state\u2019s resources and its vote in the United Nations. Declaring war drops your influence to ' + R.CS.war + ', and conquering one angers all the others (' + R.CS.capture + '). Take a conquered city-state back from its conqueror and you may set it free, which makes you its ally. Each city-state also has a unique bonus that only its ally gets, and it joins its ally\u2019s wars (making peace when the ally does). Quests include clearing camps, trade routes, wonders, resources, natural wonders, technologies, sending a Great Person and settling an old feud with another city-state. With enough troops near its city you can demand tribute of gold or workers, at a cost in influence with it and every other city-state you know.'],
       camps: ['Barbarian camps', 'Barbarian raiders on land come from camps in unclaimed land. Each camp keeps a guard and every so often sends raiders at the nearest city. Defeat the guard and move a military unit into the camp to destroy it and take its gold (more in later eras). New camps appear in wild land no one is watching; once borders cover the land they stop appearing. Raiders can still arrive by sea.'],
       space: ['The space race', 'Once any nation builds the Apollo Program, nations with Space Flight can build spaceship Structurals (which need Aluminium), with Plastics Components and with Superconductors Modules. Launch from the Nations screen. More Components make the flight shorter; if your capital falls during the flight the ship is lost.']
     };
@@ -930,7 +937,7 @@
       if (c0 === 'cstates') {
         var cst = R.CITY_STATES[+k], cty = R.CS.TYPES[cst.type], live = E.S && started ? E.S.civs.filter(function (o) { return o.cs && o.name === cst.name; })[0] : null;
         return '<div style="display:flex;gap:14px;align-items:center"><canvas id="pIcon" width="192" height="192" style="width:96px;height:96px;border-radius:12px"></canvas><div><h3 style="margin:0">' + esc(cst.name) + '</h3><div style="color:var(--mute)">' + cty.name + ' city-state \u00b7 ruled by ' + esc(cst.leader) + '</div></div></div>' +
-          '<p>' + esc(cty.desc) + (cst.lux ? ' Its luxury is ' + link('resources', cst.lux, R.SPECIALS[cst.lux].name) + '.' : '') + '</p>' +
+          '<p>' + esc(cty.desc) + (cst.lux ? ' Its luxury is ' + link('resources', cst.lux, R.SPECIALS[cst.lux].name) + '.' : '') + '</p><p><b>Ally bonus:</b> ' + esc(cst.bonus) + '</p>' +
           '<p style="color:var(--mute)">' + (live ? (myCiv().met[live.id] ? (live.alive ? 'In this world. Your standing: ' + esc({ ally: 'ally', friend: 'friend', neutral: 'neutral', angry: 'angry', war: 'at war' }[E.csStatus(live, me)]) + ', influence ' + E.csInf(live, me) + '.' : 'In this world, but conquered.') : 'Somewhere in this world, not yet met.') : 'Not in this world.') + ' On the Earth map it sits in its historical place.</p>' +
           '<p>' + link('concepts', 'citystates', 'How city-states work') + '</p>';
       }
@@ -965,7 +972,7 @@
       showModal('A city-state', '<div class="talkhead"><canvas id="fcPortrait" width="192" height="192"></canvas><div>' +
         '<p style="font-size:17px;margin:0">You have found <b>' + esc(o.name) + '</b>, an independent ' + esc(ty.name.toLowerCase()) + ' city-state.</p>' +
         '<p class="greet">\u201c' + esc(csGreeting(o)) + '\u201d</p></div></div>' +
-        '<p style="font-size:14.5px;margin:12px 0 0">' + esc(ty.desc) + '</p>' +
+        '<p style="font-size:14.5px;margin:12px 0 0">' + esc(ty.desc) + ' <b style="color:var(--gold)">Ally bonus:</b> ' + esc(R.CITY_STATES[o.cs.t].bonus) + '</p>' +
         '<p style="font-size:14px;color:var(--mute)">City-states never expand. Win their favour with gifts of gold or units, by completing their quests and by protecting them. Reach ' + R.CS.friend + ' influence to become a friend, and ' + R.CS.ally + ' (more than any rival) to become their ally: the ally also gets their resources and their United Nations vote.</p>' +
         '<div class="go"><button class="btn primary" id="fcTalk">Visit ' + esc(o.name) + '</button><button class="btn" data-close>Close</button></div>');
       $('fcPortrait').getContext('2d').drawImage(Render.csEmblem(o.cs.type, o.color, 96), 0, 0, 192, 192);
@@ -1286,7 +1293,7 @@
     met.forEach(function (o) {
       if (!o.alive) { h += '<tr><td><span class="sw" style="background:' + o.color + ';opacity:.4"></span><s>' + esc(o.name) + '</s></td><td colspan="4" style="color:var(--mute)">Conquered</td></tr>'; return; }
       var ty = R.CS.TYPES[o.cs.type];
-      h += '<tr class="csrow"><td><span class="sw" style="background:' + o.color + '"></span><b>' + esc(o.name) + '</b><br><span class="cstag">' + ty.name + '</span></td>' +
+      h += '<tr class="csrow"><td><span class="sw" style="background:' + o.color + '"></span><b>' + esc(o.name) + '</b><br><span class="cstag">' + ty.name + '</span><div style="font-size:12px;color:var(--mute);max-width:190px" title="Only their ally gets this">Ally: ' + esc(R.CITY_STATES[o.cs.t].bonus) + '</div></td>' +
         '<td>' + csStatusTag(o) + '<br><span style="color:var(--mute);font-size:12.5px">' + csAllyLine(o) + '</span></td>' +
         '<td style="min-width:150px"><span class="num">' + E.csInf(o, me) + '</span>' + infBar(o) + '</td>' +
         '<td style="font-size:13.5px">' + (csQuestLine(o) || '<span style="color:var(--mute)">None right now</span>') + '</td>' +
@@ -1300,6 +1307,7 @@
     if (b.gold) parts.push('+' + b.gold + ' gold a turn');
     if (b.cult) parts.push('+' + b.cult + ' culture a turn');
     if (b.units) parts.push('gift units from ' + b.units + ' militaristic friend' + (b.units > 1 ? 's' : ''));
+    b.unique.forEach(function (id) { parts.push(E.civ(id).name + '\u2019s ally bonus (' + R.CITY_STATES[E.civ(id).cs.t].bonus.replace(/\.$/, '').toLowerCase() + ')'); });
     if (parts.length) h += '<p style="font-size:14px;margin:6px 0 0">Your city-state friends give you ' + parts.join(', ') + '.</p>';
     return h;
   }
@@ -1320,7 +1328,11 @@
       if (msg) h += '<p style="font-size:15.5px;margin:10px 0 0;padding:8px 12px;border-radius:10px;background:#222a26;border:1px solid var(--line)">' + msg + '</p>';
       h += '<div class="lbl">Influence</div><div class="row" style="font-size:15px;align-items:center;gap:14px"><span class="num" style="font-size:20px;min-width:44px">' + E.csInf(o, me) + '</span><div style="flex:1">' + infBar(o) + '</div></div>' +
         '<p style="font-size:13.5px;color:var(--mute);margin:6px 0 0">' + csAllyLine(o) + '. Friend at ' + R.CS.friend + ', ally at ' + R.CS.ally + ' if no one has more. Influence slips back toward zero by a point every other turn.</p>';
-      h += '<div class="lbl">What they give</div><p style="font-size:14.5px;margin:0">' + esc(ty.desc) + (o.cs.lux ? ' Their luxury is <b>' + esc(R.SPECIALS[o.cs.lux].name) + '</b>.' : '') + ' Their ally also shares every resource they have and gets their vote in the United Nations.</p>';
+      var tpl = R.CITY_STATES[o.cs.t];
+      h += '<div class="lbl">What they give</div><p style="font-size:14.5px;margin:0">' + esc(ty.desc) + (o.cs.lux ? ' Their luxury is <b>' + esc(R.SPECIALS[o.cs.lux].name) + '</b>.' : '') + '</p>' +
+        '<p style="font-size:14.5px;margin:6px 0 0"><b style="color:var(--gold)">Ally bonus:</b> ' + esc(tpl.bonus) + ' Their ally also shares every resource they have, gets their vote in the United Nations, and has them fight at its side in its wars.</p>';
+      var jw = Object.keys(o.joined || {}).filter(function (k) { return E.atWar(o.id, +k); });
+      if (jw.length) h += '<p style="font-size:14px;margin:6px 0 0;color:#ff8a70">At war alongside ' + esc(E.nm(E.civ(o.joined[jw[0]]))) + ' against ' + jw.map(function (k) { return esc(E.nm(E.civ(+k))); }).join(', ') + '.</p>';
       var res = Object.keys(E.resOf(o.id)).filter(function (k) { return E.resOf(o.id)[k] === 'own'; });
       if (res.length) h += '<p style="font-size:13.5px;margin:6px 0 0;color:var(--mute)">Resources: ' + res.map(function (k) { return '<span class="restag ' + R.SPECIALS[k].kind + '">' + esc(R.SPECIALS[k].name) + '</span>'; }).join(' ') + '</p>';
       var ql = csQuestLine(o);
@@ -1328,7 +1340,10 @@
       if (!war) {
         var gifts = [50, 100, 250, 500].filter(function (g) { return g <= Math.max(50, c.gold); });
         h += '<div class="lbl">Gifts</div><div class="go" style="margin-top:0">' + gifts.map(function (g) { return '<button class="btn" data-gift="' + g + '"' + (c.gold < g ? ' disabled' : '') + '>' + g + ' gold <small style="color:var(--mute)">+' + E.giftValue(me, g) + '</small></button>'; }).join('') + '</div>' +
-          '<p style="font-size:13px;color:var(--mute);margin:6px 0 0">You have ' + c.gold + ' gold. You can also give a military unit: move it into ' + esc(o.name) + '\u2019s land and choose <b>Give</b>.</p>';
+          '<p style="font-size:13px;color:var(--mute);margin:6px 0 0">You have ' + c.gold + ' gold. You can also give a military unit (or a Great Person, +' + R.CS.greatGift + ' influence): move it into ' + esc(o.name) + '\u2019s land and choose <b>Give</b>.</p>';
+        var bw = E.canBully(me, o.id), bp = E.bullyPower(me, o);
+        h += '<div class="lbl">Demand tribute</div><div class="go" style="margin-top:0"><button class="btn" id="csBullyG"' + (bw ? ' disabled' : '') + '>' + E.bullyTribute(me) + ' gold <small style="color:var(--mute)">' + R.CS.bullyGold + '</small></button><button class="btn" id="csBullyW"' + (bw ? ' disabled' : '') + '>Workers <small style="color:var(--mute)">' + R.CS.bullyWorker + '</small></button></div>' +
+          '<p style="font-size:13px;color:var(--mute);margin:6px 0 0">' + (bw ? esc(bw) : 'They fear your army (' + bp.near + ' strength nearby against their ' + bp.theirs + '). Every other city-state you know will think less of you (' + R.CS.bullyOthers + ').') + '</p>';
         h += '<div class="go"><button class="btn" id="csWar">Declare war</button>' + (city ? '<button class="btn" id="csShow">Show on map</button>' : '') + '</div>';
       } else h += '<div class="go"><button class="btn primary" id="csPeace">Propose peace</button>' + (city ? '<button class="btn" id="csShow">Show on map</button>' : '') + '</div>';
       $('mtitle').textContent = o.name; $('mbody').innerHTML = h;
@@ -1337,13 +1352,16 @@
         var r = E.giftGold(me, o.id, +b.dataset.gift); if (r.err) msg = esc(r.err); else msg = esc(o.name) + ' gratefully accepts your gift (+' + r.inf + ' influence).';
         flushEvents(); renderTop(); render();
       }; });
+      ['G', 'W'].forEach(function (k) { if ($('csBully' + k)) $('csBully' + k).onclick = function () {
+        var r = E.bully(me, o.id, k === 'W' ? 'worker' : 'gold'); msg = esc(r.err || o.name + ' gives in and hands over ' + r.got + '.'); flushEvents(); renderTop(); render(); dirty = true;
+      }; });
       if ($('csWar')) $('csWar').onclick = function () {
         showModal('War on ' + o.name + '?', '<p style="font-size:17px">Attacking ' + esc(o.name) + ' drops your influence there to ' + R.CS.war + ', and conquering it will anger every other city-state (' + R.CS.capture + ' influence with each).</p><div class="go"><button class="btn primary" id="dwy">Declare war</button><button class="btn" data-close>Stay at peace</button></div>');
         $('dwy').onclick = function () { E.declareWar(me, o.id); closeModal(); flushEvents(); };
       };
       if ($('csPeace')) $('csPeace').onclick = function () {
         if (AI.csPeace(o, me)) { E.makePeace(me, o.id); flushEvents(); msg = esc(o.name) + ' accepts peace.'; }
-        else msg = esc(o.name) + ' will not make peace so soon. Try again in a few turns.';
+        else msg = (o.joined || {})[me] != null ? esc(o.name) + ' fights at the side of ' + esc(E.nm(E.civ(o.joined[me]))) + ' and will make peace only when they do.' : esc(o.name) + ' will not make peace so soon. Try again in a few turns.';
         render();
       };
       if ($('csShow')) $('csShow').onclick = function () { closeModal(); centerOn(city.x, city.y); };
@@ -1506,7 +1524,7 @@
       '<p style="margin:0 0 8px"><b>Keys:</b> Q W E A D Z X C or the number pad move the selected unit; B found city; F fortify; Space skip; N next unit; G go to; T research; H centre; Enter end turn; arrow keys pan; + and \u2212 zoom. Workers: R road or railroad, I farm, M mine, O clear forest, J transform, Y fortress, P clean pollution, U automate. Shift+U upgrade. L boards or leaves a ship in port. S sentry; K group move (all units on the tile move together); V government. Shift-click a build option to queue it.</p>' +
       '<p style="margin:0 0 8px"><b>Governments</b> (V): Despotism cuts tiles producing more than 2; Monarchy removes that and keeps strong martial law; Republic and Democracy add +1 trade on tiles with trade but make citizens unhappy for every military unit outside your borders. Changing government costs ' + R.REVOLUTION_TURNS + ' turns of anarchy.</p>' +
       '<p style="margin:0 0 8px"><b>Diplomacy:</b> in Nations, Talk to a leader to trade technologies and gold, give gifts, form or end alliances and demand tribute. Attitude reflects how they feel about you. <b>Caravans</b> (Trade) open a lasting trade route between cities at least ' + R.TRADE.minDist + ' tiles apart (more for foreign or overseas cities) or add their shields to a wonder. <b>Tribal villages</b> may give gold, technology, units or maps, or hide barbarians. <b>Barbarians</b> raid from camps on land, and by sea, and sack cities they reach. March a military unit into a camp (after defeating its guard) to destroy it for gold.</p>' +
-      '<p style="margin:0 0 8px"><b>City-states</b> are small independent cities. Visit them from Nations (or click their city) to give gold; give them a military unit standing in their land; complete their quests; protect them from barbarians and attackers. Friends (' + R.CS.friend + ' influence) and the one ally (' + R.CS.ally + '+, more than anyone) get food, gold, culture or units depending on the city-state, and the ally gets its resources and UN vote. Conquering one angers all the others.</p>' +
+      '<p style="margin:0 0 8px"><b>City-states</b> are small independent cities. Visit them from Nations (or click their city) to give gold; give them a military unit standing in their land; complete their quests; protect them from barbarians and attackers. Friends (' + R.CS.friend + ' influence) and the one ally (' + R.CS.ally + '+, more than anyone) get food, gold, culture or units depending on the city-state, and the ally gets its resources and UN vote. Each has a unique ally bonus, and allies fight at your side. With an army nearby you can demand tribute, but the others will think less of you. Conquering one angers all the others.</p>' +
       '<p style="margin:0 0 8px"><b>Workers</b> build roads (moving along a road costs a third of a move, and roads add trade on grassland, plains and desert), farms (+1 food, need water next to them) and mines (+2 shields on hills). <b>Ships</b> are built in coastal cities after Map Making. Move a land unit onto a ship next to it (or press L in port) to board, sail, then move it onto land to go ashore. A Harbour adds food on ocean tiles.</p>' +
       '<p style="margin:0">Defence improves on hills (+50%), forest (+25%), mountains (+100%) and rivers (+25%), when fortified or in a city (+50%), inside a Fortress (×2), and behind City Walls (×2; Coastal Fortresses against ships, SAM Batteries against aircraft). Pikemen are twice as strong against mounted units. Units that win battles may become veterans (+50%). Old units can be upgraded for gold inside your cities (Shift+U).</p>' +
       '<p style="margin:8px 0 0"><b>Later ages:</b> Railroads (R on a road, after Railroad) make movement free and add a shield. Engineers work twice as fast and can transform terrain (J); Workers can also clear forest (O), build Fortresses (Y) and Airbases, and clean pollution (P). Factories, power plants and big cities pollute; polluted tiles yield half, and too much pollution brings global warming. Mass Transit and Recycling Centers help. Aircraft fly over anything but must end their turn in a city, on an Airbase or aboard a Carrier within their fuel limit; only fighters can shoot down planes. Diplomats and Spies walk into a foreign city to open an embassy, steal a technology, sabotage, or buy the city with a revolt. Every nation has a unique ability, unit and building: see the start screen.</p>' +

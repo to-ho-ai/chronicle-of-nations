@@ -35,9 +35,12 @@ var RULES = {
   /* City-states: independent single-city nations. Nations earn influence with them (gifts, quests, protection); it
      decays by 1 every other turn toward 0. At `friend` influence a nation gets the city-state's friend bonus; the one nation with
      the most influence at `ally` or above is its ally (bigger bonus, its resources and its UN vote).
+     Each city-state also has a unique bonus (`bonus`, effects in `fx`) that only its ally gets, and it joins its ally's wars.
      Gold and culture bonuses grow by half for every world era. Militaristic: a free unit every N turns. */
   CS: { friend: 30, ally: 60, max: 120, min: -100, quest: 40, help: 45, helpKills: 3, protect: 8, route: 12, capture: -50, liberate: 90,
-        questChance: 0.12, questTurns: 40, war: -60,
+        questChance: 0.12, questTurns: 40, war: -60, feud: 70, greatGift: 45,
+        /* bullying: you need ratio x the city-state's military strength within 6 tiles of its city */
+        bullyRatio: 1.5, bullyEvery: 20, bullyGold: -30, bullyWorker: -50, bullyOthers: -6,
         count: { small: 4, standard: 6, large: 8, huge: 10, gigantic: 12 }, earthCount: { small: 6, large: 10 },
         TYPES: {
           maritime:     { name: 'Maritime',     friend: { food: 2 }, ally: { food: 4, foodAll: 1 },
@@ -50,30 +53,30 @@ var RULES = {
                           desc: 'Friends receive a free military unit every 20 turns; the ally every 11 turns.' }
         } },
   CITY_STATES: [
-    { name: 'Venice', type: 'maritime', leader: 'the Doge', style: 'classical', color: '#3fa7b5', earth: { small: [46, 15], large: [81, 29] } },
-    { name: 'Sidon', type: 'maritime', leader: 'the King of Sidon', style: 'babylonian', color: '#2f86a6', earth: { small: [50, 18], large: [92, 37] } },
-    { name: 'Ragusa', type: 'maritime', leader: 'the Rector', style: 'classical', color: '#5fc0c8', earth: { small: [48, 16], large: [85, 30] } },
-    { name: 'Zanzibar', type: 'maritime', leader: 'the Sultan', style: 'tropical', color: '#2b6f8f', earth: { small: [51, 29], large: [94, 56] } },
-    { name: 'Brunei', type: 'maritime', leader: 'the Sultan', style: 'asian', color: '#4bb3a0', earth: { small: [69, 26], large: [129, 52] } },
-    { name: 'Valletta', type: 'maritime', leader: 'the Grand Master', style: 'classical', color: '#6aa8d8', earth: { small: [46, 18], large: [82, 35] } },
-    { name: 'Carthage', type: 'mercantile', leader: 'the Suffete', style: 'babylonian', color: '#d4a017', lux: 'wine', earth: { small: [43, 19], large: [79, 34] } },
-    { name: 'Lübeck', type: 'mercantile', leader: 'the Burgomaster', style: 'celtic', color: '#b8860b', lux: 'furs', earth: { small: [46, 13], large: [81, 24] } },
-    { name: 'Malacca', type: 'mercantile', leader: 'the Sultan', style: 'asian', color: '#e0b84a', lux: 'silk', earth: { small: [68, 27], large: [125, 53] } },
-    { name: 'Kilwa', type: 'mercantile', leader: 'the Sultan', style: 'tropical', color: '#c9962e', lux: 'gold', earth: { small: [51, 30], large: [93, 60] } },
-    { name: 'Hormuz', type: 'mercantile', leader: 'the Malik', style: 'babylonian', color: '#a87f2a', lux: 'gems', earth: { small: [57, 19], large: [103, 38] } },
-    { name: 'Calicut', type: 'mercantile', leader: 'the Zamorin', style: 'asian', color: '#e3c06a', lux: 'spices', earth: { small: [60, 25], large: [111, 49] } },
-    { name: 'Geneva', type: 'cultured', leader: 'the Syndics', style: 'celtic', color: '#9b5fc0', earth: { small: [44, 15], large: [78, 28] } },
-    { name: 'Samarkand', type: 'cultured', leader: 'the Emir', style: 'babylonian', color: '#b57ad6', earth: { small: [59, 15], large: [107, 32] } },
-    { name: 'Angkor', type: 'cultured', leader: 'the God-King', style: 'asian', color: '#7d4fa8', earth: { small: [66, 23], large: [123, 46] } },
-    { name: 'Prague', type: 'cultured', leader: 'the King of Bohemia', style: 'celtic', color: '#c06fb0', earth: { small: [47, 14], large: [83, 26] } },
-    { name: 'Lhasa', type: 'cultured', leader: 'the Regent', style: 'asian', color: '#8e6bd1', earth: { small: [64, 19], large: [119, 38] } },
-    { name: 'Cahokia', type: 'cultured', leader: 'the Great Sun', style: 'tropical', color: '#a8549a', earth: { small: [21, 17], large: [33, 33] } },
-    { name: 'Benin', type: 'militaristic', leader: 'the Oba', style: 'tropical', color: '#b5452f', earth: { small: [44, 27], large: [78, 52] } },
-    { name: 'Zimbabwe', type: 'militaristic', leader: 'the Mambo', style: 'tropical', color: '#9c3a3a', earth: { small: [49, 33], large: [89, 64] } },
-    { name: 'Kabul', type: 'militaristic', leader: 'the Emir', style: 'babylonian', color: '#c4603a', earth: { small: [58, 18], large: [108, 36] } },
-    { name: 'Tikal', type: 'militaristic', leader: 'the Ajaw', style: 'tropical', color: '#8a3f2a', earth: { small: [21, 24], large: [33, 46] } },
-    { name: 'Quebec', type: 'militaristic', leader: 'the Governor', style: 'european', color: '#d0583f', earth: { small: [26, 15], large: [43, 28] } },
-    { name: 'Bagan', type: 'militaristic', leader: 'the King of Pagan', style: 'asian', color: '#a3483a', earth: { small: [65, 22], large: [120, 43] } }
+    { name: 'Venice', type: 'maritime', leader: 'the Doge', style: 'classical', color: '#3fa7b5', bonus: 'Each of your trade routes earns +2 trade.', fx: { routeBonus: 2 }, earth: { small: [46, 15], large: [81, 29] } },
+    { name: 'Sidon', type: 'maritime', leader: 'the King of Sidon', style: 'babylonian', color: '#2f86a6', bonus: '+1 shield in every coastal city.', fx: { coastP: 1 }, earth: { small: [50, 18], large: [92, 37] } },
+    { name: 'Ragusa', type: 'maritime', leader: 'the Rector', style: 'classical', color: '#5fc0c8', bonus: '+2 trade in every coastal city.', fx: { coastT: 2 }, earth: { small: [48, 16], large: [85, 30] } },
+    { name: 'Zanzibar', type: 'maritime', leader: 'the Sultan', style: 'tropical', color: '#2b6f8f', bonus: '+1 food in every coastal city.', fx: { coastF: 1 }, earth: { small: [51, 29], large: [94, 56] } },
+    { name: 'Brunei', type: 'maritime', leader: 'the Sultan', style: 'asian', color: '#4bb3a0', bonus: 'Your ships get +1 move.', fx: { shipMoves: 1 }, earth: { small: [69, 26], large: [129, 52] } },
+    { name: 'Valletta', type: 'maritime', leader: 'the Grand Master', style: 'classical', color: '#6aa8d8', bonus: 'Your new ships are veterans.', fx: { shipVet: 1 }, earth: { small: [46, 18], large: [82, 35] } },
+    { name: 'Carthage', type: 'mercantile', leader: 'the Suffete', style: 'babylonian', color: '#d4a017', lux: 'wine', bonus: '+1 trade in every city.', fx: { cityT: 1 }, earth: { small: [43, 19], large: [79, 34] } },
+    { name: 'Lübeck', type: 'mercantile', leader: 'the Burgomaster', style: 'celtic', color: '#b8860b', lux: 'furs', bonus: '+10% gold.', fx: { goldMul: 0.1 }, earth: { small: [46, 13], large: [81, 24] } },
+    { name: 'Malacca', type: 'mercantile', leader: 'the Sultan', style: 'asian', color: '#e0b84a', lux: 'silk', bonus: 'Caravans cost half.', fx: { caravanCost: 0.5 }, earth: { small: [68, 27], large: [125, 53] } },
+    { name: 'Kilwa', type: 'mercantile', leader: 'the Sultan', style: 'tropical', color: '#c9962e', lux: 'gold', bonus: 'Buying things costs 20% less.', fx: { buyDisc: 0.2 }, earth: { small: [51, 30], large: [93, 60] } },
+    { name: 'Hormuz', type: 'mercantile', leader: 'the Malik', style: 'babylonian', color: '#a87f2a', lux: 'gems', bonus: '+25% luxuries.', fx: { luxMul: 0.25 }, earth: { small: [57, 19], large: [103, 38] } },
+    { name: 'Calicut', type: 'mercantile', leader: 'the Zamorin', style: 'asian', color: '#e3c06a', lux: 'spices', bonus: '+25% trade from trade routes.', fx: { tradeMul: 0.25 }, earth: { small: [60, 25], large: [111, 49] } },
+    { name: 'Geneva', type: 'cultured', leader: 'the Syndics', style: 'celtic', color: '#9b5fc0', bonus: '+10% science.', fx: { sciMul: 0.1 }, earth: { small: [44, 15], large: [78, 28] } },
+    { name: 'Samarkand', type: 'cultured', leader: 'the Emir', style: 'babylonian', color: '#b57ad6', bonus: '+1 culture in every city.', fx: { cityCul: 1 }, earth: { small: [59, 15], large: [107, 32] } },
+    { name: 'Angkor', type: 'cultured', leader: 'the God-King', style: 'asian', color: '#7d4fa8', bonus: '+15% production on wonders.', fx: { wonderProd: 0.15 }, earth: { small: [66, 23], large: [123, 46] } },
+    { name: 'Prague', type: 'cultured', leader: 'the King of Bohemia', style: 'celtic', color: '#c06fb0', bonus: 'Great people come 25% faster.', fx: { gpMul: 0.25 }, earth: { small: [47, 14], large: [83, 26] } },
+    { name: 'Lhasa', type: 'cultured', leader: 'the Regent', style: 'asian', color: '#8e6bd1', bonus: 'One more content citizen in every city.', fx: { content: 1 }, earth: { small: [64, 19], large: [119, 38] } },
+    { name: 'Cahokia', type: 'cultured', leader: 'the Great Sun', style: 'tropical', color: '#a8549a', bonus: 'Settlers and workers cost a third less.', fx: { settlerCost: 0.67, workerCost: 0.67 }, earth: { small: [21, 17], large: [33, 33] } },
+    { name: 'Benin', type: 'militaristic', leader: 'the Oba', style: 'tropical', color: '#b5452f', bonus: 'Your new land units are veterans.', fx: { landVet: 1 }, earth: { small: [44, 27], large: [78, 52] } },
+    { name: 'Zimbabwe', type: 'militaristic', leader: 'the Mambo', style: 'tropical', color: '#9c3a3a', bonus: 'City walls cost half.', fx: { cheapWalls: 1 }, earth: { small: [49, 33], large: [89, 64] } },
+    { name: 'Kabul', type: 'militaristic', leader: 'the Emir', style: 'babylonian', color: '#c4603a', bonus: 'Your units heal twice as fast.', fx: { healFast: 1 }, earth: { small: [58, 18], large: [108, 36] } },
+    { name: 'Tikal', type: 'militaristic', leader: 'the Ajaw', style: 'tropical', color: '#8a3f2a', bonus: '+1 shield in every city.', fx: { cityP: 1 }, earth: { small: [21, 24], large: [33, 46] } },
+    { name: 'Quebec', type: 'militaristic', leader: 'the Governor', style: 'european', color: '#d0583f', bonus: 'Units in your cities get +25% defence.', fx: { cityDef: 0.25 }, earth: { small: [26, 15], large: [43, 28] } },
+    { name: 'Bagan', type: 'militaristic', leader: 'the King of Pagan', style: 'asian', color: '#a3483a', bonus: '+20% production on military units.', fx: { milProd: 0.2 }, earth: { small: [65, 22], large: [120, 43] } }
   ],
   SPACE: { minS: 4, minC: 2, minM: 1, baseTravel: 20 },
   POLLUTION: { prodFree: 20, warmEvery: 60 },

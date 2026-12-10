@@ -73,7 +73,26 @@ var Engine = (function () {
              nameIdx: 0, aggr: 1, lastNet: 0, lastSci: 0, gov: 'despotism' };
   }
   /* a nation's unique-ability effects */
-  function fx(cid) { var cv = S.civs[cid]; if (!cv || cv.barb || cv.ci < 0) return {}; var t = R.CIVS[cv.ci]; return (t && t.ability && t.ability.fx) || {}; }
+  /* A nation's effects: its trait, plus the unique bonus of each city-state it is the ally of, plus its policy cards.
+     Cost factors (below 1 = cheaper) multiply; everything else adds. Cached until something changes (S.fxGen). */
+  var FX_MUL = { unitCost: 1, caravanCost: 1, settlerCost: 1, workerCost: 1, upgradeCost: 1 };
+  var fxCache = {};
+  function fxBase(cv) { var t = R.CIVS[cv.ci]; return (t && t.ability && t.ability.fx) || {}; }
+  function fxMerge(o, add) { for (var k in add) { var v = add[k]; if (FX_MUL[k]) o[k] = (o[k] || 1) * v; else if (typeof v === 'number') o[k] = (o[k] || 0) + v; else o[k] = v; } }
+  function fx(cid) {
+    var cv = S.civs[cid]; if (!cv || cv.barb || cv.ci < 0) return {};
+    var c0 = fxCache[cid];
+    if (c0 && c0.S === S && c0.g === (S.fxGen || 0)) return c0.v;
+    var o = {}; fxMerge(o, fxBase(cv));
+    for (var i = 0; i < S.civs.length; i++) { var cs = S.civs[i]; if (cs.cs && cs.alive && cs.csAlly === cid) fxMerge(o, R.CITY_STATES[cs.cs.t].fx || {}); }
+    polList(cv).forEach(function (id) { fxMerge(o, R.POLICIES[id].fx); });
+    fxCache[cid] = { S: S, g: S.fxGen || 0, v: o };
+    return o;
+  }
+  function fxChanged() { S.fxGen = (S.fxGen || 0) + 1; }
+  /* the policy cards a nation has in play */
+  function polList(cv) { var out = []; if (cv.pol) for (var k in cv.pol) (cv.pol[k] || []).forEach(function (id) { if (R.POLICIES && R.POLICIES[id]) out.push(id); }); return out; }
+  function nwCulture(c) { return 0; }
   function isAir(u) { return U[u.type].kind === 'air'; }
   /* buildings whose effects count: a unique building replaces (and also counts as) a standard one */
   function bList(c) {
@@ -575,10 +594,15 @@ var Engine = (function () {
     t += routeTrade(c);
     f += bSum(c, 'food');
     if (!cv.cs && !cv.barb) { var cb = csBonus(c.civ); f += c.b.palace ? cb.food : cb.foodAll; }   // maritime city-states
+    f += f0.cityF || 0; p += f0.cityP || 0; t += f0.cityT || 0;
+    if ((f0.coastF || f0.coastP || f0.coastT) && coastal(c)) { f += f0.coastF || 0; p += f0.coastP || 0; t += f0.coastT || 0; }
+    if (c.silt > S.turn) f += 2;                    // floodwaters left rich soil
+    if (c.drought > S.turn) f -= 2;
     f = Math.floor(f * (1 + bSum(c, 'foodPct')));
     if (hasWonder(c.civ, 'eiffel')) t += 2;
     var pm = 1 + bSum(c, 'pm') + (f0.prodMul || 0) + (hasWonder(c.civ, 'hoover') ? 0.25 : 0);
     if (B[c.build] && B[c.build].wonder) pm += f0.wonderProd || 0;
+    if (U[c.build] && U[c.build].a > 0) pm += f0.milProd || 0;
     var prod = Math.floor(p * pm);
     var gv = govOf(cv), sciPct = Math.min(cv.sci, gv.rate), luxPct = Math.min(cv.lux || 0, gv.rate, 100 - sciPct);
     if (cv.gov === 'anarchy') { sciPct = 0; luxPct = 100; }
@@ -599,7 +623,7 @@ var Engine = (function () {
     var cv = civ(c.civ), H = R.HAPPY;
     var base = (cv.human ? (H.base[S.diff] || 4) : H.aiBase) + (fx(c.civ).content || 0);
     var gv = govOf(cv), cs = citiesOf(c.civ);
-    var pen = gv.noSprawl ? 0 : Math.floor(Math.max(0, cs.length - H.empireFree) / H.empireStep);
+    var pen = gv.noSprawl ? 0 : Math.floor(Math.max(0, cs.length - H.empireFree - (fx(c.civ).empireFree || 0)) / H.empireStep);
     var cbase = Math.max(0, base - pen), workers = c.worked.length, ent = c.size - workers;
     var content = Math.min(workers, cbase), unhappy = workers - content, happy = 0, weary = 0;
     if (gv.weary) {
@@ -607,6 +631,7 @@ var Engine = (function () {
       for (var a = 0; a < S.units.length; a++) { var au = S.units[a]; if (au.civ === c.civ && isMil(au) && !isShip(au) && !au.on && tileOwner(au.x, au.y) !== c.civ && !tile(au.x, au.y).fortress) abroad++; }
       var total = abroad * gv.weary;
       if (hasWonder(c.civ, 'suffrage')) total = Math.floor(total / 2);
+      if (fx(c.civ).wearyHalf) total = Math.floor(total / 2);
       if (total) {
         var order = cs.slice().sort(function (p, q) { return q.size - p.size || p.id - q.id; }), rank = order.indexOf(c);
         weary = Math.floor(total / cs.length) + (rank < total % cs.length ? 1 : 0);
@@ -627,7 +652,7 @@ var Engine = (function () {
     if (c.b.shakespeare) { content += unhappy; bc += unhappy; unhappy = 0; }
     var troops = 0;
     for (var i = 0; i < S.units.length; i++) { var u = S.units[i]; if (u.civ === c.civ && u.x === c.x && u.y === c.y && !u.on && isMil(u) && !isShip(u)) troops++; }
-    var ml = Math.min(unhappy, troops, gv.martial); unhappy -= ml; content += ml;
+    var ml = Math.min(unhappy, troops, gv.martial ? gv.martial + (fx(c.civ).martial || 0) : 0); unhappy -= ml; content += ml;
     return { happy: happy, content: content, unhappy: unhappy, ent: ent, base: cbase, pen: pen, weary: weary, lux: y.lux, fromLux: fromLux, calm: bc, martial: ml, disorder: unhappy > happy, luxRes: nLux(c.civ) };
   }
   /* use the fewest entertainers that keep the city in order */
@@ -643,7 +668,7 @@ var Engine = (function () {
   }
   function routeTrade(c) {
     var t = 0; (c.routes || []).forEach(function (id) { var o = cmap[id]; if (o) t += routeValue(c, o); });
-    return Math.round(t * (1 + (fx(c.civ).tradeMul || 0)));
+    return Math.round(t * (1 + (fx(c.civ).tradeMul || 0))) + (fx(c.civ).routeBonus || 0) * (c.routes || []).filter(function (id) { return cmap[id]; }).length;
   }
   function canRoute(u, c) {
     if (U[u.type].kind !== 'caravan') return 'Only Caravans can set up trade routes.';
@@ -749,7 +774,11 @@ var Engine = (function () {
     }
     // conquering a city-state outrages all the others
     if (ov.cs && isNation(nv)) {
-      S.civs.forEach(function (o) { if (o.cs && o.alive && o.id !== old) addInf(o, newCiv, CSR.capture); });
+      S.civs.forEach(function (o) {
+        if (!o.cs || !o.alive || o.id === old) return;
+        if (o.q && o.q.k === 'feud' && o.q.cs === old && nv.met[o.id] && !atWar(o.id, newCiv)) { questDone(o, newCiv); return; }
+        addInf(o, newCiv, CSR.capture);
+      });
       emit({ type: 'csangry', civ: newCiv, other: old, text: 'Every city-state is outraged that ' + nm(nv) + ' conquered ' + ov.name + '.', you: 'Every city-state is outraged at your conquest of ' + ov.name + ' (' + CSR.capture + ' influence with each).', x: c.x, y: c.y });
     }
     ensurePalace(old); checkElim(old);
@@ -771,6 +800,7 @@ var Engine = (function () {
       if (U[id].a > 0 && f.unitCost) c *= f.unitCost;
       if (U[id].kind === 'caravan' && f.caravanCost) c *= f.caravanCost;
       if (U[id].kind === 'settler' && f.settlerCost) c *= f.settlerCost;
+      if (U[id].kind === 'worker' && f.workerCost) c *= f.workerCost;
     } else if ((id === 'walls' || B[id].replaces === 'walls') && f.cheapWalls) c /= 2;
     return Math.round(c);
   }
@@ -811,6 +841,7 @@ var Engine = (function () {
     var g = 2 * rem + rem * rem / 20;
     if (B[c.build] && (B[c.build].wonder || B[c.build].space)) g *= 2;
     if (c.shields === 0) g *= 2;
+    g *= 1 - Math.min(0.5, fx(c.civ).buyDisc || 0);
     return Math.ceil(g);
   }
   function buy(c) {
@@ -840,6 +871,7 @@ var Engine = (function () {
         if (bList(c).some(function (k) { return B[k].vet === cat || B[k].vet === 'all'; })) u.vet = 1;
         if (cat === 'land' && hasWonder(c.civ, 'suntzu')) u.vet = 1;
         if (cat === 'sea' && hasWonder(c.civ, 'lighthouse') && eraOf(cv) < 4) u.vet = 1;
+        var fv = fx(c.civ); if ((cat === 'land' && fv.landVet) || (cat === 'sea' && fv.shipVet)) u.vet = 1;
       }
       if (cv.human && c.rally && (c.rally[0] !== c.x || c.rally[1] !== c.y) && ut.kind !== 'ship' && ut.kind !== 'air') { u.path = findPath(u, c.rally[0], c.rally[1]); }
       if (ut.kind === 'settler') { c.size--; assign(c); }
@@ -886,7 +918,7 @@ var Engine = (function () {
     return up;
   }
 
-  function upgradeCost(u) { var to = upgradeOf(u); return to ? Math.max(10, Math.round((U[to].cost - U[u.type].cost) * 2 + 10)) : 0; }
+  function upgradeCost(u) { var to = upgradeOf(u); return to ? Math.max(10, Math.round((fx(u.civ).upgradeCost || 1) * (U[to].cost - U[u.type].cost) * 2 + 10)) : 0; }
   function canUpgrade(u) {
     var to = upgradeOf(u); if (!to) return 'There is nothing to upgrade this unit to yet.';
     var c = cityAt(u.x, u.y); if (!c || c.civ !== u.civ) return 'Units upgrade inside your own cities.';
@@ -1159,6 +1191,7 @@ var Engine = (function () {
       if (!hasEnemyUnits && isBarb(u.civ)) return sack(u, city);
       if (hasEnemyUnits) return attack(u, x, y);
       u.x = x; u.y = y; u.mv = 0; u.fort = 0; u.moved = 1; u.on = 0;
+      if (isCS(u.civ)) return { err: 'A city-state does not take cities.' };
       var name = city.name;
       var cr = captureCity(city, u.civ);
       return { captured: name, moved: true, liberate: cr ? cr.liberate : undefined };
@@ -1347,13 +1380,14 @@ var Engine = (function () {
   }
   /* everything nation cid gets from its city-state friends and allies */
   function csBonus(cid) {
-    var o = { food: 0, foodAll: 0, gold: 0, cult: 0, units: 0 };
+    var o = { food: 0, foodAll: 0, gold: 0, cult: 0, units: 0, unique: [] };
     if (!isNation(S.civs[cid])) return o;
     var em = 1 + worldEra() * 0.5;
     for (var i = 0; i < S.civs.length; i++) {
       var cs = S.civs[i]; if (!cs.cs || !cs.alive) continue;
       var tier = csTier(cs, cid); if (!tier) continue;
       var b = CSR.TYPES[cs.cs.type][tier === 2 ? 'ally' : 'friend'];
+      if (tier === 2) o.unique.push(cs.id);
       o.food += b.food || 0; o.foodAll += b.foodAll || 0;
       o.gold += Math.round((b.gold || 0) * em); o.cult += Math.round((b.cult || 0) * em);
       if (b.unit) o.units++;
@@ -1374,11 +1408,12 @@ var Engine = (function () {
     if (!cs.alive) best = -1;
     var c = csCity(cs);
     if (best !== old) {
-      cs.csAlly = best; resChanged();
+      cs.csAlly = best; resChanged(); fxChanged();
       emit({ type: 'csally', civ: best, other: cs.id, prev: old, x: c ? c.x : undefined, y: c ? c.y : undefined,
         text: best >= 0 ? Nm(civ(best)) + (civ(best).name.slice(-1) === 's' ? ' are' : ' is') + ' now the ally of ' + cs.name + '.' : cs.name + ' no longer has an ally.',
         you: best >= 0 ? 'You are now the ally of ' + cs.name + '.' : null,
         lost: old >= 0 ? (best >= 0 ? Nm(civ(best)) + ' have replaced you as the ally of ' + cs.name + '.' : 'You are no longer the ally of ' + cs.name + '.') : null });
+      csSyncWars(cs);
     }
     for (var n = 0; n < S.civs.length; n++) {
       var o = S.civs[n]; if (!isNation(o)) continue;
@@ -1398,7 +1433,7 @@ var Engine = (function () {
     return after - before;
   }
   /* influence bought by a gift of gold: less as your own era advances */
-  function giftValue(cid, gold) { return Math.floor(gold / (5 + eraOf(civ(cid)) * 2.5)); }
+  function giftValue(cid, gold) { return Math.floor(gold / (5 + eraOf(civ(cid)) * 2.5) * (1 + (fx(cid).giftMul || 0))); }
   function giftGold(cid, csId, gold) {
     var cv = civ(cid), cs = civ(csId);
     if (!cs || !cs.cs || !cs.alive) return { err: 'There is no such city-state.' };
@@ -1409,15 +1444,21 @@ var Engine = (function () {
   }
   /* a military unit standing in a city-state's land can be given to it */
   function giftUnitTo(u) {
-    if (!isMil(u) || isShip(u) || isAir(u) || u.on) return null;
+    if ((!isMil(u) && U[u.type].kind !== 'great') || isShip(u) || isAir(u) || u.on) return null;
     var o = tileOwner(u.x, u.y);
     if (o < 0 || !isCS(o) || !civ(o).alive || atWar(o, u.civ) || !civ(u.civ).met[o]) return null;
     return o;
   }
-  function unitGiftValue(u) { return Math.max(3, Math.round(U[u.type].cost * (u.vet ? 1.3 : 1) / 2.5)); }
+  function unitGiftValue(u) { return U[u.type].kind === 'great' ? CSR.greatGift : Math.max(3, Math.round(U[u.type].cost * (u.vet ? 1.3 : 1) / 2.5)); }
   function giftUnit(u) {
     var o = giftUnitTo(u); if (o == null) return { err: 'Stand inside a city-state’s land to give it this unit.' };
     var cs = civ(o), c = csCity(cs), g = unitGiftValue(u), giver = u.civ;
+    if (U[u.type].kind === 'great') {        // a great person goes to live there; the city-state is honoured
+      removeUnit(u);
+      var gi = addInf(cs, giver, g);
+      if (cs.q && cs.q.k === 'gp') questDone(cs, giver);
+      return { ok: true, inf: gi, cs: o };
+    }
     u.civ = o; u.home = c ? c.id : 0; u.path = null; u.fort = 0; u.g = 0; u.inv = 0; u.auto = 0; u.sentry = 0; u.job = null; u.mv = 0; u.crew = null;
     return { ok: true, inf: addInf(cs, giver, g), cs: o };
   }
@@ -1428,19 +1469,26 @@ var Engine = (function () {
     if (q.k === 'route') return 'open a trade route with ' + cs.name;
     if (q.k === 'wonder') return 'build the ' + B[q.w].name;
     if (q.k === 'res') return 'connect a source of ' + R.SPECIALS[q.r].name;
+    if (q.k === 'nw') return 'find ' + R.NATURAL[q.n].name;
+    if (q.k === 'gp') return 'send them a Great Person';
+    if (q.k === 'tech') return 'be first to discover ' + TECH[q.tech].name;
+    if (q.k === 'feud') return 'conquer their rival, ' + civ(q.cs).name;
     return '';
   }
   function questDoneText(q) {
-    return q.k === 'camp' ? 'clearing the barbarian camp' : q.k === 'route' ? 'opening a trade route' : q.k === 'wonder' ? 'building the ' + B[q.w].name : 'connecting ' + R.SPECIALS[q.r].name;
+    return q.k === 'camp' ? 'clearing the barbarian camp' : q.k === 'route' ? 'opening a trade route' : q.k === 'wonder' ? 'building the ' + B[q.w].name :
+      q.k === 'nw' ? 'finding ' + R.NATURAL[q.n].name : q.k === 'gp' ? 'sending a Great Person' : q.k === 'tech' ? 'discovering ' + TECH[q.tech].name :
+      q.k === 'feud' ? 'conquering ' + civ(q.cs).name : 'connecting ' + R.SPECIALS[q.r].name;
   }
+  function questReward(q) { return q.k === 'feud' ? CSR.feud : CSR.quest; }
   function questDone(cs, cid) {
     var q = cs.q; if (!q) return;
     cs.q = null; cs.qNext = S.turn + 3 + Math.floor(Math.random() * 6);
-    addInf(cs, cid, CSR.quest);
+    addInf(cs, cid, questReward(q));
     var c = csCity(cs);
     emit({ type: 'csdone', civ: cid, other: cs.id, x: c ? c.x : undefined, y: c ? c.y : undefined, quiet: !civ(cid).human,
       text: cs.name + ' rewards ' + nm(civ(cid)) + ' for ' + questDoneText(q) + '.',
-      you: 'Quest complete: ' + cs.name + ' rewards you for ' + questDoneText(q) + ' (+' + CSR.quest + ' influence).' });
+      you: 'Quest complete: ' + cs.name + ' rewards you for ' + questDoneText(q) + ' (+' + questReward(q) + ' influence).' });
   }
   function csQuestNew(cs, c) {
     var met = S.civs.filter(function (o) { return isNation(o) && o.alive && o.met[cs.id] && !atWar(o.id, cs.id); });
@@ -1457,10 +1505,28 @@ var Engine = (function () {
       if (any) rq.push({ k: 'res', r: r, who: who });
     });
     if (rq.length) opts.push(rq[Math.floor(Math.random() * rq.length)]);
+    // find a natural wonder that some of them have never seen
+    var nq = [];
+    (S.nws || []).forEach(function (w) {
+      var who = {}, any = false;
+      met.forEach(function (o) { if (!(o.nwSeen || {})[w.k]) { who[o.id] = 1; any = true; } });
+      if (any && dist(w.x, w.y, c.x, c.y) <= 30) nq.push({ k: 'nw', n: w.k, x: w.x, y: w.y, who: who });
+    });
+    if (nq.length) opts.push(nq[Math.floor(Math.random() * nq.length)]);
+    // a great person, once great people are being born
+    if (met.some(function (o) { return (o.gpn || 0) > 0; })) opts.push({ k: 'gp' });
+    // a technology nobody they know has yet, but someone could research now
+    var tq = R.TECHS.filter(function (t) { return !met.some(function (o) { return o.techs[t.id]; }) && met.some(function (o) { return canResearch(o, t.id); }); });
+    if (tq.length) opts.push({ k: 'tech', tech: tq[Math.floor(Math.random() * tq.length)].id });
+    // an old feud with another city-state nearby (rarely)
+    if (Math.random() < 0.3) {
+      var foes = S.civs.filter(function (o) { var oc = o.cs && o.alive && o.id !== cs.id ? csCity(o) : null; return oc && dist(oc.x, oc.y, c.x, c.y) <= 24 && met.some(function (m) { return m.met[o.id]; }); });
+      if (foes.length) { var fo = foes[Math.floor(Math.random() * foes.length)], fc = csCity(fo); opts.push({ k: 'feud', cs: fo.id, x: fc.x, y: fc.y }); }
+    }
     if (!opts.length) return;
     var q = opts[Math.floor(Math.random() * opts.length)];
     q.t = S.turn; q.until = S.turn + CSR.questTurns; cs.q = q;
-    emit({ type: 'csquest', civ: cs.id, x: q.x != null ? q.x : c.x, y: q.y != null ? q.y : c.y, text: cs.name + ' asks: ' + questText(q, cs) + ' (+' + CSR.quest + ' influence).' });
+    emit({ type: 'csquest', civ: cs.id, x: q.x != null ? q.x : c.x, y: q.y != null ? q.y : c.y, text: cs.name + ' asks: ' + questText(q, cs) + ' (+' + questReward(q) + ' influence).' });
   }
   /* protecting a city-state, or answering its call for help, wins its favour */
   function csKill(killer, victim, x, y) {
@@ -1537,7 +1603,7 @@ var Engine = (function () {
       for (var k in cs.inf) {         // influence drifts back toward zero, a point every other turn (not while at war)
         var id = +k, v = cs.inf[k];
         if (!civ(id) || !civ(id).alive) { delete cs.inf[k]; continue; }
-        if (atWar(cs.id, id) || (S.turn + id) % 2) continue;
+        if (atWar(cs.id, id) || (S.turn + id) % (fx(id).infSlow ? 4 : 2)) continue;
         if (v > 0) cs.inf[k] = v - 1; else if (v < 0) cs.inf[k] = v + 1;
       }
       if ((S.turn + cs.id) % 5 === 0) csCatchUp(cs);
@@ -1547,8 +1613,18 @@ var Engine = (function () {
           var o = civ(+w);
           if (o && o.alive && o.met[cs.id] && !atWar(o.id, cs.id) && resOf(o.id)[q.r] === 'own') { questDone(cs, o.id); break; }
         }
+        if (cs.q && q.k === 'nw') for (var w2 in q.who) {
+          var o2 = civ(+w2);
+          if (o2 && o2.alive && o2.met[cs.id] && !atWar(o2.id, cs.id) && (o2.nwSeen || {})[q.n]) { questDone(cs, o2.id); break; }
+        }
+        if (cs.q && q.k === 'tech') {
+          var first = S.civs.filter(function (o3) { return isNation(o3) && o3.alive && o3.techs[q.tech] && o3.met[cs.id] && !atWar(o3.id, cs.id); })
+            .sort(function (a3, b3) { return a3.techs[q.tech] - b3.techs[q.tech]; })[0];
+          if (first) questDone(cs, first.id);
+          else if (S.civs.some(function (o3) { return isNation(o3) && o3.techs[q.tech]; })) cs.q = null;     // someone they don't deal with got it first
+        }
         q = cs.q;
-        if (q && (S.turn > q.until || (q.k === 'camp' && !campAt(q.x, q.y)) || (q.k === 'wonder' && S.wonders[q.w] != null))) { cs.q = null; cs.qNext = S.turn + 4; }
+        if (q && (S.turn > q.until || (q.k === 'camp' && !campAt(q.x, q.y)) || (q.k === 'wonder' && S.wonders[q.w] != null) || (q.k === 'feud' && !civ(q.cs).alive))) { cs.q = null; cs.qNext = S.turn + 4; }
       } else if (S.turn >= (cs.qNext || 8) && Math.random() < CSR.questChance) csQuestNew(cs, c);
       if (cs.help && (!civ(cs.help.vs).alive || !atWar(cs.id, cs.help.vs))) cs.help = null;
       // barbarians at the gates: ask for protection
@@ -1558,7 +1634,60 @@ var Engine = (function () {
       }
       if (cs.cs.type === 'militaristic') csGifts(cs, c);
       csRefresh(cs);
+      csSyncWars(cs);
     });
+  }
+  /* A city-state is at war with whoever its ally is fighting, and makes peace when the ally does or the alliance ends. */
+  var syncing = false;
+  function csSyncWars(cs) {
+    if (!cs.cs || !cs.alive || syncing) return;
+    syncing = true;
+    cs.joined = cs.joined || {};
+    var a = cs.csAlly;
+    S.civs.forEach(function (o) {
+      if (!isNation(o) || !o.alive || o.id === a) return;
+      var should = a >= 0 && atWar(a, o.id) && civ(a).met[o.id];
+      if (should && !atWar(cs.id, o.id)) { cs.joined[o.id] = a; declareWar(cs.id, o.id, a); }
+      else if (!should && cs.joined[o.id] != null && atWar(cs.id, o.id)) { delete cs.joined[o.id]; makePeace(cs.id, o.id); }
+      else if (!atWar(cs.id, o.id)) delete cs.joined[o.id];
+    });
+    syncing = false;
+  }
+  function csSyncFor(a, b) { S.civs.forEach(function (cs) { if (cs.cs && cs.alive && (cs.csAlly === a || cs.csAlly === b)) csSyncWars(cs); }); }
+  /* ---------- bullying: a strong neighbour can demand tribute ---------- */
+  function bullyPower(cid, cs) {
+    var c = csCity(cs), near = 0;
+    if (c) S.units.forEach(function (u) { if (u.civ === cid && isMil(u) && !isAir(u) && !u.on && dist(u.x, u.y, c.x, c.y) <= 6) near += (U[u.type].a + U[u.type].d) * (u.vet ? 1.5 : 1) * u.hp / 10; });
+    return { near: Math.round(near), theirs: Math.round(militaryPower(cs.id)), need: Math.round(militaryPower(cs.id) * CSR.bullyRatio) };
+  }
+  function bullyTribute(cid) { return 25 + 25 * eraOf(civ(cid)); }
+  function canBully(cid, csId) {
+    var cs = civ(csId), cv = civ(cid);
+    if (!cs || !cs.cs || !cs.alive || !isNation(cv) || !cv.met[csId]) return 'You have not met them.';
+    if (atWar(cid, csId)) return 'You are at war with them.';
+    var since = S.turn - ((cs.bullied || {})[cid] || -99);
+    if (since < CSR.bullyEvery) return 'You demanded tribute ' + since + ' turn' + (since === 1 ? '' : 's') + ' ago. Wait ' + (CSR.bullyEvery - since) + ' more.';
+    var p = bullyPower(cid, cs);
+    if (p.near < p.need || p.near <= 0) return 'They do not fear you. Bring more troops within 6 tiles of the city: you have ' + p.near + ' strength there and need ' + Math.max(1, p.need) + '.';
+    return null;
+  }
+  function bully(cid, csId, what) {
+    var why = canBully(cid, csId); if (why) return { err: why };
+    var cs = civ(csId), cv = civ(cid), c = csCity(cs), got = '';
+    if (what === 'worker') {
+      var spot = [c.x, c.y], wt = knows(cv, U.engineers.tech) ? 'engineers' : 'workers';
+      for (var k = 0; k < 8; k++) { var X = c.x + DIR8[k][0], Y = c.y + DIR8[k][1]; if (inb(X, Y) && !isWater(X, Y) && !cityAt(X, Y) && !unitsAt(X, Y).some(function (v) { return v.civ !== cid; })) { spot = [X, Y]; break; } }
+      if (spot[0] === c.x && spot[1] === c.y) return { err: 'There is no room outside the city for the workers to leave.' };
+      var u = addUnit(cid, wt, spot[0], spot[1]); u.mv = 0; got = U[wt].name;
+      addInf(cs, cid, CSR.bullyWorker);
+    } else {
+      var g = bullyTribute(cid); cs.gold = Math.max(0, cs.gold - g); cv.gold += g; got = g + ' gold';
+      addInf(cs, cid, CSR.bullyGold);
+    }
+    cs.bullied = cs.bullied || {}; cs.bullied[cid] = S.turn;
+    S.civs.forEach(function (o) { if (o.cs && o.alive && o.id !== csId && o.met[cid]) addInf(o, cid, CSR.bullyOthers); });
+    emit({ type: 'csbully', civ: cid, other: csId, x: c.x, y: c.y, text: Nm(cv) + ' forced ' + cs.name + ' to pay tribute.', you: cs.name + ' hands over ' + got + '. The other city-states take note.' });
+    return { ok: true, got: got };
   }
   /* create the city-states at the start of a game. Returns their positions. */
   function makeCityState(tpl, ti, x, y) {
@@ -1709,13 +1838,14 @@ var Engine = (function () {
     delete civ(a).ally[b]; delete civ(b).ally[a]; adjAtt(b, a, -30);
     emit({ type: 'alliance', civ: a, other: b, text: 'The ' + civ(a).name + ' ended their alliance with the ' + civ(b).name + '.' });
   }
-  function declareWar(a, b) {
+  function declareWar(a, b, join) {
     if (atWar(a, b)) return;
     if (allied(a, b)) breakAlliance(a, b);
     civ(a).war[b] = S.turn; civ(b).war[a] = S.turn;
     civ(a).met[b] = 1; civ(b).met[a] = 1;
-    adjAtt(b, a, -60);
-    emit({ type: 'war', civ: a, other: b, text: Nm(civ(a)) + ' declared war on ' + nm(civ(b)) + '!' });
+    if (join == null) adjAtt(b, a, -60);
+    if (join != null) emit({ type: 'war', civ: a, other: b, join: join, text: civ(a).name + ' joined ' + nm(civ(join)) + ' in their war against ' + nm(civ(b)) + '.' });
+    else emit({ type: 'war', civ: a, other: b, text: Nm(civ(a)) + ' declared war on ' + nm(civ(b)) + '!' });
     if (isCS(b) && isNation(civ(a))) {      // the city-state turns against the attacker and asks the world for help
       var cs = civ(b), cc = csCity(cs);
       cs.inf = cs.inf || {}; cs.inf[a] = Math.min(inf(cs, a), CSR.war);
@@ -1729,6 +1859,7 @@ var Engine = (function () {
       if (c.human) emit({ type: 'info', civ: c.id, other: b, text: 'Your ally, the ' + civ(b).name + ', has been attacked by the ' + civ(a).name + '. You may join the war from the Nations screen.' });
       else if (att(c.id, b) > 0) declareWar(c.id, a);
     });
+    if (isNation(civ(a)) && isNation(civ(b))) csSyncFor(a, b);
   }
   function giveTech(from, to, t) { if (!civ(to).techs[t]) { civ(to).techs[t] = S.turn; if (civ(to).research === t) civ(to).research = null; } }
   function giveGold(from, to, n) { n = Math.max(0, Math.min(n, civ(from).gold)); civ(from).gold -= n; civ(to).gold += n; return n; }
@@ -1740,7 +1871,8 @@ var Engine = (function () {
     civ(a).peaceAt = civ(a).peaceAt || {}; civ(b).peaceAt = civ(b).peaceAt || {};
     civ(a).peaceAt[b] = S.turn; civ(b).peaceAt[a] = S.turn;
     emit({ type: 'peace', civ: a, other: b, text: Nm(civ(a)) + ' and ' + nm(civ(b)) + ' made peace.' });
-    [[a, b], [b, a]].forEach(function (p) { var cs = civ(p[0]); if (cs.cs) { if (cs.help && cs.help.vs === p[1]) cs.help = null; csRefresh(cs); } });
+    [[a, b], [b, a]].forEach(function (p) { var cs = civ(p[0]); if (cs.cs) { if (cs.help && cs.help.vs === p[1]) cs.help = null; if (cs.joined) delete cs.joined[p[1]]; csRefresh(cs); } });
+    if (isNation(civ(a)) && isNation(civ(b))) csSyncFor(a, b);
   }
   function militaryPower(cid) {
     var s = 0; S.units.forEach(function (u) { if (u.civ === cid && isMil(u)) s += (U[u.type].a + U[u.type].d) * (u.vet ? 1.5 : 1) * u.hp / 10; }); return s;
@@ -1879,7 +2011,7 @@ var Engine = (function () {
       pollute(c, y);
       var cu = cultureYield(c) + (c.b.palace ? csb.cult : 0), lv0 = cultureLevel(c);
       c.cul = (c.cul || 0) + cu; cv.culture = (cv.culture || 0) + cu;
-      if (!cv.cs) cv.gpp = (cv.gpp || 0) + cu / 2 + Object.keys(c.b).filter(function (k) { return B[k] && B[k].wonder; }).length + (c.ent || 0) * 0.5;
+      if (!cv.cs) cv.gpp = (cv.gpp || 0) + (cu / 2 + Object.keys(c.b).filter(function (k) { return B[k] && B[k].wonder; }).length + (c.ent || 0) * 0.5) * (1 + (fx(cv.id).gpMul || 0));
       var lv1 = cultureLevel(c);
       if (lv1 > lv0) { expandBorders(c); if (cv.human) emit({ type: 'info', civ: cv.id, text: c.name + ' is now ' + R.CULTURE.names[lv1] + ': its borders grow.', x: c.x, y: c.y, city: c.id }); }
       else if ((S.turn + c.id) % 10 === 0 && lv1 > 0) expandBorders(c);
@@ -1899,7 +2031,7 @@ var Engine = (function () {
     }
     gold += csb.gold;      // mercantile city-states
     var mil = S.units.filter(function (u) { return u.civ === cv.id; }).length;
-    var free = cs.length * govOf(cv).free + 2;
+    var free = cs.length * (govOf(cv).free + (fx(cv.id).unitFree || 0)) + 2;
     var unitCost = Math.max(0, mil - free);
     gold -= unitCost;
     cv.gold += gold; cv.lastNet = gold; cv.lastSci = sci;
@@ -1936,7 +2068,7 @@ var Engine = (function () {
 
   /* ---------- culture, borders, Great People, golden ages ---------- */
   function cultureYield(c) {
-    var v = bSum(c, 'cult') + (c.b.palace ? R.CULTURE.palace : 0);
+    var v = bSum(c, 'cult') + (c.b.palace ? R.CULTURE.palace : 0) + (fx(c.civ).cityCul || 0) + nwCulture(c);
     if (civ(c.civ).golden > 0) v = Math.round(v * 1.5);
     return v;
   }
@@ -2160,8 +2292,9 @@ var Engine = (function () {
     S.units.forEach(function (u) {
       if (!u.moved && u.hp < 10) {
         var c = cityAt(u.x, u.y);
-        if (c) u.hp = Math.min(10, u.hp + (bList(c).some(function (k) { return B[k].vet; }) || (isShip(u) && hasB(c, 'harbour')) || (isAir(u) && hasB(c, 'airport')) ? 10 : 3));
-        else if (!isShip(u) && !isAir(u)) u.hp = Math.min(10, u.hp + (tile(u.x, u.y).fortress ? 3 : u.fort ? 2 : 1));
+        var hm = fx(u.civ).healFast ? 2 : 1;
+        if (c) u.hp = Math.min(10, u.hp + hm * (bList(c).some(function (k) { return B[k].vet; }) || (isShip(u) && hasB(c, 'harbour')) || (isAir(u) && hasB(c, 'airport')) ? 10 : 3));
+        else if (!isShip(u) && !isAir(u)) u.hp = Math.min(10, u.hp + hm * (tile(u.x, u.y).fortress ? 3 : u.fort ? 2 : 1));
       }
       u.mv = u.job ? 0 : fullMv(u); u.moved = 0;
     });
@@ -2302,6 +2435,6 @@ var Engine = (function () {
     snapId: snapId, snapCity: snapCity, worldEra: worldEra,
     isCS: isCS, isNation: isNation, nm: nm, Nm: Nm, csCity: csCity, csInf: inf, csTier: csTier, csStatus: csStatus, csBonus: csBonus,
     giftValue: giftValue, giftGold: giftGold, giftUnitTo: giftUnitTo, giftUnit: giftUnit, unitGiftValue: unitGiftValue, questText: questText, liberate: liberate, addInf: addInf,
-    campAt: campAt, campCap: campCap
+    campAt: campAt, campCap: campCap, fx: fx, fxChanged: fxChanged, canBully: canBully, bully: bully, bullyPower: bullyPower, bullyTribute: bullyTribute
   };
 })();
