@@ -177,7 +177,7 @@ var RULES = {
   WORKS: { writing: { name: 'Great Work of Writing', cul: 2, tour: 2 }, art: { name: 'Great Work of Art', cul: 3, tour: 3 }, music: { name: 'Great Work of Music', cul: 4, tour: 4 } },
   SLOTS: { palace: { any: 1 }, library: { writing: 1 }, university: { writing: 1 }, cathedral: { art: 1 }, amphitheatre: { music: 1 }, d_theater: { any: 2 },
            greatlib: { writing: 2 }, michelangelo: { art: 2 }, shakespeare: { writing: 2 }, bach: { music: 2 }, artemis: { art: 1 } },
-  TOURISM: { era: [0.25, 0.35, 0.5, 0.75, 1, 1.25], winEra: 4, floor: 4, wonder: 2, nw: 3, techs: { electricity: 0.25, radio: 0.25, computers: 0.5 }, internet: 0.5, mods: { route: 0.25, faith: 0.25, ally: 0.25 }, domestic: 0.25 },
+  TOURISM: { era: [0.25, 0.35, 0.5, 0.75, 1, 1.25], winEra: 5, floor: 4, wonder: 2, nw: 3, techs: { electricity: 0.25, radio: 0.25, computers: 0.5 }, internet: 0.5, mods: { route: 0.25, faith: 0.25, ally: 0.25 }, domestic: 0.25 },
   GOLDEN_TURNS: 8,
   UN: { every: 10, need: 0.66 },
   /* Barbarians. Land raiders come from visible camps: each camp keeps a defender and sends out raiders every so often
@@ -318,6 +318,21 @@ var RULES = {
     /* the most moments of these kinds that count in one age */
     caps: { kill: 10, convert: 10, tech: 10, route: 4, quest: 5, size10: 3, size20: 2, contact: 4, capture: 5, camp: 4, great: 5, csAlly: 4, culture: 3, alliance: 2 }
   },
+  /* World Congress emergencies. When a nation takes another's capital or holy city, or grows too far ahead of the world
+     (score over `lead` x the next nation's and over `share` of the world's), the Congress calls an emergency against it.
+     Every other nation chooses to join. Members fight the target with +`bonus` strength and their wars on it are justified.
+     They win if, within `turns`, the city is taken back (a military emergency) or any city is taken from the target
+     (hegemony). Winners each get `reward`; if they fail, the target gets `targetReward`. */
+  EMERGENCIES: { turns: 30, cooldown: 40, bonus: 0.15, lead: 1.5, share: 0.3, minTurn: 120, every: 10,
+                 reward: { es: 4, gold: 100, goldEra: 50 }, targetReward: { es: 6, gold: 150 },
+                 KINDS: { conquest: { name: 'Military Emergency' }, hegemony: { name: 'Hegemony Emergency' } } },
+  /* World Congress competitions: every `every` turns (scaled to game length) the nations compete for `turns` turns.
+     The winner gets `es1` era score and gold, the runner-up `es2`. metric: culture, science, production or tourism made. */
+  COMPETITIONS: { every: 50, turns: 20, es1: 4, es2: 2, gold: 80, goldEra: 40,
+                  KINDS: { games: { name: 'World Games', metric: 'cul', unit: 'culture', desc: 'Which nation can create the most culture?' },
+                           expo: { name: 'Scientific Exposition', metric: 'sci', unit: 'science', desc: 'Which nation can make the most science?' },
+                           fair: { name: 'World\u2019s Fair', metric: 'prod', unit: 'shields', desc: 'Which nation can produce the most?' },
+                           tour: { name: 'Grand Tour', metric: 'tour', unit: 'tourism', desc: 'Which nation can draw the most visitors?', minEra: 3 } } },
   /* Leader agendas. Every leader follows a historical agenda (below, under AGENDA_OF) and a hidden one picked at random;
      the hidden one is revealed once you have an embassy with them or have known them for `reveal` turns.
      Agendas add to (or take from) a leader's opinion of you, up to `max` each. */

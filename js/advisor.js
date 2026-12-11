@@ -125,6 +125,11 @@ var Advisor = (function () {
       var c = En.csCity(o); if (!c || !cs.some(function (k) { return En.dist(k.x, k.y, c.x, c.y) <= 12; })) return;
       add('foreign', 20, o.name + ' has a quest for you. Completing it wins their friendship.', { screen: 'nations' });
     });
+    En.activeEmergencies().forEach(function (e) {
+      if (e.target === me) add('foreign', 78, 'The world has called a ' + R.EMERGENCIES.KINDS[e.k].name + ' against you, joined by ' + plural(e.members.length, 'nation') + '. Hold out until turn ' + e.end + ' and you will be rewarded.', { screen: 'nations' });
+      else if (e.members.indexOf(me) >= 0) add('foreign', 30, 'You are part of the ' + R.EMERGENCIES.KINDS[e.k].name + ' against the ' + S.civs[e.target].name + ' (' + (e.end - S.turn) + ' turns left). ' + (e.k === 'conquest' ? 'Retake ' + ((En.cityById(e.city) || {}).name || 'the city') + ' to win.' : 'Take one of their cities to win.'), { screen: 'nations' });
+    });
+    if (S.wc && S.wc.comp) { var stn = En.compStandings(), pos = stn.findIndex(function (q) { return q[0] === me; }); if (pos > 0 && pos <= 2) add('foreign', 18, 'You are ' + (pos + 1) + (pos === 1 ? 'nd' : 'rd') + ' in the ' + R.COMPETITIONS.KINDS[S.wc.comp.k].name + ', with ' + (S.wc.comp.end - S.turn) + ' turns to go.', { screen: 'nations' }); }
     if (S.wc && !S.wc.sess && S.wc.next - S.turn <= 3 && S.wc.next >= S.turn) add('foreign', 26, 'The World Congress meets in ' + plural(S.wc.next - S.turn, 'turn') + '. City-state allies give you more delegates.', { screen: 'nations' });
 
     out.sort(function (a, b) { return b.pri - a.pri; });

@@ -782,6 +782,117 @@ var Engine = (function () {
     });
   }
 
+  /* ---------- World Congress emergencies and competitions ----------
+     S.wc.em = [{ k, target, city, victim, start, end, members: [], declined: [], done }];
+     S.wc.comp = { k, start, end }, cv.cacc = this competition's tally; S.wc.nextComp. */
+  var EM = R.EMERGENCIES, CP = R.COMPETITIONS;
+  function activeEmergencies() { return S.wc ? (S.wc.em || []).filter(function (e) { return !e.done; }) : []; }
+  function emergencyVs(a, b) {          // is a a member of an emergency against b?
+    if (!S.wc || !S.wc.em) return false;
+    for (var i = 0; i < S.wc.em.length; i++) { var e = S.wc.em[i]; if (!e.done && e.target === b && e.members.indexOf(a) >= 0) return true; }
+    return false;
+  }
+  function emBonus(att, def) { return S.wc && S.wc.em && S.wc.em.length && emergencyVs(att, def) ? EM.bonus : 0; }
+  function callEmergency(k, target, cityId, victim, why) {
+    if (!S.wc || S.over) return;
+    var T0 = civ(target); if (!isNation(T0) || !T0.alive) return;
+    if ((S.wc.em || []).some(function (e) { return e.target === target && (!e.done || S.turn - e.end < EM.cooldown); })) return;
+    var sc = Math.max(15, Math.round(EM.turns * ageScale()));
+    var e = { k: k, target: target, city: cityId, victim: victim, start: S.turn, end: S.turn + sc, members: [], declined: [], why: why };
+    S.wc.em = (S.wc.em || []).concat([e]);
+    var human = null;
+    S.civs.forEach(function (o) {
+      if (!isNation(o) || !o.alive || o.id === target || !o.met[target]) return;
+      if (o.id === victim) { e.members.push(o.id); return; }
+      if (o.human) { human = o; return; }
+      if (AI.joinEmergency(o, e)) e.members.push(o.id); else e.declined.push(o.id);
+    });
+    emit({ type: 'emergency', civ: target, other: victim, em: S.wc.em.length - 1, text: 'The World Congress declares a ' + EM.KINDS[k].name + ' against the ' + T0.name + ': ' + why });
+    if (human && human.id !== victim) { S.pending = S.pending || []; S.pending.push({ from: human.id, kind: 'emergency', em: S.wc.em.length - 1 }); }
+  }
+  function joinEmergency(cid, i, yes) {
+    var e = S.wc && S.wc.em && S.wc.em[i]; if (!e || e.done) return;
+    if (e.members.indexOf(cid) >= 0 || e.declined.indexOf(cid) >= 0) return;
+    (yes ? e.members : e.declined).push(cid);
+  }
+  function emergencyTick() {
+    if (!S.wc) return;
+    // a nation too far ahead of the world
+    if (S.turn >= EM.minTurn * ageScale() && S.turn % EM.every === 0) {
+      var al = S.civs.filter(function (o) { return isNation(o) && o.alive; }).map(function (o) { return { o: o, s: score(o.id) }; }).sort(function (a, b) { return b.s - a.s; });
+      var tot = 0; al.forEach(function (q) { tot += q.s; });
+      if (al.length >= 3 && al[0].s > al[1].s * EM.lead && al[0].s > tot * EM.share) callEmergency('hegemony', al[0].o.id, null, -1, 'they have grown too powerful for the world’s comfort.');
+    }
+    (S.wc.em || []).forEach(function (e) {
+      if (e.done) return;
+      var T0 = civ(e.target), won = false;
+      if (!T0.alive) won = true;
+      else if (e.k === 'conquest') { var c = cityById(e.city); won = !c || c.civ !== e.target; }
+      else won = !!e.took;
+      if (!won && S.turn < e.end) return;
+      e.done = 1; e.won = won ? 1 : 0; e.end = S.turn;
+      if (won) {
+        e.members.forEach(function (m) { var mc = civ(m); if (!mc.alive) return; mc.gold += EM.reward.gold + EM.reward.goldEra * eraOf(mc); moment(m, 'emergency', EM.reward.es, 'Won the ' + EM.KINDS[e.k].name + ' against the ' + T0.name); });
+        emit({ type: 'emergency', civ: e.target, done: 1, text: 'The ' + EM.KINDS[e.k].name + ' against the ' + T0.name + ' has succeeded. Its members share the rewards.' });
+      } else {
+        if (T0.alive) { T0.gold += EM.targetReward.gold; moment(e.target, 'emergency', EM.targetReward.es, 'Withstood a ' + EM.KINDS[e.k].name); }
+        emit({ type: 'emergency', civ: e.target, done: 1, text: 'The ' + EM.KINDS[e.k].name + ' against the ' + T0.name + ' has failed. The ' + T0.name + ' stand stronger than ever.' });
+      }
+    });
+  }
+  /* note a city taken: can trigger a military emergency, or score one for a hegemony emergency */
+  function emergencyCapture(c, newCiv, old, wasCap, wasHoly) {
+    if (!S.wc) return;
+    (S.wc.em || []).forEach(function (e) { if (!e.done && e.k === 'hegemony' && old === e.target && e.members.indexOf(newCiv) >= 0) e.took = 1; });
+    if ((wasCap || wasHoly) && isNation(civ(newCiv)) && isNation(civ(old)) && !emergencyVs(newCiv, old))
+      callEmergency('conquest', newCiv, c.id, old, 'they took ' + c.name + ', ' + (wasCap ? 'the capital' : 'the holy city') + ' of the ' + civ(old).name + '.');
+  }
+  function compMetric(cv, k) {
+    if (k === 'cul') return cv.culture || 0;
+    return 0;
+  }
+  function competitionTick() {
+    if (!S.wc) return;
+    var every = Math.max(25, Math.round(CP.every * ageScale()));
+    if (S.wc.nextComp == null) S.wc.nextComp = S.turn + Math.round(every / 2);
+    var C0 = S.wc.comp, al = S.civs.filter(function (o) { return isNation(o) && o.alive; });
+    if (C0) {
+      var M = CP.KINDS[C0.k].metric;
+      al.forEach(function (o) {
+        if (!o.cacc) o.cacc = 0;
+        if (M === 'cul') return;
+        var add = 0;
+        if (M === 'tour') add = o.tpt || 0;
+        else citiesOf(o.id).forEach(function (c) { var y = cityYield(c); add += M === 'sci' ? y.sci : y.p; });
+        o.cacc += add;
+      });
+      if (S.turn < C0.end) return;
+      var res = al.map(function (o) { return { id: o.id, v: M === 'cul' ? (o.culture || 0) - ((C0.base || {})[o.id] || 0) : o.cacc || 0 }; }).sort(function (a, b) { return b.v - a.v; });
+      var K = CP.KINDS[C0.k];
+      res.forEach(function (q, i) {
+        var o = civ(q.id);
+        if (i === 0 && q.v > 0) { o.gold += CP.gold + CP.goldEra * eraOf(o); moment(q.id, 'comp', CP.es1, 'Won the ' + K.name); }
+        if (i === 1 && q.v > 0) moment(q.id, 'comp', CP.es2, 'Came second in the ' + K.name);
+      });
+      S.wc.lastComp = { k: C0.k, t: S.turn, res: res.slice(0, 5).map(function (q) { return [q.id, Math.round(q.v)]; }) };
+      emit({ type: 'competition', civ: res[0] ? res[0].id : -1, done: 1, text: 'The ' + K.name + ' is over. ' + (res[0] && res[0].v > 0 ? 'The ' + civ(res[0].id).name + ' won' + (res[1] && res[1].v > 0 ? ', ahead of the ' + civ(res[1].id).name : '') + '.' : 'No one took part.') });
+      S.wc.comp = null; S.wc.nextComp = S.turn + every - CP.turns;
+      return;
+    }
+    if (S.turn < S.wc.nextComp || S.wc.sess) return;
+    var ks = Object.keys(CP.KINDS).filter(function (k) { return (CP.KINDS[k].minEra || 0) <= worldEra() && k !== (S.wc.lastComp || {}).k; });
+    var k = ks[Math.floor(Math.random() * ks.length)];
+    var base = {}; al.forEach(function (o) { o.cacc = 0; base[o.id] = o.culture || 0; });
+    S.wc.comp = { k: k, start: S.turn, end: S.turn + CP.turns, base: base };
+    emit({ type: 'competition', civ: -1, text: 'The World Congress opens the ' + CP.KINDS[k].name + ': ' + CP.KINDS[k].desc + ' It runs for ' + CP.turns + ' turns.' });
+  }
+  /* standings in the current competition: [[civ id, value]] */
+  function compStandings() {
+    var C0 = S.wc && S.wc.comp; if (!C0) return [];
+    var M = CP.KINDS[C0.k].metric;
+    return S.civs.filter(function (o) { return isNation(o) && o.alive; }).map(function (o) { return [o.id, Math.round(M === 'cul' ? (o.culture || 0) - (C0.base[o.id] || 0) : o.cacc || 0)]; }).sort(function (a, b) { return b[1] - a[1]; });
+  }
+
   /* ---------- governors ----------
      cv.gvr = { key: { c: city id or -1, t: [titles], at: turn it is established } }; cv.gtitles: unspent titles;
      cv.gtT: titles already granted for technologies. */
@@ -1162,7 +1273,7 @@ var Engine = (function () {
     });
   }
   /* is a war by a on b justified (b wronged a, or the world condemned b)? */
-  function justified(a, b) { return grievances(a, b) >= GR.justify || condemned(b); }
+  function justified(a, b) { return grievances(a, b) >= GR.justify || condemned(b) || emergencyVs(a, b); }
   function grievanceTick() {
     S.civs.forEach(function (cv) {
       if (!isNation(cv)) return;
@@ -2072,6 +2183,7 @@ var Engine = (function () {
   }
   function captureCity(c, newCiv) {
     var old = c.civ, ov = civ(old), nv = civ(newCiv), out = null;
+    var wasCap = !!c.b.palace, wasHoly = !!(S.rels || []).some(function (r) { return r.holy === c.id && r.founder === old; });
     var pop = 0; citiesOf(old).forEach(function (k) { pop += k.size; });
     var loot = Math.floor(ov.gold * c.size / Math.max(1, pop));
     ov.gold -= loot; nv.gold += loot;
@@ -2097,6 +2209,7 @@ var Engine = (function () {
       c.queue = []; c.rally = null;
       c.shields = 0; c.food = 0; reindex(); assign(c); c.build = AI.chooseBuild(c);
       emit({ type: 'captured', civ: newCiv, other: old, text: Nm(nv) + ' captured ' + c.name + (loot ? ' and seized ' + loot + ' gold' : '') + '.', x: c.x, y: c.y });
+      emergencyCapture(c, newCiv, old, wasCap, wasHoly);
     }
     // conquering a city-state outrages all the others
     if (ov.cs && isNation(nv)) {
@@ -2396,6 +2509,7 @@ var Engine = (function () {
     var ut = U[u.type], a = ut.a * (u.vet ? 1.5 : 1) * (S.diff === 'hard' && !civ(u.civ).human ? 1.1 : 1), f = fx(u.civ), m = 1;
     if (x == null) { x = foe ? foe.x : u.x; y = foe ? foe.y : u.y; }
     m += promoMod(u, foe, x, y, true);
+    if (foe) m += emBonus(u.civ, foe.civ);
     if (ut.kind !== 'ship' && ut.kind !== 'air') m += f.attackMul || 0;
     if (ut.mounted) m += f.mountedAtk || 0;
     if (ut.gun) m += f.gunAtk || 0;
@@ -2420,7 +2534,7 @@ var Engine = (function () {
     if (S.nws && S.nws.length && !isShip(v)) d *= 1 + nwDef(v);
     if (ut.anti && att && U[att.type].mounted) d *= 2;
     if (ut.antiAir && ak === 'air') d *= ut.antiAir;
-    d *= 1 + promoMod(v, att, v.x, v.y, false);
+    d *= 1 + promoMod(v, att, v.x, v.y, false) + (att ? emBonus(v.civ, att.civ) : 0);
     var dc = cityAt(v.x, v.y); if (dc && dc.civ === v.civ) d *= 1 + gvrF(dc, 'cityDef') + (hasDistrict(dc, 'encampment') ? DST.encampment.def : 0);
     if (S.diff === 'easy' && civ(v.civ).human) d *= 1.15;
     return d;
@@ -3862,6 +3976,8 @@ var Engine = (function () {
     unCheck();
     tourismTick();
     routeTick();
+    emergencyTick();
+    competitionTick();
     ageTick();
     congressTick();
     checkOver();
@@ -3983,6 +4099,7 @@ var Engine = (function () {
     addUnit: addUnit, removeUnit: removeUnit, step: step, findPath: findPath, followPath: followPath, odds: odds,
     atkStrength: atkStrength, defStrength: defStrength, defenderOf: defenderOf, moveCost: moveCost, enemyOn: enemyOn,
     atWar: atWar, declareWar: declareWar, makePeace: makePeace, militaryPower: militaryPower,
+    activeEmergencies: activeEmergencies, emergencyVs: emergencyVs, joinEmergency: joinEmergency, compStandings: compStandings,
     routePairs: routePairs, plundered: plundered, nearRouteTile: nearRouteTile, routeTiles: routeTiles,
     slotsOf: slotsOf, worksIn: worksIn, workRoom: workRoom, totalSlots: totalSlots, createWork: createWork, cityTourism: cityTourism, tourismOf: tourismOf,
     tourMods: tourMods, visitors: visitors, domestic: domestic, dominant: dominant, cultureWinner: cultureWinner,

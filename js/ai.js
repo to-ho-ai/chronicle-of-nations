@@ -1148,6 +1148,7 @@ var AI = (function () {
       if (Engine.allied(o.id, cv.id) || (cv.betray || {})[o.id] == null && fl(cv, 'loyal') >= 8 && a > 0) attMul *= 0.5;
       var aggrMul = { peaceful: 0.4, normal: 1, aggressive: 1.8 }[s.aggr || 'normal'] || 1;
       if (ratio > (fl(cv, 'war') <= 3 ? 2 : 1.3) && near < 26 && Math.random() < (0.004 + cv.aggr * 0.045) * diffMul * attMul * aggrMul) Engine.declareWar(cv.id, o.id);
+      else if (Engine.emergencyVs(cv.id, o.id) && ratio > 0.7 && near < 30 && Math.random() < 0.08) Engine.declareWar(cv.id, o.id);
     });
   }
 
@@ -1271,6 +1272,19 @@ var AI = (function () {
     }
     Engine.setDedications(cv.id, list, dark);
   }
+  /* ---------- emergencies: join if we dislike or fear the target, or have a stake ---------- */
+  function joinEmergency(cv, e) {
+    var t = e.target, a = Engine.att(cv.id, t);
+    if (Engine.allied(cv.id, t)) return false;
+    var v = -a / 25 + (fl(cv, 'war') - 5) / 5 + (fl(cv, 'loyal') - 5) / 10;
+    if (Engine.atWar(cv.id, t)) v += 2;
+    if (e.victim >= 0 && Engine.allied(cv.id, e.victim)) v += 2;
+    if (e.k === 'hegemony') v += 0.8;
+    var near = Engine.citiesOf(cv.id).some(function (c) { return Engine.citiesOf(t).some(function (k) { return Engine.dist(c.x, c.y, k.x, k.y) <= 12; }); });
+    if (!near) v -= 0.8;
+    return v + (Math.random() - 0.5) > 0.5;
+  }
+
   /* ---------- the World Congress: how a leader votes (above 0.5 yes, below -0.5 no) ---------- */
   function congressVote(cv, r) {
     var t = r.target, v = 0, me = cv.id, nations = S().civs.filter(function (o) { return o.alive && !o.cs && !o.barb; });
@@ -1582,6 +1596,6 @@ var AI = (function () {
     }
   }
 
-  return { governors: governors, choosePromotions: choosePromotions, chooseDedications: chooseDedications, congressVote: congressVote, choosePantheon: choosePantheon, polScore: polScore, takeTurn: takeTurn, barbTurn: barbTurn, csTurn: csTurn, csPeace: csPeace, csBuild: csBuild, considerTrade: considerTrade, resValue: resValue, pickResSwap: pickResSwap, considerAlliance: considerAlliance,
+  return { joinEmergency: joinEmergency, governors: governors, choosePromotions: choosePromotions, chooseDedications: chooseDedications, congressVote: congressVote, choosePantheon: choosePantheon, polScore: polScore, takeTurn: takeTurn, barbTurn: barbTurn, csTurn: csTurn, csPeace: csPeace, csBuild: csBuild, considerTrade: considerTrade, resValue: resValue, pickResSwap: pickResSwap, considerAlliance: considerAlliance,
     considerTribute: considerTribute, tributeRefused: tributeRefused, pickSwap: pickSwap, GOV_RANK: GOV_RANK, workerTurn: workerTurn, chooseBuild: chooseBuild, chooseTech: chooseTech, considerPeace: considerPeace, bestUnit: bestUnit };
 })();
