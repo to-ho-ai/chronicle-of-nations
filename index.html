@@ -117,6 +117,21 @@ h1,h2,h3{font-family:Cinzel,Georgia,serif;font-weight:700;margin:0;line-height:1
 <div id="busy" hidden><span>The world turns&hellip;</span></div>
 
 <style>
+#wfx{position:fixed;inset:0;z-index:30;display:grid;place-items:center;padding:14px;background:radial-gradient(ellipse at center,rgba(20,16,8,.78),rgba(2,3,5,.94));opacity:0;transition:opacity .6s}
+#wfx.on{opacity:1}#wfx .wcard{transform:scale(.94);transition:transform .7s cubic-bezier(.2,.8,.2,1)}#wfx.on .wcard{transform:none}
+.wcard{width:min(760px,100%);max-height:calc(100dvh - 28px);overflow:auto;background:#17140e;border:1px solid #6a5a3a;border-radius:18px;padding:18px 22px 16px;box-shadow:0 0 0 1px rgba(255,220,140,.08),0 40px 120px rgba(0,0,0,.7);text-align:center}
+.wcard.mine{border-color:#c9a24a;box-shadow:0 0 60px rgba(240,200,110,.35),0 40px 120px rgba(0,0,0,.7)}.wcard.lost{border-color:#7a3a30;background:#160f0e}
+.wcard canvas{width:100%;aspect-ratio:16/9;border-radius:12px;display:block;margin:8px 0 12px}
+.wkick{font-size:12px;letter-spacing:.22em;text-transform:uppercase;color:#c9a24a}.wcard.lost .wkick{color:#e0806a}
+.wcard h2{font-family:Alegreya,serif;font-size:30px;margin:0;color:#f3e6c4;line-height:1.15}.wby{color:#b9ad92;margin:4px 0 10px;font-size:15px}
+.wq{margin:8px auto 10px;max-width:620px;font-family:Alegreya,serif;font-style:italic;font-size:19px;color:#efe4c8;line-height:1.4}.wq cite{display:block;font-style:normal;font-size:13.5px;color:#a89c80;margin-top:4px}
+.wtag{display:inline-block;font-style:normal;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#8a8068;border:1px solid #3a3426;border-radius:99px;padding:1px 8px;margin-top:6px}
+.weff{font-size:14.5px;color:#d8ceb4;margin:6px 0}.wlost{font-size:14.5px;color:#f0b4a4;margin:6px 0}.wcard .go{justify-content:center;margin-top:10px}
+.wfxin .wcard{width:100%;margin:0 0 12px}
+.wgal{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.wtile{display:flex;flex-direction:column;gap:3px;padding:6px;border-radius:10px;background:#202824;border:1px solid var(--line);text-align:left;cursor:pointer}.wtile:hover{border-color:#c9a24a}
+.wtile canvas{width:100%;aspect-ratio:16/9;border-radius:7px}.wtile b{font-size:13.5px;line-height:1.2}.wtile small{color:var(--mute);font-size:12px}
+.wtile.unbuilt{cursor:default;opacity:.55}.wtile.unbuilt canvas{filter:grayscale(1) brightness(.45)}.wtile.mine{border-color:#8a7440}
 #modal{position:fixed;inset:0;background:rgba(6,9,12,.62);display:grid;place-items:center;z-index:10;padding:14px}
 .sheet{width:min(940px,100%);max-height:calc(100dvh - 28px);overflow:auto;background:#181e1b;border:1px solid var(--line);border-radius:16px;box-shadow:0 30px 80px rgba(0,0,0,.5);user-select:text;-webkit-user-select:text}
 .sheet header{display:flex;align-items:center;gap:12px;padding:14px 18px;border-bottom:1px solid var(--line);position:sticky;top:0;background:#181e1b;z-index:1}
@@ -233,6 +248,7 @@ td.r,th.r{text-align:right}
 <script src="js/render.js"></script>
 <script src="js/advisor.js"></script>
 <script src="js/audio.js"></script>
+<script src="js/wonders.js"></script>
 <script src="js/ui.js"></script>
 </body>
 </html>

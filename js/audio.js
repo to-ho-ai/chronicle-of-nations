@@ -74,6 +74,26 @@ var Sound = (function () {
       [48, 55, 60, 64, 67, 74].forEach(function (m, i) { note(hz(m), t + i * 0.04, 2.4, { type: i < 2 ? 'sawtooth' : 'triangle', lp: 2200, gain: 0.04, a: 0.35, sus: 0.8, r: 1.6, wet: 0.7 }); });
       [72, 76, 79, 84].forEach(function (m, i) { note(hz(m), t + 0.5 + i * 0.16, 0.35, { type: 'square', lp: 3000, gain: 0.04, wet: 0.6, r: 0.5 }); });
     },
+    /* a wonder is finished: brass chords over timpani, rising to a held major chord (about 5 seconds) */
+    fanfare: function (t) {
+      duck(6);
+      function brass(ms, at, dur, g) { ms.forEach(function (m, i) { note(hz(m), at, dur, { type: 'sawtooth', lp: 1600 + i * 300, q: 1.2, gain: g || 0.035, a: 0.06, d: 0.2, sus: 0.75, r: 0.5, wet: 0.55, detune: (i % 2 ? 6 : -6) }); }); }
+      function timp(at, g) { note(65, at, 0.05, { type: 'sine', gain: g || 0.35, r: 0.9, glide: 55, sus: 1 }); noise(at, 0.4, { f: 160, ftype: 'lowpass', gain: (g || 0.35) * 0.4 }); }
+      timp(t); timp(t + 0.18, 0.22); timp(t + 0.3, 0.26);
+      brass([48, 55, 60, 64], t + 0.02, 0.32); brass([48, 55, 60, 64], t + 0.4, 0.14); brass([48, 55, 60, 64], t + 0.58, 0.14);
+      brass([53, 57, 60, 65], t + 0.78, 0.55); timp(t + 0.78, 0.28);
+      brass([55, 59, 62, 67], t + 1.4, 0.55); timp(t + 1.4, 0.3);
+      [67, 72, 76, 79].forEach(function (m, i) { note(hz(m), t + 2.0 + i * 0.09, 0.3, { type: 'square', lp: 3200, gain: 0.03, wet: 0.6, r: 0.4 }); });
+      for (var k = 0; k < 10; k++) timp(t + 2.0 + k * 0.05, 0.08 + k * 0.012);
+      brass([48, 55, 60, 64, 67, 72], t + 2.55, 2.2, 0.04); timp(t + 2.55, 0.45);
+      [84, 88, 91, 96].forEach(function (m, i) { note(hz(m), t + 2.6 + i * 0.05, 1.6, { type: 'sine', gain: 0.02, a: 0.4, r: 1.5, wet: 0.9 }); });
+    },
+    /* a rival beat you to a wonder: a falling minor phrase */
+    wonderlost: function (t) {
+      duck(4);
+      [[57, 0], [53, 0.45], [52, 0.9], [45, 1.35]].forEach(function (n) { note(hz(n[0]), t + n[1], 0.5, { type: 'triangle', lp: 1400, gain: 0.09, a: 0.05, r: 0.7, wet: 0.6 }); note(hz(n[0] - 12), t + n[1], 0.5, { type: 'sawtooth', lp: 500, gain: 0.04, a: 0.05, r: 0.7 }); });
+      note(55, t + 1.35, 0.05, { type: 'sine', gain: 0.3, r: 1.4, glide: 45, sus: 1 });
+    },
     tech: function (t) { [79, 83, 86, 91].forEach(function (m, i) { note(hz(m), t + i * 0.06, 0.12, { type: 'sine', gain: 0.1, wet: 0.6, r: 0.5 }); }); },
     turn: function (t) { [1, 2.76, 5.4].forEach(function (p, i) { note(523 * p, t, 0.02, { type: 'sine', gain: [0.09, 0.03, 0.015][i], r: 1.6, sus: 1, wet: 0.5 }); }); },
     war: function (t) { for (var i = 0; i < 3; i++) { note(95, t + i * 0.26, 0.05, { type: 'sine', gain: 0.5, r: 0.35, glide: 42 }); noise(t + i * 0.26, 0.18, { f: 180, ftype: 'lowpass', gain: 0.25 }); } note(hz(45), t + 0.8, 1.2, { type: 'sawtooth', lp: 600, gain: 0.1, a: 0.2, wet: 0.5 }); },
@@ -140,6 +160,12 @@ var Sound = (function () {
   function startMusic() {
     if (!ac || music.timer) return;
     music.next = now() + 0.4; music.timer = setInterval(tick, 300);
+  }
+  /* hush the music for a few seconds under a big moment */
+  function duck(sec) {
+    if (!ac || !prefs.music) return;
+    var v = prefs.mv * 0.9, n0 = now(); musBus.gain.cancelScheduledValues(n0); musBus.gain.setValueAtTime(musBus.gain.value, n0);
+    musBus.gain.linearRampToValueAtTime(v * 0.15, n0 + 0.3); musBus.gain.setValueAtTime(v * 0.15, n0 + sec); musBus.gain.linearRampToValueAtTime(v, n0 + sec + 2);
   }
   function setEra(n) {
     if (n === music.era) return;

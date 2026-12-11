@@ -19,7 +19,7 @@ The game is designed for PC (mouse and keyboard). Press **F1** in game for the C
 - **Nations:** 24 nations, each with a unique ability, unit and building, and stylised leader portraits.
 - **Research:** 84 technologies across six eras, from Bronze Working to Fusion Power.
 - **Military:** land, sea and air units, including aircraft with fuel and carriers. Units earn experience and choose from 23 promotions; battles bring Great Generals, who lead armies and build citadels.
-- **Wonders:** 27 wonders.
+- **Wonders:** 27 wonders, each announced with an original picture drawn in code, a quotation and a fanfare; the camera visits the city when you can see it. Lost races refund shields or gold, advisors warn when a rival is close to finishing a wonder you're building, and Reports has a wonder gallery.
 - **Maps:**
   - Random worlds from Small to Gigantic (128×82) with up to 16 nations.
   - The real Earth (80×50 or 160×90), with every nation starting in its historical homeland.
@@ -58,6 +58,7 @@ The game is designed for PC (mouse and keyboard). Press **F1** in game for the C
 | `js/ai.js` | Computer opponents. |
 | `js/render.js` | Isometric map renderer (Freeciv atlas plus hand-drawn fallback art), portraits and minimap. |
 | `js/audio.js` | Sound effects and generative music with the Web Audio API. |
+| `js/wonders.js` | Wonder pictures (drawn in code) and their quotations. |
 | `js/advisor.js` | Advisors (advice from the game state) and the tutorial steps. |
 | `js/ui.js` | Screens, input, dialogs, reports, Civilopedia and saves. |
 | `art/` | The Freeciv Amplio2 sprite atlas (`amplio2.png` and `amplio2.json`), credits and licence. |
