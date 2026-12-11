@@ -498,6 +498,181 @@ var Engine = (function () {
     c.d = {};
   }
 
+  /* ---------- Great Works and tourism ----------
+     S.works = [{ id, k: 'writing' | 'art' | 'music', title, by, civ, t, c: city id }]; cv.tour = { civ id: visitors }. */
+  var WK = R.WORKS, TOUR = R.TOURISM;
+  function slotsOf(c) {
+    var o = { writing: 0, art: 0, music: 0, any: 0 };
+    for (var k in c.b) { var key = R.SLOTS[k] ? k : B[k] && B[k].replaces && R.SLOTS[B[k].replaces] ? B[k].replaces : null; if (!key) continue; var sl = R.SLOTS[key]; for (var q in sl) o[q] += sl[q]; }
+    return o;
+  }
+  function worksIn(c) { return (S.works || []).filter(function (w) { return w.c === c.id; }); }
+  /* can city c take another work of kind k? */
+  function workRoom(c, k) {
+    var sl = slotsOf(c), ws = worksIn(c), used = { writing: 0, art: 0, music: 0 };
+    ws.forEach(function (w) { used[w.k]++; });
+    var spill = 0; ['writing', 'art', 'music'].forEach(function (q) { spill += Math.max(0, used[q] - sl[q]); });   // works beyond their own slots sit in 'any' slots
+    return used[k] < sl[k] || spill < sl.any;
+  }
+  function totalSlots(c) { var sl = slotsOf(c); return sl.writing + sl.art + sl.music + sl.any; }
+  var TITLE = {
+    writing: [['The', 'Chronicle of', 'Song of', 'Book of', 'Tale of', 'Letters from', 'Meditations on', 'Odes to'], ['the River', 'the Long Winter', 'Kings', 'the Sea', 'Twelve Cities', 'the Stars', 'Exile', 'the Harvest', 'Mountains', 'the Last Battle']],
+    art: [['Portrait of', 'View of', 'The', 'Dawn over', 'Storm at', 'Market Day in', 'Garden at', 'Night in'], ['{city}', 'a Young Scholar', 'the Harbour', 'the Hills', '{city}', 'the Old Bridge', 'the Temple', '{city}']],
+    music: [['Symphony of', 'Hymn to', 'Sonata for', 'Requiem for', 'Dances of', 'Nocturne in', 'Mass for', 'Songs of'], ['the Morning', '{city}', 'the Sea', 'Spring', 'the Fallen', 'Twelve Strings', '{city}', 'Peace']]
+  };
+  function makeTitle(k, c) {
+    var T0 = TITLE[k], a = T0[0][Math.floor(Math.random() * T0[0].length)], b = T0[1][Math.floor(Math.random() * T0[1].length)].replace('{city}', c.name);
+    return a === 'The' ? 'The ' + b.replace(/^the /, '').replace(/^(.)/, function (m) { return m.toUpperCase(); }) : a + ' ' + b;
+  }
+  function createWork(u, c) {
+    var k = U[u.type].work; if (!k) return { err: 'Only Great Writers, Artists and Musicians create Great Works.' };
+    if (!c || c.civ !== u.civ) return { err: 'Go to one of your cities.' };
+    if (!workRoom(c, k)) return { err: c.name + ' has no free slot for a ' + WK[k].name + '.' };
+    S.works = S.works || []; S.wkN = (S.wkN || 0) + 1;
+    var w = { id: S.wkN, k: k, title: makeTitle(k, c), by: civ(u.civ).name, civ: u.civ, t: S.turn, c: c.id };
+    S.works.push(w);
+    moment(u.civ, 'work', 1, 'Created ' + w.title);
+    return { ok: true, work: w };
+  }
+  function cityTourism(c) {
+    var v = 0;
+    worksIn(c).forEach(function (w) { v += WK[w.k].tour; });
+    for (var b in c.b) if (B[b] && B[b].wonder) v += TOUR.wonder;
+    (S.nws || []).forEach(function (n) { if (tile(n.x, n.y).own === c.id) v += TOUR.nw; });
+    return v;
+  }
+  function tourismOf(cid) {
+    var cv = civ(cid), v = 0;
+    citiesOf(cid).forEach(function (c) { v += cityTourism(c); });
+    var m = 1; for (var t in TOUR.techs) if (cv.techs[t]) m += TOUR.techs[t];
+    if (hasWonder(cid, 'internet')) m += TOUR.internet;
+    return Math.round(v * m * TOUR.era[Math.min(TOUR.era.length - 1, eraOf(cv))]);
+  }
+  /* what makes a's tourism go further in b: { m, parts } */
+  function tourMods(a, b) {
+    var m = 1, parts = [];
+    if (tradeLinks(a, b)) { m += TOUR.mods.route; parts.push('trade routes'); }
+    var ra = mainRel(a), rb = mainRel(b); if (ra != null && ra === rb) { m += TOUR.mods.faith; parts.push('shared faith'); }
+    if (allied(a, b)) { m += TOUR.mods.ally; parts.push('alliance'); }
+    return { m: m, parts: parts };
+  }
+  function visitors(a, b) { return Math.round(((civ(a).tour || {})[b]) || 0); }
+  function domestic(b) { return Math.round(Math.max((civ(b).culture || 0) * TOUR.domestic, S.turn * TOUR.floor)); }
+  function dominant(a, b) { return visitors(a, b) > domestic(b); }
+  function tourismTick() {
+    var alive = S.civs.filter(function (o) { return isNation(o) && o.alive; });
+    alive.forEach(function (cv) {
+      var T0 = tourismOf(cv.id); cv.tpt = T0; if (!T0) return;
+      cv.tour = cv.tour || {};
+      alive.forEach(function (o) {
+        if (o === cv || !cv.met[o.id] || atWar(cv.id, o.id)) return;
+        var was = dominant(cv.id, o.id);
+        cv.tour[o.id] = (cv.tour[o.id] || 0) + T0 * tourMods(cv.id, o.id).m;
+        if (!was && dominant(cv.id, o.id)) {
+          moment(cv.id, 'dominance', 2, 'Became culturally dominant over the ' + o.name);
+          emit({ type: 'dominance', civ: cv.id, other: o.id, text: 'The culture of the ' + cv.name + ' now dominates the ' + o.name + '.', quiet: !cv.human && !o.human });
+        }
+      });
+    });
+  }
+  /* a nation that dominates every other living nation it has met, and has met them all */
+  function cultureWinner() {
+    var alive = S.civs.filter(function (o) { return isNation(o) && o.alive; });
+    if (alive.length < 2) return null;
+    return alive.filter(function (cv) { return eraOf(cv) >= TOUR.winEra && alive.every(function (o) { return o === cv || dominant(cv.id, o.id); }); })[0] || null;
+  }
+
+  /* ---------- climate ----------
+     S.co2: carbon in the air; S.cstage: climate stage 0-7; cv.co2: a nation's lifetime emissions, cv.ept: this turn's.
+     tile.low: lowland level 1-3 (floods at the stage given in CLIMATE.flood). */
+  var CL = R.CLIMATE;
+  var LOWLAND = { grass: 1, plains: 1, desert: 1, tundra: 1, swamp: 1, jungle: 1 };
+  function markLowlands() {
+    for (var y = 0; y < S.h; y++) for (var x = 0; x < S.w; x++) {
+      var t = tile(x, y); if (!LOWLAND[t.t] || t.nw || t.low) continue;
+      var coast = DIR8.some(function (d) { var X = x + d[0], Y = y + d[1]; return inb(X, Y) && T[tile(X, Y).t].water; });
+      if (coast && Math.random() < CL.lowland) t.low = 1 + Math.floor(Math.random() * 3);
+    }
+    S.lowDone = 1;
+  }
+  function cityEmission(c) {
+    var e = pollutionChance(c) * CL.perPol;
+    if (hasB(c, 'powerplant')) e += CL.power;
+    if (hasB(c, 'factory') || hasB(c, 'mfgplant')) e += CL.factory;
+    return e * (1 - (fx(c.civ).cleanAir || 0));
+  }
+  function protectedBy(x, y) {
+    var t = tile(x, y), c = t.own >= 0 ? cityById(t.own) : null;
+    return !!(c && hasB(c, 'floodbarrier'));
+  }
+  /* the stage at which the sea reaches lowland level L */
+  function floodStage(L) { for (var k in CL.flood) if (CL.flood[k] === L) return +k; return 99; }
+  /* tiles of city c that the sea will take, by level: { 1: n, 2: n, 3: n, center: level or 0 } */
+  function cityFloodRisk(c) {
+    var o = { 1: 0, 2: 0, 3: 0, center: tile(c.x, c.y).low || 0 };
+    RAD.forEach(function (d) { var X = c.x + d[0], Y = c.y + d[1]; if (!inb(X, Y) || (X === c.x && Y === c.y)) return; var t = tile(X, Y); if (t.low && t.own === c.id) o[t.low]++; });
+    return o;
+  }
+  function floodLevel(L) {
+    var lost = {}, flooded = 0;
+    for (var i = 0; i < S.tiles.length; i++) {
+      var t = S.tiles[i]; if (!t.low || t.low > L) continue;
+      var x = i % S.w, y = (i / S.w) | 0, c0 = cityAt(x, y);
+      if (protectedBy(x, y)) continue;
+      if (c0) {                                        // a city centre is not drowned, but its people flee
+        if (!c0.flooded) { c0.flooded = L; var n = Math.max(1, Math.floor(c0.size / 4)); if (c0.size > 1) c0.size = Math.max(1, c0.size - n); (lost[c0.civ] = lost[c0.civ] || []).push(c0.name + ' (−' + n + ' pop)'); assign(c0); }
+        continue;
+      }
+      if (t.dk) { var dc = cityById(t.dc); if (dc && dc.d) { delete dc.d[t.dk]; delete dc.b['d_' + t.dk]; } t.dk = null; t.dc = null; }
+      t.t = 'ocean'; t.low = 0; t.farm = 0; t.mine = 0; t.road = 0; t.rail = 0; t.hut = 0; t.pol = 0; t.fortress = 0; t.airbase = 0; fixTile(t);
+      if (t.camp) { t.camp = 0; }
+      flooded++;
+      unitsAt(x, y).forEach(function (u) {
+        if (isShip(u) || isAir(u)) return;
+        var dry = DIR8.map(function (d) { return [x + d[0], y + d[1]]; }).filter(function (p) { return inb(p[0], p[1]) && !isWater(p[0], p[1]) && !unitsAt(p[0], p[1]).some(function (v) { return v.civ !== u.civ; }); })[0];
+        if (dry) { u.x = dry[0]; u.y = dry[1]; } else removeUnit(u);
+      });
+      if (t.own >= 0 && cityById(t.own)) assign(cityById(t.own));
+    }
+    if (S.camps) S.camps = S.camps.filter(function (k) { return S.tiles[k] && S.tiles[k].camp; });
+    return { flooded: flooded, lost: lost };
+  }
+  function droughtWave() {
+    var SHIFT = { grass: 'plains', plains: 'desert', forest: 'plains', tundra: 'plains', jungle: 'grass', glacier: 'tundra' };
+    var changed = 0, want = Math.round(S.tiles.length / 70);
+    for (var tries = 0; tries < want * 6 && changed < want; tries++) {
+      var k = Math.floor(Math.random() * S.tiles.length), t = S.tiles[k];
+      if (T[t.t].water || !SHIFT[t.t] || t.nw) continue;
+      t.t = SHIFT[t.t]; fixTile(t); changed++;
+    }
+    return changed;
+  }
+  function climateTick() {
+    if (!S.lowDone) markLowlands();
+    var total = 0, pol = 0;
+    S.civs.forEach(function (cv) { cv.ept = 0; });
+    S.cities.forEach(function (c) { var e = cityEmission(c); if (e > 0) { civ(c.civ).ept += e; total += e; } });
+    for (var i = 0; i < S.tiles.length; i++) if (S.tiles[i].pol) pol++;
+    S.polCount = pol; total += pol * CL.polTile;
+    S.civs.forEach(function (cv) { if (cv.ept) cv.co2 = (cv.co2 || 0) + cv.ept; });
+    S.co2 = (S.co2 || 0) + total; S.cpt = total;
+    var st = S.cstage || 0;
+    if (st >= CL.stages.length - 1 || S.co2 < CL.stages[st + 1]) return;
+    S.cstage = ++st;
+    var text = 'The world grows warmer: climate stage ' + st + ', ' + CL.names[st] + '.';
+    if (CL.drought.indexOf(st) >= 0) text += ' Droughts dried out ' + droughtWave() + ' tiles of farmland and forest.';
+    if (CL.flood[st]) {
+      var f = floodLevel(CL.flood[st]);
+      text += ' The sea rose over ' + f.flooded + ' tiles of coastal lowland.';
+      for (var cid in f.lost) emit({ type: 'flood', civ: +cid, quiet: !civ(+cid).human, text: 'Rising seas forced people out of ' + f.lost[cid].join(', ') + '.' });
+    }
+    text += ' Floods, droughts and storms will be more frequent.';
+    emit({ type: 'climate', civ: -1, stage: st, text: text });
+  }
+  function climateStage() { return S.cstage || 0; }
+  /* turns until the next stage at the current rate, or null */
+  function climateEta() { var st = S.cstage || 0; if (st >= CL.stages.length - 1 || !S.cpt) return null; return Math.ceil((CL.stages[st + 1] - (S.co2 || 0)) / S.cpt); }
+
   /* ---------- governors ----------
      cv.gvr = { key: { c: city id or -1, t: [titles], at: turn it is established } }; cv.gtitles: unspent titles;
      cv.gtT: titles already granted for technologies. */
@@ -1777,6 +1952,7 @@ var Engine = (function () {
   }
   function destroyCity(c) {
     clearDistricts(c);
+    if (S.works) S.works = S.works.filter(function (w) { return w.c !== c.id; });
     S.cities.forEach(function (k) { if (k.routes) k.routes = k.routes.filter(function (id) { return id !== c.id; }); });
     S.tiles.forEach(function (t) { if (t.own === c.id) t.own = -1; });
     S.cities.splice(S.cities.indexOf(c), 1);
@@ -2349,9 +2525,15 @@ var Engine = (function () {
     emit({ type: big ? 'disaster' : 'event', kind: kind, civ: cv.id, x: c ? c.x : undefined, y: c ? c.y : undefined, city: c ? c.id : undefined, good: good, quiet: !cv.human, text: text, you: you });
   }
   var EVENTS = {
+    storm: { w: 2, climate: 1, ok: function (cv, c) { return (S.cstage || 0) >= 1 && coastal(c); },
+      run: function (cv, c) {
+        var hit = 0; RAD.forEach(function (d) { var X = c.x + d[0], Y = c.y + d[1]; if (!inb(X, Y) || hit >= 3) return; var t = tile(X, Y); if (t.own === c.id && (t.farm || t.mine) && Math.random() < 0.4) { t.farm = 0; t.mine = 0; hit++; } });
+        c.shields = Math.floor(c.shields * 0.6); if (hasB(c, 'floodbarrier')) hit = Math.floor(hit / 2);
+        evEmit(cv, c, 'storm', 'A storm battered ' + c.name + '.', 'A great storm battered ' + c.name + (hit ? ', wrecking ' + hit + ' farm' + (hit > 1 ? 's and mines' : ' or mine') : '') + ' and halting its work.');
+      } },
     earthquake: { w: 3, ok: function (cv, c) { return near(c, function (t) { return t.t === 'mountains' || t.t === 'hills'; }) && S.turn > 30; },
       run: function (cv, c) { var lost = loseBuilding(c); if (!lost) c.shields = Math.floor(c.shields / 2); evEmit(cv, c, 'earthquake', 'An earthquake struck ' + c.name + '.', 'An earthquake shook ' + c.name + '! ' + (lost ? 'The ' + lost + ' collapsed.' : 'Half the work on ' + itemName(c.build || 'wealth') + ' was lost.'), false, true); } },
-    flood: { w: 3, ok: function (cv, c) { return tile(c.x, c.y).river || near(c, function (t, X, Y) { return t.river && dist(X, Y, c.x, c.y) <= 1; }); },
+    flood: { w: 3, climate: 1, ok: function (cv, c) { return tile(c.x, c.y).river || near(c, function (t, X, Y) { return t.river && dist(X, Y, c.x, c.y) <= 1; }); },
       run: function (cv, c) {
         c.food = Math.floor(c.food / 2); var drown = c.size > 4 && Math.random() < 0.4; if (drown) { c.size--; assign(c); }
         c.silt = S.turn + 15;
@@ -2359,9 +2541,9 @@ var Engine = (function () {
       } },
     plague: { w: 2, ok: function (cv, c) { return c.size >= 7 && eraOf(cv) >= 1 && !(hasB(c, 'aqueduct') && knows(cv, 'medicine')) && (!hasB(c, 'aqueduct') || Math.random() < 0.5); },
       run: function (cv, c) { var n = c.size >= 12 ? 2 : 1; c.size -= n; assign(c); evEmit(cv, c, 'plague', 'Plague broke out in ' + c.name + '.', 'Plague has broken out in ' + c.name + '! ' + n + ' population lost. Aqueducts and Medicine protect cities.', false, true); } },
-    drought: { w: 2, ok: function (cv, c) { var t = tile(c.x, c.y); return !t.river && (t.t === 'plains' || t.t === 'desert' || t.t === 'grass') && !(c.drought > S.turn); },
+    drought: { w: 2, climate: 1, ok: function (cv, c) { var t = tile(c.x, c.y); return !t.river && (t.t === 'plains' || t.t === 'desert' || t.t === 'grass') && !(c.drought > S.turn); },
       run: function (cv, c) { c.drought = S.turn + 8; evEmit(cv, c, 'drought', 'Drought in ' + c.name + '.', 'Drought around ' + c.name + ': -2 food a turn for 8 turns.', false); } },
-    wildfire: { w: 2, ok: function (cv, c) { return near(c, function (t) { return (t.t === 'forest' || t.t === 'jungle') && !t.nw; }); },
+    wildfire: { w: 2, climate: 1, ok: function (cv, c) { return near(c, function (t) { return (t.t === 'forest' || t.t === 'jungle') && !t.nw; }); },
       run: function (cv, c) { var p = near(c, function (t) { return (t.t === 'forest' || t.t === 'jungle') && !t.nw; }), t = tile(p[0], p[1]), was = T[t.t].name; t.t = t.t === 'forest' ? 'plains' : 'grass'; delete t.v; assign(c);
         evEmit(cv, c, 'wildfire', 'Wildfire near ' + c.name + '.', 'A wildfire burned through the ' + was.toLowerCase() + ' near ' + c.name + '. The land is now ' + T[t.t].name.toLowerCase() + '.', false); } },
     fire: { w: 1, ok: function (cv, c) { return c.size >= 6 && eraOf(cv) <= 2 && !hasB(c, 'aqueduct') && Object.keys(c.b).length > 2; },
@@ -2424,9 +2606,10 @@ var Engine = (function () {
       var c = cs[Math.floor(Math.random() * cs.length)];
       var opts = Object.keys(EVENTS).filter(function (k) { return EVENTS[k].ok(cv, c); });
       if (!opts.length) return;
-      var tot = 0; opts.forEach(function (k) { tot += EVENTS[k].w; });
+      var wOf = function (k0) { return EVENTS[k0].w * (EVENTS[k0].climate ? 1 + (S.cstage || 0) * R.CLIMATE.evMul : 1); };
+      var tot = 0; opts.forEach(function (k) { tot += wOf(k); });
       var r = Math.random() * tot, k = opts[0];
-      for (var i = 0; i < opts.length; i++) { r -= EVENTS[opts[i]].w; if (r <= 0) { k = opts[i]; break; } }
+      for (var i = 0; i < opts.length; i++) { r -= wOf(opts[i]); if (r <= 0) { k = opts[i]; break; } }
       var ev = EVENTS[k];
       if (!ev.choice) { ev.run(cv, c); return; }
       var o = ev.opts(cv, c);
@@ -3184,7 +3367,7 @@ var Engine = (function () {
     else if (human && alive.length === 1) S.over = { win: true, how: 'conquest' };
     else {
       var arrived = alive.filter(function (c) { return c.ship && c.ship.launched && !c.ship.lost && S.turn >= c.ship.arrive; })[0];
-      var cultured = alive.filter(function (c) { return citiesOf(c.id).filter(function (k) { return cultureLevel(k) >= R.CULTURE.levels.length - 1; }).length >= R.CULTURE.legendaryCities; })[0];
+      var cultured = cultureWinner();
       var V = S.vic || {}; if (V.space === false) arrived = null; if (V.culture === false) cultured = null;
       if (arrived) S.over = { win: human ? arrived.id === human.id : false, how: 'space', leader: arrived.id };
       else if (cultured) S.over = { win: human ? cultured.id === human.id : false, how: 'culture', leader: cultured.id };
@@ -3338,6 +3521,7 @@ var Engine = (function () {
   function cultureYield(c) {
     var F = fx(c.civ), v = bSum(c, 'cult') + (c.b.palace ? R.CULTURE.palace : 0) + (F.cityCul || 0) + nwCulture(c) + (relB(c, 'choral') ? 2 : 0);
     v += gvrF(c, 'cul') + (c.d ? districtYield(c).cul : 0);
+    if (S.works && S.works.length) worksIn(c).forEach(function (w) { v += WK[w.k].cul; });
     if (F.heritage) { v += nwCulture(c); for (var wk in c.b) if (B[wk] && B[wk].wonder) v += B[wk].cult || 0; }
     if (civ(c.civ).golden > 0) v = Math.round(v * 1.5);
     if (F.cultureMul) v = Math.max(0, Math.round(v * (1 + F.cultureMul)));
@@ -3373,7 +3557,9 @@ var Engine = (function () {
     var tot = 0, k; for (k in w) tot += w[k];
     var pick = Math.random() * tot, type = 'science';
     for (k in w) { pick -= w[k]; if (pick <= 0) { type = k; break; } }
-    var u = addUnit(cv.id, GP_TYPES[type], c.x, c.y); u.home = c.id;
+    var gpt = GP_TYPES[type];
+    if (type === 'culture') { var r0 = Math.random(); gpt = r0 < 0.34 ? 'gwriter' : r0 < 0.67 ? 'gartist' : 'gmusician'; }
+    var u = addUnit(cv.id, gpt, c.x, c.y); u.home = c.id;
     cv.gpn = (cv.gpn || 0) + 1; cv.gpp = 0;
     emit({ type: 'great', civ: cv.id, unit: u.id, text: 'A ' + U[u.type].name + ' has been born in ' + c.name + '!', x: c.x, y: c.y, city: c.id, quiet: !cv.human });
   }
@@ -3386,7 +3572,7 @@ var Engine = (function () {
     var g = U[u.type].gp; if (!g) return [];
     var c = cityAt(u.x, u.y), own = c && c.civ === u.civ, out = [];
     if (g === 'science') { out.push('discover'); if (own && !c.b.gpacademy) out.push('academy'); }
-    if (g === 'culture' && own) out.push('masterpiece');
+    if (g === 'culture' && own) { if (U[u.type].work && workRoom(c, U[u.type].work)) out.push('work'); out.push('masterpiece'); }
     if (g === 'gold') out.push(c && c.civ !== u.civ && !atWar(u.civ, c.civ) ? 'mission' : 'fortune');
     if (g === 'production' && own && c.build && c.build !== 'wealth') out.push('hurry');
     if (g === 'war') { out.push('inspire'); if (own && !c.b.gpschool) out.push('school'); if (canCitadel(u)) out.push('citadel'); }
@@ -3401,6 +3587,7 @@ var Engine = (function () {
   var GREAT_ACT = {
     discover: ['Discover', 'Learn a technology at once (the one you are researching, if any).'],
     academy: ['Found an Academy', '+50% science and +3 culture in this city for ever.'],
+    work: ['Create a Great Work', 'A lasting work for a free slot in this city: culture and tourism every turn.'],
     masterpiece: ['Create a masterpiece', 'A burst of culture in this city that pushes its borders outward.'],
     fortune: ['Trade fortune', 'Bring home a fortune in gold.'],
     mission: ['Trade mission', 'A large sum of gold, and the hosts like you better.'],
@@ -3424,6 +3611,7 @@ var Engine = (function () {
       text = 'Your Great Scientist revealed ' + TECH[t].name + '.';
       emit({ type: 'tech', civ: cv.id, tech: t, text: 'The ' + cv.name + ' learned ' + TECH[t].name + '.', quiet: true });
     } else if (act === 'academy') { c.b.gpacademy = 1; text = c.name + ' founded an Academy.'; }
+    else if (act === 'work') { var rw = createWork(u, c); if (rw.err) return rw; text = (civ(u.civ).human ? 'Your ' : 'A ') + U[u.type].name + ' created \u201c' + rw.work.title + '\u201d in ' + c.name + '.'; }
     else if (act === 'masterpiece') { var add = 250 + 150 * era; c.cul = (c.cul || 0) + add; cv.culture = (cv.culture || 0) + add; expandBorders(c); text = 'A masterpiece is unveiled in ' + c.name + ' (+' + add + ' culture).'; }
     else if (act === 'fortune' || act === 'mission') {
       var g = Math.round((150 + 80 * era) * (act === 'mission' ? 1.5 : 1)); cv.gold += g;
@@ -3457,20 +3645,6 @@ var Engine = (function () {
     if (!opts.length) return;
     var o = opts[Math.floor(Math.random() * opts.length)]; tile(o[0], o[1]).pol = 1;
     emit({ type: 'pollution', civ: c.civ, text: 'Pollution near ' + c.name + '. Send Workers to clean it up (P).', x: o[0], y: o[1], city: c.id, quiet: !civ(c.civ).human });
-  }
-  function globalWarming() {
-    var n = 0; for (var i = 0; i < S.tiles.length; i++) if (S.tiles[i].pol) n++;
-    S.polCount = n; S.warm = Math.max(0, (S.warm || 0) + n - 2);
-    if (S.warm < R.POLLUTION.warmEvery * 10) return;
-    S.warm = 0;
-    var SHIFT = { grass: 'plains', plains: 'desert', forest: 'plains', tundra: 'plains', hills: 'hills', desert: 'desert', mountains: 'mountains', jungle: 'grass', swamp: 'swamp', glacier: 'tundra' };
-    var changed = 0, want = Math.round(S.tiles.length / 70);
-    for (var tries = 0; tries < want * 6 && changed < want; tries++) {
-      var k = Math.floor(Math.random() * S.tiles.length), t = S.tiles[k];
-      if (T[t.t].water || SHIFT[t.t] === t.t) continue;
-      t.t = SHIFT[t.t] || t.t; fixTile(t); changed++;
-    }
-    emit({ type: 'warming', civ: -1, text: 'Global warming! Rising temperatures have dried out ' + changed + ' tiles of farmland and forest across the world.' });
   }
   function fixTile(t) {
     if (t.sp && R.SPECIALS[t.sp].on.indexOf(t.t) < 0) t.sp = null;
@@ -3553,7 +3727,7 @@ var Engine = (function () {
     nwScan();
     nwVolcano();
     randomEvents();
-    globalWarming();
+    climateTick();
     loyaltyTick();
     governorTick();
     spawnBarbarians();
@@ -3575,6 +3749,7 @@ var Engine = (function () {
     updateContacts();
     recordHistory();
     unCheck();
+    tourismTick();
     ageTick();
     congressTick();
     checkOver();
@@ -3696,8 +3871,11 @@ var Engine = (function () {
     addUnit: addUnit, removeUnit: removeUnit, step: step, findPath: findPath, followPath: followPath, odds: odds,
     atkStrength: atkStrength, defStrength: defStrength, defenderOf: defenderOf, moveCost: moveCost, enemyOn: enemyOn,
     atWar: atWar, declareWar: declareWar, makePeace: makePeace, militaryPower: militaryPower,
+    slotsOf: slotsOf, worksIn: worksIn, workRoom: workRoom, totalSlots: totalSlots, createWork: createWork, cityTourism: cityTourism, tourismOf: tourismOf,
+    tourMods: tourMods, visitors: visitors, domestic: domestic, dominant: dominant, cultureWinner: cultureWinner,
     districtSlots: districtSlots, districtCount: districtCount, districtSites: districtSites, districtSiteOK: districtSiteOK, districtAdj: districtAdj,
     districtValue: districtValue, bestDistrictSite: bestDistrictSite, districtYield: districtYield, hasDistrict: hasDistrict,
+    cityEmission: cityEmission, cityFloodRisk: cityFloodRisk, floodStage: floodStage, climateStage: climateStage, climateEta: climateEta,
     loyalty: loyalty, gvrOf: gvrOf, gvrAt: gvrAt, gvrFx: gvrFx, appointGov: appointGov, promoteGov: promoteGov,
     promoChoices: promoChoices, promoOK: promoOK, promote: promote, promoPending: promoPending, unitLevel: unitLevel, nextXp: nextXp, hasPromo: hasPromo,
     unitDom: unitDom, ggNear: ggNear, ggNeed: ggNeed, canCitadel: canCitadel, gainXp: gainXp, atkStrength: atkStrength, defStrength: defStrength,

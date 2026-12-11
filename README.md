@@ -38,7 +38,9 @@ The game is designed for PC (mouse and keyboard). Press **F1** in game for the C
 - **Policy cards:** 25 military, economic and civic cards to slot into your government, unlocked by technology.
 - **Random events:** earthquakes, floods, plague, gold rushes, bumper harvests, comets and more, plus choices such as rebels demanding tribute.
 - **Opponents:** barbarians raiding from camps you can find and clear, tribal villages, and AI sea invasions with escorted fleets.
-- **Victories:** conquest, the space race, culture, the United Nations, or score.
+- **Great Works and tourism:** Great Writers, Artists and Musicians create named works for slots in libraries, cathedrals, amphitheatres, Theater Squares and wonders. Works, wonders and natural wonders bring tourism, which wins visitors in every nation you are at peace with; dominate them all for a culture victory.
+- **Climate:** industry emits carbon; the world climbs through seven climate stages with droughts, rising seas that drown coastal lowlands, and more storms, floods and wildfires. Flood Barriers protect cities; the World Congress can pass a Climate Accord.
+- **Victories:** conquest, the space race, cultural dominance, the United Nations, or score.
 - **Advisors and tutorial:** domestic, military, science and foreign advisors point out problems and chances each turn, with a button that takes you there; a 12-step tutorial guides a first game.
 - **Reports:** demographics, score history, wonders, top cities, a chronicle of events and an animated world replay.
 - **Advanced setup:** starting era, game length, barbarians, villages, natural wonders, random events, number of city-states, AI temperament, sea level, climate, rainfall, victory conditions and map seed.

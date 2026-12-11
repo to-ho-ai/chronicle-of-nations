@@ -47,6 +47,12 @@ var Advisor = (function () {
     if (ctx && ctx.netGold < 0) add('domestic', cv.gold + ctx.netGold * 5 < 0 ? 85 : 50, 'The treasury is losing ' + (-ctx.netGold) + ' gold a turn' + (cv.gold < -ctx.netGold * 5 ? ' and will soon be empty: buildings will be sold' : '') + '. Raise the tax rate, build markets or open trade routes.', null);
     if ((cv.gtitles || 0) > 0) add('domestic', 42, 'You have ' + plural(cv.gtitles, 'governor title') + ' to spend. Appoint a governor or give one a promotion.', { screen: 'governors' });
     if (cv.agePick) add('domestic', 48, 'Choose your dedication for the ' + En.ageName() + '.', { screen: 'ages' });
+    var cst = En.climateStage(), nextFlood = [3, 5, 7].filter(function (q) { return q > cst; })[0];
+    if (cst >= 1 && nextFlood) cs.forEach(function (c) {
+      if (c.b.floodbarrier || !E().canBuild(c, 'floodbarrier') && !E().knows(cv, 'sanitation')) return;
+      var fr = En.cityFloodRisk(c), lvl = R.CLIMATE.flood[nextFlood], n = 0; for (var q = 1; q <= lvl; q++) n += fr[q];
+      if (n >= 2 || (fr.center && fr.center <= lvl)) add('domestic', nextFlood - cst <= 1 ? 66 : 36, 'When the climate reaches stage ' + nextFlood + ', the sea will take ' + n + ' tile' + (n === 1 ? '' : 's') + ' around ' + c.name + (fr.center && fr.center <= lvl ? ' and drive out a quarter of its people' : '') + '. A Flood Barrier would protect it.', { city: c.id });
+    });
     var polT = S.tiles.filter(function (t) { return t.pol && t.own >= 0 && En.cityById(t.own) && En.cityById(t.own).civ === me; }).length;
     if (polT >= 3) add('domestic', 35, plural(polT, 'tile') + ' in your land are polluted. Workers can clean them; Mass Transit and factories’ cleaner successors help.', null);
 
@@ -58,8 +64,8 @@ var Advisor = (function () {
       else if (!def && (nationFoes.length || S.turn > 30)) add('military', nationFoes.length ? 65 : 38, c.name + ' has no defenders. Barbarians and rivals look for undefended cities.', { city: c.id });
     });
     (S.camps || []).forEach(function (k) {
-      var x = k[0] != null ? k[0] : k.x, y = k[1] != null ? k[1] : k.y;
-      if (x == null || !cv.explored || !cv.explored[En.idx(x, y)]) return;
+      var x = k % S.w, y = (k / S.w) | 0;
+      if (!S.tiles[k] || !S.tiles[k].camp || !cv.explored || !cv.explored[k]) return;
       var near = cs.some(function (c) { return En.dist(c.x, c.y, x, y) <= 7; });
       if (near) add('military', 40, 'A barbarian camp lies close to your cities. Destroy it before its raiders come: clearing it pays gold and earns era score.', { tile: [x, y] });
     });

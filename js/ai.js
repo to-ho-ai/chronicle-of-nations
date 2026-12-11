@@ -153,6 +153,7 @@ var AI = (function () {
     if (c.size >= 3) order.push('granary');
     if (c.size >= 6) order.push('aqueduct');
     if (Engine.pollutionChance(c, y) > 0) order.push('masstransit', 'recycling');
+    if (Engine.climateStage() >= 1) { var fr = Engine.cityFloodRisk(c); if (fr.center || fr[1] + fr[2] + fr[3] >= 3) order.unshift('floodbarrier'); }
     order.push('university', 'bank');
     if (c.size >= 14) order.push('sewer');
     if (c.size >= 10) order.push('supermarket');
@@ -987,6 +988,10 @@ var AI = (function () {
     if (g === 'science') { Engine.greatAct(u, acts.indexOf('academy') >= 0 && Math.random() < 0.35 ? 'academy' : 'discover'); return; }
     if (g === 'gold') { Engine.greatAct(u, acts[0]); return; }
     if (g === 'culture') {
+      if (acts.indexOf('work') >= 0) { Engine.greatAct(u, 'work'); return; }
+      var wk = U[u.type].work, room = null, rd = 1e9;
+      if (wk) Engine.citiesOf(cv.id).forEach(function (k) { if (Engine.workRoom(k, wk) && compOf(k.x, k.y) === compOf(u.x, u.y)) { var d = Engine.dist(k.x, k.y, u.x, u.y); if (d < rd) { rd = d; room = k; } } });
+      if (room && rd > 0) { u.path = Engine.findPath(u, room.x, room.y); if (u.path) { Engine.followPath(u); return; } }
       if (acts.indexOf('masterpiece') >= 0) { Engine.greatAct(u, 'masterpiece'); return; }
       var home = Engine.cityById(u.home); if (!home || home.civ !== u.civ) { Engine.greatAct(u, 'golden'); return; }
       u.path = Engine.findPath(u, home.x, home.y); if (u.path) Engine.followPath(u); else Engine.greatAct(u, 'golden');
@@ -1294,8 +1299,8 @@ var AI = (function () {
       case 'urban': v = 0.8 + (fl(cv, 'expand') - 5) / 6; break;
       case 'mercs': v = (wars(cv).length ? 1.2 : -0.3) + (fl(cv, 'war') - 5) / 4; break;
       case 'climate': {
-        var pol = 0; Engine.citiesOf(me).forEach(function (c) { pol += Engine.pollutionChance(c); });
-        v = pol > 20 ? -2 : 1; break;
+        var pol = 0, risk = 0; Engine.citiesOf(me).forEach(function (c) { pol += Engine.pollutionChance(c); var fr = Engine.cityFloodRisk(c); risk += fr[1] + fr[2] + fr[3] + (fr.center ? 3 : 0); });
+        v = (pol > 20 ? -2 : 1) + Math.min(3, risk / 6) + Engine.climateStage() * 0.3; break;
       }
     }
     if (r.by === me) v += 3;

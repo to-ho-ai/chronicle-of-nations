@@ -163,6 +163,17 @@ var RULES = {
     encampment: { name: 'Encampment', y: null, tech: 'bronze', cost: 50, color: '#c4513d', glyph: '⚔', adj: {}, xp: 3, def: 0.25,
       desc: 'Military units trained in the city start with 3 experience, and the city defends with +25% strength.' }
   },
+  /* Great Works and tourism. Great Writers, Artists and Musicians create Great Works, which fill slots in buildings
+     (SLOTS: building -> { writing, art, music, any }); each gives culture and tourism every turn (WORKS). A city's tourism
+     is its works, plus `wonder` per wonder and `nw` per natural wonder in its borders, times the nation's multipliers
+     (`techs`). Tourism accumulates as visitors to every nation you have met and are at peace with, with `mods` for a trade
+     route between you, a shared faith and an alliance. You are culturally dominant over a nation once your visitors there
+     outnumber its domestic tourists (its lifetime culture x `domestic`, and at least `floor` per turn played). Tourism is
+     scaled by the nation's era (`era`). Dominant over every other nation once in era `winEra` or later: a culture victory. */
+  WORKS: { writing: { name: 'Great Work of Writing', cul: 2, tour: 2 }, art: { name: 'Great Work of Art', cul: 3, tour: 3 }, music: { name: 'Great Work of Music', cul: 4, tour: 4 } },
+  SLOTS: { palace: { any: 1 }, library: { writing: 1 }, university: { writing: 1 }, cathedral: { art: 1 }, amphitheatre: { music: 1 }, d_theater: { any: 2 },
+           greatlib: { writing: 2 }, michelangelo: { art: 2 }, shakespeare: { writing: 2 }, bach: { music: 2 }, artemis: { art: 1 } },
+  TOURISM: { era: [0.25, 0.35, 0.5, 0.75, 1, 1.25], winEra: 4, floor: 4, wonder: 2, nw: 3, techs: { electricity: 0.25, radio: 0.25, computers: 0.5 }, internet: 0.5, mods: { route: 0.25, faith: 0.25, ally: 0.25 }, domestic: 0.25 },
   GOLDEN_TURNS: 8,
   UN: { every: 10, need: 0.66 },
   /* Barbarians. Land raiders come from visible camps: each camp keeps a defender and sends out raiders every so often
@@ -394,6 +405,15 @@ var RULES = {
   ],
   SPACE: { minS: 4, minC: 2, minM: 1, baseTravel: 20 },
   POLLUTION: { prodFree: 20, warmEvery: 60 },
+  /* Climate. Every city emits carbon each turn: `perPol` for each point of its pollution chance, plus `power` with a
+     Power Plant and `factory` with a Factory or Manufacturing Plant (the Climate Accord cuts it like pollution); each
+     polluted tile adds `polTile`. The world's total sets the climate stage (`stages`: the carbon needed for stages 1-7).
+     At the stages in `drought` farmland and forest dry out; at the stages in `flood` the sea rises over coastal lowlands
+     of that level (a share `lowland` of flat coastal land is lowland, levels 1 to 3) unless a Flood Barrier protects the
+     city's land. Each stage makes floods, droughts, wildfires and storms `evMul` more likely. */
+  CLIMATE: { stages: [0, 400, 1200, 2400, 4000, 6200, 9000, 13000], perPol: 0.08, power: 1.5, factory: 0.75, polTile: 0.1,
+             drought: [2, 4, 6], flood: { 3: 1, 5: 2, 7: 3 }, lowland: 0.5, evMul: 0.35,
+             names: ['Stable', 'Warming', 'Hotter summers', 'Rising seas', 'Severe weather', 'Coastal flooding', 'Climate crisis', 'Runaway warming'] },
 
   /* Happiness: the first `base` citizens of a city are content, the rest unhappy.
      Every `empireStep` cities beyond `empireFree` costs one more content citizen. */
@@ -575,7 +595,9 @@ var RULES = {
     gscientist: { name: 'Great Scientist', tech: 'nobuild', cost: 0, a: 0, d: 1, m: 1, kind: 'great', art: 'emissary', gp: 'science' },
     gprophet:   { name: 'Great Prophet',   tech: 'nobuild', cost: 0, a: 0, d: 1, m: 1, kind: 'great', art: 'leader', gp: 'faith' },
     missionary: { name: 'Missionary',      tech: 'nobuild', cost: 0, a: 0, d: 1, m: 2, kind: 'missionary', art: 'migrants' },
-    gartist:    { name: 'Great Artist',    tech: 'nobuild', cost: 0, a: 0, d: 1, m: 1, kind: 'great', art: 'operative', gp: 'culture' },
+    gartist:    { name: 'Great Artist',    tech: 'nobuild', cost: 0, a: 0, d: 1, m: 1, kind: 'great', art: 'operative', gp: 'culture', work: 'art' },
+    gwriter:    { name: 'Great Writer',    tech: 'nobuild', cost: 0, a: 0, d: 1, m: 1, kind: 'great', art: 'emissary', gp: 'culture', work: 'writing' },
+    gmusician:  { name: 'Great Musician',  tech: 'nobuild', cost: 0, a: 0, d: 1, m: 1, kind: 'great', art: 'operative', gp: 'culture', work: 'music' },
     gmerchant:  { name: 'Great Merchant',  tech: 'nobuild', cost: 0, a: 0, d: 1, m: 2, kind: 'great', art: 'explorer', gp: 'gold' },
     gengineer:  { name: 'Great Engineer',  tech: 'nobuild', cost: 0, a: 0, d: 1, m: 1, kind: 'great', art: 'migrants', gp: 'production' },
     ggeneral:   { name: 'Great General',   tech: 'nobuild', cost: 0, a: 0, d: 2, m: 2, kind: 'great', art: 'leader', gp: 'war' },
@@ -671,6 +693,7 @@ var RULES = {
     university:  { name: 'University', cult: 2,     tech: 'university',     cost: 120, up: 2, sm: 0.5, req: 'library', desc: '+50% science.' },
     bank:        { name: 'Bank',           tech: 'banking',        cost: 90,  up: 1, gm: 0.3, lm: 0.3, req: 'market', desc: '+30% gold and luxuries.' },
     coastalfort: { name: 'Coastal Fortress', tech: 'metallurgy',   cost: 60,  up: 1, coastal: 1, defSea: 2, desc: 'Doubles defence against ships. Coastal cities only.' },
+    floodbarrier: { name: 'Flood Barrier', tech: 'sanitation', cost: 120, up: 2, desc: 'Protects the city and its land from rising seas.' },
     sewer:       { name: 'Sewer System',   tech: 'sanitation',     cost: 100, up: 2, cap: 99, req: 'aqueduct', desc: 'Lets the city grow past size 16.' },
     stockexchange:{ name: 'Stock Exchange', cult: 1, tech: 'thecorporation', cost: 120, up: 2, gm: 0.4, req: 'bank', desc: '+40% gold.' },
     factory:     { name: 'Factory',        tech: 'industrialization', cost: 140, up: 3, pm: 0.5, pollutes: 1, desc: '+50% production (adds pollution).' },
