@@ -39,6 +39,7 @@ The game is designed for PC (mouse and keyboard). Press **F1** in game for the C
 - **Random events:** earthquakes, floods, plague, gold rushes, bumper harvests, comets and more, plus choices such as rebels demanding tribute.
 - **Opponents:** barbarians raiding from camps you can find and clear, tribal villages, and AI sea invasions with escorted fleets.
 - **Victories:** conquest, the space race, culture, the United Nations, or score.
+- **Advisors and tutorial:** domestic, military, science and foreign advisors point out problems and chances each turn, with a button that takes you there; a 12-step tutorial guides a first game.
 - **Reports:** demographics, score history, wonders, top cities, a chronicle of events and an animated world replay.
 - **Advanced setup:** starting era, game length, barbarians, villages, natural wonders, random events, number of city-states, AI temperament, sea level, climate, rainfall, victory conditions and map seed.
 
@@ -51,6 +52,7 @@ The game is designed for PC (mouse and keyboard). Press **F1** in game for the C
 | `js/engine.js` | Game logic with no DOM: map generation, cities, combat, research, diplomacy, culture, victory, save/load. |
 | `js/ai.js` | Computer opponents. |
 | `js/render.js` | Isometric map renderer (Freeciv atlas plus hand-drawn fallback art), portraits and minimap. |
+| `js/advisor.js` | Advisors (advice from the game state) and the tutorial steps. |
 | `js/ui.js` | Screens, input, dialogs, reports, Civilopedia and saves. |
 | `art/` | The Freeciv Amplio2 sprite atlas (`amplio2.png` and `amplio2.json`), credits and licence. |
 | `tools/` | Python scripts that rebuild the atlas and the Earth data from a Freeciv source checkout. |

@@ -330,7 +330,7 @@
   }
   function updateVis() { vis = E.visibility(me).vis; dirty = miniDirty = true; }
   function afterAction() {
-    updateVis(); flushEvents(); renderTop(); renderPanel(); dirty = true;
+    updateVis(); flushEvents(); renderTop(); renderPanel(); renderAdvisor(); dirty = true;
     if (E.S.over) { setTimeout(showGameOver, 600); return; }
     if (!sel || !E.unitById(sel.id) || sel.mv <= 0 || sel.fort) {
       if (sel && !E.unitById(sel.id)) sel = null;
@@ -424,7 +424,7 @@
     if (!p) { toast(E.isShip(u) ? 'No sea route there. Ships can only enter water and your own coastal cities.' : 'No land route to that spot.', 'alert'); return; }
     u.path = p; runPath(u);
   }
-  function doStep(u, x, y) { var fx = u.x, fy = u.y; handle(u, E.step(u, x, y), fx, fy, x, y); }
+  function doStep(u, x, y) { var fx = u.x, fy = u.y; tutFlag('moved'); handle(u, E.step(u, x, y), fx, fy, x, y); }
   function handle(u, r, fx, fy, x, y) {
     if (r.needWar != null) {
       var foe = E.civ(r.needWar);
@@ -702,6 +702,7 @@
     $('rate').title = 'Under ' + gvn.name + ' neither science nor luxury can go above ' + gvn.rate + '%.';
     $('ratev').textContent = Math.min(c.sci, gvn.rate) + '%'; $('luxv').textContent = (c.lux || 0) + '%'; $('taxv').textContent = (c.gov === 'anarchy' ? 0 : Math.max(0, 100 - Math.min(c.sci, gvn.rate) - Math.min(c.lux || 0, gvn.rate))) + '%';
     $('bCities').classList.toggle('attn', (c.gtitles || 0) > 0);
+    renderAdvisor();
     $('bResearch').classList.toggle('attn', !c.research && E.researchOptions(c).length > 0);
     $('toasts').style.top = ($('top').offsetHeight + 10) + 'px';
   }
@@ -716,6 +717,74 @@
   $('bReligion').onclick = function () { openReligion(); }; $('faithbox').onclick = function () { openReligion(); };
   $('bCities').onclick = openCities; $('bNations').onclick = openNations; $('bLog').onclick = openLog; $('bMenu').onclick = openMenu; $('bReports').onclick = function () { openReports('demo'); };
   $('endturn').onclick = endTurn;
+
+  /* ---------- advisors and the tutorial ---------- */
+  var advIdx = 0, advHidden = false;
+  function advOn() { try { return localStorage.getItem('con.adv') !== '0'; } catch (e) { return true; } }
+  function tutF() { var S = E.S; S.tutF = S.tutF || { startTurn: S.turn }; return S.tutF; }
+  function tutFlag(k) { if (E.S && E.S.tutOn) { tutF()[k] = 1; } }
+  function advGo(go) {
+    if (!go) return;
+    if (go.city != null) { var c = E.cityById(go.city); if (c) { centerOn(c.x, c.y); openCity(c); } }
+    else if (go.unit != null) { var u = E.unitById(go.unit); if (u) { select(u); centerOn(u.x, u.y); } }
+    else if (go.tile) centerOn(go.tile[0], go.tile[1]);
+    else if (go.screen === 'research') openResearch();
+    else if (go.screen === 'nations') openNations();
+    else if (go.screen === 'governors') openGovernors();
+    else if (go.screen === 'religion') openReligion();
+    else if (go.screen === 'ages') openAges();
+    else if (go.screen === 'gov') openGov();
+    else if (go.screen === 'cities') openCities();
+    dirty = true;
+  }
+  function advList() { return Advisor.advice(me, { netGold: econ().gold }); }
+  function renderAdvisor() {
+    var box = $('advisor'); if (!box || !started || !E.S) return;
+    var S = E.S, step = S.tutOn ? Advisor.tutorial(me, tutF()) : null;
+    if (S.tutOn && !step) S.tutOn = false;
+    if (!step && !advOn()) { box.hidden = true; return; }
+    box.hidden = false;
+    if (advHidden && !step) { var n0 = advList().length; box.innerHTML = '<button class="btn advmin" id="advShow">Advisors' + (n0 ? ' (' + n0 + ')' : '') + '</button>'; $('advShow').onclick = function () { advHidden = false; renderAdvisor(); }; return; }
+    var h;
+    if (step) {
+      var ack = step.id === 'happy' || step.id === 'advisors' || step.id === 'explore';
+      h = '<div class="advhead"><span class="advic" style="background:#3a3222;color:var(--gold)">?</span><b>Tutorial ' + step.n + '/' + step.of + '</b><button class="advx" id="advSkip" title="Stop the tutorial">×</button></div>' +
+        '<div class="advt"><b>' + esc(step.title) + '.</b> ' + esc(step.text) + '</div><div class="advb">' +
+        (step.go ? '<button class="btn" id="advGo">Show me</button>' : '') + (ack ? '<button class="btn primary" id="advAck">Got it</button>' : '') + '</div>';
+      box.innerHTML = h;
+      if ($('advGo')) $('advGo').onclick = function () { advGo(step.go); };
+      if ($('advAck')) $('advAck').onclick = function () { var f = tutF(); if (step.id === 'happy') f.seenHappy = 1; if (step.id === 'explore') f.moved = 1; if (step.id === 'advisors') { f.tutDoneSeen = 1; E.S.tutOn = false; } renderAdvisor(); };
+      $('advSkip').onclick = function () { E.S.tutOn = false; renderAdvisor(); };
+      return;
+    }
+    var list = advList();
+    if (!list.length) { box.innerHTML = '<div class="advhead"><span class="advic" style="background:#22302a;color:var(--food)">✓</span><b>Advisors</b><button class="advx" id="advHide" title="Hide">–</button></div><div class="advt" style="color:var(--mute)">Nothing urgent. All is well in the realm.</div><div class="advb"><button class="btn" id="advAll">All advisors</button></div>'; }
+    else {
+      var it = list[advIdx % list.length], A = Advisor.ADVISORS[it.who];
+      box.innerHTML = '<div class="advhead"><span class="advic" style="color:' + A.color + '">' + A.icon + '</span><b>' + esc(A.name) + '</b><span class="advn">' + (advIdx % list.length + 1) + '/' + list.length + '</span><button class="advx" id="advHide" title="Hide">–</button></div>' +
+        '<div class="advt"' + (it.pri >= 80 ? ' style="color:#ffb59e"' : '') + '>' + esc(it.text) + '</div><div class="advb">' +
+        (it.go ? '<button class="btn" id="advGo">Show me</button>' : '') + (list.length > 1 ? '<button class="btn" id="advNext">Next</button>' : '') + '<button class="btn" id="advAll">All</button></div>';
+      if ($('advGo')) $('advGo').onclick = function () { advGo(it.go); };
+      if ($('advNext')) $('advNext').onclick = function () { advIdx++; renderAdvisor(); };
+    }
+    if ($('advAll')) $('advAll').onclick = openAdvisors;
+    if ($('advHide')) $('advHide').onclick = function () { advHidden = true; renderAdvisor(); };
+  }
+  function openAdvisors() {
+    var list = advList(), h = '<p style="margin:0 0 10px;font-size:14.5px;color:var(--mute)">Your advisors look over the realm every turn. The most urgent matters come first.</p><div class="opts" style="grid-template-columns:repeat(auto-fill,minmax(300px,1fr))">';
+    Object.keys(Advisor.ADVISORS).forEach(function (k) {
+      var A = Advisor.ADVISORS[k], mine = list.filter(function (x) { return x.who === k; });
+      h += '<div class="opt" style="flex-direction:column;align-items:stretch;gap:6px;cursor:default"><b style="font-size:16px"><span style="color:' + A.color + '">' + A.icon + '</span> ' + esc(A.name) + '</b>' +
+        (mine.length ? mine.map(function (x) { var i = list.indexOf(x); return '<div style="font-size:14px;line-height:1.45' + (x.pri >= 80 ? ';color:#ffb59e' : '') + '">' + esc(x.text) + (x.go ? ' <button class="btn" style="min-height:26px;padding:0 8px;font-size:12.5px" data-ag="' + i + '">Show</button>' : '') + '</div>'; }).join('')
+          : '<div style="font-size:14px;color:var(--mute)">Nothing to report.</div>') + '</div>';
+    });
+    h += '</div><div class="row" style="margin-top:12px;font-size:14px;gap:14px;justify-content:flex-start;flex-wrap:wrap"><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="advTog"' + (advOn() ? ' checked' : '') + '> Show advisor tips beside the minimap</label>' +
+      '<label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="tutTog"' + (E.S.tutOn ? ' checked' : '') + '> Tutorial</label></div>';
+    showModal('Advisors', '<div class="scroll">' + h + '</div>');
+    $('mbody').querySelectorAll('[data-ag]').forEach(function (b) { b.onclick = function () { closeModal(); advGo(list[+b.dataset.ag].go); }; });
+    $('advTog').onchange = function () { try { localStorage.setItem('con.adv', this.checked ? '1' : '0'); } catch (e) { } advHidden = false; renderAdvisor(); };
+    $('tutTog').onchange = function () { E.S.tutOn = this.checked; if (this.checked) { var f = tutF(); f.tutDoneSeen = 0; } renderAdvisor(); };
+  }
 
   /* ---------- loyalty and governors ---------- */
   var GVR = R.GOVERNORS;
@@ -1308,6 +1377,7 @@
 
   /* ---------- city screen ---------- */
   function openCity(c) {
+    tutFlag('cityOpened');
     var cs = E.citiesOf(me);
     var picking = !!(c.pick || c.justFounded);
     var note = c.justFounded ? 'Welcome to ' + c.name + '! Choose what it should build first.' : c.pick ? (c.lastBuilt ? c.lastBuilt + ' is finished in ' + c.name + '. ' : '') + 'Choose what to build next.' : '';
@@ -1490,6 +1560,7 @@
 
   /* ---------- nations ---------- */
   function openNations() {
+    tutFlag('nationsOpened');
     function render() {
       var c = myCiv(), myP = E.militaryPower(me);
       var h = '<table><thead><tr><th>Nation</th><th>Relations</th><th>Attitude</th><th class="r">Cities</th><th>Army vs yours</th><th class="r">Score</th><th></th></tr></thead><tbody>';
@@ -1543,6 +1614,7 @@
   var AGR = R.AGES;
   function ageChip(k) { var K = AGR.KINDS[k || 'normal']; return '<b style="color:' + K.color + '">' + K.name + '</b>'; }
   function openAges(msg) {
+    tutFlag('agesOpened');
     var c = myCiv(), sel = [], dark = null;
     function render() {
       var S = E.S, k = E.ageKind(c), th = E.ageThresh(c), es = c.es || 0, slots = E.dedSlots(c), picking = !!c.agePick, golden = E.isGoldenAge(c);
@@ -1981,7 +2053,7 @@
     var h = '<div class="row" style="margin-bottom:10px;font-size:15px"><span>Graphics: <b>' + (artOn ? 'Freeciv Amplio2 artwork' : 'Hand-drawn') + '</b></span><button class="btn" id="mArt">' + (artOn ? 'Use hand-drawn art' : 'Use Freeciv artwork') + '</button></div>' +
       '<div class="go" style="margin-top:0"><button class="btn" id="mSave">Quick save</button><button class="btn" id="mLoad">Load autosave</button><button class="btn" id="mExport">Export save</button><button class="btn" id="mImport">Import save</button><button class="btn primary" id="mNew">New game</button></div>' +
       '<div class="lbl">Save slots</div>' + slots + '<div id="mIO"></div>' +
-      '<div class="go" style="margin:0 0 10px"><button class="btn" id="mPedia">Open the Civilopedia (F1)</button><button class="btn" id="mReports">Reports and world replay</button></div>' +
+      '<div class="go" style="margin:0 0 10px"><button class="btn" id="mAdv">Advisors and tutorial</button><button class="btn" id="mPedia">Open the Civilopedia (F1)</button><button class="btn" id="mReports">Reports and world replay</button></div>' +
       '<div class="lbl">How to play</div><div style="font-size:14.5px;line-height:1.6">' +
       '<p style="margin:0 0 8px">Found cities with Settlers on grassland or plains near food. Cities grow, work the land around them (food, shields, trade), and build units, buildings and wonders. Trade becomes science and gold; set the split in the top bar.</p>' +
       '<p style="margin:0 0 8px"><b>Map:</b> drag to pan, scroll to zoom, click the minimap to jump. <b>Units:</b> click a unit, then click a neighbouring tile to move or attack, or a distant tile to march there. Right-click sends the selected unit. Hovering shows routes and battle odds.</p>' +
@@ -1989,6 +2061,7 @@
       '<p style="margin:0 0 8px"><b>Governments</b> (V): Despotism cuts tiles producing more than 2; Monarchy removes that and keeps strong martial law; Republic and Democracy add +1 trade on tiles with trade but make citizens unhappy for every military unit outside your borders. Changing government costs ' + R.REVOLUTION_TURNS + ' turns of anarchy.</p>' +
       '<p style="margin:0 0 8px"><b>Diplomacy:</b> in Nations, Talk to a leader to trade technologies and gold, give gifts, form or end alliances and demand tribute. Attitude reflects how they feel about you. <b>Caravans</b> (Trade) open a lasting trade route between cities at least ' + R.TRADE.minDist + ' tiles apart (more for foreign or overseas cities) or add their shields to a wonder. <b>Tribal villages</b> may give gold, technology, units or maps, or hide barbarians. <b>Barbarians</b> raid from camps on land, and by sea, and sack cities they reach. March a military unit into a camp (after defeating its guard) to destroy it for gold.</p>' +
       '<p style="margin:0 0 8px"><b>Ages:</b> historic moments (wonders, discoveries, firsts, great people, conquests) earn era score. When the world enters a new era, a high score brings a <b>Golden Age</b> and a low one a <b>Dark Age</b>. Click the age beside the turn counter to see your score and pick a dedication.</p>' +
+      '<p style="margin:0 0 8px"><b>Advisors:</b> the card beside the minimap shows your advisors\u2019 most urgent advice; Show me takes you there, All lists everything. Turn it, or the tutorial, on and off under Menu \u2192 Advisors and tutorial.</p>' +
       '<p style="margin:0 0 8px"><b>Loyalty and governors:</b> big foreign cities nearby pull your border cities away; a city at 0 loyalty rebels. Garrisons, happiness and <b>governors</b> (Cities \u2192 Governors) keep them loyal. Units earn <b>experience</b> and promotions in battle (a green arrow over the unit), and battles bring <b>Great Generals</b>.</p>' +
       '<p style="margin:0 0 8px"><b>Leaders</b> have temperaments and agendas, and remember grievances: wars you start, cities you take, alliances you break. Talk to a leader to see why they feel as they do. From the Medieval era the <b>World Congress</b> votes on resolutions every so often; city-state allies give you more delegates.</p>' +
       '<p style="margin:0 0 8px"><b>Religion:</b> temples, cathedrals and holy places make <b>faith</b>. Adopt a pantheon at ' + R.RELIGION.pantheon + ' faith; later a <b>Great Prophet</b> appears who can found a religion in one of your cities. Religions spread from city to city by themselves; buy <b>Missionaries</b> with faith to spread yours faster. Open <b>Religion</b> in the top bar.</p>' +
@@ -2005,6 +2078,7 @@
     showModal('Menu', h);
     $('mSave').onclick = function () { autosave(); toast('Game saved.'); closeModal(); };
     $('mPedia').onclick = function () { closeModal(); setTimeout(openPedia, 80); };
+    $('mAdv').onclick = function () { closeModal(); setTimeout(openAdvisors, 80); };
     $('mReports').onclick = function () { closeModal(); setTimeout(function () { openReports('demo'); }, 80); };
     $('mArt').onclick = function () {
       var on = !Render.art.on; Render.setArt(on);
@@ -2119,6 +2193,7 @@
     var has = false; try { has = !!localStorage.getItem(SAVE); } catch (e) { }
     $('cont').hidden = !has;
   }
+  try { $('tutOn').checked = !localStorage.getItem('con.played'); } catch (e) { $('tutOn').checked = true; }
   $('civpick').onclick = function (e) { var b = e.target.closest('[data-civ]'); if (!b) return; opt.civ = +b.dataset.civ; renderStart(); };
   function enterGame() {
     started = true; overShown = false; queue = []; modalQueue = [];
@@ -2127,12 +2202,14 @@
     var u = E.unitsOf(me)[0], c = E.citiesOf(me)[0];
     view.z = Render.art.ready && Render.art.on ? 1.5 : 1.15;
     if (c) centerOn(c.x, c.y, true); else if (u) centerOn(u.x, u.y, true);
-    updateVis(); renderTop(); renderPanel();
+    updateVis(); renderTop(); renderPanel(); advIdx = 0; advHidden = false; renderAdvisor();
   }
   $('begin').onclick = function () {
     me = 0; sel = null;
     var sd = parseInt(($('aSeed').value || '').replace(/[^0-9]/g, ''), 10);
     E.newGame({ civ: opt.civ, rivals: opt.rivals, size: opt.size, difficulty: opt.difficulty, mapType: opt.mapType, seed: sd || undefined, adv: adv });
+    E.S.tutOn = !!($('tutOn') && $('tutOn').checked); if (E.S.tutOn) E.S.tutF = { startTurn: E.S.turn };
+    try { localStorage.setItem('con.played', '1'); } catch (e) { }
     enterGame();
     var cvm = myCiv();
     toast('The ' + cvm.name + ' begin their story in ' + E.yearOf(E.S.turn) + '. Choose a site and found your ' + (E.S.era ? 'first cities' : 'first city') + '.', 'good');

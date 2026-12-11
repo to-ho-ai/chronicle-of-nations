@@ -84,6 +84,12 @@ h1,h2,h3{font-family:Cinzel,Georgia,serif;font-weight:700;margin:0;line-height:1
 .y-l{color:#c6a6f0}.optw{display:flex;gap:4px}.optw .opt{flex:1}.qadd{width:34px;border:1px solid var(--line);background:#202824;border-radius:10px;font-weight:800;color:var(--mute)}.qadd:hover{background:#28322d;color:var(--ink)}.talk label{display:flex;gap:8px;align-items:center;margin:6px 0;font-size:15px;flex-wrap:wrap}.talk select{background:#202824;color:var(--ink);border:1px solid var(--line);border-radius:8px;min-height:36px;padding:0 8px;font:inherit}.faces{display:flex;flex-wrap:wrap;gap:3px}.y-f{color:var(--food)}.y-p{color:var(--prod)}.y-t{color:var(--gold)}.y-s{color:var(--sci)}
 #right{position:fixed;right:12px;bottom:12px;display:flex;flex-direction:column;gap:8px;align-items:stretch;z-index:4;width:230px}
 #mini{width:230px;height:150px;border-radius:12px;border:1px solid var(--line);background:#0c1116;display:block;cursor:pointer}
+#advisor{background:var(--chrome);border:1px solid var(--line);border-radius:12px;padding:9px 10px;backdrop-filter:blur(6px);font-size:13.5px;line-height:1.4}
+#advisor .advhead{display:flex;align-items:center;gap:6px;margin-bottom:5px;font-size:13.5px}#advisor .advhead b{flex:1}
+#advisor .advic{width:20px;height:20px;border-radius:50%;background:#20262a;display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:800}
+#advisor .advn{color:var(--mute);font-size:12px}#advisor .advx{background:none;border:0;color:var(--mute);font-size:16px;cursor:pointer;padding:0 2px;line-height:1}
+#advisor .advt{max-height:126px;overflow:auto}#advisor .advb{display:flex;gap:5px;margin-top:7px;flex-wrap:wrap}#advisor .advb .btn{min-height:28px;padding:0 9px;font-size:12.5px}
+#advisor .advmin{width:100%;min-height:30px;font-size:13px}#advisor:has(.advmin){padding:0;border:0;background:none}
 #endturn{min-height:52px;font:700 17px Cinzel,serif;letter-spacing:.03em}
 #endturn.pulse{animation:pulse 1.6s ease-in-out infinite}
 @keyframes pulse{50%{box-shadow:0 0 0 6px rgba(224,87,58,.25)}}
@@ -91,6 +97,7 @@ h1,h2,h3{font-family:Cinzel,Georgia,serif;font-weight:700;margin:0;line-height:1
 </style>
 <aside id="panel" hidden></aside>
 <div id="right" hidden>
+  <div id="advisor" hidden></div>
   <canvas id="mini" width="460" height="300" aria-label="Minimap"></canvas>
   <button class="btn primary" id="endturn">End turn</button>
 </div>
@@ -212,6 +219,7 @@ td.r,th.r{text-align:right}
       </div>
       <div id="advnote" style="font-size:13px;color:var(--mute);margin-top:8px"></div>
     </details>
+    <label style="display:flex;gap:8px;align-items:center;font-size:15px;margin-top:10px"><input type="checkbox" id="tutOn"> Show the tutorial (recommended for a first game)</label>
     <div class="go"><button class="btn primary" id="begin">Begin</button><button class="btn" id="cont" hidden>Continue saved game</button></div>
     <p class="note">The world also holds independent city-states to befriend and barbarian camps to clear. Win by conquest, by landing the first spaceship on Alpha Centauri, with three Legendary cities, by a United Nations vote, or by holding the highest score in 2000 AD. Huge and Gigantic worlds with many rivals take longer between turns. Your game is saved in this browser at the start of each turn.</p>
   </div>
@@ -222,6 +230,7 @@ td.r,th.r{text-align:right}
 <script src="js/engine.js"></script>
 <script src="js/ai.js"></script>
 <script src="js/render.js"></script>
+<script src="js/advisor.js"></script>
 <script src="js/ui.js"></script>
 </body>
 </html>
