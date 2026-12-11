@@ -168,6 +168,7 @@ var AI = (function () {
       return order[i];
     }
     if (mil < ncity * (1 + fl(cv, 'war') / 10) + 1) return bestUnit(c, mil % 2 ? 'atk' : 'def');
+    if (c.loy != null && c.loy < 50 && (c.ld || 0) < 0 && !Engine.unitsAt(c.x, c.y).some(function (u) { return u.civ === c.civ && Engine.isMil(u); })) return bestUnit(c, 'def');
     if (here.length < 2 && c.size >= 6) return bestUnit(c, 'def');
     if (cv.gold > 250 && mil < ncity * 3) return bestUnit(c, mil % 2 ? 'atk' : 'def');
     return 'wealth';
@@ -1179,6 +1180,56 @@ var AI = (function () {
     if (u.path) Engine.followPath(u);
   }
 
+  /* ---------- governors ---------- */
+  var GOV_FLAVOR = { steward: 'expand', treasurer: 'trade', marshal: 'war', scholar: 'science', cleric: 'faith', architect: 'wonder', envoy: 'loyal' };
+  function govCityFor(cv, k) {
+    var cs = Engine.citiesOf(cv.id), taken = {};
+    for (var o in (cv.gvr || {})) if (o !== k && cv.gvr[o].c >= 0) taken[cv.gvr[o].c] = 1;
+    var foes = wars(cv), best = null, bs = -1e9;
+    cs.forEach(function (c) {
+      if (taken[c.id]) return;
+      var y = Engine.cityYield(c), v = 0;
+      if (k === 'steward') v = y.surplus * 2 + c.size;
+      else if (k === 'treasurer') v = y.t + (c.routes || []).length * 3;
+      else if (k === 'scholar') v = y.sci;
+      else if (k === 'architect') v = y.p + (B[c.build] && B[c.build].wonder ? 15 : 0);
+      else if (k === 'cleric') v = Engine.faithYield(c) * 2 + (cv.rel != null && S().rels[cv.rel] && S().rels[cv.rel].holy === c.id ? 20 : 0) + Engine.happiness(c).unhappy * 2;
+      else if (k === 'marshal') { v = c.b.palace ? 5 : 0; S().units.forEach(function (u) { if (foes.indexOf(u.civ) >= 0 && Engine.isMil(u) && Engine.dist(u.x, u.y, c.x, c.y) <= 6) v += 3; }); v += c.size / 4; }
+      else if (k === 'envoy') v = 100 - (c.loy == null ? 100 : c.loy) - (c.ld || 0) * 3 + (c.b.palace ? -20 : 0);
+      if (v > bs) { bs = v; best = c; }
+    });
+    return best;
+  }
+  function governors(cv) {
+    cv.gvr = cv.gvr || {};
+    var keys = Object.keys(R.GOVERNORS), mine = Object.keys(cv.gvr), cs = Engine.citiesOf(cv.id);
+    // spend titles: new governors while we have cities for them, then promotions
+    for (var guard = 0; guard < 6 && cv.gtitles > 0; guard++) {
+      var shaky = cs.some(function (c) { return (c.loy || 100) < 60; });
+      var free = keys.filter(function (k) { return !cv.gvr[k]; });
+      if (free.length && mine.length < Math.min(cs.length, 5)) {
+        free.sort(function (a, b) { return (fl(cv, GOV_FLAVOR[b]) + (b === 'envoy' && shaky ? 8 : 0)) - (fl(cv, GOV_FLAVOR[a]) + (a === 'envoy' && shaky ? 8 : 0)) + (Math.random() - 0.5) * 3; });
+        var c0 = govCityFor(cv, free[0]); if (!c0) break;
+        if (Engine.appointGov(cv.id, free[0], c0.id).err) break;
+        mine = Object.keys(cv.gvr); continue;
+      }
+      var opts = [];
+      mine.forEach(function (k) { Object.keys(R.GOVERNORS[k].titles).forEach(function (t) { if (cv.gvr[k].t.indexOf(t) < 0) opts.push([k, t, fl(cv, GOV_FLAVOR[k]) + Math.random() * 4]); }); });
+      if (!opts.length) break;
+      opts.sort(function (a, b) { return b[2] - a[2]; });
+      if (Engine.promoteGov(cv.id, opts[0][0], opts[0][1]).err) break;
+    }
+    // place governors without a city; the envoy goes where loyalty is weakest; the marshal goes to the front
+    mine.forEach(function (k) {
+      var g = cv.gvr[k];
+      if (g.c < 0) { var c = govCityFor(cv, k); if (c) Engine.appointGov(cv.id, k, c.id); return; }
+      if ((k === 'envoy' || k === 'marshal') && S().turn % 20 === cv.id % 20) {
+        var c2 = govCityFor(cv, k), cur = Engine.cityById(g.c);
+        if (c2 && cur && c2 !== cur && (k === 'envoy' ? (c2.loy || 100) < 50 && Engine.dist(c2.x, c2.y, cur.x, cur.y) > 9 : true)) Engine.appointGov(cv.id, k, c2.id);
+      }
+    });
+  }
+
   /* ---------- ages: dedications and dark-age policies ---------- */
   var DED_FLAVOR = { monumentality: 'expand', inquiry: 'science', pen: 'wonder', arms: 'war', coinage: 'trade', evangel: 'faith' };
   function chooseDedications(cv) {
@@ -1501,6 +1552,6 @@ var AI = (function () {
     }
   }
 
-  return { choosePromotions: choosePromotions, chooseDedications: chooseDedications, congressVote: congressVote, choosePantheon: choosePantheon, polScore: polScore, takeTurn: takeTurn, barbTurn: barbTurn, csTurn: csTurn, csPeace: csPeace, csBuild: csBuild, considerTrade: considerTrade, resValue: resValue, pickResSwap: pickResSwap, considerAlliance: considerAlliance,
+  return { governors: governors, choosePromotions: choosePromotions, chooseDedications: chooseDedications, congressVote: congressVote, choosePantheon: choosePantheon, polScore: polScore, takeTurn: takeTurn, barbTurn: barbTurn, csTurn: csTurn, csPeace: csPeace, csBuild: csBuild, considerTrade: considerTrade, resValue: resValue, pickResSwap: pickResSwap, considerAlliance: considerAlliance,
     considerTribute: considerTribute, tributeRefused: tributeRefused, pickSwap: pickSwap, GOV_RANK: GOV_RANK, workerTurn: workerTurn, chooseBuild: chooseBuild, chooseTech: chooseTech, considerPeace: considerPeace, bestUnit: bestUnit };
 })();

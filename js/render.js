@@ -1189,6 +1189,13 @@ var Render = (function () {
       ctx.fillStyle = lum(cv.color) > 0.62 ? '#1d1a16' : '#fff'; ctx.textAlign = 'left'; ctx.font = '700 9.5px "Alegreya Sans", system-ui, sans-serif';
       ctx.fillText(label, X0 + 14.5, Y0 + 7);
       if (c.rel != null && S.rels && S.rels[c.rel]) { var rr0 = S.rels[c.rel]; ctx.drawImage(relGlyph(rr0.glyph, rr0.color, 28), X0 + w - 3, Y0 - 1, 14, 14); }
+      if (c.loy != null && c.loy < 95 && !cv.cs && !cv.barb) {
+        var lf = Math.max(0, c.loy) / 100;
+        ctx.fillStyle = 'rgba(12,16,20,.7)'; ctx.fillRect(X0 + 6, Y0 + 13.5, w - 12, 3);
+        ctx.fillStyle = c.loy < 30 ? '#ec5a3c' : c.loy < 60 ? '#f0b040' : '#7ed36b'; ctx.fillRect(X0 + 6.5, Y0 + 14, (w - 13) * lf, 2);
+      }
+      var gk0 = Engine.gvrAt ? Engine.gvrAt(c) : null;
+      if (gk0) { var G0 = RULES.GOVERNORS[gk0]; ctx.fillStyle = 'rgba(12,16,20,.8)'; circ(ctx, X0 - 5, Y0 + 6.5, 5.6); ctx.fill(); ctx.fillStyle = G0.color; ctx.font = '700 7.5px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(G0.icon, X0 - 5, Y0 + 9.2); }
       if (c.civ !== me) {   // whose city is it?
         ctx.font = '700 7px "Alegreya Sans", system-ui, sans-serif'; ctx.textAlign = 'center';
         var nn = cv.barb ? 'Barbarians' : cv.cs ? RULES.CS.TYPES[cv.cs.type].name + ' city-state' + (me >= 0 && S.civs[me] && S.civs[me].met[cv.id] ? ' \u00b7 ' + ({ ally: 'your ally', friend: 'friend', angry: 'angry', war: 'at war', neutral: 'neutral' })[E.csStatus(cv, me)] : '') : cv.name, nw = ctx.measureText(nn).width + 8;

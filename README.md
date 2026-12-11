@@ -18,7 +18,7 @@ The game is designed for PC (mouse and keyboard). Press **F1** in game for the C
 
 - **Nations:** 24 nations, each with a unique ability, unit and building, and stylised leader portraits.
 - **Research:** 84 technologies across six eras, from Bronze Working to Fusion Power.
-- **Military:** land, sea and air units, including aircraft with fuel and carriers.
+- **Military:** land, sea and air units, including aircraft with fuel and carriers. Units earn experience and choose from 23 promotions; battles bring Great Generals, who lead armies and build citadels.
 - **Wonders:** 27 wonders.
 - **Maps:**
   - Random worlds from Small to Gigantic (128×82) with up to 16 nations.
@@ -26,7 +26,8 @@ The game is designed for PC (mouse and keyboard). Press **F1** in game for the C
 - **Terrain and resources:** rivers, jungle, swamp, glacier and deep ocean. Strategic resources gate units, luxuries make citizens content, and nations can trade them.
 - **Workers:** roads, railroads, farms, mines, fortresses and airbases. Engineers can transform terrain.
 - **Cities:** happiness and civil disorder, governments, trade routes and caravans, and pollution with global warming.
-- **Culture:** expanding borders, culture flips of unhappy cities, Great People and celebrations.
+- **Culture:** expanding borders, Great People and celebrations.
+- **Loyalty and governors:** big foreign cities nearby pull your border cities away; a city whose loyalty reaches 0 rebels and joins its neighbour. Seven governors (Steward, Treasurer, Marshal, Scholar, Cleric, Architect, Envoy), each with three promotions, earned from technologies and golden ages.
 - **Diplomacy:** treaties, alliances, technology and resource trades, tribute, and diplomats and spies.
 - **Leaders:** each has a temperament (warlike, devout, scholarly, seafaring and so on) that shapes what they build, research and fight for, a historical agenda and a hidden one. Leaders remember grievances (wars declared, cities taken, broken alliances, spying, settling too close), and so do the nations who watched; a war on someone who has wronged you is justified. Talk to a leader to see exactly why they feel as they do.
 - **World Congress:** from the Medieval era the nations vote on resolutions every 30 turns: luxury bans, trade embargoes, condemnations, a world religion, arms control, patronage of the arts, climate accords and more. City-state allies bring extra delegates.
