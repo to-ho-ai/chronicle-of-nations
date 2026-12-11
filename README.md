@@ -42,6 +42,8 @@ The game is designed for PC (mouse and keyboard). Press **F1** in game for the C
 - **Trade routes on the map:** routes follow a visible path, pave roads as caravans pass, carry technology between nations, and can be raided by enemies and barbarians.
 - **Climate:** industry emits carbon; the world climbs through seven climate stages with droughts, rising seas that drown coastal lowlands, and more storms, floods and wildfires. Flood Barriers protect cities; the World Congress can pass a Climate Accord.
 - **Victories:** conquest, the space race, cultural dominance, the United Nations, or score.
+- **Districts:** Campus, Holy Site, Commercial Hub, Port, Industrial Zone, Theater Square and Encampment, placed on a city's tiles and earning more from what lies next to them.
+- **Sound and music:** effects and slow generative music for each era, all synthesized in the browser (no audio files); settings under Menu.
 - **Advisors and tutorial:** domestic, military, science and foreign advisors point out problems and chances each turn, with a button that takes you there; a 12-step tutorial guides a first game.
 - **Reports:** demographics, score history, wonders, top cities, a chronicle of events and an animated world replay.
 - **Advanced setup:** starting era, game length, barbarians, villages, natural wonders, random events, number of city-states, AI temperament, sea level, climate, rainfall, victory conditions and map seed.
@@ -55,6 +57,7 @@ The game is designed for PC (mouse and keyboard). Press **F1** in game for the C
 | `js/engine.js` | Game logic with no DOM: map generation, cities, combat, research, diplomacy, culture, victory, save/load. |
 | `js/ai.js` | Computer opponents. |
 | `js/render.js` | Isometric map renderer (Freeciv atlas plus hand-drawn fallback art), portraits and minimap. |
+| `js/audio.js` | Sound effects and generative music with the Web Audio API. |
 | `js/advisor.js` | Advisors (advice from the game state) and the tutorial steps. |
 | `js/ui.js` | Screens, input, dialogs, reports, Civilopedia and saves. |
 | `art/` | The Freeciv Amplio2 sprite atlas (`amplio2.png` and `amplio2.json`), credits and licence. |

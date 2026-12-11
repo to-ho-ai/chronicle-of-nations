@@ -1,0 +1,162 @@
+/* Chronicle of Nations — sound effects and music, synthesized with the Web Audio API (no audio files).
+   Sound.init() must run from a click (browsers only start audio after a user gesture).
+   Sound.play(name) plays an effect; Sound.setEra(n) picks the music for era n (0 Ancient ... 5 Modern).
+   Settings (music and effects, on/off and volume) are remembered in localStorage under 'con.audio'. */
+var Sound = (function () {
+  var ac = null, master, sfxBus, musBus, rev, revIn, meter;
+  var prefs = { music: true, sfx: true, mv: 0.45, sv: 0.7 };
+  try { var sp = JSON.parse(localStorage.getItem('con.audio') || 'null'); if (sp) for (var k in sp) prefs[k] = sp[k]; } catch (e) { }
+  function save() { try { localStorage.setItem('con.audio', JSON.stringify(prefs)); } catch (e) { } }
+
+  function init() {
+    if (ac) { if (ac.state === 'suspended') ac.resume(); return; }
+    var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+    try { ac = new AC(); } catch (e) { ac = null; return; }
+    master = ac.createGain(); master.gain.value = 0.9; master.connect(ac.destination);
+    meter = ac.createAnalyser(); meter.fftSize = 2048; master.connect(meter);
+    var comp = ac.createDynamicsCompressor(); comp.threshold.value = -16; comp.ratio.value = 4; comp.connect(master);
+    sfxBus = ac.createGain(); sfxBus.gain.value = prefs.sfx ? prefs.sv : 0; sfxBus.connect(comp);
+    musBus = ac.createGain(); musBus.gain.value = prefs.music ? prefs.mv * 0.9 : 0; musBus.connect(comp);
+    // a soft hall: a convolver fed with decaying noise
+    rev = ac.createConvolver(); var len = ac.sampleRate * 2.6, buf = ac.createBuffer(2, len, ac.sampleRate);
+    for (var ch = 0; ch < 2; ch++) { var d = buf.getChannelData(ch); for (var i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.4); }
+    rev.buffer = buf; revIn = ac.createGain(); revIn.gain.value = 0.5; var revOut = ac.createGain(); revOut.gain.value = 0.55;
+    revIn.connect(rev); rev.connect(revOut); revOut.connect(comp);
+    if (music.era != null) startMusic();
+  }
+  function now() { return ac.currentTime; }
+  /* one note: an oscillator through an envelope (attack, decay to `sus`, release), with optional filter, vibrato and reverb send */
+  function note(f, t, dur, o) {
+    o = o || {};
+    var osc = ac.createOscillator(), g = ac.createGain(), out = g;
+    osc.type = o.type || 'sine'; osc.frequency.setValueAtTime(f, t);
+    if (o.glide) osc.frequency.exponentialRampToValueAtTime(o.glide, t + dur);
+    if (o.detune) osc.detune.value = o.detune;
+    if (o.vib) { var lfo = ac.createOscillator(), lg = ac.createGain(); lfo.frequency.value = o.vib; lg.gain.value = f * 0.006; lfo.connect(lg); lg.connect(osc.frequency); lfo.start(t); lfo.stop(t + dur + 1); }
+    var src = osc;
+    if (o.lp) { var fl = ac.createBiquadFilter(); fl.type = 'lowpass'; fl.frequency.value = o.lp; fl.Q.value = o.q || 0.7; osc.connect(fl); src = fl; }
+    src.connect(g);
+    var a = o.a || 0.01, peak = o.gain || 0.2, sus = o.sus == null ? 0.6 : o.sus, rel = o.r || 0.25;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + a);
+    g.gain.exponentialRampToValueAtTime(Math.max(0.0001, peak * sus), t + a + (o.d || dur * 0.4));
+    g.gain.setValueAtTime(Math.max(0.0001, peak * sus), t + dur); g.gain.exponentialRampToValueAtTime(0.0001, t + dur + rel);
+    out.connect(o.bus || sfxBus); if (o.wet && revIn) { var wg = ac.createGain(); wg.gain.value = o.wet; out.connect(wg); wg.connect(revIn); }
+    osc.start(t); osc.stop(t + dur + rel + 0.05);
+  }
+  var noiseBuf = null;
+  function noise(t, dur, o) {
+    o = o || {};
+    if (!noiseBuf) { noiseBuf = ac.createBuffer(1, ac.sampleRate, ac.sampleRate); var d = noiseBuf.getChannelData(0); for (var i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+    var s = ac.createBufferSource(); s.buffer = noiseBuf; s.loop = true;
+    var fl = ac.createBiquadFilter(); fl.type = o.ftype || 'bandpass'; fl.frequency.value = o.f || 1000; fl.Q.value = o.q || 1;
+    if (o.fglide) fl.frequency.exponentialRampToValueAtTime(o.fglide, t + dur);
+    var g = ac.createGain(), peak = o.gain || 0.2;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + (o.a || 0.005)); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    s.connect(fl); fl.connect(g); g.connect(o.bus || sfxBus);
+    if (o.wet && revIn) { var wg = ac.createGain(); wg.gain.value = o.wet; g.connect(wg); wg.connect(revIn); }
+    s.start(t); s.stop(t + dur + 0.05);
+  }
+  function hz(m) { return 440 * Math.pow(2, (m - 69) / 12); }   // MIDI note to frequency
+
+  var last = {};
+  var SFX = {
+    click: function (t) { note(1320, t, 0.03, { type: 'sine', gain: 0.05, r: 0.04 }); },
+    move: function (t) { noise(t, 0.09, { f: 500, q: 0.8, gain: 0.12, ftype: 'lowpass' }); noise(t + 0.11, 0.08, { f: 420, q: 0.8, gain: 0.09, ftype: 'lowpass' }); },
+    attack: function (t) {
+      noise(t, 0.35, { f: 2600, q: 0.6, gain: 0.35, ftype: 'highpass', wet: 0.3 });
+      note(160, t, 0.12, { type: 'sawtooth', gain: 0.25, lp: 900, r: 0.15, glide: 70 });
+      note(1460, t + 0.02, 0.05, { type: 'triangle', gain: 0.12, r: 0.5, wet: 0.4 }); note(2110, t + 0.03, 0.05, { type: 'sine', gain: 0.07, r: 0.6 });
+    },
+    win: function (t) { [67, 72, 76].forEach(function (m, i) { note(hz(m), t + 0.25 + i * 0.09, 0.18, { type: 'triangle', gain: 0.14, wet: 0.4, r: 0.4 }); }); },
+    lose: function (t) { [64, 60, 55].forEach(function (m, i) { note(hz(m), t + 0.25 + i * 0.13, 0.2, { type: 'triangle', gain: 0.12, wet: 0.4, r: 0.4, lp: 1800 }); }); },
+    city: function (t) { [60, 64, 67, 72, 76].forEach(function (m, i) { note(hz(m), t + i * 0.08, 0.3, { type: 'triangle', gain: 0.035, wet: 0.5, r: 0.6 }); }); note(hz(48), t, 1.2, { type: 'sine', gain: 0.05, a: 0.05, wet: 0.4 }); },
+    wonder: function (t) {
+      [48, 55, 60, 64, 67, 74].forEach(function (m, i) { note(hz(m), t + i * 0.04, 2.4, { type: i < 2 ? 'sawtooth' : 'triangle', lp: 2200, gain: 0.04, a: 0.35, sus: 0.8, r: 1.6, wet: 0.7 }); });
+      [72, 76, 79, 84].forEach(function (m, i) { note(hz(m), t + 0.5 + i * 0.16, 0.35, { type: 'square', lp: 3000, gain: 0.04, wet: 0.6, r: 0.5 }); });
+    },
+    tech: function (t) { [79, 83, 86, 91].forEach(function (m, i) { note(hz(m), t + i * 0.06, 0.12, { type: 'sine', gain: 0.1, wet: 0.6, r: 0.5 }); }); },
+    turn: function (t) { [1, 2.76, 5.4].forEach(function (p, i) { note(523 * p, t, 0.02, { type: 'sine', gain: [0.09, 0.03, 0.015][i], r: 1.6, sus: 1, wet: 0.5 }); }); },
+    war: function (t) { for (var i = 0; i < 3; i++) { note(95, t + i * 0.26, 0.05, { type: 'sine', gain: 0.5, r: 0.35, glide: 42 }); noise(t + i * 0.26, 0.18, { f: 180, ftype: 'lowpass', gain: 0.25 }); } note(hz(45), t + 0.8, 1.2, { type: 'sawtooth', lp: 600, gain: 0.1, a: 0.2, wet: 0.5 }); },
+    peace: function (t) { [60, 64, 67, 71].forEach(function (m, i) { note(hz(m), t + i * 0.05, 1.4, { type: 'sine', gain: 0.08, a: 0.25, r: 1.2, wet: 0.7 }); }); },
+    age: function (t) { [110, 287, 413, 571, 768].forEach(function (f, i) { note(f, t, 0.02, { type: 'sine', gain: [0.25, 0.12, 0.08, 0.05, 0.03][i], r: 4.5, sus: 1, wet: 0.8 }); }); noise(t, 0.6, { f: 300, q: 0.5, gain: 0.08, wet: 0.6 }); },
+    great: function (t) { for (var i = 0; i < 8; i++) note(hz(67 + [0, 2, 4, 7, 9, 12, 14, 16][i]), t + i * 0.045, 0.25, { type: 'triangle', gain: 0.08, r: 0.9, wet: 0.7 }); },
+    disaster: function (t) { noise(t, 1.8, { f: 140, ftype: 'lowpass', q: 0.5, gain: 0.45, a: 0.2, fglide: 60, wet: 0.4 }); note(55, t, 1.4, { type: 'sine', gain: 0.25, a: 0.3, glide: 40 }); },
+    alert: function (t) { note(988, t, 0.08, { type: 'triangle', gain: 0.1, r: 0.2 }); note(740, t + 0.12, 0.1, { type: 'triangle', gain: 0.1, r: 0.3 }); },
+    coin: function (t) { note(1760, t, 0.04, { type: 'square', lp: 5000, gain: 0.05, r: 0.3 }); note(2637, t + 0.05, 0.04, { type: 'sine', gain: 0.07, r: 0.4, wet: 0.3 }); },
+    build: function (t) { noise(t, 0.06, { f: 900, q: 3, gain: 0.18 }); noise(t + 0.13, 0.06, { f: 760, q: 3, gain: 0.14 }); note(hz(72), t + 0.25, 0.15, { type: 'triangle', gain: 0.07, r: 0.3 }); },
+    promote: function (t) { [72, 79, 84].forEach(function (m, i) { note(hz(m), t + i * 0.07, 0.14, { type: 'triangle', gain: 0.1, wet: 0.4, r: 0.4 }); }); }
+  };
+  function play(name) {
+    if (!ac || !prefs.sfx || !SFX[name]) return;
+    var t = now();
+    if (last[name] && t - last[name] < (name === 'move' || name === 'click' ? 0.07 : 0.35)) return;   // no machine-gun repeats
+    last[name] = t;
+    try { SFX[name](t + 0.01); } catch (e) { }
+  }
+
+  /* ---------- music: slow generative pieces, one mood per era ----------
+     scale: semitones over the root; prog: chord roots as scale degrees; voice: the melody's instrument */
+  var ERAS = [
+    { root: 50, scale: [0, 3, 5, 7, 10], prog: [0, 0, 3, 4], bpm: 64, voice: { type: 'triangle', lp: 1800, sus: 0.15, r: 0.9 }, pad: 'drone' },
+    { root: 57, scale: [0, 2, 3, 5, 7, 8, 10], prog: [0, 5, 6, 4], bpm: 68, voice: { type: 'triangle', lp: 2400, sus: 0.1, r: 0.8 }, pad: 'soft' },
+    { root: 50, scale: [0, 2, 3, 5, 7, 9, 10], prog: [0, 6, 0, 3], bpm: 72, voice: { type: 'sine', vib: 5, sus: 0.7, r: 0.4 }, pad: 'fifths' },
+    { root: 55, scale: [0, 2, 4, 5, 7, 9, 11], prog: [0, 3, 4, 0], bpm: 84, voice: { type: 'square', lp: 2600, sus: 0.05, r: 0.35 }, pad: 'soft' },
+    { root: 48, scale: [0, 2, 4, 5, 7, 9, 11], prog: [0, 5, 3, 4], bpm: 80, voice: { type: 'triangle', lp: 3200, sus: 0.25, r: 1.1 }, pad: 'strings' },
+    { root: 53, scale: [0, 2, 4, 6, 7, 9, 11], prog: [0, 1, 5, 4], bpm: 76, voice: { type: 'sine', sus: 0.3, r: 1.4 }, pad: 'synth' }
+  ];
+  var music = { era: null, timer: null, next: 0, bar: 0, beat: 0, mel: 7 };
+  function deg(E0, d, oct) { var sc = E0.scale, n = sc.length, o = Math.floor(d / n); return E0.root + sc[((d % n) + n) % n] + 12 * (o + (oct || 0)); }
+  function scheduleBar(t) {
+    var E0 = ERAS[Math.min(ERAS.length - 1, music.era)], beat = 60 / E0.bpm, bar = beat * 4, root = E0.prog[music.bar % E0.prog.length];
+    var B = musBus;
+    // pad
+    var chord = [deg(E0, root, -1), deg(E0, root + 2, -1), deg(E0, root + 4, -1)];
+    if (E0.pad === 'drone') chord = [E0.root - 12, E0.root - 5];
+    if (E0.pad === 'fifths') chord = [deg(E0, root, -1), deg(E0, root, -1) + 7];
+    chord.forEach(function (m, i) {
+      note(hz(m), t, bar * 0.95, { bus: B, type: E0.pad === 'synth' ? 'sawtooth' : E0.pad === 'strings' ? 'sawtooth' : 'triangle', lp: E0.pad === 'synth' ? 900 : E0.pad === 'strings' ? 1400 : 1100,
+        gain: 0.05, a: bar * 0.3, sus: 0.85, d: bar * 0.3, r: bar * 0.5, wet: 0.7, detune: E0.pad === 'strings' ? (i % 2 ? 6 : -6) : 0, vib: E0.pad === 'strings' ? 4.5 : 0 });
+    });
+    note(hz(deg(E0, root, -2)), t, bar * 0.6, { bus: B, type: 'sine', gain: 0.07, a: 0.05, sus: 0.5, r: 0.8, wet: 0.3 });
+    // melody: a wandering line on the scale, with rests, always ending near home
+    for (var b = 0; b < 8; b++) {
+      if (Math.random() < (b % 2 ? 0.55 : 0.3)) continue;
+      music.mel += [-2, -1, -1, 0, 1, 1, 2][Math.floor(Math.random() * 7)];
+      if (music.mel < 4) music.mel = 5; if (music.mel > 13) music.mel = 11;
+      var len = beat * (Math.random() < 0.3 ? 1 : 0.5);
+      var vo = E0.voice, o = { bus: B, type: vo.type, lp: vo.lp, sus: vo.sus, r: vo.r, vib: vo.vib, gain: 0.07, a: 0.01, wet: 0.6 };
+      note(hz(deg(E0, music.mel)), t + b * beat / 2, len, o);
+    }
+    music.bar++;
+    return bar;
+  }
+  function tick() {
+    if (!ac || music.era == null || !prefs.music) return;
+    while (music.next < now() + 1.2) {
+      if (music.next < now()) music.next = now() + 0.1;
+      music.next += scheduleBar(music.next);
+    }
+  }
+  function startMusic() {
+    if (!ac || music.timer) return;
+    music.next = now() + 0.4; music.timer = setInterval(tick, 300);
+  }
+  function setEra(n) {
+    if (n === music.era) return;
+    var first = music.era == null;
+    music.era = n; music.bar = 0;
+    if (!ac) return;
+    if (first) startMusic();
+    else { musBus.gain.cancelScheduledValues(now()); musBus.gain.setValueAtTime(musBus.gain.value, now()); musBus.gain.linearRampToValueAtTime(0.0001, now() + 1.5); musBus.gain.linearRampToValueAtTime(prefs.music ? prefs.mv * 0.9 : 0, now() + 4); }
+  }
+  function set(k, v) {
+    prefs[k] = v; save();
+    if (!ac) return;
+    sfxBus.gain.setTargetAtTime(prefs.sfx ? prefs.sv : 0, now(), 0.05);
+    musBus.gain.setTargetAtTime(prefs.music ? prefs.mv * 0.9 : 0, now(), 0.2);
+  }
+  /* the current output level (0-1), for testing */
+  function level() { if (!meter) return 0; var d = new Float32Array(meter.fftSize); meter.getFloatTimeDomainData(d); var m = 0; for (var i = 0; i < d.length; i++) m = Math.max(m, Math.abs(d[i])); return m; }
+  return { init: init, play: play, setEra: setEra, set: set, prefs: prefs, level: level, ready: function () { return !!ac; } };
+})();
+if (typeof window !== 'undefined') window.Sound = Sound;

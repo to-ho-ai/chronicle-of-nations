@@ -79,9 +79,24 @@
     if ((e.type === 'war' || e.type === 'peace' || e.type === 'captured' || e.type === 'razed') && (cvm.met[e.civ] || cvm.met[e.other])) return true;
     return false;
   }
+  /* the sound an event makes for the player, if any */
+  var SOUND_OF = { city: 'city', wonder: 'wonder', tech: 'tech', great: 'great', age: 'age', built: 'build', golden: 'great', disaster: 'disaster', flood: 'disaster', storm: 'disaster',
+                   loyalty: 'alert', revolt: 'alert', plunder: 'alert', emergency: 'alert', famine: 'alert', pollution: 'alert', dominance: 'great', religion: 'great', pantheonfound: 'peace', csally: 'peace', route: 'coin' };
+  function eventSound(e) {
+    if (!window.Sound) return;
+    var t = e.type, mine = e.civ === me || e.other === me;
+    if (t === 'climate' || t === 'warming') return Sound.play('disaster');
+    if (t === 'war') { if (mine) Sound.play('war'); return; }
+    if (t === 'peace') { if (mine) Sound.play('peace'); return; }
+    if (t === 'captured') { if (e.civ === me) Sound.play('win'); else if (e.other === me) Sound.play('alert'); return; }
+    if (t === 'competition') { if (e.done && e.civ === me) Sound.play('win'); return; }
+    if (e.civ !== me || (e.quiet && t !== 'tech' && t !== 'built')) return;
+    if (SOUND_OF[t]) Sound.play(SOUND_OF[t]);
+  }
   function flushEvents() {
     var q = queue; queue = [];
     q.forEach(function (e) {
+      eventSound(e);
       var mine = e.civ === me || e.other === me, seen = vis && e.x != null && vis[idx(e.x, e.y)];
       if (e.type === 'combat') {
         if (seen) Render.boom(e.x, e.y);
@@ -346,6 +361,7 @@
   }
   function startHumanTurn() {
     skipped = {}; inputLock = false;
+    if (window.Sound) Sound.play('turn');
     E.unitsOf(me).slice().forEach(function (u) { if (u.auto && E.unitById(u.id)) { try { AI.workerTurn(u); } catch (e) { console.error(e); } } });
     E.unitsOf(me).slice().forEach(function (u) { if (!u.auto && u.path && u.path.length && E.unitById(u.id)) E.followPath(u); });
     E.wakeSentries(me).forEach(function (u) { toast(U[u.type].name + ' on sentry duty spotted enemies nearby.', 'alert', { x: u.x, y: u.y }); });
@@ -442,10 +458,11 @@
     if (r.err) { if (r.wait) { toast('Out of movement for this turn. The unit will continue next turn.'); } else toast(r.err); }
     if (r.combat) {
       Render.boom(x, y);
+      if (window.Sound) { Sound.play('attack'); Sound.play(r.win ? 'win' : 'lose'); if (r.promoted) setTimeout(function () { Sound.play('promote'); }, 700); }
       Render.floatText(x, y, r.win ? 'Victory' : 'Defeat', r.win ? '#a8e88a' : '#ff8466');
       if (r.promoted) setTimeout(function () { Render.floatText(r.win ? r.x : r.from[0], r.win ? r.y : r.from[1], 'Promotion ready \u2191', '#7ed36b'); }, 400);
       queue = queue.filter(function (e) { return e.type !== 'combat'; });
-    } else if (r.moved) Render.animate(u, fx, fy);
+    } else if (r.moved) { Render.animate(u, fx, fy); if (window.Sound) Sound.play('move'); }
     if (r.captured) toast('You took ' + r.captured + '!', 'good');
     if (r.camp) Render.floatText(x, y, '+' + r.camp + ' gold', '#ffd34d');
     if (r.liberate != null && E.cityAt(x, y)) {
@@ -685,6 +702,7 @@
   function unrest(c) { if (c.autoOrder) return false; return E.happiness(c).disorder; }
   function renderTop() {
     var c = myCiv(), S = E.S, ec = econ();
+    if (window.Sound) Sound.setEra(E.eraOf(c));
     $('crest').style.background = c.color; $('crest').style.color = Render.lum(c.color) > 0.62 ? '#1d1a16' : '#fff';
     $('crest').textContent = c.name[0];
     $('civname').textContent = c.name; $('leader').textContent = c.leader;
@@ -899,6 +917,7 @@
       $('mbody').innerHTML = '<div class="scroll">' + h + '</div>';
       $('mbody').querySelectorAll('[data-pr]').forEach(function (b) { b.onclick = function () {
         var r = E.promote(u, b.dataset.pr); if (r.err) { toast(r.err, 'alert'); return; }
+        if (window.Sound) Sound.play('promote');
         if (E.promoPending(u)) render(); else { closeModal(); renderPanel(); dirty = true; }
       }; });
     }
@@ -1549,7 +1568,7 @@
       $('entUp').onclick = function () { c.autoOrder = 0; c.ent = Math.min(c.size, (c.ent || 0) + 1); E.assign(c); render(); };
       $('entDn').onclick = function () { c.autoOrder = 0; c.ent = Math.max(0, (c.ent || 0) - 1); E.assign(c); render(); };
       $('autoOrd').onchange = function () { c.autoOrder = this.checked ? 1 : 0; if (c.autoOrder) E.fixOrder(c); render(); };
-      if ($('cbuy')) $('cbuy').onclick = function () { if (E.buy(c)) { renderTop(); render(); } };
+      if ($('cbuy')) $('cbuy').onclick = function () { if (E.buy(c)) { if (window.Sound) Sound.play('coin'); renderTop(); render(); } };
       if ($('cMiss')) $('cMiss').onclick = function () { var mr = E.buyMissionary(c); if (mr.err) toast(mr.err, 'alert'); else toast('A missionary sets out from ' + c.name + '.', 'good'); renderTop(); render(); dirty = true; };
       if ($('cGov')) $('cGov').onclick = function () { closeModal(); openGovernors(c); };
       if ($('cSite')) $('cSite').onclick = function () { startDistrictPick(c, B[c.build].district); };
@@ -2165,6 +2184,8 @@
     var h = '<div class="row" style="margin-bottom:10px;font-size:15px"><span>Graphics: <b>' + (artOn ? 'Freeciv Amplio2 artwork' : 'Hand-drawn') + '</b></span><button class="btn" id="mArt">' + (artOn ? 'Use hand-drawn art' : 'Use Freeciv artwork') + '</button></div>' +
       '<div class="go" style="margin-top:0"><button class="btn" id="mSave">Quick save</button><button class="btn" id="mLoad">Load autosave</button><button class="btn" id="mExport">Export save</button><button class="btn" id="mImport">Import save</button><button class="btn primary" id="mNew">New game</button></div>' +
       '<div class="lbl">Save slots</div>' + slots + '<div id="mIO"></div>' +
+      '<div class="lbl">Sound</div><div class="audrow"><label><input type="checkbox" id="auM"' + (Sound.prefs.music ? ' checked' : '') + '> Music</label><input type="range" id="auMv" min="0" max="1" step="0.05" value="' + Sound.prefs.mv + '" aria-label="Music volume">' +
+      '<label><input type="checkbox" id="auS"' + (Sound.prefs.sfx ? ' checked' : '') + '> Sound effects</label><input type="range" id="auSv" min="0" max="1" step="0.05" value="' + Sound.prefs.sv + '" aria-label="Effects volume"></div>' +
       '<div class="go" style="margin:0 0 10px"><button class="btn" id="mAdv">Advisors and tutorial</button><button class="btn" id="mPedia">Open the Civilopedia (F1)</button><button class="btn" id="mReports">Reports and world replay</button></div>' +
       '<div class="lbl">How to play</div><div style="font-size:14.5px;line-height:1.6">' +
       '<p style="margin:0 0 8px">Found cities with Settlers on grassland or plains near food. Cities grow, work the land around them (food, shields, trade), and build units, buildings and wonders. Trade becomes science and gold; set the split in the top bar.</p>' +
@@ -2174,6 +2195,7 @@
       '<p style="margin:0 0 8px"><b>Diplomacy:</b> in Nations, Talk to a leader to trade technologies and gold, give gifts, form or end alliances and demand tribute. Attitude reflects how they feel about you. <b>Caravans</b> (Trade) open a lasting trade route between cities at least ' + R.TRADE.minDist + ' tiles apart (more for foreign or overseas cities) or add their shields to a wonder. <b>Tribal villages</b> may give gold, technology, units or maps, or hide barbarians. <b>Barbarians</b> raid from camps on land, and by sea, and sack cities they reach. March a military unit into a camp (after defeating its guard) to destroy it for gold.</p>' +
       '<p style="margin:0 0 8px"><b>Ages:</b> historic moments (wonders, discoveries, firsts, great people, conquests) earn era score. When the world enters a new era, a high score brings a <b>Golden Age</b> and a low one a <b>Dark Age</b>. Click the age beside the turn counter to see your score and pick a dedication.</p>' +
       '<p style="margin:0 0 8px"><b>Districts:</b> Campus, Holy Site, Commercial Hub, Port, Industrial Zone, Theater Square and Encampment are built like buildings but stand on a tile of the city. What lies next to them decides what they yield: mountains for a Campus, rivers for a Commercial Hub, mines for an Industrial Zone. Use Choose site in the city screen.</p>' +
+      '<p style="margin:0 0 8px"><b>Culture and climate:</b> Great Writers, Artists and Musicians create Great Works for slots in your buildings; works, wonders and natural wonders bring tourism, and dominating every nation\u2019s culture wins the game (Reports \u2192 Culture and tourism). Industry warms the world: rising seas drown coastal lowlands unless a Flood Barrier protects them (Reports \u2192 Climate). Trade routes show on the map; keep raiders off them. <b>Sound:</b> music and effects can be set under Menu.</p>' +
       '<p style="margin:0 0 8px"><b>Advisors:</b> the card beside the minimap shows your advisors\u2019 most urgent advice; Show me takes you there, All lists everything. Turn it, or the tutorial, on and off under Menu \u2192 Advisors and tutorial.</p>' +
       '<p style="margin:0 0 8px"><b>Loyalty and governors:</b> big foreign cities nearby pull your border cities away; a city at 0 loyalty rebels. Garrisons, happiness and <b>governors</b> (Cities \u2192 Governors) keep them loyal. Units earn <b>experience</b> and promotions in battle (a green arrow over the unit), and battles bring <b>Great Generals</b>.</p>' +
       '<p style="margin:0 0 8px"><b>Leaders</b> have temperaments and agendas, and remember grievances: wars you start, cities you take, alliances you break. Talk to a leader to see why they feel as they do. From the Medieval era the <b>World Congress</b> votes on resolutions every so often; city-state allies give you more delegates.</p>' +
@@ -2192,6 +2214,11 @@
     $('mSave').onclick = function () { autosave(); toast('Game saved.'); closeModal(); };
     $('mPedia').onclick = function () { closeModal(); setTimeout(openPedia, 80); };
     $('mAdv').onclick = function () { closeModal(); setTimeout(openAdvisors, 80); };
+    $('auM').onchange = function () { Sound.init(); Sound.set('music', this.checked); };
+    $('auS').onchange = function () { Sound.init(); Sound.set('sfx', this.checked); Sound.play('click'); };
+    $('auMv').oninput = function () { Sound.set('mv', +this.value); };
+    $('auSv').oninput = function () { Sound.set('sv', +this.value); };
+    $('auSv').onchange = function () { Sound.play('coin'); };
     $('mReports').onclick = function () { closeModal(); setTimeout(function () { openReports('demo'); }, 80); };
     $('mArt').onclick = function () {
       var on = !Render.art.on; Render.setArt(on);
@@ -2318,6 +2345,7 @@
     updateVis(); renderTop(); renderPanel(); advIdx = 0; advHidden = false; renderAdvisor();
   }
   $('begin').onclick = function () {
+    if (window.Sound) Sound.init();
     me = 0; sel = null;
     var sd = parseInt(($('aSeed').value || '').replace(/[^0-9]/g, ''), 10);
     E.newGame({ civ: opt.civ, rivals: opt.rivals, size: opt.size, difficulty: opt.difficulty, mapType: opt.mapType, seed: sd || undefined, adv: adv });
@@ -2329,6 +2357,7 @@
     startHumanTurn();
   };
   function loadSaved() {
+    if (window.Sound) Sound.init();
     var d;
     try { d = JSON.parse(localStorage.getItem(SAVE)); } catch (err) { d = null; }
     if (!d) { toast('Could not load the saved game.', 'alert'); return; }
@@ -2338,6 +2367,7 @@
     }).catch(function (err) { console.error(err); toast('Could not load the saved game.', 'alert'); });
   }
   $('cont').onclick = loadSaved;
+  document.addEventListener('click', function (e) { if (window.Sound && e.target.closest && e.target.closest('.btn, .tab, .chip, .opt[data-pr], .opt[data-ded]')) Sound.play('click'); }, true);
   function backToStart() {
     started = false; sel = null; $('top').hidden = true; $('panel').hidden = true; $('right').hidden = true; $('toasts').innerHTML = '';
     demoWorld(); renderStart(); $('start').hidden = false;
