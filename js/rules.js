@@ -25,7 +25,56 @@ var RULES = {
   GREAT: { base: 120, growth: 1.45 },
   GOLDEN_TURNS: 8,
   UN: { every: 10, need: 0.66 },
-  BARB: { start: 60, every: { easy: 24, normal: 15, hard: 10 }, villages: 40 },
+  /* Barbarians. Land raiders come from visible camps: each camp keeps a defender and sends out raiders every so often
+     until someone clears it. Sea raids still arrive by ship. campLand = land tiles per camp (the cap on camps);
+     campEvery = turns between new camps; raidStart = first turn camps send raiders; raidEvery = turns between raids from one camp. */
+  BARB: { start: 60, every: { easy: 24, normal: 15, hard: 10 }, villages: 40,
+          campLand: { rare: 280, normal: 150, raging: 95 }, campEvery: { rare: 24, normal: 13, raging: 7 },
+          raidStart: { rare: 70, normal: 40, raging: 20 }, raidEvery: { easy: 30, normal: 22, hard: 16 }, raiders: 2, reward: 25 },
+
+  /* City-states: independent single-city nations. Nations earn influence with them (gifts, quests, protection); it
+     decays by 1 every other turn toward 0. At `friend` influence a nation gets the city-state's friend bonus; the one nation with
+     the most influence at `ally` or above is its ally (bigger bonus, its resources and its UN vote).
+     Gold and culture bonuses grow by half for every world era. Militaristic: a free unit every N turns. */
+  CS: { friend: 30, ally: 60, max: 120, min: -100, quest: 40, help: 45, helpKills: 3, protect: 8, route: 12, capture: -50, liberate: 90,
+        questChance: 0.12, questTurns: 40, war: -60,
+        count: { small: 4, standard: 6, large: 8, huge: 10, gigantic: 12 }, earthCount: { small: 6, large: 10 },
+        TYPES: {
+          maritime:     { name: 'Maritime',     friend: { food: 2 }, ally: { food: 4, foodAll: 1 },
+                          desc: 'Friends get +2 food in their capital; the ally gets +4 food in its capital and +1 in every other city.' },
+          mercantile:   { name: 'Mercantile',   friend: { gold: 3, lux: 1 }, ally: { gold: 7, lux: 1 },
+                          desc: 'Friends get +3 gold a turn and the city-state’s luxury; the ally gets +7 gold a turn. Gold grows with the era.' },
+          cultured:     { name: 'Cultured',     friend: { cult: 3 }, ally: { cult: 7 },
+                          desc: 'Friends get +3 culture a turn in their capital; the ally gets +7. Culture grows with the era.' },
+          militaristic: { name: 'Militaristic', friend: { unit: 20 }, ally: { unit: 11 },
+                          desc: 'Friends receive a free military unit every 20 turns; the ally every 11 turns.' }
+        } },
+  CITY_STATES: [
+    { name: 'Venice', type: 'maritime', leader: 'the Doge', style: 'classical', color: '#3fa7b5', earth: { small: [46, 15], large: [81, 29] } },
+    { name: 'Sidon', type: 'maritime', leader: 'the King of Sidon', style: 'babylonian', color: '#2f86a6', earth: { small: [50, 18], large: [92, 37] } },
+    { name: 'Ragusa', type: 'maritime', leader: 'the Rector', style: 'classical', color: '#5fc0c8', earth: { small: [48, 16], large: [85, 30] } },
+    { name: 'Zanzibar', type: 'maritime', leader: 'the Sultan', style: 'tropical', color: '#2b6f8f', earth: { small: [51, 29], large: [94, 56] } },
+    { name: 'Brunei', type: 'maritime', leader: 'the Sultan', style: 'asian', color: '#4bb3a0', earth: { small: [69, 26], large: [129, 52] } },
+    { name: 'Valletta', type: 'maritime', leader: 'the Grand Master', style: 'classical', color: '#6aa8d8', earth: { small: [46, 18], large: [82, 35] } },
+    { name: 'Carthage', type: 'mercantile', leader: 'the Suffete', style: 'babylonian', color: '#d4a017', lux: 'wine', earth: { small: [43, 19], large: [79, 34] } },
+    { name: 'Lübeck', type: 'mercantile', leader: 'the Burgomaster', style: 'celtic', color: '#b8860b', lux: 'furs', earth: { small: [46, 13], large: [81, 24] } },
+    { name: 'Malacca', type: 'mercantile', leader: 'the Sultan', style: 'asian', color: '#e0b84a', lux: 'silk', earth: { small: [68, 27], large: [125, 53] } },
+    { name: 'Kilwa', type: 'mercantile', leader: 'the Sultan', style: 'tropical', color: '#c9962e', lux: 'gold', earth: { small: [51, 30], large: [93, 60] } },
+    { name: 'Hormuz', type: 'mercantile', leader: 'the Malik', style: 'babylonian', color: '#a87f2a', lux: 'gems', earth: { small: [57, 19], large: [103, 38] } },
+    { name: 'Calicut', type: 'mercantile', leader: 'the Zamorin', style: 'asian', color: '#e3c06a', lux: 'spices', earth: { small: [60, 25], large: [111, 49] } },
+    { name: 'Geneva', type: 'cultured', leader: 'the Syndics', style: 'celtic', color: '#9b5fc0', earth: { small: [44, 15], large: [78, 28] } },
+    { name: 'Samarkand', type: 'cultured', leader: 'the Emir', style: 'babylonian', color: '#b57ad6', earth: { small: [59, 15], large: [107, 32] } },
+    { name: 'Angkor', type: 'cultured', leader: 'the God-King', style: 'asian', color: '#7d4fa8', earth: { small: [66, 23], large: [123, 46] } },
+    { name: 'Prague', type: 'cultured', leader: 'the King of Bohemia', style: 'celtic', color: '#c06fb0', earth: { small: [47, 14], large: [83, 26] } },
+    { name: 'Lhasa', type: 'cultured', leader: 'the Regent', style: 'asian', color: '#8e6bd1', earth: { small: [64, 19], large: [119, 38] } },
+    { name: 'Cahokia', type: 'cultured', leader: 'the Great Sun', style: 'tropical', color: '#a8549a', earth: { small: [21, 17], large: [33, 33] } },
+    { name: 'Benin', type: 'militaristic', leader: 'the Oba', style: 'tropical', color: '#b5452f', earth: { small: [44, 27], large: [78, 52] } },
+    { name: 'Zimbabwe', type: 'militaristic', leader: 'the Mambo', style: 'tropical', color: '#9c3a3a', earth: { small: [49, 33], large: [89, 64] } },
+    { name: 'Kabul', type: 'militaristic', leader: 'the Emir', style: 'babylonian', color: '#c4603a', earth: { small: [58, 18], large: [108, 36] } },
+    { name: 'Tikal', type: 'militaristic', leader: 'the Ajaw', style: 'tropical', color: '#8a3f2a', earth: { small: [21, 24], large: [33, 46] } },
+    { name: 'Quebec', type: 'militaristic', leader: 'the Governor', style: 'european', color: '#d0583f', earth: { small: [26, 15], large: [43, 28] } },
+    { name: 'Bagan', type: 'militaristic', leader: 'the King of Pagan', style: 'asian', color: '#a3483a', earth: { small: [65, 22], large: [120, 43] } }
+  ],
   SPACE: { minS: 4, minC: 2, minM: 1, baseTravel: 20 },
   POLLUTION: { prodFree: 20, warmEvery: 60 },
 
