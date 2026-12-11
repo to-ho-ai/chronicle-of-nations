@@ -86,23 +86,25 @@ var RULES = {
                           desc: 'Friends receive a free military unit every 20 turns; the ally every 11 turns.' }
         } },
   /* Natural wonders: rare tiles with extra yield (f, p, t when worked) and culture for the city whose borders hold them.
-     No city or improvement can be built on one. The first nation to find each one is rewarded. */
+     No city or improvement can be built on one. The first nation to find each one is rewarded. Each also has its own
+     power (`pow`, described by `power`): adj = bonus on the tiles next to it; city = bonus for the city whose borders hold it
+     (faith, gold, content, sciPct, prodPct, wonderPct); near = bonus for its owner's cities within r tiles; vet, def, heal, erupt. */
   NATURAL: {
-    kilimanjaro: { name: 'Mount Kilimanjaro', kind: 'land', terrain: ['mountains'], set: 'mountains', art: 'peak', f: 2, p: 1, t: 0, cult: 2, desc: 'A lone snow-capped volcano rising from the African plains.', earth: { small: [51, 29], large: [93, 57] } },
-    everest: { name: 'Mount Everest', kind: 'land', terrain: ['mountains'], set: 'mountains', art: 'peak', f: 0, p: 2, t: 1, cult: 3, desc: 'The highest mountain on Earth.', earth: { small: [62, 20], large: [116, 40] } },
-    fuji: { name: 'Mount Fuji', kind: 'land', terrain: ['mountains'], set: 'mountains', art: 'cone', f: 1, p: 1, t: 1, cult: 3, desc: 'A perfect volcanic cone, sacred and endlessly painted.', earth: { small: [77, 15], large: [141, 34] } },
-    matterhorn: { name: 'Matterhorn', kind: 'land', terrain: ['mountains'], set: 'mountains', art: 'horn', f: 0, p: 2, t: 1, cult: 2, desc: 'A sheer pyramid of rock above the Alpine valleys.', earth: { small: [45, 15], large: [79, 28] } },
-    paine: { name: 'Torres del Paine', kind: 'land', terrain: ['mountains'], set: 'mountains', art: 'horn', f: 1, p: 1, t: 1, cult: 2, desc: 'Granite towers over glacial lakes at the end of the world.', earth: { small: [26, 33], large: [42, 70] } },
-    krakatoa: { name: 'Krakatoa', kind: 'water', terrain: ['ocean'], set: 'ocean', art: 'volcano', f: 0, p: 2, t: 2, cult: 2, desc: 'A smoking volcanic island in the strait between two seas.', earth: { small: [67, 29], large: [125, 57] } },
-    reef: { name: 'Great Barrier Reef', kind: 'water', terrain: ['ocean'], set: 'ocean', art: 'reef', f: 2, p: 0, t: 2, cult: 2, desc: 'The largest living structure on Earth, teeming with life.', earth: { small: [77, 31], large: [145, 62] } },
-    halong: { name: 'Ha Long Bay', kind: 'water', terrain: ['ocean'], set: 'ocean', art: 'karst', f: 1, p: 0, t: 3, cult: 2, desc: 'Thousands of limestone pillars rising from emerald water.', earth: { small: [69, 22], large: [127, 43] } },
-    galapagos: { name: 'Galápagos Islands', kind: 'water', terrain: ['ocean'], set: 'ocean', art: 'islets', f: 1, p: 1, t: 2, cult: 2, desc: 'Remote islands whose strange creatures changed how we see life.', earth: { small: [22, 28], large: [34, 55] } },
-    uluru: { name: 'Uluru', kind: 'land', terrain: ['desert',  'plains'], set: 'desert', art: 'mesa', f: 1, p: 1, t: 2, cult: 3, desc: 'A great red monolith, sacred for tens of thousands of years.', earth: { small: [74, 33], large: [138, 66] } },
-    canyon: { name: 'Grand Canyon', kind: 'land', terrain: ['desert',  'plains',  'hills'], set: 'desert', art: 'canyon', f: 0, p: 1, t: 2, cult: 3, desc: 'A mile-deep gorge carved through two billion years of rock.', earth: { small: [16, 18], large: [22, 34] } },
-    victoria: { name: 'Victoria Falls', kind: 'land', terrain: ['grass',  'plains',  'jungle',  'forest'], set: 'grass', art: 'falls', f: 2, p: 0, t: 2, cult: 2, desc: '"The smoke that thunders": a curtain of falling water a mile wide.', earth: { small: [48, 33], large: [87, 63] } },
-    iguazu: { name: 'Iguazu Falls', kind: 'land', terrain: ['jungle',  'grass',  'forest',  'plains'], set: 'jungle', art: 'falls', f: 2, p: 0, t: 2, cult: 2, desc: 'Hundreds of waterfalls in a horseshoe of rainforest.', earth: { small: [29, 33], large: [49, 66] } },
-    causeway: { name: 'Giant’s Causeway', kind: 'land', terrain: ['grass',  'hills',  'plains'], set: 'hills', art: 'columns', f: 0, p: 2, t: 1, cult: 2, desc: 'Forty thousand basalt columns stepping into the sea.', earth: { small: [41, 12], large: [71, 20] } },
-    pamukkale: { name: 'Pamukkale', kind: 'land', terrain: ['hills',  'plains',  'grass'], set: 'hills', art: 'terraces', f: 1, p: 0, t: 2, cult: 2, desc: 'Terraces of white travertine filled with warm blue pools.', earth: { small: [50, 18], large: [92, 35] } }
+    kilimanjaro: { name: 'Mount Kilimanjaro', kind: 'land', terrain: ['mountains'], set: 'mountains', art: 'peak', f: 2, p: 1, t: 0, cult: 2, desc: 'A lone snow-capped volcano rising from the African plains.', pow: { adj: { f: 1 } }, power: '+1 food on every tile next to it.', earth: { small: [51, 29], large: [93, 57] } },
+    everest: { name: 'Mount Everest', kind: 'land', terrain: ['mountains'], set: 'mountains', art: 'peak', f: 0, p: 2, t: 1, cult: 3, desc: 'The highest mountain on Earth.', pow: { city: { faith: 2 }, vet: 1 }, power: '+2 faith in its city, and land units trained there start as veterans.', earth: { small: [62, 20], large: [116, 40] } },
+    fuji: { name: 'Mount Fuji', kind: 'land', terrain: ['mountains'], set: 'mountains', art: 'cone', f: 1, p: 1, t: 1, cult: 3, desc: 'A perfect volcanic cone, sacred and endlessly painted.', pow: { city: { faith: 2 }, near: { content: 1, r: 8 } }, power: '+2 faith in its city, and +1 content citizen in each of your cities within 8 tiles.', earth: { small: [77, 15], large: [141, 34] } },
+    matterhorn: { name: 'Matterhorn', kind: 'land', terrain: ['mountains'], set: 'mountains', art: 'horn', f: 0, p: 2, t: 1, cult: 2, desc: 'A sheer pyramid of rock above the Alpine valleys.', pow: { adj: { p: 1 }, def: 0.25 }, power: '+1 shield on tiles next to it; your units on or next to it, or in its city, defend with +25% strength.', earth: { small: [45, 15], large: [79, 28] } },
+    paine: { name: 'Torres del Paine', kind: 'land', terrain: ['mountains'], set: 'mountains', art: 'horn', f: 1, p: 1, t: 1, cult: 2, desc: 'Granite towers over glacial lakes at the end of the world.', pow: { adj: { f: 1, p: 1, t: 1 } }, power: '+1 food, shield and trade on every tile next to it.', earth: { small: [26, 33], large: [42, 70] } },
+    krakatoa: { name: 'Krakatoa', kind: 'water', terrain: ['ocean'], set: 'ocean', art: 'volcano', f: 0, p: 2, t: 2, cult: 2, desc: 'A smoking volcanic island in the strait between two seas.', pow: { adj: { p: 1 }, erupt: 1 }, power: '+1 shield on tiles next to it. Sometimes erupts: nearby units are hurt, but the ash makes nearby cities\u2019 fields rich for a while.', earth: { small: [67, 29], large: [125, 57] } },
+    reef: { name: 'Great Barrier Reef', kind: 'water', terrain: ['ocean'], set: 'ocean', art: 'reef', f: 2, p: 0, t: 2, cult: 2, desc: 'The largest living structure on Earth, teeming with life.', pow: { adj: { f: 1, t: 1 }, city: { sciPct: 0.15 } }, power: '+1 food and +1 trade on tiles next to it, and +15% science in its city.', earth: { small: [77, 31], large: [145, 62] } },
+    halong: { name: 'Ha Long Bay', kind: 'water', terrain: ['ocean'], set: 'ocean', art: 'karst', f: 1, p: 0, t: 3, cult: 2, desc: 'Thousands of limestone pillars rising from emerald water.', pow: { adj: { t: 1 }, city: { gold: 4 } }, power: '+1 trade on tiles next to it, and visitors bring its city +4 gold a turn.', earth: { small: [69, 22], large: [127, 43] } },
+    galapagos: { name: 'Galápagos Islands', kind: 'water', terrain: ['ocean'], set: 'ocean', art: 'islets', f: 1, p: 1, t: 2, cult: 2, desc: 'Remote islands whose strange creatures changed how we see life.', pow: { city: { sciPct: 0.3 } }, power: '+30% science in its city.', earth: { small: [22, 28], large: [34, 55] } },
+    uluru: { name: 'Uluru', kind: 'land', terrain: ['desert',  'plains'], set: 'desert', art: 'mesa', f: 1, p: 1, t: 2, cult: 3, desc: 'A great red monolith, sacred for tens of thousands of years.', pow: { city: { faith: 3 }, near: { faith: 1, r: 6 } }, power: '+3 faith in its city, and +1 faith in each of your cities within 6 tiles.', earth: { small: [74, 33], large: [138, 66] } },
+    canyon: { name: 'Grand Canyon', kind: 'land', terrain: ['desert',  'plains',  'hills'], set: 'desert', art: 'canyon', f: 0, p: 1, t: 2, cult: 3, desc: 'A mile-deep gorge carved through two billion years of rock.', pow: { city: { gold: 5, content: 1 } }, power: 'Visitors bring its city +5 gold a turn, and +1 content citizen there.', earth: { small: [16, 18], large: [22, 34] } },
+    victoria: { name: 'Victoria Falls', kind: 'land', terrain: ['grass',  'plains',  'jungle',  'forest'], set: 'grass', art: 'falls', f: 2, p: 0, t: 2, cult: 2, desc: '"The smoke that thunders": a curtain of falling water a mile wide.', pow: { adj: { p: 1 }, city: { wonderPct: 0.25 } }, power: '+1 shield on tiles next to it, and +25% production on wonders in its city.', earth: { small: [48, 33], large: [87, 63] } },
+    iguazu: { name: 'Iguazu Falls', kind: 'land', terrain: ['jungle',  'grass',  'forest',  'plains'], set: 'jungle', art: 'falls', f: 2, p: 0, t: 2, cult: 2, desc: 'Hundreds of waterfalls in a horseshoe of rainforest.', pow: { adj: { f: 1, t: 1 } }, power: '+1 food and +1 trade on every tile next to it.', earth: { small: [29, 33], large: [49, 66] } },
+    causeway: { name: 'Giant’s Causeway', kind: 'land', terrain: ['grass',  'hills',  'plains'], set: 'hills', art: 'columns', f: 0, p: 2, t: 1, cult: 2, desc: 'Forty thousand basalt columns stepping into the sea.', pow: { adj: { p: 1 }, city: { prodPct: 0.1 } }, power: '+1 shield on tiles next to it, and +10% production in its city.', earth: { small: [41, 12], large: [71, 20] } },
+    pamukkale: { name: 'Pamukkale', kind: 'land', terrain: ['hills',  'plains',  'grass'], set: 'hills', art: 'terraces', f: 1, p: 0, t: 2, cult: 2, desc: 'Terraces of white travertine filled with warm blue pools.', pow: { heal: 1, city: { content: 1 } }, power: 'Units in its city or next to it heal completely each turn, and +1 content citizen in its city.', earth: { small: [50, 18], large: [92, 35] } }
   },
   NW_COUNT: { small: 3, standard: 5, large: 7, huge: 9, gigantic: 11 }, NW_EARTH: { small: 9, large: 15 },
   NW_FIND: { first: 60, perEra: 25, later: 15 },
@@ -159,6 +161,103 @@ var RULES = {
     }
   },
   /* Random events: chance per nation per turn by setting. Disasters, good fortune and a few choices. */
+  /* Ages. The world moves into a new age when the world era rises (but no sooner than `minLen` turns and no later
+     than `maxLen` turns after the last one; both scale with game length). Historic moments earn era score during an age;
+     at its end a nation whose score is below the dark threshold enters a Dark Age, at or above the golden threshold
+     a Golden Age, and a nation that climbs from a Dark Age straight to golden gets a Heroic Age.
+     dark[n] is the dark threshold of the n-th age (the last value repeats), golden = dark + gap[n]; both rise by `after`
+     for every golden age a nation has had, and fall by `afterDark` while it is in a dark one. */
+  AGES: {
+    minLen: 35, maxLen: 80, dark: [8, 20, 15, 15, 15, 16, 17], gap: [12, 16, 12, 12, 12, 12, 12], after: 4, afterDark: -2,
+    KINDS: {
+      normal: { name: 'Normal Age', color: '#c9c4b5', desc: 'Pick one dedication; it earns extra era score.' },
+      golden: { name: 'Golden Age', color: '#f0c040', desc: '+1 content citizen in every city and +10% culture; your cities never defect. Pick one dedication: you get its golden bonus as well as the extra era score.', fx: { content: 1, cultureMul: 0.1 } },
+      heroic: { name: 'Heroic Age', color: '#ffd76a', desc: 'A comeback from a dark age: everything a golden age gives, with three dedications instead of one.', fx: { content: 1, cultureMul: 0.1 } },
+      dark: { name: 'Dark Age', color: '#8a7fb0', desc: '−1 content citizen in every city but the capital, and unhappy cities defect to cultured neighbours twice as easily. Pick a dedication and one Dark Age policy: a strong bonus at a price.', fx: { darkContent: 1 } }
+    },
+    /* score: extra era score for these moments; golden: the bonus while in a golden or heroic age */
+    DEDICATIONS: {
+      monumentality: { name: 'Monumentality', score: { city: 1 }, scoreDesc: '+1 era score for each city you found.', golden: 'Settlers and workers cost 30% less.', fx: { settlerCost: 0.7, workerCost: 0.7 } },
+      inquiry: { name: 'Free Inquiry', score: { tech: 1 }, scoreDesc: '+1 era score for each technology of the current world era or later (up to 10 an age).', golden: '+10% science.', fx: { sciMul: 0.1 } },
+      pen: { name: 'Pen, Brush and Voice', score: { great: 2, wonder: 1 }, scoreDesc: '+2 era score for each Great Person, +1 more for each wonder.', golden: '+2 culture in every city.', fx: { cityCul: 2 } },
+      arms: { name: 'To Arms!', score: { kill: 1 }, scoreDesc: '+1 era score for each enemy unit you defeat (up to 10 an age).', golden: 'Your units attack with +15% strength.', fx: { attackMul: 0.15 } },
+      coinage: { name: 'Reform the Coinage', score: { route: 1, quest: 1 }, scoreDesc: '+1 more era score for each trade route you open, +1 for each city-state quest.', golden: '+2 trade on every trade route.', fx: { routeBonus: 2 } },
+      evangel: { name: 'Exodus of the Evangelists', score: { convert: 1 }, scoreDesc: '+1 era score for each city that converts to your religion (up to 10 an age).', golden: '+1 faith in every city and missionaries cost half.', fx: { cityFaith: 1, missionaryCost: 0.5 } }
+    },
+    DARK: {
+      isolation: { name: 'Isolationism', desc: '+1 food and +1 shield in every city, but trade routes earn half.', fx: { cityF: 1, cityP: 1, tradeMul: -0.5 } },
+      barons: { name: 'Robber Barons', desc: '+25% gold and +10% production, but −1 content citizen everywhere.', fx: { goldMul: 0.25, prodMul: 0.1, content: -1 } },
+      valour: { name: 'Twilight Valour', desc: 'Your units attack with +20% strength, but every city makes 1 less trade.', fx: { attackMul: 0.2, cityT: -1 } },
+      monastic: { name: 'Monasticism', desc: '+25% science, but culture is halved.', fx: { sciMul: 0.25, cultureMul: -0.5 } }
+    },
+    /* base era score for historic moments; first = extra for the first nation in the world to do it */
+    MOMENTS: { city: 1, colony: 2, wonder: 4, nw: 1, nwFirst: 2, contact: 1, camp: 2, great: 2, pantheon: 1, religion: 3, enhance: 2,
+               era: 1, eraFirst: 3, gov: 2, capture: 2, csAlly: 1, size10: 1, size20: 2, firstRoute: 1, route: 1, culture: 1, alliance: 1, liberate: 4, congress: 1 },
+    /* the most moments of these kinds that count in one age */
+    caps: { kill: 10, convert: 10, tech: 10, route: 4, quest: 5, size10: 3, size20: 2, contact: 4, capture: 5, camp: 4, great: 5, csAlly: 4, culture: 3, alliance: 2 }
+  },
+  /* Leader agendas. Every leader follows a historical agenda (below, under AGENDA_OF) and a hidden one picked at random;
+     the hidden one is revealed once you have an embassy with them or have known them for `reveal` turns.
+     Agendas add to (or take from) a leader's opinion of you, up to `max` each. */
+  AGENDA_REVEAL: 50,
+  AGENDAS: {
+    army: { name: 'Respects Strength', like: 'has a strong army', dislike: 'has a weak army', desc: 'Likes nations with strong armies; scorns weak ones.' },
+    peace: { name: 'Peacekeeper', like: 'keeps the peace', dislike: 'is a warmonger', desc: 'Likes nations that have not started wars; hates warmongers.' },
+    wonders: { name: 'Wonder Envy', like: 'builds no wonders', dislike: 'builds more wonders than they do', desc: 'Dislikes nations that build more wonders than they do.' },
+    scholar: { name: 'Scholar', like: 'is advanced in learning', dislike: 'lags in learning', desc: 'Likes nations with at least as many technologies; looks down on backward ones.' },
+    culture: { name: 'Patron of Culture', like: 'has a rich culture', dislike: 'has little culture', desc: 'Likes nations with a rich culture; scorns those with little.' },
+    zealot: { name: 'Zealot', like: 'follows the same faith', dislike: 'follows another faith', desc: 'Likes nations that follow their religion; dislikes those that follow another.' },
+    territory: { name: 'Territorial', like: 'keeps its distance', dislike: 'has settled too close', desc: 'Hates nations that settle near their cities.' },
+    merchant: { name: 'Merchant', like: 'trades with them', dislike: 'has no trade with them', desc: 'Likes nations that trade with them (trade routes, resources).' },
+    patron: { name: 'City-State Patron', like: 'leaves the city-states alone', dislike: 'competes for city-states', desc: 'Dislikes nations allied with city-states.' },
+    navy: { name: 'Sea Power', like: 'has no great navy', dislike: 'has a bigger navy', desc: 'Dislikes nations with a bigger navy than theirs.' },
+    loyal: { name: 'Steadfast', like: 'is a long-standing friend', dislike: 'has betrayed them', desc: 'Values long friendships and alliances; never forgives betrayal.' },
+    wide: { name: 'Envy of Empire', like: 'has a smaller empire', dislike: 'has more cities than they do', desc: 'Dislikes nations with more cities than theirs.' }
+  },
+  AGENDA_MAX: 12,
+  AGENDA_OF: {
+    Romans: ['wide', 'Optimus Princeps'], Egyptians: ['wonders', 'Eternal Monuments'], Chinese: ['scholar', 'Mandate of Heaven'], Persians: ['loyal', 'Oath of the King of Kings'],
+    Malians: ['merchant', 'Sahel Merchants'], English: ['navy', 'Rule the Waves'], Japanese: ['culture', 'Way of the Brush'], Aztecs: ['army', 'Flower Wars'],
+    Greeks: ['patron', 'Delian League'], Mongols: ['army', 'Khan of Khans'], Vikings: ['navy', 'Sea Kings'], Zulus: ['army', 'Iron Discipline'],
+    Ottomans: ['territory', 'Sublime Porte'], Russians: ['wide', 'Mother Russia'], Incas: ['merchant', 'Royal Roads'], Arabs: ['zealot', 'Ayyubid Dynasty'],
+    French: ['culture', 'Grand Tour'], Germans: ['patron', 'Iron Crown'], Spanish: ['zealot', 'Counter-Reformer'], Indians: ['peace', 'Peacekeeper'],
+    Koreans: ['scholar', 'Seowon Scholars'], Babylonians: ['wonders', 'Ziggurat Builders'], Americans: ['peace', 'Big Stick Policy'], Ethiopians: ['loyal', 'Solomonic Dynasty']
+  },
+  /* Grievances: wrongs a nation remembers. They lower its opinion (by half their value, up to 40) and fade each turn
+     (`decay` of the total, at least 1; slower at war). Third parties who see it happen think worse of the wrongdoer too
+     (`witness`, more if they are friends of the victim). A war on a nation that has wronged you is justified. */
+  GRIEVANCE: { war: 40, capture: 25, captureCapital: 40, raze: 40, breakAlliance: 25, preach: 3, steal: 10, tribute: 8, bullyAlly: 10, nearCity: 6,
+               decay: 0.025, warDecay: 0.4, witness: 0.25, friendWitness: 0.5, cap: 40, justify: 25 },
+  /* Leader personalities, 1-10: war, expand, wonder, science, faith, trade, navy, loyal. Each game adds or takes up to 2. */
+  FLAVORS: ['war', 'expand', 'wonder', 'science', 'faith', 'trade', 'navy', 'loyal'],
+  FLAVOR_NAMES: { war: 'Warlike', expand: 'Expansionist', wonder: 'Builder', science: 'Scholarly', faith: 'Devout', trade: 'Mercantile', navy: 'Seafaring', loyal: 'Steadfast', peace: 'Peaceful' },
+  PERSONALITY: {
+    Romans: [7, 9, 6, 5, 4, 6, 4, 5], Egyptians: [4, 5, 10, 5, 7, 6, 3, 6], Chinese: [4, 6, 8, 8, 3, 5, 3, 6], Persians: [6, 6, 6, 5, 4, 7, 3, 7],
+    Malians: [3, 6, 5, 4, 7, 10, 2, 6], English: [5, 7, 5, 6, 4, 8, 10, 5], Japanese: [8, 5, 4, 6, 6, 4, 6, 8], Aztecs: [9, 6, 4, 3, 8, 3, 2, 3],
+    Greeks: [3, 5, 6, 9, 5, 6, 6, 7], Mongols: [10, 8, 2, 3, 3, 5, 1, 4], Vikings: [8, 6, 3, 3, 5, 5, 9, 4], Zulus: [10, 6, 2, 3, 3, 3, 1, 5],
+    Ottomans: [7, 6, 6, 5, 6, 6, 6, 5], Russians: [6, 9, 5, 6, 5, 4, 3, 4], Incas: [4, 8, 7, 4, 6, 5, 1, 6], Arabs: [5, 6, 5, 8, 9, 7, 4, 5],
+    French: [5, 6, 9, 6, 5, 6, 6, 5], Germans: [7, 6, 5, 8, 4, 6, 4, 4], Spanish: [6, 7, 5, 4, 10, 6, 7, 4], Indians: [2, 7, 5, 5, 8, 5, 3, 8],
+    Koreans: [3, 5, 5, 10, 5, 5, 5, 6], Babylonians: [5, 5, 6, 9, 5, 5, 3, 5], Americans: [5, 8, 5, 7, 4, 8, 6, 5], Ethiopians: [4, 5, 5, 5, 9, 6, 2, 8]
+  },
+  /* The World Congress opens when the first nation reaches the Medieval era and meets every `every` turns (scaled to game
+     length). Each session votes on two resolutions; they last until the next session. Every nation has 1 delegate, plus
+     1 for each city-state it is the ally of and 1 while in a golden or heroic age. A resolution passes with more yes than no. */
+  CONGRESS: {
+    era: 2, every: 30,
+    RESOLUTIONS: {
+      luxban: { name: 'Luxury Ban', target: 'lux', desc: 'No nation gets contentment from {T}.' },
+      embargo: { name: 'Trade Embargo', target: 'civ', desc: 'Trade routes with the {T} earn nothing, and no one may trade technologies or resources with them.' },
+      condemn: { name: 'Condemnation', target: 'civ', desc: 'The world condemns the {T}: every nation thinks less of them, and a war on them is justified.' },
+      worldrel: { name: 'World Religion', target: 'rel', desc: '{T} is the world religion: its cities make +1 faith, and its founder gets +1 content citizen in every city.', minEra: 1 },
+      arms: { name: 'Arms Control', desc: 'Military units cost 25% more for every nation.', fx: { unitCost: 1.25 } },
+      patronage: { name: 'Patronage of the Arts', desc: 'Great People come 25% faster for every nation.', fx: { gpMul: 0.25 } },
+      science: { name: 'Scientific Exchange', desc: '+10% science for every nation.', fx: { sciMul: 0.1 } },
+      heritage: { name: 'World Heritage', desc: 'Natural wonders and world wonders give double culture.', fx: { heritage: 1 } },
+      urban: { name: 'Urban Development', desc: '+1 food in every city.', fx: { cityF: 1 } },
+      mercs: { name: 'Mercenary Companies', desc: 'Upgrading units costs half, and buying units costs 20% less.', fx: { upgradeCost: 0.5, buyUnitDisc: 0.2 } },
+      climate: { name: 'Climate Accord', desc: 'Pollution is halved, but every nation gets 5% less production.', fx: { cleanAir: 0.5, prodMul: -0.05 }, minEra: 4 }
+    }
+  },
   EVENTS: { chance: { few: 1 / 55, normal: 1 / 28, many: 1 / 15 }, start: 15 },
   CITY_STATES: [
     { name: 'Venice', type: 'maritime', leader: 'the Doge', style: 'classical', color: '#3fa7b5', bonus: 'Each of your trade routes earns +2 trade.', fx: { routeBonus: 2 }, earth: { small: [46, 15], large: [81, 29] } },
