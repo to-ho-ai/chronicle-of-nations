@@ -669,6 +669,7 @@ var AI = (function () {
     var inv = cv.inv;
     if (!inv || (inv.ships.indexOf(u.id) < 0 && inv.esc.indexOf(u.id) < 0)) { u.inv = 0; return false; }
     var port = Engine.cityById(inv.p), tc = Engine.cityById(inv.t);
+    if (!port || port.civ !== cv.id || !tc) { endInvasion(cv); return false; }     // home port lost, or the target city is gone
     var leader = Engine.unitById(inv.ships[0]);
     if (inv.stage === 'gather') {
       if (u.x !== port.x || u.y !== port.y) { u.path = Engine.findPath(u, port.x, port.y, 6000); if (u.path) Engine.followPath(u); return true; }
@@ -835,7 +836,112 @@ var AI = (function () {
     bases.forEach(function (b) { var d = Engine.dist(b[0], b[1], u.x, u.y); if (d < hd) { hd = d; home = b; } });
     if (home) { u.path = Engine.findPath(u, home[0], home[1]); if (u.path) Engine.followPath(u); }
   }
+  /* ---------- religion ---------- */
+  var PAN_TASTE = { sun: 3, craftsmen: 3, sea: 2, war: 1, messenger: 2.5, oral: 2, festivals: 2.5, peaks: 1.5, monuments: 2, ancestors: 2 };
+  function choosePantheon(cv) {
+    var free = Engine.freePantheons(); if (!free.length) return;
+    var coast = Engine.citiesOf(cv.id).filter(function (c) { return Engine.coastal(c); }).length;
+    var best = null, bv = -1;
+    free.forEach(function (k) {
+      var v = (PAN_TASTE[k] || 1) + Math.random() * 1.5;
+      if (k === 'war') v += cv.aggr * 3; if (k === 'sea') v += coast; if (k === 'monuments' && (R.CIVS[cv.ci] || {}).name === 'Egyptians') v += 3;
+      if (v > bv) { bv = v; best = k; }
+    });
+    Engine.choosePantheon(cv.id, best);
+  }
+  function pickBelief(kind, cv) {
+    var free = Engine.freeBeliefs(kind); if (!free.length) return null;
+    var w = kind === 'fb' ? { tithe: 3, holyland: 2, pilgrimage: 2, interfaith: 2, worldchurch: 2, papal: S().civs.some(function (o) { return o.cs && o.alive; }) ? 2 : 0.2 }
+                          : { feed: 3, guruship: 3, zakat: 2, monastic: 2.5, choral: 2, ascetic: 2.5, holywar: 1 + cv.aggr * 3 };
+    var best = null, bv = -1;
+    free.forEach(function (k) { var v = (w[k] || 1) + Math.random() * 1.5; if (v > bv) { bv = v; best = k; } });
+    return best;
+  }
+  function prophetTurn(u, cv) {
+    var c = Engine.cityAt(u.x, u.y);
+    if (!Engine.canFoundReligion(u)) {
+      var pref = R.RELIGION.PREFER[cv.name], names = Engine.freeNames();
+      var nmx = names.filter(function (n) { return n.name === pref; })[0] || names[0];
+      var fr = Engine.foundReligion(u, { name: nmx ? nmx.name : cv.name + ' Faith', look: S().rels.length, fb: pickBelief('fb', cv), fl: pickBelief('fl', cv) });
+      if (fr.err && Engine.unitById(u.id)) Engine.greatAct(u, 'golden');
+      return;
+    }
+    if (cv.rel == null && S().rels.length < Engine.relMax()) {      // walk home to found it
+      var home = Engine.citiesOf(cv.id).filter(function (k) { return !S().rels.some(function (r) { return r.holy === k.id; }); })
+        .sort(function (a, b) { return Engine.dist(a.x, a.y, u.x, u.y) - Engine.dist(b.x, b.y, u.x, u.y); })[0];
+      if (home) { u.path = Engine.findPath(u, home.x, home.y, 3000); if (u.path) { Engine.followPath(u); if (Engine.unitById(u.id) && !Engine.canFoundReligion(u)) prophetTurn(u, cv); return; } }
+    }
+    if (!Engine.canEnhance(u)) { var b = pickBelief('fl', cv); if (b) { Engine.enhanceReligion(u, b); return; } }
+    if (cv.rel != null && preach(u, cv, 12)) return;
+    Engine.greatAct(u, 'golden');
+  }
+  /* walk a missionary (or prophet) to the nearest city that does not follow its religion, and preach there */
+  function preach(u, cv, range) {
+    var t0 = Engine.spreadTargets(u);
+    if (t0.length) { t0.sort(function (a, b) { return (b.civ === cv.id) - (a.civ === cv.id) || b.size - a.size; }); Engine.spreadReligion(u, t0[0]); return true; }
+    var r = Engine.unitRel(u), comp = compOf(u.x, u.y), best = null, bd = range + 1;
+    S().cities.forEach(function (c) {
+      if (c.rel === r || Engine.isBarb(c.civ) || Engine.atWar(cv.id, c.civ) || compOf(c.x, c.y) !== comp) return;
+      if (S().rels.some(function (q) { return q.holy === c.id; })) return;
+      var d = Engine.dist(u.x, u.y, c.x, c.y) - (c.civ === cv.id ? 3 : 0) - c.size / 4;
+      if (d < bd) { bd = d; best = c; }
+    });
+    if (!best) return false;
+    var spot = best.civ === cv.id ? [best.x, best.y] : null;
+    if (!spot) Engine.DIR8.forEach(function (d) { var x = best.x + d[0], y = best.y + d[1]; if (!spot && Engine.inb(x, y) && !Engine.isWater(x, y) && !Engine.cityAt(x, y) && !Engine.unitsAt(x, y).some(function (v) { return v.civ !== u.civ; })) spot = [x, y]; });
+    if (!spot) return false;
+    u.path = Engine.findPath(u, spot[0], spot[1], 2500); if (!u.path) return false;
+    Engine.followPath(u);
+    if (Engine.unitById(u.id) && Engine.spreadTargets(u).indexOf(best) >= 0) Engine.spreadReligion(u, best);
+    return true;
+  }
+  function missionaryTurn(u, cv) {
+    if (!preach(u, cv, 16)) { u.idle = (u.idle || 0) + 1; if (u.idle > 12) Engine.removeUnit(u); else u.fort = 1; }
+  }
+  function aiReligion(cv) {
+    if (!cv.pantheon && (cv.faith || 0) >= R.RELIGION.pantheon) choosePantheon(cv);
+    var mc = Engine.citiesOf(cv.id);
+    mc.forEach(function (c) { var fc = Engine.faithBuyCost(c); if (fc && !c.bought && (cv.faith || 0) >= fc + (cv.rel != null ? Engine.missionaryCost(cv) : 0)) Engine.buyWithFaith(c); });
+    if (cv.rel == null) {      // no religion of its own: spread the faith its people already hold to the rest of its cities
+      var held = mc.filter(function (c) { return c.rel != null; }).sort(function (a, b) { return b.size - a.size; })[0];
+      var bare = mc.filter(function (c) { return held && c.rel !== held.rel; }).length;
+      var out0 = S().units.filter(function (u) { return u.civ === cv.id && U[u.type].kind === 'missionary'; }).length;
+      var noSlot = S().rels.length >= Engine.relMax();
+      if (held && bare && !out0 && (cv.faith || 0) >= Engine.missionaryCost(cv) + 20 && (noSlot || (cv.faith || 0) > Engine.prophetCost(cv) * 2)) Engine.buyMissionary(held);
+      if (noSlot && !Engine.canFestival(cv.id) && (cv.faith || 0) > Engine.festivalCost(cv) + 100) Engine.holyFestival(cv.id);
+      return;
+    }
+    if (!Engine.canFestival(cv.id) && (cv.faith || 0) > Engine.festivalCost(cv) + Engine.prophetCost(cv)) Engine.holyFestival(cv.id);
+    var mine = S().units.filter(function (u) { return u.civ === cv.id && U[u.type].kind === 'missionary'; }).length;
+    var targets = S().cities.filter(function (c) { return c.rel !== cv.rel && !Engine.atWar(cv.id, c.civ) && !Engine.isBarb(c.civ); }).length;
+    if (mine < 2 && targets && (cv.faith || 0) >= Engine.missionaryCost(cv) + 15 && Math.random() < 0.5) {
+      var src = Engine.citiesOf(cv.id).filter(function (c) { return c.rel === cv.rel; }).sort(function (a, b) { return b.size - a.size; })[0];
+      if (src) Engine.buyMissionary(src);
+    }
+  }
+
   function greatTurn(u, cv) {
+    if (U[u.type].gp === 'faith') { prophetTurn(u, cv); return; }
+    // a city-state nearby asked for a great person: walk over and hand it in
+    if (u.toCS == null && Math.random() < 0.5) {
+      u.toCS = -1;
+      S().civs.forEach(function (cs) {
+        var cc = cs.cs && cs.alive && cs.q && cs.q.k === 'gp' && cv.met[cs.id] && !Engine.atWar(cv.id, cs.id) ? Engine.csCity(cs) : null;
+        if (cc && u.toCS < 0 && compOf(cc.x, cc.y) === compOf(u.x, u.y) && Engine.dist(cc.x, cc.y, u.x, u.y) <= 16) u.toCS = cs.id;
+      });
+    }
+    if (u.toCS >= 0) {
+      var tcs = Engine.civ(u.toCS), tc = tcs && tcs.alive && tcs.q && tcs.q.k === 'gp' ? Engine.csCity(tcs) : null;
+      if (!tc) u.toCS = -1;
+      else {
+        if (Engine.giftUnitTo(u) === tcs.id) { Engine.giftUnit(u); return; }
+        var spot = null;
+        Engine.DIR8.forEach(function (d) { var x = tc.x + d[0], y = tc.y + d[1]; if (!spot && Engine.inb(x, y) && !Engine.isWater(x, y) && Engine.tileOwner(x, y) === tcs.id && !Engine.unitsAt(x, y).some(function (v) { return v.civ !== u.civ; })) spot = [x, y]; });
+        u.path = spot ? Engine.findPath(u, spot[0], spot[1], 2500) : null;
+        if (u.path) { Engine.followPath(u); if (Engine.unitById(u.id) && Engine.giftUnitTo(u) === tcs.id) Engine.giftUnit(u); return; }
+        u.toCS = -1;
+      }
+    }
     var g = U[u.type].gp, acts = Engine.greatActs(u), c = Engine.cityAt(u.x, u.y);
     if (!(cv.golden > 0) && Math.random() < 0.12) { Engine.greatAct(u, 'golden'); return; }
     if (g === 'science') { Engine.greatAct(u, acts.indexOf('academy') >= 0 && Math.random() < 0.35 ? 'academy' : 'discover'); return; }
@@ -991,10 +1097,41 @@ var AI = (function () {
     });
   }
 
+  /* ---------- policy cards ---------- */
+  function polScore(cv, id) {
+    var s = S(), war = wars(cv).length > 0, cs = Engine.citiesOf(cv.id), n = cs.length;
+    var coastN = cs.filter(function (c) { return Engine.coastal(c); }).length, routes = 0;
+    cs.forEach(function (c) { routes += (c.routes || []).length; });
+    var met = s.civs.filter(function (o) { return o.cs && o.alive && cv.met[o.id]; }).length;
+    var building = cs.some(function (c) { return B[c.build] && B[c.build].wonder; });
+    var v = {
+      drill: war ? 6 : 2 + cv.aggr * 3, garrison: war ? 5 : 2, naval: coastN > n / 2 ? 3 + (war ? 2 : 0) : 1, levies: 1 + n * 0.4,
+      medics: war ? 5 : 1, professional: 2 + (war ? 2 : 0), wareconomy: war ? 7 : 1 + cv.aggr * 2, totalwar: war ? 7 : 1 + cv.aggr * 2,
+      granary: 1 + n * 0.8, godking: building ? 5 : 1.5, colonies: n < 6 && hasSites(cv) ? 5 : 0.5, craftsmen: 1 + n * 0.8,
+      caravans: 1 + routes * 1.2, scholasticism: 1 + n * 0.6, mercantilism: 2 + n * 0.5, freemarket: 1 + n * 1.2, fiveyear: 1 + n * 1.1,
+      faith: 1 + cs.filter(function (c) { return Engine.hasB(c, 'temple'); }).length * 0.5, patronage: met ? 1 + met * 0.6 : 0, diplomacy: met ? 1 + met * 0.5 : 0,
+      meritocracy: n > 6 ? 2 + (n - 6) * 0.6 : 0.5, bread: 1 + n * 0.9, aesthetics: 1 + n * 0.5, arts: 3, propaganda: war && Engine.govOf(cv).weary ? 6 : 0.5
+    }[id];
+    return (v || 1) + Math.random() * 0.5;
+  }
+  function choosePolicies(cv) {
+    if (!Engine.polCanChange(cv) || !(cv.polFree || S().turn % 15 === cv.id % 15 || cv.pol == null)) return;
+    var sl = Engine.polSlots(cv), avail = Engine.polAvailable(cv), set = {};
+    Object.keys(R.POLICY_KINDS).forEach(function (k) {
+      set[k] = avail.filter(function (id) { return R.POLICIES[id].slot === k; })
+        .map(function (id) { return [id, polScore(cv, id) + (((cv.pol || {})[k] || []).indexOf(id) >= 0 ? 1 : 0)]; })   // a little loyalty to cards in play
+        .sort(function (a, b) { return b[1] - a[1]; }).slice(0, sl[k]).map(function (p) { return p[0]; });
+    });
+    Engine.setPolicies(cv.id, set);
+    cv.polFree = 0;
+  }
+
   /* ---------- turn ---------- */
   function takeTurn(cv) {
     var s = S();
     chooseGov(cv);
+    if (cv.gov !== 'anarchy') choosePolicies(cv);
+    aiReligion(cv);
     var rate = Engine.govOf(cv).rate || 60;
     if (cv.gold < 40 && cv.lastNet < 0) cv.sci = Math.max(20, cv.sci - 10);
     else if (cv.gold > 150 && cv.lastNet >= 0) cv.sci = Math.min(cv.gold > 300 ? 100 : 80, cv.sci + 10);
@@ -1042,6 +1179,7 @@ var AI = (function () {
       else if (k === 'diplomat') diplomatTurn(u, cv);
       else if (k === 'air') airTurn(u, cv);
       else if (k === 'great') greatTurn(u, cv);
+      else if (k === 'missionary') missionaryTurn(u, cv);
       else milTurn(u, cv);
     });
   }
@@ -1152,12 +1290,29 @@ var AI = (function () {
       });
       var home = u.x === c.x && u.y === c.y;
       if (best && u.mv > 0 && !(home && here.length <= 1)) { Engine.step(u, best[0], best[1]); if (!Engine.unitById(u.id)) return; }
+      // fighting at its ally's side: spare troops go out after enemies within reach
+      if (u.mv > 0 && Object.keys(cv.joined || {}).length && U[u.type].a > 0 && (!home || here.length > 2) && csSortie(u, cv, c)) { if (home) here = here.filter(function (v) { return v !== u; }); return; }
       if (!home && u.mv > 0) { u.path = Engine.findPath(u, c.x, c.y, 2500); if (u.path) Engine.followPath(u); else u.fort = 1; }
       else u.fort = 1;
     });
   }
-  /* a city-state makes peace once a war has run a few turns */
-  function csPeace(cs, other) { return S().turn - (cs.war[other] || S().turn) >= 4; }
+  function csSortie(u, cv, c) {
+    var comp = compOf(u.x, u.y), tgt = null, td = 9;
+    S().units.forEach(function (v) {
+      if (v.on || !Engine.atWar(cv.id, v.civ) || Engine.isBarb(v.civ) || Engine.isWater(v.x, v.y) || compOf(v.x, v.y) !== comp) return;
+      var d = Engine.dist(c.x, c.y, v.x, v.y); if (d >= td || Engine.cityAt(v.x, v.y)) return;
+      if (Engine.odds(u, v.x, v.y) < 0.55) return;
+      td = d; tgt = v;
+    });
+    if (!tgt) return false;
+    if (Engine.dist(u.x, u.y, tgt.x, tgt.y) === 1) { Engine.step(u, tgt.x, tgt.y); return true; }
+    var p = Engine.findPath(u, tgt.x, tgt.y, 2000); if (!p || p.length < 2) return false;
+    u.path = p.slice(0, -1); Engine.followPath(u);
+    if (Engine.unitById(u.id) && u.mv > 0 && Engine.dist(u.x, u.y, tgt.x, tgt.y) === 1 && Engine.unitById(tgt.id)) Engine.step(u, tgt.x, tgt.y);
+    return true;
+  }
+  /* a city-state makes peace once a war has run a few turns, unless it is fighting for its ally */
+  function csPeace(cs, other) { return (cs.joined || {})[other] == null && S().turn - (cs.war[other] || S().turn) >= 4; }
   /* nations court the city-states: gifts to win or keep an alliance, and now and then a war of conquest */
   var CS_TASTE = { maritime: 1, mercantile: 1.1, cultured: 0.9, militaristic: 1 };
   function csDiplomacy(cv) {
@@ -1167,10 +1322,15 @@ var AI = (function () {
       if (!cs.cs || !cs.alive || !cv.met[cs.id]) return;
       var my = Engine.csInf(cs, cv.id);
       if (Engine.atWar(cv.id, cs.id)) {
+        if ((cs.joined || {})[cv.id] != null) return;     // it fights for its ally; peace comes through the ally
         var since = s.turn - (cv.war[cs.id] || s.turn);
         var cc = Engine.csCity(cs), near = cc && S().units.some(function (u) { return u.civ === cv.id && landMil(u) && Engine.dist(u.x, u.y, cc.x, cc.y) <= 3; });
         if (since > 12 && !near && Math.random() < 0.1) Engine.makePeace(cv.id, cs.id);
         return;
+      }
+      // the strong and greedy lean on weak neighbours
+      if (cv.aggr > 0.55 && cv.gold < 120 && my < R.CS.friend && cs.csAlly !== cv.id && !Engine.canBully(cv.id, cs.id) && Math.random() < 0.06 * aggrMul) {
+        Engine.bully(cv.id, cs.id, Math.random() < 0.3 && cv.techs.pottery ? 'worker' : 'gold'); return;
       }
       if (cv.gold < 100 || (cv.csGiftAt || -99) > s.turn - 4) return;
       var taste = (CS_TASTE[cs.cs.type] || 1) * (cs.cs.type === 'militaristic' ? 0.7 + cv.aggr : 1);
@@ -1200,6 +1360,6 @@ var AI = (function () {
     }
   }
 
-  return { takeTurn: takeTurn, barbTurn: barbTurn, csTurn: csTurn, csPeace: csPeace, csBuild: csBuild, considerTrade: considerTrade, resValue: resValue, pickResSwap: pickResSwap, considerAlliance: considerAlliance,
+  return { choosePantheon: choosePantheon, polScore: polScore, takeTurn: takeTurn, barbTurn: barbTurn, csTurn: csTurn, csPeace: csPeace, csBuild: csBuild, considerTrade: considerTrade, resValue: resValue, pickResSwap: pickResSwap, considerAlliance: considerAlliance,
     considerTribute: considerTribute, tributeRefused: tributeRefused, pickSwap: pickSwap, GOV_RANK: GOV_RANK, workerTurn: workerTurn, chooseBuild: chooseBuild, chooseTech: chooseTech, considerPeace: considerPeace, bestUnit: bestUnit };
 })();
