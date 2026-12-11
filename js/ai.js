@@ -153,6 +153,7 @@ var AI = (function () {
     if (c.size >= 3) order.push('granary');
     if (c.size >= 6) order.push('aqueduct');
     if (Engine.pollutionChance(c, y) > 0) order.push('masstransit', 'recycling');
+    if (Engine.climateStage() >= 1) { var fr = Engine.cityFloodRisk(c); if (fr.center || fr[1] + fr[2] + fr[3] >= 3) order.unshift('floodbarrier'); }
     order.push('university', 'bank');
     if (c.size >= 14) order.push('sewer');
     if (c.size >= 10) order.push('supermarket');
@@ -162,6 +163,8 @@ var AI = (function () {
     if (c.size >= 8 && Engine.coastal(c)) order.push('offshore');
     if (war) order.push('barracks');
     order = order.map(function (id) { return Engine.ownB(c.civ, id); });
+    var dpick = chooseDistrict(c, cv, war);
+    if (dpick && (dpick[1] >= 4 || Math.random() < 0.3)) return dpick[0];
     for (var i = 0; i < order.length; i++) if (Engine.canBuild(c, order[i])) {
       var b = B[order[i]];
       if (b.up >= 2 && cv.lastNet < 2 && cv.gold < 60) continue;
@@ -172,6 +175,22 @@ var AI = (function () {
     if (here.length < 2 && c.size >= 6) return bestUnit(c, 'def');
     if (cv.gold > 250 && mil < ncity * 3) return bestUnit(c, mil % 2 ? 'atk' : 'def');
     return 'wealth';
+  }
+
+  /* the district worth most to this city, weighed by the leader's personality: [item, value] or null */
+  var DIST_FLAVOR = { campus: 'science', holy: 'faith', commercial: 'trade', port: 'navy', industrial: 'wonder', theater: 'wonder', encampment: 'war' };
+  function chooseDistrict(c, cv, war) {
+    var best = null, bv = 0;
+    Object.keys(R.DISTRICTS).forEach(function (k) {
+      if (!Engine.canBuild(c, 'd_' + k)) return;
+      var site = Engine.bestDistrictSite(c, k); if (!site) return;
+      var v = R.DISTRICTS[k].y ? Engine.districtValue(c, k, site[0], site[1]) : (war ? 3 : 1);
+      if (k === 'holy' && cv.rel == null && !cv.pantheon) v += 1;
+      if (k === 'theater' && Engine.citiesOf(cv.id).length > 2) v += 0.5;
+      v *= 0.6 + fl(cv, DIST_FLAVOR[k]) / 12;
+      if (v > bv) { bv = v; best = 'd_' + k; }
+    });
+    return best && bv >= 1.4 ? [best, bv] : null;
   }
 
   function chooseTech(cv) {
@@ -969,6 +988,10 @@ var AI = (function () {
     if (g === 'science') { Engine.greatAct(u, acts.indexOf('academy') >= 0 && Math.random() < 0.35 ? 'academy' : 'discover'); return; }
     if (g === 'gold') { Engine.greatAct(u, acts[0]); return; }
     if (g === 'culture') {
+      if (acts.indexOf('work') >= 0) { Engine.greatAct(u, 'work'); return; }
+      var wk = U[u.type].work, room = null, rd = 1e9;
+      if (wk) Engine.citiesOf(cv.id).forEach(function (k) { if (Engine.workRoom(k, wk) && compOf(k.x, k.y) === compOf(u.x, u.y)) { var d = Engine.dist(k.x, k.y, u.x, u.y); if (d < rd) { rd = d; room = k; } } });
+      if (room && rd > 0) { u.path = Engine.findPath(u, room.x, room.y); if (u.path) { Engine.followPath(u); return; } }
       if (acts.indexOf('masterpiece') >= 0) { Engine.greatAct(u, 'masterpiece'); return; }
       var home = Engine.cityById(u.home); if (!home || home.civ !== u.civ) { Engine.greatAct(u, 'golden'); return; }
       u.path = Engine.findPath(u, home.x, home.y); if (u.path) Engine.followPath(u); else Engine.greatAct(u, 'golden');
@@ -1125,6 +1148,7 @@ var AI = (function () {
       if (Engine.allied(o.id, cv.id) || (cv.betray || {})[o.id] == null && fl(cv, 'loyal') >= 8 && a > 0) attMul *= 0.5;
       var aggrMul = { peaceful: 0.4, normal: 1, aggressive: 1.8 }[s.aggr || 'normal'] || 1;
       if (ratio > (fl(cv, 'war') <= 3 ? 2 : 1.3) && near < 26 && Math.random() < (0.004 + cv.aggr * 0.045) * diffMul * attMul * aggrMul) Engine.declareWar(cv.id, o.id);
+      else if (Engine.emergencyVs(cv.id, o.id) && ratio > 0.7 && near < 30 && Math.random() < 0.08) Engine.declareWar(cv.id, o.id);
     });
   }
 
@@ -1248,6 +1272,19 @@ var AI = (function () {
     }
     Engine.setDedications(cv.id, list, dark);
   }
+  /* ---------- emergencies: join if we dislike or fear the target, or have a stake ---------- */
+  function joinEmergency(cv, e) {
+    var t = e.target, a = Engine.att(cv.id, t);
+    if (Engine.allied(cv.id, t)) return false;
+    var v = -a / 25 + (fl(cv, 'war') - 5) / 5 + (fl(cv, 'loyal') - 5) / 10;
+    if (Engine.atWar(cv.id, t)) v += 2;
+    if (e.victim >= 0 && Engine.allied(cv.id, e.victim)) v += 2;
+    if (e.k === 'hegemony') v += 0.8;
+    var near = Engine.citiesOf(cv.id).some(function (c) { return Engine.citiesOf(t).some(function (k) { return Engine.dist(c.x, c.y, k.x, k.y) <= 12; }); });
+    if (!near) v -= 0.8;
+    return v + (Math.random() - 0.5) > 0.5;
+  }
+
   /* ---------- the World Congress: how a leader votes (above 0.5 yes, below -0.5 no) ---------- */
   function congressVote(cv, r) {
     var t = r.target, v = 0, me = cv.id, nations = S().civs.filter(function (o) { return o.alive && !o.cs && !o.barb; });
@@ -1276,8 +1313,8 @@ var AI = (function () {
       case 'urban': v = 0.8 + (fl(cv, 'expand') - 5) / 6; break;
       case 'mercs': v = (wars(cv).length ? 1.2 : -0.3) + (fl(cv, 'war') - 5) / 4; break;
       case 'climate': {
-        var pol = 0; Engine.citiesOf(me).forEach(function (c) { pol += Engine.pollutionChance(c); });
-        v = pol > 20 ? -2 : 1; break;
+        var pol = 0, risk = 0; Engine.citiesOf(me).forEach(function (c) { pol += Engine.pollutionChance(c); var fr = Engine.cityFloodRisk(c); risk += fr[1] + fr[2] + fr[3] + (fr.center ? 3 : 0); });
+        v = (pol > 20 ? -2 : 1) + Math.min(3, risk / 6) + Engine.climateStage() * 0.3; break;
       }
     }
     if (r.by === me) v += 3;
@@ -1399,6 +1436,13 @@ var AI = (function () {
         var sp = tgt && landingSite(tgt, cv.id);
         if (sp && Engine.dist(u.x, u.y, sp[0], sp[1]) === 1) Engine.step(u, sp[0], sp[1]);
         return;
+      }
+      // some raiders go after the caravans on a trade route instead of a city
+      if (u.rt == null) u.rt = Math.random() < 0.25 ? Engine.nearRouteTile(u, 7) : -1;
+      if (u.rt >= 0) {
+        var rx = u.rt % s.w, ry = (u.rt / s.w) | 0;
+        if (u.x === rx && u.y === ry) { u.rtT = (u.rtT || 0) + 1; if (u.rtT <= 5) { u.fort = 1; return; } u.rt = -1; }
+        else { u.path = Engine.findPath(u, rx, ry, 2000); if (u.path) { Engine.followPath(u); return; } u.rt = -1; }
       }
       var comp = compOf(u.x, u.y);
       if (!tgt || compOf(tgt.x, tgt.y) !== comp) {
@@ -1552,6 +1596,6 @@ var AI = (function () {
     }
   }
 
-  return { governors: governors, choosePromotions: choosePromotions, chooseDedications: chooseDedications, congressVote: congressVote, choosePantheon: choosePantheon, polScore: polScore, takeTurn: takeTurn, barbTurn: barbTurn, csTurn: csTurn, csPeace: csPeace, csBuild: csBuild, considerTrade: considerTrade, resValue: resValue, pickResSwap: pickResSwap, considerAlliance: considerAlliance,
+  return { joinEmergency: joinEmergency, governors: governors, choosePromotions: choosePromotions, chooseDedications: chooseDedications, congressVote: congressVote, choosePantheon: choosePantheon, polScore: polScore, takeTurn: takeTurn, barbTurn: barbTurn, csTurn: csTurn, csPeace: csPeace, csBuild: csBuild, considerTrade: considerTrade, resValue: resValue, pickResSwap: pickResSwap, considerAlliance: considerAlliance,
     considerTribute: considerTribute, tributeRefused: tributeRefused, pickSwap: pickSwap, GOV_RANK: GOV_RANK, workerTurn: workerTurn, chooseBuild: chooseBuild, chooseTech: chooseTech, considerPeace: considerPeace, bestUnit: bestUnit };
 })();

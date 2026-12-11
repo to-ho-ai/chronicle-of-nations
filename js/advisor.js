@@ -47,6 +47,12 @@ var Advisor = (function () {
     if (ctx && ctx.netGold < 0) add('domestic', cv.gold + ctx.netGold * 5 < 0 ? 85 : 50, 'The treasury is losing ' + (-ctx.netGold) + ' gold a turn' + (cv.gold < -ctx.netGold * 5 ? ' and will soon be empty: buildings will be sold' : '') + '. Raise the tax rate, build markets or open trade routes.', null);
     if ((cv.gtitles || 0) > 0) add('domestic', 42, 'You have ' + plural(cv.gtitles, 'governor title') + ' to spend. Appoint a governor or give one a promotion.', { screen: 'governors' });
     if (cv.agePick) add('domestic', 48, 'Choose your dedication for the ' + En.ageName() + '.', { screen: 'ages' });
+    var cst = En.climateStage(), nextFlood = [3, 5, 7].filter(function (q) { return q > cst; })[0];
+    if (cst >= 1 && nextFlood) cs.forEach(function (c) {
+      if (c.b.floodbarrier || !E().canBuild(c, 'floodbarrier') && !E().knows(cv, 'sanitation')) return;
+      var fr = En.cityFloodRisk(c), lvl = R.CLIMATE.flood[nextFlood], n = 0; for (var q = 1; q <= lvl; q++) n += fr[q];
+      if (n >= 2 || (fr.center && fr.center <= lvl)) add('domestic', nextFlood - cst <= 1 ? 66 : 36, 'When the climate reaches stage ' + nextFlood + ', the sea will take ' + n + ' tile' + (n === 1 ? '' : 's') + ' around ' + c.name + (fr.center && fr.center <= lvl ? ' and drive out a quarter of its people' : '') + '. A Flood Barrier would protect it.', { city: c.id });
+    });
     var polT = S.tiles.filter(function (t) { return t.pol && t.own >= 0 && En.cityById(t.own) && En.cityById(t.own).civ === me; }).length;
     if (polT >= 3) add('domestic', 35, plural(polT, 'tile') + ' in your land are polluted. Workers can clean them; Mass Transit and factories’ cleaner successors help.', null);
 
@@ -58,10 +64,16 @@ var Advisor = (function () {
       else if (!def && (nationFoes.length || S.turn > 30)) add('military', nationFoes.length ? 65 : 38, c.name + ' has no defenders. Barbarians and rivals look for undefended cities.', { city: c.id });
     });
     (S.camps || []).forEach(function (k) {
-      var x = k[0] != null ? k[0] : k.x, y = k[1] != null ? k[1] : k.y;
-      if (x == null || !cv.explored || !cv.explored[En.idx(x, y)]) return;
+      var x = k % S.w, y = (k / S.w) | 0;
+      if (!S.tiles[k] || !S.tiles[k].camp || !cv.explored || !cv.explored[k]) return;
       var near = cs.some(function (c) { return En.dist(c.x, c.y, x, y) <= 7; });
       if (near) add('military', 40, 'A barbarian camp lies close to your cities. Destroy it before its raiders come: clearing it pays gold and earns era score.', { tile: [x, y] });
+    });
+    En.routePairs().forEach(function (rt) {
+      if ((rt.a.civ === me || rt.b.civ === me) && En.plundered(rt.a, rt.b)) {
+        var raider = S.units.filter(function (u) { return rt.path.indexOf(En.idx(u.x, u.y)) >= 0 && (En.atWar(me, u.civ)); })[0];
+        add('military', 58, 'Raiders are holding the trade route between ' + rt.a.name + ' and ' + rt.b.name + '. Drive them off to restore its trade.', raider ? { tile: [raider.x, raider.y] } : { city: rt.a.id });
+      }
     });
     var pend = mil.filter(function (u) { return En.promoPending(u); });
     if (pend.length) add('military', 34, plural(pend.length, 'unit') + ' earned a promotion. Select ' + (pend.length > 1 ? 'them' : 'it') + ' and press Promote.', { unit: pend[0].id });
@@ -113,6 +125,11 @@ var Advisor = (function () {
       var c = En.csCity(o); if (!c || !cs.some(function (k) { return En.dist(k.x, k.y, c.x, c.y) <= 12; })) return;
       add('foreign', 20, o.name + ' has a quest for you. Completing it wins their friendship.', { screen: 'nations' });
     });
+    En.activeEmergencies().forEach(function (e) {
+      if (e.target === me) add('foreign', 78, 'The world has called a ' + R.EMERGENCIES.KINDS[e.k].name + ' against you, joined by ' + plural(e.members.length, 'nation') + '. Hold out until turn ' + e.end + ' and you will be rewarded.', { screen: 'nations' });
+      else if (e.members.indexOf(me) >= 0) add('foreign', 30, 'You are part of the ' + R.EMERGENCIES.KINDS[e.k].name + ' against the ' + S.civs[e.target].name + ' (' + (e.end - S.turn) + ' turns left). ' + (e.k === 'conquest' ? 'Retake ' + ((En.cityById(e.city) || {}).name || 'the city') + ' to win.' : 'Take one of their cities to win.'), { screen: 'nations' });
+    });
+    if (S.wc && S.wc.comp) { var stn = En.compStandings(), pos = stn.findIndex(function (q) { return q[0] === me; }); if (pos > 0 && pos <= 2) add('foreign', 18, 'You are ' + (pos + 1) + (pos === 1 ? 'nd' : 'rd') + ' in the ' + R.COMPETITIONS.KINDS[S.wc.comp.k].name + ', with ' + (S.wc.comp.end - S.turn) + ' turns to go.', { screen: 'nations' }); }
     if (S.wc && !S.wc.sess && S.wc.next - S.turn <= 3 && S.wc.next >= S.turn) add('foreign', 26, 'The World Congress meets in ' + plural(S.wc.next - S.turn, 'turn') + '. City-state allies give you more delegates.', { screen: 'nations' });
 
     out.sort(function (a, b) { return b.pri - a.pri; });

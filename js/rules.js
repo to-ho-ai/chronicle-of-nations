@@ -49,7 +49,11 @@ var RULES = {
     propaganda:   { name: 'Propaganda',         slot: 'civic',    tech: 'radio',         desc: 'War weariness is halved.', fx: { wearyHalf: 1 } }
   },
 
-  TRADE: { minDist: 9, maxRoutes: 3 },
+  /* Trade routes follow a path on the map. An enemy (or barbarian) military unit standing on it plunders the route: it
+     earns nothing that turn and the next, and the raider takes `loot` x its value in gold. Caravans pave one tile of road
+     along the route every `roadEvery` turns. A route to another nation carries `techShare` x its value in science towards
+     the technology you are researching, if they already know it. */
+  TRADE: { minDist: 9, maxRoutes: 3, loot: 3, roadEvery: 3, techShare: 0.5 },
   /* Culture: each city collects culture every turn from its buildings and wonders. As it passes each level the city's
      borders reach further (radius in tiles). Strong culture can win over a neighbour's unhappy city. */
   CULTURE: { levels: [0, 20, 120, 500, 1800, 6000], names: ['Poor', 'Fledgling', 'Developing', 'Refined', 'Influential', 'Legendary'],
@@ -140,6 +144,40 @@ var RULES = {
                 propaganda: { name: 'Propaganda', desc: 'Foreign cities within 7 tiles lose 2 loyalty a turn.', fx: { propaganda: 2 } },
                 diplomat: { name: 'Diplomat', desc: 'Your influence with city-states within 10 tiles grows by 1 a turn.', fx: { csInf: 1 } } } }
   },
+  /* Districts: special quarters a city builds on one of its tiles (not the centre). A district tile is no longer worked
+     as farmland; instead it yields `base` plus its adjacency bonus each turn (rounded down): adj lists what counts, per
+     neighbouring tile: mountains, hills, forest, jungle (terrain), river, mine, nw (natural wonder), district (another
+     district), center (the city centre), seaRes (a resource in the sea), port (a Port district), wonder (each wonder in the
+     city, if the district touches the city centre). A city has room for 1 district, plus 1 for every `per` citizens
+     beyond the first. Cost rises by `eraCost` for every era the nation has reached. y: sci, gold, prod, faith or cul. */
+  DISTRICT_RULES: { per: 3, eraCost: 15, base: 1 },
+  DISTRICTS: {
+    campus: { name: 'Campus', y: 'sci', tech: 'writing', cost: 60, color: '#5e8fe0', glyph: '✦', adj: { mountains: 1, jungle: 0.5, nw: 1, district: 0.5 },
+      desc: 'Science: +1 for each mountain or natural wonder next to it, +½ for each jungle or other district.' },
+    holy: { name: 'Holy Site', y: 'faith', tech: 'ceremonial', cost: 50, color: '#b78ae6', glyph: '✡', adj: { mountains: 1, nw: 2, forest: 0.5, district: 0.5 },
+      desc: 'Faith: +1 for each mountain, +2 for each natural wonder, +½ for each forest or other district next to it.' },
+    commercial: { name: 'Commercial Hub', y: 'gold', tech: 'currency', cost: 60, color: '#e0b440', glyph: '◉', adj: { river: 2, port: 2, district: 0.5 },
+      desc: 'Gold: +2 on or beside a river, +2 next to a Port, +½ for each other district next to it.' },
+    port: { name: 'Port', y: 'gold', tech: 'mapmaking', cost: 50, water: true, color: '#3fa7c9', glyph: '⚓', adj: { center: 2, seaRes: 1, district: 0.5 },
+      desc: 'Built on the coast. Gold: +2 next to the city centre, +1 for each sea resource, +½ for each other district next to it.' },
+    industrial: { name: 'Industrial Zone', y: 'prod', tech: 'invention', cost: 70, color: '#c07a45', glyph: '⚒', adj: { mine: 1, hills: 0.5, district: 0.5 },
+      desc: 'Shields: +1 for each mine, +½ for each hill or other district next to it.' },
+    theater: { name: 'Theater Square', y: 'cul', tech: 'literacy', cost: 60, color: '#e0708f', glyph: '♫', adj: { wonder: 1, nw: 1, district: 0.5 }, works: 2,
+      desc: 'Culture: +1 for each wonder in the city (if it touches the city centre) or natural wonder next to it, +½ for each other district. Holds 2 Great Works.' },
+    encampment: { name: 'Encampment', y: null, tech: 'bronze', cost: 50, color: '#c4513d', glyph: '⚔', adj: {}, xp: 3, def: 0.25,
+      desc: 'Military units trained in the city start with 3 experience, and the city defends with +25% strength.' }
+  },
+  /* Great Works and tourism. Great Writers, Artists and Musicians create Great Works, which fill slots in buildings
+     (SLOTS: building -> { writing, art, music, any }); each gives culture and tourism every turn (WORKS). A city's tourism
+     is its works, plus `wonder` per wonder and `nw` per natural wonder in its borders, times the nation's multipliers
+     (`techs`). Tourism accumulates as visitors to every nation you have met and are at peace with, with `mods` for a trade
+     route between you, a shared faith and an alliance. You are culturally dominant over a nation once your visitors there
+     outnumber its domestic tourists (its lifetime culture x `domestic`, and at least `floor` per turn played). Tourism is
+     scaled by the nation's era (`era`). Dominant over every other nation once in era `winEra` or later: a culture victory. */
+  WORKS: { writing: { name: 'Great Work of Writing', cul: 2, tour: 2 }, art: { name: 'Great Work of Art', cul: 3, tour: 3 }, music: { name: 'Great Work of Music', cul: 4, tour: 4 } },
+  SLOTS: { palace: { any: 1 }, library: { writing: 1 }, university: { writing: 1 }, cathedral: { art: 1 }, amphitheatre: { music: 1 }, d_theater: { any: 2 },
+           greatlib: { writing: 2 }, michelangelo: { art: 2 }, shakespeare: { writing: 2 }, bach: { music: 2 }, artemis: { art: 1 } },
+  TOURISM: { era: [0.25, 0.35, 0.5, 0.75, 1, 1.25], winEra: 5, floor: 4, wonder: 2, nw: 3, techs: { electricity: 0.25, radio: 0.25, computers: 0.5 }, internet: 0.5, mods: { route: 0.25, faith: 0.25, ally: 0.25 }, domestic: 0.25 },
   GOLDEN_TURNS: 8,
   UN: { every: 10, need: 0.66 },
   /* Barbarians. Land raiders come from visible camps: each camp keeps a defender and sends out raiders every so often
@@ -280,6 +318,21 @@ var RULES = {
     /* the most moments of these kinds that count in one age */
     caps: { kill: 10, convert: 10, tech: 10, route: 4, quest: 5, size10: 3, size20: 2, contact: 4, capture: 5, camp: 4, great: 5, csAlly: 4, culture: 3, alliance: 2 }
   },
+  /* World Congress emergencies. When a nation takes another's capital or holy city, or grows too far ahead of the world
+     (score over `lead` x the next nation's and over `share` of the world's), the Congress calls an emergency against it.
+     Every other nation chooses to join. Members fight the target with +`bonus` strength and their wars on it are justified.
+     They win if, within `turns`, the city is taken back (a military emergency) or any city is taken from the target
+     (hegemony). Winners each get `reward`; if they fail, the target gets `targetReward`. */
+  EMERGENCIES: { turns: 30, cooldown: 40, bonus: 0.15, lead: 1.5, share: 0.3, minTurn: 120, every: 10,
+                 reward: { es: 4, gold: 100, goldEra: 50 }, targetReward: { es: 6, gold: 150 },
+                 KINDS: { conquest: { name: 'Military Emergency' }, hegemony: { name: 'Hegemony Emergency' } } },
+  /* World Congress competitions: every `every` turns (scaled to game length) the nations compete for `turns` turns.
+     The winner gets `es1` era score and gold, the runner-up `es2`. metric: culture, science, production or tourism made. */
+  COMPETITIONS: { every: 50, turns: 20, es1: 4, es2: 2, gold: 80, goldEra: 40,
+                  KINDS: { games: { name: 'World Games', metric: 'cul', unit: 'culture', desc: 'Which nation can create the most culture?' },
+                           expo: { name: 'Scientific Exposition', metric: 'sci', unit: 'science', desc: 'Which nation can make the most science?' },
+                           fair: { name: 'World\u2019s Fair', metric: 'prod', unit: 'shields', desc: 'Which nation can produce the most?' },
+                           tour: { name: 'Grand Tour', metric: 'tour', unit: 'tourism', desc: 'Which nation can draw the most visitors?', minEra: 3 } } },
   /* Leader agendas. Every leader follows a historical agenda (below, under AGENDA_OF) and a hidden one picked at random;
      the hidden one is revealed once you have an embassy with them or have known them for `reveal` turns.
      Agendas add to (or take from) a leader's opinion of you, up to `max` each. */
@@ -371,6 +424,15 @@ var RULES = {
   ],
   SPACE: { minS: 4, minC: 2, minM: 1, baseTravel: 20 },
   POLLUTION: { prodFree: 20, warmEvery: 60 },
+  /* Climate. Every city emits carbon each turn: `perPol` for each point of its pollution chance, plus `power` with a
+     Power Plant and `factory` with a Factory or Manufacturing Plant (the Climate Accord cuts it like pollution); each
+     polluted tile adds `polTile`. The world's total sets the climate stage (`stages`: the carbon needed for stages 1-7).
+     At the stages in `drought` farmland and forest dry out; at the stages in `flood` the sea rises over coastal lowlands
+     of that level (a share `lowland` of flat coastal land is lowland, levels 1 to 3) unless a Flood Barrier protects the
+     city's land. Each stage makes floods, droughts, wildfires and storms `evMul` more likely. */
+  CLIMATE: { stages: [0, 400, 1200, 2400, 4000, 6200, 9000, 13000], perPol: 0.08, power: 1.5, factory: 0.75, polTile: 0.1,
+             drought: [2, 4, 6], flood: { 3: 1, 5: 2, 7: 3 }, lowland: 0.5, evMul: 0.35,
+             names: ['Stable', 'Warming', 'Hotter summers', 'Rising seas', 'Severe weather', 'Coastal flooding', 'Climate crisis', 'Runaway warming'] },
 
   /* Happiness: the first `base` citizens of a city are content, the rest unhappy.
      Every `empireStep` cities beyond `empireFree` costs one more content citizen. */
@@ -552,7 +614,9 @@ var RULES = {
     gscientist: { name: 'Great Scientist', tech: 'nobuild', cost: 0, a: 0, d: 1, m: 1, kind: 'great', art: 'emissary', gp: 'science' },
     gprophet:   { name: 'Great Prophet',   tech: 'nobuild', cost: 0, a: 0, d: 1, m: 1, kind: 'great', art: 'leader', gp: 'faith' },
     missionary: { name: 'Missionary',      tech: 'nobuild', cost: 0, a: 0, d: 1, m: 2, kind: 'missionary', art: 'migrants' },
-    gartist:    { name: 'Great Artist',    tech: 'nobuild', cost: 0, a: 0, d: 1, m: 1, kind: 'great', art: 'operative', gp: 'culture' },
+    gartist:    { name: 'Great Artist',    tech: 'nobuild', cost: 0, a: 0, d: 1, m: 1, kind: 'great', art: 'operative', gp: 'culture', work: 'art' },
+    gwriter:    { name: 'Great Writer',    tech: 'nobuild', cost: 0, a: 0, d: 1, m: 1, kind: 'great', art: 'emissary', gp: 'culture', work: 'writing' },
+    gmusician:  { name: 'Great Musician',  tech: 'nobuild', cost: 0, a: 0, d: 1, m: 1, kind: 'great', art: 'operative', gp: 'culture', work: 'music' },
     gmerchant:  { name: 'Great Merchant',  tech: 'nobuild', cost: 0, a: 0, d: 1, m: 2, kind: 'great', art: 'explorer', gp: 'gold' },
     gengineer:  { name: 'Great Engineer',  tech: 'nobuild', cost: 0, a: 0, d: 1, m: 1, kind: 'great', art: 'migrants', gp: 'production' },
     ggeneral:   { name: 'Great General',   tech: 'nobuild', cost: 0, a: 0, d: 2, m: 2, kind: 'great', art: 'leader', gp: 'war' },
@@ -648,6 +712,7 @@ var RULES = {
     university:  { name: 'University', cult: 2,     tech: 'university',     cost: 120, up: 2, sm: 0.5, req: 'library', desc: '+50% science.' },
     bank:        { name: 'Bank',           tech: 'banking',        cost: 90,  up: 1, gm: 0.3, lm: 0.3, req: 'market', desc: '+30% gold and luxuries.' },
     coastalfort: { name: 'Coastal Fortress', tech: 'metallurgy',   cost: 60,  up: 1, coastal: 1, defSea: 2, desc: 'Doubles defence against ships. Coastal cities only.' },
+    floodbarrier: { name: 'Flood Barrier', tech: 'sanitation', cost: 120, up: 2, desc: 'Protects the city and its land from rising seas.' },
     sewer:       { name: 'Sewer System',   tech: 'sanitation',     cost: 100, up: 2, cap: 99, req: 'aqueduct', desc: 'Lets the city grow past size 16.' },
     stockexchange:{ name: 'Stock Exchange', cult: 1, tech: 'thecorporation', cost: 120, up: 2, gm: 0.4, req: 'bank', desc: '+40% gold.' },
     factory:     { name: 'Factory',        tech: 'industrialization', cost: 140, up: 3, pm: 0.5, pollutes: 1, desc: '+50% production (adds pollution).' },
@@ -802,3 +867,10 @@ var RULES = {
       cities: ['Aksum','Gondar','Lalibela','Addis Ababa','Harar','Adwa','Mekele','Dire Dawa','Bahir Dar','Jimma','Debre Markos','Dessie','Adigrat','Shire','Yeha','Debre Birhan'] }
   ]
 };
+/* each district is also a buildable item (d_campus, d_holy, ...) so it appears in a city's build list */
+(function () {
+  var D = RULES.DISTRICTS;
+  Object.keys(D).forEach(function (k) {
+    RULES.BUILDINGS['d_' + k] = { name: D[k].name, district: k, tech: D[k].tech, cost: D[k].cost, up: 1, desc: D[k].desc + ' District.' };
+  });
+})();

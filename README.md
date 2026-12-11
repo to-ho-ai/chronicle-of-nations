@@ -30,7 +30,7 @@ The game is designed for PC (mouse and keyboard). Press **F1** in game for the C
 - **Loyalty and governors:** big foreign cities nearby pull your border cities away; a city whose loyalty reaches 0 rebels and joins its neighbour. Seven governors (Steward, Treasurer, Marshal, Scholar, Cleric, Architect, Envoy), each with three promotions, earned from technologies and golden ages.
 - **Diplomacy:** treaties, alliances, technology and resource trades, tribute, and diplomats and spies.
 - **Leaders:** each has a temperament (warlike, devout, scholarly, seafaring and so on) that shapes what they build, research and fight for, a historical agenda and a hidden one. Leaders remember grievances (wars declared, cities taken, broken alliances, spying, settling too close), and so do the nations who watched; a war on someone who has wronged you is justified. Talk to a leader to see exactly why they feel as they do.
-- **World Congress:** from the Medieval era the nations vote on resolutions every 30 turns: luxury bans, trade embargoes, condemnations, a world religion, arms control, patronage of the arts, climate accords and more. City-state allies bring extra delegates.
+- **World Congress:** from the Medieval era the nations vote on resolutions every 30 turns: luxury bans, trade embargoes, condemnations, a world religion, arms control, patronage of the arts, climate accords and more. City-state allies bring extra delegates. Emergencies band the nations together against a conqueror or a hegemon, and competitions (World Games, Scientific Exposition, World's Fair, Grand Tour) award prizes.
 - **City-states:** 24 historical city-states (Venice, Carthage, Samarkand, Kilwa, Malacca and more), 4 to 12 per game, in their real places on the Earth map. Maritime, mercantile, cultured and militaristic ones reward their friends and their one ally; win influence with gifts of gold or units, quests and protection, and race your rivals for their alliance, their resources and their UN votes. Conquering one outrages all the others; take it back from its conqueror and you can set it free. Each has a unique bonus for its ally (Venice: +2 trade per trade route; Benin: veteran land units), allies fight at your side in your wars, and a strong neighbour can demand tribute.
 - **Natural wonders:** 15 landmarks such as Kilimanjaro, the Great Barrier Reef and Uluru, in their real places on the Earth map, with extra yields and culture, gold for whoever finds each first, and a power of their own (Kilimanjaro feeds the land around it, the Galápagos boost science, Pamukkale heals armies, Krakatoa erupts).
 - **Religion:** faith from temples, cathedrals and holy places; pantheons; Great Prophets who found one of a limited number of religions (Buddhism, Christianity, Hinduism, Islam, Judaism, Shinto, Taoism, Zoroastrianism, or a name of your own) with founder and follower beliefs; religions that spread city to city, faster with missionaries; faith-bought temples and festivals.
@@ -38,7 +38,12 @@ The game is designed for PC (mouse and keyboard). Press **F1** in game for the C
 - **Policy cards:** 25 military, economic and civic cards to slot into your government, unlocked by technology.
 - **Random events:** earthquakes, floods, plague, gold rushes, bumper harvests, comets and more, plus choices such as rebels demanding tribute.
 - **Opponents:** barbarians raiding from camps you can find and clear, tribal villages, and AI sea invasions with escorted fleets.
-- **Victories:** conquest, the space race, culture, the United Nations, or score.
+- **Great Works and tourism:** Great Writers, Artists and Musicians create named works for slots in libraries, cathedrals, amphitheatres, Theater Squares and wonders. Works, wonders and natural wonders bring tourism, which wins visitors in every nation you are at peace with; dominate them all for a culture victory.
+- **Trade routes on the map:** routes follow a visible path, pave roads as caravans pass, carry technology between nations, and can be raided by enemies and barbarians.
+- **Climate:** industry emits carbon; the world climbs through seven climate stages with droughts, rising seas that drown coastal lowlands, and more storms, floods and wildfires. Flood Barriers protect cities; the World Congress can pass a Climate Accord.
+- **Victories:** conquest, the space race, cultural dominance, the United Nations, or score.
+- **Districts:** Campus, Holy Site, Commercial Hub, Port, Industrial Zone, Theater Square and Encampment, placed on a city's tiles and earning more from what lies next to them.
+- **Sound and music:** effects and slow generative music for each era, all synthesized in the browser (no audio files); settings under Menu.
 - **Advisors and tutorial:** domestic, military, science and foreign advisors point out problems and chances each turn, with a button that takes you there; a 12-step tutorial guides a first game.
 - **Reports:** demographics, score history, wonders, top cities, a chronicle of events and an animated world replay.
 - **Advanced setup:** starting era, game length, barbarians, villages, natural wonders, random events, number of city-states, AI temperament, sea level, climate, rainfall, victory conditions and map seed.
@@ -52,6 +57,7 @@ The game is designed for PC (mouse and keyboard). Press **F1** in game for the C
 | `js/engine.js` | Game logic with no DOM: map generation, cities, combat, research, diplomacy, culture, victory, save/load. |
 | `js/ai.js` | Computer opponents. |
 | `js/render.js` | Isometric map renderer (Freeciv atlas plus hand-drawn fallback art), portraits and minimap. |
+| `js/audio.js` | Sound effects and generative music with the Web Audio API. |
 | `js/advisor.js` | Advisors (advice from the game state) and the tutorial steps. |
 | `js/ui.js` | Screens, input, dialogs, reports, Civilopedia and saves. |
 | `art/` | The Freeciv Amplio2 sprite atlas (`amplio2.png` and `amplio2.json`), credits and licence. |
