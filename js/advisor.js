@@ -69,6 +69,12 @@ var Advisor = (function () {
       var near = cs.some(function (c) { return En.dist(c.x, c.y, x, y) <= 7; });
       if (near) add('military', 40, 'A barbarian camp lies close to your cities. Destroy it before its raiders come: clearing it pays gold and earns era score.', { tile: [x, y] });
     });
+    En.routePairs().forEach(function (rt) {
+      if ((rt.a.civ === me || rt.b.civ === me) && En.plundered(rt.a, rt.b)) {
+        var raider = S.units.filter(function (u) { return rt.path.indexOf(En.idx(u.x, u.y)) >= 0 && (En.atWar(me, u.civ)); })[0];
+        add('military', 58, 'Raiders are holding the trade route between ' + rt.a.name + ' and ' + rt.b.name + '. Drive them off to restore its trade.', raider ? { tile: [raider.x, raider.y] } : { city: rt.a.id });
+      }
+    });
     var pend = mil.filter(function (u) { return En.promoPending(u); });
     if (pend.length) add('military', 34, plural(pend.length, 'unit') + ' earned a promotion. Select ' + (pend.length > 1 ? 'them' : 'it') + ' and press Promote.', { unit: pend[0].id });
     var upg = mil.filter(function (u) { var c = En.cityAt(u.x, u.y); return c && c.civ === me && En.upgradeOf(u) && !En.canUpgrade(u); });

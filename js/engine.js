@@ -673,6 +673,115 @@ var Engine = (function () {
   /* turns until the next stage at the current rate, or null */
   function climateEta() { var st = S.cstage || 0; if (st >= CL.stages.length - 1 || !S.cpt) return null; return Math.ceil((CL.stages[st + 1] - (S.co2 || 0)) / S.cpt); }
 
+  /* ---------- visible trade routes ----------
+     S.rp = { 'a-b': [tile indices from city a to city b] } (a < b); S.rpl = { 'a-b': turn last plundered }. */
+  var TRR = R.TRADE;
+  function rkey(a, b) { return a < b ? a + '-' + b : b + '-' + a; }
+  /* the cheapest way for goods to travel between two cities: along roads, over open land, or by sea */
+  function routePath(a, b) {
+    var W = S.w, N = S.tiles.length, start = idx(a.x, a.y), goal = idx(b.x, b.y);
+    var dist0 = new Float64Array(N).fill(1e9), prev = new Int32Array(N).fill(-1), heap = [[0, start]];
+    dist0[start] = 0;
+    function cost(i) {
+      var t = S.tiles[i];
+      if (T[t.t].water) return t.deep ? 1.6 : 1.2;
+      if (cityAt(i % W, (i / W) | 0)) return 0.4;
+      if (t.rail || t.road) return 0.5;
+      return t.t === 'mountains' ? 3 : (t.t === 'hills' || t.t === 'forest' || t.t === 'jungle' || t.t === 'swamp') ? 1.6 : 1;
+    }
+    var pops = 0;
+    while (heap.length && pops < 40000) {
+      var top = heap[0], last = heap.pop();
+      if (heap.length) { heap[0] = last; var k = 0; for (;;) { var l = 2 * k + 1, r = l + 1, m = k; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === k) break; var tmp = heap[k]; heap[k] = heap[m]; heap[m] = tmp; k = m; } }
+      pops++;
+      var d = top[0], i = top[1]; if (d > dist0[i]) continue; if (i === goal) break;
+      var x = i % W, y = (i / W) | 0, wi = T[S.tiles[i].t].water;
+      for (var q = 0; q < 8; q++) {
+        var X = x + DIR8[q][0], Y = y + DIR8[q][1]; if (!inb(X, Y)) continue;
+        var j = Y * W + X, wj = T[S.tiles[j].t].water;
+        var nd = d + cost(j) + (wi !== wj ? 1.5 : 0);           // loading and unloading at the shore
+        if (nd < dist0[j]) { dist0[j] = nd; prev[j] = i; var h = heap, n = h.length; h.push([nd, j]); while (n > 0) { var p0 = (n - 1) >> 1; if (h[p0][0] <= h[n][0]) break; var t0 = h[p0]; h[p0] = h[n]; h[n] = t0; n = p0; } }
+      }
+    }
+    if (prev[goal] < 0 && goal !== start) return [start, goal];
+    var path = [], c0 = goal; while (c0 >= 0) { path.push(c0); if (c0 === start) break; c0 = prev[c0]; }
+    return path.reverse();
+  }
+  function routeOf(a, b) {
+    S.rp = S.rp || {};
+    var k = rkey(a.id, b.id);
+    if (!S.rp[k]) { var p = routePath(a.id < b.id ? a : b, a.id < b.id ? b : a); S.rp[k] = p; }
+    return S.rp[k];
+  }
+  /* every trade route in the world: [{ a, b, key, path, value }] */
+  function routePairs() {
+    return tc('routes', function () {
+      var out = [];
+      S.cities.forEach(function (c) { (c.routes || []).forEach(function (id) { var o = cmap[id]; if (o && c.id < o.id) out.push({ a: c, b: o, key: rkey(c.id, o.id), path: routeOf(c, o) }); }); });
+      return out;
+    });
+  }
+  function plundered(a, b) { var t = (S.rpl || {})[rkey(a.id, b.id)]; return t != null && S.turn - t <= 1; }
+  var routeTileCache = {};
+  function routeTiles() {
+    return tc('rtiles', function () { var m = {}; routePairs().forEach(function (r) { r.path.forEach(function (i) { (m[i] = m[i] || []).push(r); }); }); return m; });
+  }
+  /* the nearest land tile on a route within r tiles of unit u that it could stand on to raid */
+  function nearRouteTile(u, r) {
+    var m = routeTiles(), best = -1, bd = r + 1;
+    for (var k in m) {
+      var i = +k, x = i % S.w, y = (i / S.w) | 0, d = dist(x, y, u.x, u.y);
+      if (d >= bd || isWater(x, y) || cityAt(x, y)) continue;
+      if (!m[k].some(function (rt) { return atWar(u.civ, rt.a.civ) || atWar(u.civ, rt.b.civ); })) continue;
+      best = i; bd = d;
+    }
+    return best;
+  }
+  function routeTick() {
+    S.rpl = S.rpl || {};
+    var tiles = routeTiles();
+    // raiders: an enemy military unit standing on a route cuts it
+    S.units.forEach(function (u) {
+      if (!isMil(u) || isAir(u)) return;
+      var here = tiles[idx(u.x, u.y)]; if (!here) return;
+      here.forEach(function (rt) {
+        if (!atWar(u.civ, rt.a.civ) && !atWar(u.civ, rt.b.civ)) return;
+        var was = plundered(rt.a, rt.b);
+        S.rpl[rt.key] = S.turn;
+        if (was) return;
+        var v = routeValue(rt.a, rt.b), loot = v * TRR.loot;
+        if (!isBarb(u.civ)) civ(u.civ).gold += loot;
+        [rt.a.civ, rt.b.civ].forEach(function (cid, n) {
+          if (n === 1 && cid === rt.a.civ) return;
+          emit({ type: 'plunder', civ: cid, other: u.civ, x: u.x, y: u.y, quiet: !civ(cid).human,
+            text: (isBarb(u.civ) ? 'Barbarians' : 'The ' + civ(u.civ).name) + ' are raiding the trade route between ' + rt.a.name + ' and ' + rt.b.name + '. It earns nothing while they hold the road.' });
+        });
+        if (civ(u.civ).human) emit({ type: 'info', civ: u.civ, x: u.x, y: u.y, text: 'Your ' + U[u.type].name + ' plundered the trade route between ' + rt.a.name + ' and ' + rt.b.name + ' (+' + loot + ' gold).' });
+      });
+    });
+    routePairs().forEach(function (rt) {
+      // caravans wear roads into the land they cross
+      if ((S.turn + rt.a.id) % TRR.roadEvery === 0) {
+        for (var n = 0; n < rt.path.length; n++) {
+          var i = rt.path[n], t = S.tiles[i];
+          if (T[t.t].water || t.road || cityAt(i % S.w, (i / S.w) | 0)) continue;
+          var ow = t.own >= 0 && cityById(t.own) ? cityById(t.own).civ : -1;
+          if (ow >= 0 && (atWar(ow, rt.a.civ) || atWar(ow, rt.b.civ))) continue;
+          t.road = 1; break;
+        }
+      }
+      // ideas travel with goods between nations
+      if (rt.a.civ !== rt.b.civ && !plundered(rt.a, rt.b)) {
+        var v = routeValue(rt.a, rt.b);
+        [[rt.a.civ, rt.b.civ], [rt.b.civ, rt.a.civ]].forEach(function (pr) {
+          var me0 = civ(pr[0]), them = civ(pr[1]);
+          if (!isNation(me0) || !me0.research || !them.techs[me0.research]) return;
+          me0.beakers = (me0.beakers || 0) + Math.ceil(v * TRR.techShare);
+        });
+      }
+    });
+  }
+
   /* ---------- governors ----------
      cv.gvr = { key: { c: city id or -1, t: [titles], at: turn it is established } }; cv.gtitles: unspent titles;
      cv.gtT: titles already granted for technologies. */
@@ -1871,7 +1980,7 @@ var Engine = (function () {
     return v;
   }
   function routeTrade(c) {
-    var t = 0; (c.routes || []).forEach(function (id) { var o = cmap[id]; if (o && !embargoed(c.civ, o.civ)) t += routeValue(c, o); });
+    var t = 0; (c.routes || []).forEach(function (id) { var o = cmap[id]; if (o && !embargoed(c.civ, o.civ) && !plundered(c, o)) t += routeValue(c, o); });
     return Math.round(t * (1 + (fx(c.civ).tradeMul || 0))) + (fx(c.civ).routeBonus || 0) * (c.routes || []).filter(function (id) { return cmap[id]; }).length;
   }
   function canRoute(u, c) {
@@ -1890,6 +1999,8 @@ var Engine = (function () {
     var why = canRoute(u, c); if (why) return { err: why };
     var home = cmap[u.home], v = routeValue(home, c), bonus = v * 8, cv = civ(u.civ);
     home.routes = (home.routes || []).concat([c.id]); c.routes = (c.routes || []).concat([home.id]);
+    S.rp = S.rp || {}; delete S.rp[rkey(home.id, c.id)]; routeOf(home, c);
+    if (turnCache.S === S) { delete turnCache.routes; delete turnCache.rtiles; }
     cv.gold += bonus; cv.beakers += bonus;
     removeUnit(u);
     emit({ type: 'route', civ: u.civ, other: c.civ !== u.civ ? c.civ : undefined, text: 'Trade route opened between ' + home.name + ' and ' + c.name + ': +' + v + ' trade a turn, and ' + bonus + ' gold and science now.', x: c.x, y: c.y, city: home.id });
@@ -3750,6 +3861,7 @@ var Engine = (function () {
     recordHistory();
     unCheck();
     tourismTick();
+    routeTick();
     ageTick();
     congressTick();
     checkOver();
@@ -3871,6 +3983,7 @@ var Engine = (function () {
     addUnit: addUnit, removeUnit: removeUnit, step: step, findPath: findPath, followPath: followPath, odds: odds,
     atkStrength: atkStrength, defStrength: defStrength, defenderOf: defenderOf, moveCost: moveCost, enemyOn: enemyOn,
     atWar: atWar, declareWar: declareWar, makePeace: makePeace, militaryPower: militaryPower,
+    routePairs: routePairs, plundered: plundered, nearRouteTile: nearRouteTile, routeTiles: routeTiles,
     slotsOf: slotsOf, worksIn: worksIn, workRoom: workRoom, totalSlots: totalSlots, createWork: createWork, cityTourism: cityTourism, tourismOf: tourismOf,
     tourMods: tourMods, visitors: visitors, domestic: domestic, dominant: dominant, cultureWinner: cultureWinner,
     districtSlots: districtSlots, districtCount: districtCount, districtSites: districtSites, districtSiteOK: districtSiteOK, districtAdj: districtAdj,

@@ -49,7 +49,11 @@ var RULES = {
     propaganda:   { name: 'Propaganda',         slot: 'civic',    tech: 'radio',         desc: 'War weariness is halved.', fx: { wearyHalf: 1 } }
   },
 
-  TRADE: { minDist: 9, maxRoutes: 3 },
+  /* Trade routes follow a path on the map. An enemy (or barbarian) military unit standing on it plunders the route: it
+     earns nothing that turn and the next, and the raider takes `loot` x its value in gold. Caravans pave one tile of road
+     along the route every `roadEvery` turns. A route to another nation carries `techShare` x its value in science towards
+     the technology you are researching, if they already know it. */
+  TRADE: { minDist: 9, maxRoutes: 3, loot: 3, roadEvery: 3, techShare: 0.5 },
   /* Culture: each city collects culture every turn from its buildings and wonders. As it passes each level the city's
      borders reach further (radius in tiles). Strong culture can win over a neighbour's unhappy city. */
   CULTURE: { levels: [0, 20, 120, 500, 1800, 6000], names: ['Poor', 'Fledgling', 'Developing', 'Refined', 'Influential', 'Legendary'],

@@ -1423,6 +1423,13 @@ var AI = (function () {
         if (sp && Engine.dist(u.x, u.y, sp[0], sp[1]) === 1) Engine.step(u, sp[0], sp[1]);
         return;
       }
+      // some raiders go after the caravans on a trade route instead of a city
+      if (u.rt == null) u.rt = Math.random() < 0.25 ? Engine.nearRouteTile(u, 7) : -1;
+      if (u.rt >= 0) {
+        var rx = u.rt % s.w, ry = (u.rt / s.w) | 0;
+        if (u.x === rx && u.y === ry) { u.rtT = (u.rtT || 0) + 1; if (u.rtT <= 5) { u.fort = 1; return; } u.rt = -1; }
+        else { u.path = Engine.findPath(u, rx, ry, 2000); if (u.path) { Engine.followPath(u); return; } u.rt = -1; }
+      }
       var comp = compOf(u.x, u.y);
       if (!tgt || compOf(tgt.x, tgt.y) !== comp) {
         tgt = null; var bd = 13;

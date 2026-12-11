@@ -1104,6 +1104,19 @@ var Render = (function () {
       if (t.citadel) citadelFlag(ctx, p);
     }
     // ground overlays
+    if (E.routePairs && st.explored) {
+      E.routePairs().forEach(function (rt) {
+        var mine = rt.a.civ === me || rt.b.civ === me, cut = E.plundered(rt.a, rt.b);
+        var col = cut ? 'rgba(255,106,74,.95)' : mine ? 'rgba(242,193,78,.95)' : 'rgba(235,225,200,.55)';
+        ctx.fillStyle = col;
+        for (var n = 0; n + 1 < rt.path.length; n++) {
+          var i0 = rt.path[n], i1 = rt.path[n + 1];
+          if (!exp[i0] && !exp[i1]) continue;
+          var p0 = worldOf(i0 % S.w, (i0 / S.w) | 0), p1 = worldOf(i1 % S.w, (i1 / S.w) | 0);
+          for (var f = 0; f < 3; f++) { var tt = (f + ((n + rt.a.id) % 2) * 0.5) / 3; ctx.beginPath(); ctx.ellipse(p0[0] + (p1[0] - p0[0]) * tt, p0[1] + (p1[1] - p0[1]) * tt, mine ? 2.4 : 1.8, mine ? 1.3 : 1, 0, 0, 7); ctx.fill(); }
+        }
+      });
+    }
     if (st.sites) {
       var SD = RULES.DISTRICTS[st.sites.k];
       st.sites.list.forEach(function (q0) {
