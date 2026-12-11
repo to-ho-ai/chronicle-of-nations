@@ -18,7 +18,7 @@ The game is designed for PC (mouse and keyboard). Press **F1** in game for the C
 
 - **Nations:** 24 nations, each with a unique ability, unit and building, and stylised leader portraits.
 - **Research:** 84 technologies across six eras, from Bronze Working to Fusion Power.
-- **Military:** land, sea and air units, including aircraft with fuel and carriers.
+- **Military:** land, sea and air units, including aircraft with fuel and carriers. Units earn experience and choose from 23 promotions; battles bring Great Generals, who lead armies and build citadels.
 - **Wonders:** 27 wonders.
 - **Maps:**
   - Random worlds from Small to Gigantic (128×82) with up to 16 nations.
@@ -26,13 +26,22 @@ The game is designed for PC (mouse and keyboard). Press **F1** in game for the C
 - **Terrain and resources:** rivers, jungle, swamp, glacier and deep ocean. Strategic resources gate units, luxuries make citizens content, and nations can trade them.
 - **Workers:** roads, railroads, farms, mines, fortresses and airbases. Engineers can transform terrain.
 - **Cities:** happiness and civil disorder, governments, trade routes and caravans, and pollution with global warming.
-- **Culture:** expanding borders, culture flips of unhappy cities, Great People and golden ages.
+- **Culture:** expanding borders, Great People and celebrations.
+- **Loyalty and governors:** big foreign cities nearby pull your border cities away; a city whose loyalty reaches 0 rebels and joins its neighbour. Seven governors (Steward, Treasurer, Marshal, Scholar, Cleric, Architect, Envoy), each with three promotions, earned from technologies and golden ages.
 - **Diplomacy:** treaties, alliances, technology and resource trades, tribute, and diplomats and spies.
-- **City-states:** 24 historical city-states (Venice, Carthage, Samarkand, Kilwa, Malacca and more), 4 to 12 per game, in their real places on the Earth map. Maritime, mercantile, cultured and militaristic ones reward their friends and their one ally; win influence with gifts of gold or units, quests and protection, and race your rivals for their alliance, their resources and their UN votes. Conquering one outrages all the others; take it back from its conqueror and you can set it free.
+- **Leaders:** each has a temperament (warlike, devout, scholarly, seafaring and so on) that shapes what they build, research and fight for, a historical agenda and a hidden one. Leaders remember grievances (wars declared, cities taken, broken alliances, spying, settling too close), and so do the nations who watched; a war on someone who has wronged you is justified. Talk to a leader to see exactly why they feel as they do.
+- **World Congress:** from the Medieval era the nations vote on resolutions every 30 turns: luxury bans, trade embargoes, condemnations, a world religion, arms control, patronage of the arts, climate accords and more. City-state allies bring extra delegates.
+- **City-states:** 24 historical city-states (Venice, Carthage, Samarkand, Kilwa, Malacca and more), 4 to 12 per game, in their real places on the Earth map. Maritime, mercantile, cultured and militaristic ones reward their friends and their one ally; win influence with gifts of gold or units, quests and protection, and race your rivals for their alliance, their resources and their UN votes. Conquering one outrages all the others; take it back from its conqueror and you can set it free. Each has a unique bonus for its ally (Venice: +2 trade per trade route; Benin: veteran land units), allies fight at your side in your wars, and a strong neighbour can demand tribute.
+- **Natural wonders:** 15 landmarks such as Kilimanjaro, the Great Barrier Reef and Uluru, in their real places on the Earth map, with extra yields and culture, gold for whoever finds each first, and a power of their own (Kilimanjaro feeds the land around it, the Galápagos boost science, Pamukkale heals armies, Krakatoa erupts).
+- **Religion:** faith from temples, cathedrals and holy places; pantheons; Great Prophets who found one of a limited number of religions (Buddhism, Christianity, Hinduism, Islam, Judaism, Shinto, Taoism, Zoroastrianism, or a name of your own) with founder and follower beliefs; religions that spread city to city, faster with missionaries; faith-bought temples and festivals.
+- **Ages:** historic moments earn era score; when the world enters a new era each nation goes into a Golden, Dark, Normal or Heroic Age, with dedications and Dark Age policies to choose.
+- **Policy cards:** 25 military, economic and civic cards to slot into your government, unlocked by technology.
+- **Random events:** earthquakes, floods, plague, gold rushes, bumper harvests, comets and more, plus choices such as rebels demanding tribute.
 - **Opponents:** barbarians raiding from camps you can find and clear, tribal villages, and AI sea invasions with escorted fleets.
 - **Victories:** conquest, the space race, culture, the United Nations, or score.
+- **Advisors and tutorial:** domestic, military, science and foreign advisors point out problems and chances each turn, with a button that takes you there; a 12-step tutorial guides a first game.
 - **Reports:** demographics, score history, wonders, top cities, a chronicle of events and an animated world replay.
-- **Advanced setup:** starting era, game length, barbarians, villages, number of city-states, AI temperament, sea level, climate, rainfall, victory conditions and map seed.
+- **Advanced setup:** starting era, game length, barbarians, villages, natural wonders, random events, number of city-states, AI temperament, sea level, climate, rainfall, victory conditions and map seed.
 
 ## Code layout
 
@@ -43,6 +52,7 @@ The game is designed for PC (mouse and keyboard). Press **F1** in game for the C
 | `js/engine.js` | Game logic with no DOM: map generation, cities, combat, research, diplomacy, culture, victory, save/load. |
 | `js/ai.js` | Computer opponents. |
 | `js/render.js` | Isometric map renderer (Freeciv atlas plus hand-drawn fallback art), portraits and minimap. |
+| `js/advisor.js` | Advisors (advice from the game state) and the tutorial steps. |
 | `js/ui.js` | Screens, input, dialogs, reports, Civilopedia and saves. |
 | `art/` | The Freeciv Amplio2 sprite atlas (`amplio2.png` and `amplio2.json`), credits and licence. |
 | `tools/` | Python scripts that rebuild the atlas and the Earth data from a Freeciv source checkout. |
