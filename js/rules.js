@@ -56,6 +56,90 @@ var RULES = {
              radius: [2, 2, 3, 4, 5, 6], wonder: 3, palace: 2, flipChance: 0.04, legendaryCities: 3 },
   /* Great People: culture and wonders earn Great People points; each new Great Person costs more. */
   GREAT: { base: 120, growth: 1.45 },
+  /* Experience and promotions. Units earn experience (XP) in battle: a win in attack brings `win` (+`upset` more when
+     the odds were against them), surviving an attack brings `defend`. Barbarians teach nothing past `barbCap` XP.
+     Every threshold in PROMO_XP is a new level, and each level is one promotion to choose. */
+  PROMO_XP: [5, 12, 21, 32, 45, 60, 77, 96, 118, 142],
+  XP: { win: 2, upset: 2, defend: 2, barbCap: 10, gg: 1 },
+  /* Great Generals are born from battle: each XP your units earn adds a point; the first needs `base` points, each
+     later one `growth` times more. A Great General gives land units within `auraR` tiles +`aura` attack and defence,
+     and those units earn `gg` extra XP per fight. A citadel deals `citadelDmg` damage to adjacent enemies every turn. */
+  GG: { base: 25, growth: 1.6, aura: 0.15, auraR: 2, citadelDmg: 2, sunTzu: 0.5 },
+  /* dom: land (foot, horse, siege, tank), sea, air or all; kinds limits to some unit kinds; req: any of these first.
+     atk/def: always; open: attacking a tile of open ground; rough: fighting in or into rough ground; city: attacking
+     a city; garrison: defending a city; vsMounted: against mounted units and tanks; vsLand: ships attacking land;
+     vsAir: against aircraft; heal, medic, march, blitz, moves: see desc. */
+  PROMOS: {
+    veteran:   { name: 'Veteran', dom: 'all', desc: '+50% attack and defence, the same as veteran training.', vetPick: 1 },
+    combat1:   { name: 'Combat I', dom: 'all', atk: 0.1, def: 0.1, desc: '+10% attack and defence.' },
+    combat2:   { name: 'Combat II', dom: 'all', atk: 0.1, def: 0.1, req: ['combat1'], desc: '+10% more attack and defence.' },
+    combat3:   { name: 'Combat III', dom: 'all', atk: 0.15, def: 0.15, req: ['combat2'], desc: '+15% more attack and defence.' },
+    shock1:    { name: 'Shock I', dom: 'land', kinds: ['foot', 'horse', 'tank'], open: 0.2, desc: '+20% attack against units on open ground.' },
+    shock2:    { name: 'Shock II', dom: 'land', kinds: ['foot', 'horse', 'tank'], open: 0.2, req: ['shock1'], desc: '+20% more attack against units on open ground.' },
+    drill1:    { name: 'Drill I', dom: 'land', kinds: ['foot', 'horse', 'tank'], rough: 0.2, desc: '+20% attack and defence in rough ground (forest, jungle, hills, mountains, swamp).' },
+    drill2:    { name: 'Drill II', dom: 'land', kinds: ['foot', 'horse', 'tank'], rough: 0.2, req: ['drill1'], desc: '+20% more in rough ground.' },
+    raider1:   { name: 'City Raider I', dom: 'land', kinds: ['foot', 'siege', 'tank'], city: 0.25, desc: '+25% attack against cities.' },
+    raider2:   { name: 'City Raider II', dom: 'land', kinds: ['foot', 'siege', 'tank'], city: 0.25, req: ['raider1'], desc: '+25% more attack against cities.' },
+    garrison1: { name: 'Garrison I', dom: 'land', kinds: ['foot', 'tank'], garrison: 0.25, desc: '+25% defence in a city.' },
+    garrison2: { name: 'Garrison II', dom: 'land', kinds: ['foot', 'tank'], garrison: 0.25, req: ['garrison1'], desc: '+25% more defence in a city.' },
+    ambush:    { name: 'Ambush', dom: 'land', kinds: ['foot', 'horse', 'tank'], vsMounted: 0.5, req: ['combat1', 'drill1'], desc: '+50% against mounted units and tanks.' },
+    medic:     { name: 'Medic', dom: 'land', kinds: ['foot', 'horse', 'tank'], medic: 1, req: ['combat1', 'drill1', 'garrison1'], desc: 'Units on this tile and next to it heal 1 more each turn.' },
+    march:     { name: 'March', dom: 'land', kinds: ['foot', 'horse', 'tank'], march: 1, req: ['medic'], desc: 'Heals every turn, even after moving or fighting.' },
+    blitz:     { name: 'Blitz', dom: 'land', kinds: ['horse', 'tank'], blitz: 1, req: ['shock2'], desc: 'The first attack each turn costs only a third of a move, so it can attack again.' },
+    mobility:  { name: 'Mobility', dom: 'land', kinds: ['horse', 'tank', 'siege'], moves: 1, req: ['combat2', 'shock2', 'drill2', 'raider2'], desc: '+1 move.' },
+    amphibious:{ name: 'Amphibious', dom: 'land', kinds: ['foot'], amph: 1, req: ['combat1'], desc: 'Can attack straight from a ship.' },
+    gunnery:   { name: 'Coastal Raider', dom: 'sea', vsLand: 0.4, desc: '+40% attack against units on land and coastal cities.' },
+    navigator: { name: 'Navigator', dom: 'sea', moves: 1, req: ['combat1', 'gunnery'], desc: '+1 move.' },
+    damagectl: { name: 'Damage Control', dom: 'sea', heal: 2, req: ['combat1'], desc: 'Heals 2 a turn at sea.' },
+    ace:       { name: 'Air Ace', dom: 'air', vsAir: 0.3, desc: '+30% against aircraft.' },
+    bombard:   { name: 'Siege Bombing', dom: 'air', city: 0.25, req: ['combat1'], desc: '+25% attack against cities.' }
+  },
+  /* City loyalty, 0-100. Each turn it moves by the sum of:
+     pressure: citizens of cities within `range` tiles pull it their way, (range + 1 - distance) / (range + 1) per citizen
+       (the city's own citizens count `home` times);
+       loyalty change = `scale` x (own - foreign) / (smaller of the two + 0.5), between -cap and +cap. A Golden Age
+       multiplies your own pressure by `golden`, a Dark Age by `dark`. City-states count for `csW`.
+     capital, governor (once established), garrison (a military unit in the city), disorder, happy (more happy than unhappy),
+     faith (follows the faith your nation founded).
+     At 0 the city rebels: it joins the nation pulling hardest on it, or if none, rebels rise and loyalty resets to `reset`.
+     A captured city starts at `captured`. */
+  LOYALTY: { range: 7, home: 2, scale: 5, cap: 10, golden: 1.5, dark: 0.5, csW: 0.5, capital: 8, governor: 8, garrison: 2,
+             disorder: -6, happy: 1, faith: 1, captured: 50, reset: 40, warn: 30 },
+  /* Governors. Earn titles from technologies (GOV_TITLE_TECHS) and from each golden or heroic age; spend a title to appoint
+     a governor or to give one a promotion. A governor takes `establish` turns to settle into a new city, then gives
+     its base effect, its promotions and +8 loyalty there. fx keys are read by the engine (see govFx). */
+  GOV_TITLE_TECHS: ['codeoflaws', 'monarchy', 'philosophy', 'feudalism', 'theology', 'banking', 'democracy', 'economics', 'sanitation', 'electricity', 'thecorporation', 'computers'],
+  GOV_ESTABLISH: 5,
+  GOVERNORS: {
+    steward: { name: 'The Steward', role: 'Growth', icon: '☘', color: '#7ed36b', base: '+15% food in the city.', fx: { foodPct: 0.15 },
+      titles: { granaries: { name: 'Granaries', desc: '+2 food.', fx: { food: 2 } },
+                works: { name: 'Public Works', desc: 'Settlers and workers built here cost 30% less.', fx: { civCost: 0.3 } },
+                abundance: { name: 'Abundance', desc: '+1 content citizen and +10% more food.', fx: { content: 1, foodPct: 0.1 } } } },
+    treasurer: { name: 'The Treasurer', role: 'Wealth', icon: '◉', color: '#f0c040', base: '+20% gold in the city.', fx: { goldPct: 0.2 },
+      titles: { markets: { name: 'Market Rights', desc: '+2 trade on each trade route from the city.', fx: { routeT: 2 } },
+                taxes: { name: 'Tax Farmer', desc: '+1 gold for every 2 citizens.', fx: { goldPop: 0.5 } },
+                contracts: { name: 'Contracts', desc: 'Buying here costs 20% less.', fx: { buyDisc: 0.2 } } } },
+    marshal: { name: 'The Marshal', role: 'Defence', icon: '⚔', color: '#ec7a5c', base: 'Units in the city defend with +30% strength.', fx: { cityDef: 0.3 },
+      titles: { drill: { name: 'Drill Master', desc: 'Units trained here start with enough experience for one promotion.', fx: { startXp: 1 } },
+                bastion: { name: 'Bastion', desc: '+30% more defence, and the city heals its garrison fully each turn.', fx: { cityDef: 0.3, heal: 1 } },
+                muster: { name: 'Muster', desc: '+25% production on military units.', fx: { milPct: 0.25 } } } },
+    scholar: { name: 'The Scholar', role: 'Learning', icon: '✦', color: '#7fb6ff', base: '+15% science in the city.', fx: { sciPct: 0.15 },
+      titles: { librarian: { name: 'Librarian', desc: '+10% more science.', fx: { sciPct: 0.1 } },
+                patron: { name: 'Patron', desc: '+2 culture and +25% Great Person points from the city.', fx: { cul: 2, gpPct: 0.25 } },
+                researcher: { name: 'Researcher', desc: '+15% more science.', fx: { sciPct: 0.15 } } } },
+    cleric: { name: 'The Cleric', role: 'Faith', icon: '✡', color: '#d9a8ff', base: '+2 faith and +1 content citizen in the city.', fx: { faith: 2, content: 1 },
+      titles: { pilgrims: { name: 'Pilgrims', desc: '+2 faith and +2 culture.', fx: { faith: 2, cul: 2 } },
+                preacher: { name: 'Preacher', desc: 'The city’s religion presses twice as hard on the cities around it.', fx: { press: 1 } },
+                harmony: { name: 'Harmony', desc: '+1 more content citizen.', fx: { content: 1 } } } },
+    architect: { name: 'The Architect', role: 'Production', icon: '⚒', color: '#c9a36a', base: '+15% production in the city.', fx: { prodPct: 0.15 },
+      titles: { builder: { name: 'Master Builder', desc: '+25% production on wonders.', fx: { wonderPct: 0.25 } },
+                foundry: { name: 'Foundry', desc: '+2 shields.', fx: { prod: 2 } },
+                engineer: { name: 'Engineer', desc: '+10% more production.', fx: { prodPct: 0.1 } } } },
+    envoy: { name: 'The Envoy', role: 'Loyalty', icon: '⚑', color: '#66d0c0', base: 'Your other cities within 7 tiles gain +2 loyalty a turn.', fx: { aura: 2 },
+      titles: { unity: { name: 'Unity', desc: '+2 more loyalty a turn for your cities within 7 tiles.', fx: { aura: 2 } },
+                propaganda: { name: 'Propaganda', desc: 'Foreign cities within 7 tiles lose 2 loyalty a turn.', fx: { propaganda: 2 } },
+                diplomat: { name: 'Diplomat', desc: 'Your influence with city-states within 10 tiles grows by 1 a turn.', fx: { csInf: 1 } } } }
+  },
   GOLDEN_TURNS: 8,
   UN: { every: 10, need: 0.66 },
   /* Barbarians. Land raiders come from visible camps: each camp keeps a defender and sends out raiders every so often
@@ -171,9 +255,9 @@ var RULES = {
     minLen: 35, maxLen: 80, dark: [8, 20, 15, 15, 15, 16, 17], gap: [12, 16, 12, 12, 12, 12, 12], after: 4, afterDark: -2,
     KINDS: {
       normal: { name: 'Normal Age', color: '#c9c4b5', desc: 'Pick one dedication; it earns extra era score.' },
-      golden: { name: 'Golden Age', color: '#f0c040', desc: '+1 content citizen in every city and +10% culture; your cities never defect. Pick one dedication: you get its golden bonus as well as the extra era score.', fx: { content: 1, cultureMul: 0.1 } },
+      golden: { name: 'Golden Age', color: '#f0c040', desc: '+1 content citizen in every city, +10% culture, and +50% loyalty pressure from your cities. Pick one dedication: you get its golden bonus as well as the extra era score.', fx: { content: 1, cultureMul: 0.1 } },
       heroic: { name: 'Heroic Age', color: '#ffd76a', desc: 'A comeback from a dark age: everything a golden age gives, with three dedications instead of one.', fx: { content: 1, cultureMul: 0.1 } },
-      dark: { name: 'Dark Age', color: '#8a7fb0', desc: '−1 content citizen in every city but the capital, and unhappy cities defect to cultured neighbours twice as easily. Pick a dedication and one Dark Age policy: a strong bonus at a price.', fx: { darkContent: 1 } }
+      dark: { name: 'Dark Age', color: '#8a7fb0', desc: '−1 content citizen in every city but the capital, and your cities exert only half their usual loyalty pressure. Pick a dedication and one Dark Age policy: a strong bonus at a price.', fx: { darkContent: 1 } }
     },
     /* score: extra era score for these moments; golden: the bonus while in a golden or heroic age */
     DEDICATIONS: {

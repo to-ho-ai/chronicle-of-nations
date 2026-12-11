@@ -168,6 +168,7 @@ var AI = (function () {
       return order[i];
     }
     if (mil < ncity * (1 + fl(cv, 'war') / 10) + 1) return bestUnit(c, mil % 2 ? 'atk' : 'def');
+    if (c.loy != null && c.loy < 50 && (c.ld || 0) < 0 && !Engine.unitsAt(c.x, c.y).some(function (u) { return u.civ === c.civ && Engine.isMil(u); })) return bestUnit(c, 'def');
     if (here.length < 2 && c.size >= 6) return bestUnit(c, 'def');
     if (cv.gold > 250 && mil < ncity * 3) return bestUnit(c, mil % 2 ? 'atk' : 'def');
     return 'wealth';
@@ -963,6 +964,7 @@ var AI = (function () {
       }
     }
     var g = U[u.type].gp, acts = Engine.greatActs(u), c = Engine.cityAt(u.x, u.y);
+    if (g === 'war') { generalTurn(u, cv); return; }
     if (!(cv.golden > 0) && Math.random() < 0.12) { Engine.greatAct(u, 'golden'); return; }
     if (g === 'science') { Engine.greatAct(u, acts.indexOf('academy') >= 0 && Math.random() < 0.35 ? 'academy' : 'discover'); return; }
     if (g === 'gold') { Engine.greatAct(u, acts[0]); return; }
@@ -980,7 +982,7 @@ var AI = (function () {
       if (tgt) { u.path = Engine.findPath(u, tgt.x, tgt.y); if (u.path) { Engine.followPath(u); return; } }
       Engine.greatAct(u, 'golden'); return;
     }
-    if (g === 'war') { Engine.greatAct(u, acts.indexOf('school') >= 0 ? 'school' : 'inspire'); return; }
+
   }
   function maybeLaunch(cv) {
     var sp = cv.ship; if (!sp || sp.launched || !Engine.spaceReady(cv)) return;
@@ -1123,6 +1125,108 @@ var AI = (function () {
       if (Engine.allied(o.id, cv.id) || (cv.betray || {})[o.id] == null && fl(cv, 'loyal') >= 8 && a > 0) attMul *= 0.5;
       var aggrMul = { peaceful: 0.4, normal: 1, aggressive: 1.8 }[s.aggr || 'normal'] || 1;
       if (ratio > (fl(cv, 'war') <= 3 ? 2 : 1.3) && near < 26 && Math.random() < (0.004 + cv.aggr * 0.045) * diffMul * attMul * aggrMul) Engine.declareWar(cv.id, o.id);
+    });
+  }
+
+  /* ---------- promotions and Great Generals ---------- */
+  function choosePromotions(u) {
+    var ut = U[u.type], k = ut.kind, defender = ut.d > ut.a;
+    for (var guard = 0; guard < 12 && Engine.promoPending(u); guard++) {
+      var ch = Engine.promoChoices(u); if (!ch.length) return;
+      var sc = function (p) {
+        var v = Math.random();
+        if (p === 'veteran') v += 5;
+        if (/^combat/.test(p)) v += 2;
+        if (defender && /garrison|drill/.test(p)) v += 2.5;
+        if (!defender && /shock|raider/.test(p)) v += 2.5;
+        if (k === 'siege' && /raider/.test(p)) v += 3;
+        if (p === 'blitz' || p === 'mobility') v += 2.2;
+        if (p === 'medic' || p === 'march') v += 1.2;
+        if (p === 'ambush') v += 1.5;
+        if (p === 'gunnery' && ut.a >= ut.d) v += 2;
+        if (p === 'amphibious') v -= 1;
+        return v;
+      };
+      var sv = {}; ch.forEach(function (p) { sv[p] = sc(p); });
+      ch.sort(function (a, b) { return sv[b] - sv[a]; });
+      Engine.promote(u, ch[0]);
+    }
+  }
+  function nearestOwnCity(cv, u) {
+    var best = null, bd = 1e9, cu = compOf(u.x, u.y);
+    Engine.citiesOf(cv.id).forEach(function (c) { var d = Engine.dist(c.x, c.y, u.x, u.y); if (compOf(c.x, c.y) === cu && d < bd) { bd = d; best = c; } });
+    return best;
+  }
+  /* a Great General goes with the biggest body of our land troops, nearest the enemy when at war, and may build a citadel on the border */
+  function generalTurn(u, cv) {
+    var foes = wars(cv), s = S();
+    if (foes.length && Engine.canCitadel(u) && Math.random() < 0.35 &&
+        s.units.some(function (v) { return foes.indexOf(v.civ) >= 0 && Engine.dist(v.x, v.y, u.x, u.y) <= 3; })) { Engine.greatAct(u, 'citadel'); return; }
+    if (!foes.length && Math.random() < 0.01) { var a0 = Engine.greatActs(u); if (a0.indexOf('school') >= 0) { Engine.greatAct(u, 'school'); return; } }
+    var mine = s.units.filter(function (v) { return v.civ === cv.id && !v.on && Engine.isMil(v) && Engine.unitDom(v) === 'land'; });
+    var enemies = foes.length ? s.units.filter(function (v) { return foes.indexOf(v.civ) >= 0 && Engine.isMil(v); }) : [];
+    var best = null, bs = -1e9, cu = compOf(u.x, u.y);
+    mine.forEach(function (v) {
+      var d = Engine.dist(v.x, v.y, u.x, u.y); if (d > 14 || compOf(v.x, v.y) !== cu) return;
+      var n = 0; mine.forEach(function (w) { if (Engine.dist(w.x, w.y, v.x, v.y) <= 2) n++; });
+      var front = enemies.some(function (e) { return Engine.dist(e.x, e.y, v.x, v.y) <= 5; }) ? 4 : 0;
+      var danger = enemies.some(function (e) { return Engine.dist(e.x, e.y, v.x, v.y) <= 1; }) ? -6 : 0;
+      var s0 = n * 3 + front + danger - d * 0.3 + (Engine.cityAt(v.x, v.y) ? 1 : 0);
+      if (s0 > bs) { bs = s0; best = v; }
+    });
+    if (!best) { var home = nearestOwnCity(cv, u); if (home && (home.x !== u.x || home.y !== u.y)) { u.path = Engine.findPath(u, home.x, home.y); if (u.path) Engine.followPath(u); } return; }
+    if (best.x === u.x && best.y === u.y) { u.fort = 1; return; }
+    u.path = Engine.findPath(u, best.x, best.y, 2000);
+    if (u.path) Engine.followPath(u);
+  }
+
+  /* ---------- governors ---------- */
+  var GOV_FLAVOR = { steward: 'expand', treasurer: 'trade', marshal: 'war', scholar: 'science', cleric: 'faith', architect: 'wonder', envoy: 'loyal' };
+  function govCityFor(cv, k) {
+    var cs = Engine.citiesOf(cv.id), taken = {};
+    for (var o in (cv.gvr || {})) if (o !== k && cv.gvr[o].c >= 0) taken[cv.gvr[o].c] = 1;
+    var foes = wars(cv), best = null, bs = -1e9;
+    cs.forEach(function (c) {
+      if (taken[c.id]) return;
+      var y = Engine.cityYield(c), v = 0;
+      if (k === 'steward') v = y.surplus * 2 + c.size;
+      else if (k === 'treasurer') v = y.t + (c.routes || []).length * 3;
+      else if (k === 'scholar') v = y.sci;
+      else if (k === 'architect') v = y.p + (B[c.build] && B[c.build].wonder ? 15 : 0);
+      else if (k === 'cleric') v = Engine.faithYield(c) * 2 + (cv.rel != null && S().rels[cv.rel] && S().rels[cv.rel].holy === c.id ? 20 : 0) + Engine.happiness(c).unhappy * 2;
+      else if (k === 'marshal') { v = c.b.palace ? 5 : 0; S().units.forEach(function (u) { if (foes.indexOf(u.civ) >= 0 && Engine.isMil(u) && Engine.dist(u.x, u.y, c.x, c.y) <= 6) v += 3; }); v += c.size / 4; }
+      else if (k === 'envoy') v = 100 - (c.loy == null ? 100 : c.loy) - (c.ld || 0) * 3 + (c.b.palace ? -20 : 0);
+      if (v > bs) { bs = v; best = c; }
+    });
+    return best;
+  }
+  function governors(cv) {
+    cv.gvr = cv.gvr || {};
+    var keys = Object.keys(R.GOVERNORS), mine = Object.keys(cv.gvr), cs = Engine.citiesOf(cv.id);
+    // spend titles: new governors while we have cities for them, then promotions
+    for (var guard = 0; guard < 6 && cv.gtitles > 0; guard++) {
+      var shaky = cs.some(function (c) { return (c.loy || 100) < 60; });
+      var free = keys.filter(function (k) { return !cv.gvr[k]; });
+      if (free.length && mine.length < Math.min(cs.length, 5)) {
+        free.sort(function (a, b) { return (fl(cv, GOV_FLAVOR[b]) + (b === 'envoy' && shaky ? 8 : 0)) - (fl(cv, GOV_FLAVOR[a]) + (a === 'envoy' && shaky ? 8 : 0)) + (Math.random() - 0.5) * 3; });
+        var c0 = govCityFor(cv, free[0]); if (!c0) break;
+        if (Engine.appointGov(cv.id, free[0], c0.id).err) break;
+        mine = Object.keys(cv.gvr); continue;
+      }
+      var opts = [];
+      mine.forEach(function (k) { Object.keys(R.GOVERNORS[k].titles).forEach(function (t) { if (cv.gvr[k].t.indexOf(t) < 0) opts.push([k, t, fl(cv, GOV_FLAVOR[k]) + Math.random() * 4]); }); });
+      if (!opts.length) break;
+      opts.sort(function (a, b) { return b[2] - a[2]; });
+      if (Engine.promoteGov(cv.id, opts[0][0], opts[0][1]).err) break;
+    }
+    // place governors without a city; the envoy goes where loyalty is weakest; the marshal goes to the front
+    mine.forEach(function (k) {
+      var g = cv.gvr[k];
+      if (g.c < 0) { var c = govCityFor(cv, k); if (c) Engine.appointGov(cv.id, k, c.id); return; }
+      if ((k === 'envoy' || k === 'marshal') && S().turn % 20 === cv.id % 20) {
+        var c2 = govCityFor(cv, k), cur = Engine.cityById(g.c);
+        if (c2 && cur && c2 !== cur && (k === 'envoy' ? (c2.loy || 100) < 50 && Engine.dist(c2.x, c2.y, cur.x, cur.y) > 9 : true)) Engine.appointGov(cv.id, k, c2.id);
+      }
     });
   }
 
@@ -1448,6 +1552,6 @@ var AI = (function () {
     }
   }
 
-  return { chooseDedications: chooseDedications, congressVote: congressVote, choosePantheon: choosePantheon, polScore: polScore, takeTurn: takeTurn, barbTurn: barbTurn, csTurn: csTurn, csPeace: csPeace, csBuild: csBuild, considerTrade: considerTrade, resValue: resValue, pickResSwap: pickResSwap, considerAlliance: considerAlliance,
+  return { governors: governors, choosePromotions: choosePromotions, chooseDedications: chooseDedications, congressVote: congressVote, choosePantheon: choosePantheon, polScore: polScore, takeTurn: takeTurn, barbTurn: barbTurn, csTurn: csTurn, csPeace: csPeace, csBuild: csBuild, considerTrade: considerTrade, resValue: resValue, pickResSwap: pickResSwap, considerAlliance: considerAlliance,
     considerTribute: considerTribute, tributeRefused: tributeRefused, pickSwap: pickSwap, GOV_RANK: GOV_RANK, workerTurn: workerTurn, chooseBuild: chooseBuild, chooseTech: chooseTech, considerPeace: considerPeace, bestUnit: bestUnit };
 })();

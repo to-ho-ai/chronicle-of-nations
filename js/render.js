@@ -929,8 +929,14 @@ var Render = (function () {
     if (t.hut) fcBlit(ctx, FC.spr['imp.hut'], p, 0, 0, seen);
     if (t.pol) fcBlit(ctx, FC.spr['imp.pollution'], p, 0, 0, seen);
   }
+  function citadelFlag(ctx, p) {
+    ctx.strokeStyle = '#3b3328'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(p[0] + 10, p[1] - 4); ctx.lineTo(p[0] + 10, p[1] - 20); ctx.stroke();
+    ctx.fillStyle = '#c8402e'; ctx.beginPath(); ctx.moveTo(p[0] + 10, p[1] - 20); ctx.lineTo(p[0] + 19, p[1] - 17); ctx.lineTo(p[0] + 10, p[1] - 14); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#ffd34d'; ctx.font = '700 5px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('\u2605', p[0] + 13.5, p[1] - 15.5);
+  }
   function fcBases(ctx, t, p, seen, front) {
     if (t.fortress) fcBlit(ctx, FC.spr[front ? 'base.fortress_fg' : 'base.fortress_bg'], p, 0, 0, seen);
+    if (t.citadel && front) citadelFlag(ctx, p);
     if (t.airbase && !front) fcBlit(ctx, FC.spr['base.airbase'], p, 0, 0, seen);
   }
   var CULTURE = {}; RULES.CIVS.concat(RULES.CITY_STATES).forEach(function (c) { CULTURE[c.name] = c.style || 'european'; });
@@ -1071,6 +1077,7 @@ var Render = (function () {
       p = worldOf(i % S.w, (i / S.w) | 0);
       if (t.airbase) { ctx.fillStyle = 'rgba(60,64,70,.85)'; dia(ctx, p[0], p[1], 46, 10); ctx.fill(); ctx.strokeStyle = '#e8e2c9'; ctx.lineWidth = 0.8; ctx.setLineDash([3, 3]); line(ctx, p[0] - 18, p[1], p[0] + 18, p[1]); ctx.setLineDash([]); }
       if (t.fortress) { ctx.strokeStyle = '#8f8778'; ctx.lineWidth = 3; dia(ctx, p[0], p[1], 50, 25); ctx.stroke(); ctx.strokeStyle = '#5b554b'; ctx.lineWidth = 1; dia(ctx, p[0], p[1], 50, 25); ctx.stroke(); }
+      if (t.citadel) citadelFlag(ctx, p);
     }
     // ground overlays
     if (st.path) {
@@ -1164,6 +1171,10 @@ var Render = (function () {
         ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillRect(at[0] - 9, at[1] - 35, 18, 3.4);
         ctx.fillStyle = hp > 0.6 ? '#7ed36b' : hp > 0.3 ? '#f0c040' : '#ec5a3c'; ctx.fillRect(at[0] - 8.5, at[1] - 34.5, 17 * hp, 2.4);
         if (u.vet) { ctx.fillStyle = '#ffd34d'; ctx.font = '700 7px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('★', at[0] + 13, at[1] - 33.5); }
+        var npr = u.pr ? u.pr.filter(function (p) { return p !== 'veteran'; }).length : 0;
+        if (npr) { ctx.fillStyle = '#ffd34d'; for (var pi = 0; pi < Math.min(npr, 5); pi++) ctx.fillRect(at[0] - 8.5 + pi * 3.6, at[1] - 38.6, 2.6, 2.2); }
+        if (Engine.S.civs[u.civ].human && Engine.promoPending(u)) { ctx.fillStyle = '#7ed36b'; ctx.font = '700 9px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('\u2191', at[0] + 13, at[1] - 25); }
+        if (u.type === 'ggeneral') { ctx.strokeStyle = 'rgba(255,211,77,.55)'; ctx.lineWidth = 1; ctx.setLineDash([2, 2]); dia(ctx, at[0], at[1] - 4, 100, 50); ctx.stroke(); ctx.setLineDash([]); }
         if (L.job != null) { ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillRect(at[0] - 9, at[1] - 31, 18, 3); ctx.fillStyle = '#d8b76a'; ctx.fillRect(at[0] - 8.5, at[1] - 30.5, 17 * Math.max(0.08, L.job), 2); }
         if (L.n > 1) { ctx.fillStyle = '#10161c'; circ(ctx, at[0] - 13, at[1] - 33, 4.4); ctx.fill(); ctx.fillStyle = '#fff'; ctx.font = '700 6.5px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(L.n, at[0] - 13, at[1] - 32.8); }
         return;
@@ -1178,6 +1189,13 @@ var Render = (function () {
       ctx.fillStyle = lum(cv.color) > 0.62 ? '#1d1a16' : '#fff'; ctx.textAlign = 'left'; ctx.font = '700 9.5px "Alegreya Sans", system-ui, sans-serif';
       ctx.fillText(label, X0 + 14.5, Y0 + 7);
       if (c.rel != null && S.rels && S.rels[c.rel]) { var rr0 = S.rels[c.rel]; ctx.drawImage(relGlyph(rr0.glyph, rr0.color, 28), X0 + w - 3, Y0 - 1, 14, 14); }
+      if (c.loy != null && c.loy < 95 && !cv.cs && !cv.barb) {
+        var lf = Math.max(0, c.loy) / 100;
+        ctx.fillStyle = 'rgba(12,16,20,.7)'; ctx.fillRect(X0 + 6, Y0 + 13.5, w - 12, 3);
+        ctx.fillStyle = c.loy < 30 ? '#ec5a3c' : c.loy < 60 ? '#f0b040' : '#7ed36b'; ctx.fillRect(X0 + 6.5, Y0 + 14, (w - 13) * lf, 2);
+      }
+      var gk0 = Engine.gvrAt ? Engine.gvrAt(c) : null;
+      if (gk0) { var G0 = RULES.GOVERNORS[gk0]; ctx.fillStyle = 'rgba(12,16,20,.8)'; circ(ctx, X0 - 5, Y0 + 6.5, 5.6); ctx.fill(); ctx.fillStyle = G0.color; ctx.font = '700 7.5px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(G0.icon, X0 - 5, Y0 + 9.2); }
       if (c.civ !== me) {   // whose city is it?
         ctx.font = '700 7px "Alegreya Sans", system-ui, sans-serif'; ctx.textAlign = 'center';
         var nn = cv.barb ? 'Barbarians' : cv.cs ? RULES.CS.TYPES[cv.cs.type].name + ' city-state' + (me >= 0 && S.civs[me] && S.civs[me].met[cv.id] ? ' \u00b7 ' + ({ ally: 'your ally', friend: 'friend', angry: 'angry', war: 'at war', neutral: 'neutral' })[E.csStatus(cv, me)] : '') : cv.name, nw = ctx.measureText(nn).width + 8;
