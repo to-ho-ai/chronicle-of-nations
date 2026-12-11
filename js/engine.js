@@ -295,6 +295,131 @@ var Engine = (function () {
     });
   }
 
+  /* ---------- experience, promotions and Great Generals ----------
+     u.xp: experience; u.pr: promotions taken; u.bz: turn of the last blitz attack. cv.ggp / cv.ggn: Great General
+     points and how many have been born. S.citadels: [[x, y]] tiles where a Great General built a citadel. */
+  var PR = R.PROMOS;
+  function unitDom(u) { var k = U[u.type].kind; return k === 'ship' ? 'sea' : k === 'air' ? 'air' : (k === 'foot' || k === 'horse' || k === 'siege' || k === 'tank') ? 'land' : null; }
+  function hasPromo(u, p) { return !!(u.pr && u.pr.indexOf(p) >= 0); }
+  function unitLevel(u) { var x = u.xp || 0, n = 0; while (n < R.PROMO_XP.length && x >= R.PROMO_XP[n]) n++; return n; }
+  function nextXp(u) { var l = unitLevel(u); return l < R.PROMO_XP.length ? R.PROMO_XP[l] : null; }
+  function promoPending(u) { return unitDom(u) && isMil(u) ? Math.max(0, unitLevel(u) - (u.pr || []).length) : 0; }
+  function promoOK(u, p) {
+    var P = PR[p], d = unitDom(u); if (!P || !d || hasPromo(u, p)) return false;
+    if (P.vetPick) return !u.vet;
+    if (P.dom !== 'all' && P.dom !== d) return false;
+    if (P.kinds && P.kinds.indexOf(U[u.type].kind) < 0) return false;
+    if (P.req && !P.req.some(function (r) { return hasPromo(u, r); })) return false;
+    if (P.amph && U[u.type].amphibious) return false;
+    return true;
+  }
+  function promoChoices(u) { return Object.keys(PR).filter(function (p) { return promoOK(u, p); }); }
+  function promote(u, p) {
+    if (!promoPending(u)) return { err: 'This unit has no promotion to take.' };
+    if (!promoOK(u, p)) return { err: 'That promotion is not available to this unit.' };
+    u.pr = (u.pr || []).concat([p]);
+    if (PR[p].vetPick) u.vet = 1;
+    if (PR[p].moves) u.mv += 3 * PR[p].moves;
+    u.hp = Math.min(10, u.hp + 2);
+    return { ok: true };
+  }
+  function ggNeed(cv) { return Math.round(R.GG.base * Math.pow(R.GG.growth, cv.ggn || 0)); }
+  var ggCache = {};
+  function generals() {
+    if (ggCache.S !== S || ggCache.t !== S.turn || ggCache.n !== S.units.length) ggCache = { S: S, t: S.turn, n: S.units.length, list: S.units.filter(function (v) { return v.type === 'ggeneral'; }) };
+    return ggCache.list;
+  }
+  function ggNear(u) {
+    if (u.type === 'ggeneral' || unitDom(u) !== 'land') return false;
+    var gs = generals();
+    for (var i = 0; i < gs.length; i++) { var g = gs[i]; if (g.civ === u.civ && !g.on && dist(g.x, g.y, u.x, u.y) <= R.GG.auraR) return true; }
+    return false;
+  }
+  function bornGeneral(cv, at) {
+    var x = at.x, y = at.y;
+    if (at.on || isWater(x, y)) {
+      var cs = citiesOf(cv.id).slice().sort(function (a, b) { return dist(a.x, a.y, at.x, at.y) - dist(b.x, b.y, at.x, at.y); });
+      if (!cs.length) return; x = cs[0].x; y = cs[0].y;
+    }
+    var g = addUnit(cv.id, 'ggeneral', x, y);
+    cv.ggn = (cv.ggn || 0) + 1; cv.ggp = 0;
+    emit({ type: 'great', civ: cv.id, unit: g.id, x: x, y: y, quiet: !cv.human, text: 'A Great General has risen from the ranks of the ' + cv.name + '!' });
+  }
+  /* u earned n XP fighting nation `foe`. Returns true if it reached a new level. */
+  function gainXp(u, n, foe) {
+    if (!u || !unitDom(u) || !isMil(u)) return false;
+    if (foe != null && isBarb(foe) && (u.xp || 0) >= R.XP.barbCap) return false;
+    if (ggNear(u)) n += R.XP.gg;
+    var before = unitLevel(u), cv = civ(u.civ);
+    u.xp = (u.xp || 0) + n;
+    if (isNation(cv)) {
+      cv.ggp = (cv.ggp || 0) + n * (1 + (hasWonder(u.civ, 'suntzu') ? R.GG.sunTzu : 0));
+      if (cv.ggp >= ggNeed(cv)) bornGeneral(cv, u);
+    }
+    var up = unitLevel(u) > before;
+    if (up && !cv.human) AI.choosePromotions(u);
+    return up;
+  }
+  function isRough(x, y) { var t = tile(x, y); return !T[t.t].water && (T[t.t].def > 1 || t.t === 'swamp' || t.t === 'jungle' || t.t === 'forest'); }
+  function promoMod(u, foe, x, y, atk) {
+    var m = 0, pr = u.pr;
+    if (pr) for (var i = 0; i < pr.length; i++) {
+      var P = PR[pr[i]]; if (!P) continue;
+      if (atk) {
+        m += P.atk || 0;
+        if (P.open && !isWater(x, y) && !cityAt(x, y) && !isRough(x, y)) m += P.open;
+        if (P.city && cityAt(x, y)) m += P.city;
+        if (P.vsLand && foe && !isShip(foe) && !isAir(foe)) m += P.vsLand;
+        if (P.rough && isRough(x, y)) m += P.rough;
+      } else {
+        m += P.def || 0;
+        if (P.garrison && cityAt(u.x, u.y)) m += P.garrison;
+        if (P.rough && isRough(u.x, u.y)) m += P.rough;
+      }
+      if (P.vsMounted && foe && (U[foe.type].mounted || U[foe.type].kind === 'tank')) m += P.vsMounted;
+      if (P.vsAir && foe && isAir(foe)) m += P.vsAir;
+    }
+    if (ggNear(u)) m += R.GG.aura;
+    return m;
+  }
+  function promoMoves(u) { var m = 0; (u.pr || []).forEach(function (p) { m += (PR[p] && PR[p].moves) || 0; }); return m; }
+  /* extra healing from promotions: Medic nearby, Damage Control at sea */
+  function promoHeal(u, medics) {
+    var h = 0;
+    if (hasPromo(u, 'damagectl') && isWater(u.x, u.y)) h += PR.damagectl.heal;
+    if (unitDom(u) === 'land') for (var i = 0; i < medics.length; i++) { var m = medics[i]; if (m.civ === u.civ && dist(m.x, m.y, u.x, u.y) <= 1) { h += 1; break; } }
+    return h;
+  }
+  function canCitadel(u) {
+    if (U[u.type].gp !== 'war' || u.on || isWater(u.x, u.y) || cityAt(u.x, u.y)) return false;
+    var t = tile(u.x, u.y); if (t.citadel || t.nw) return false;
+    if (tileOwner(u.x, u.y) === u.civ) return true;
+    return tileOwner(u.x, u.y) < 0 && DIR8.some(function (d) { var X = u.x + d[0], Y = u.y + d[1]; return inb(X, Y) && tileOwner(X, Y) === u.civ; });
+  }
+  function buildCitadel(u) {
+    var cs = citiesOf(u.civ).slice().sort(function (a, b) { return dist(a.x, a.y, u.x, u.y) - dist(b.x, b.y, u.x, u.y); }), home = cs[0];
+    if (!home) return false;
+    var t = tile(u.x, u.y); t.citadel = 1; t.fortress = 1; t.own = home.id;
+    DIR8.forEach(function (d) {
+      var X = u.x + d[0], Y = u.y + d[1]; if (!inb(X, Y)) return;
+      var tt = tile(X, Y), o = tt.own >= 0 ? cmap[tt.own] : null;
+      if (o && o.civ !== u.civ && dist(o.x, o.y, X, Y) <= 1) return;   // never a city's own ring
+      if (!o || o.civ === u.civ || !atWar(u.civ, o.civ)) { if (!o || o.civ === u.civ || dist(o.x, o.y, X, Y) > 2) tt.own = home.id; }
+    });
+    S.citadels = S.citadels || []; S.citadels.push([u.x, u.y]);
+    resChanged();
+    return true;
+  }
+  function citadelTick() {
+    (S.citadels || []).forEach(function (q) {
+      var owner = tileOwner(q[0], q[1]); if (owner < 0) return;
+      S.units.forEach(function (v) {
+        if (v.on || v.civ === owner || dist(v.x, v.y, q[0], q[1]) > 1 || !atWar(owner, v.civ) || isAir(v)) return;
+        v.hp = Math.max(1, v.hp - R.GG.citadelDmg);
+      });
+    });
+  }
+
   /* ---------- ages and era score ----------
      S.age = { n, start, we }. Each nation: cv.es (era score this age), cv.age (kind of the current age), cv.ded (dedications),
      cv.darkCard, cv.agePick (choices still to make), cv.moms (recent historic moments), cv.ageHist (past ages). */
@@ -781,6 +906,7 @@ var Engine = (function () {
     var ut = U[u.type], m = ut.m, f = fx(u.civ);
     if (ut.kind === 'ship') m += (f.shipMoves || 0) + (hasWonder(u.civ, 'lighthouse') && eraOf(civ(u.civ)) < 4 ? 1 : 0) + (hasWonder(u.civ, 'magellan') ? 2 : 0);
     if (ut.mounted) m += f.mountedMoves || 0;
+    if (u.pr) m += promoMoves(u);
     return m * 3;
   }
   function coastal(c) { for (var k = 0; k < 8; k++) { var X = c.x + DIR8[k][0], Y = c.y + DIR8[k][1]; if (inb(X, Y) && isWater(X, Y)) return true; } return false; }
@@ -1762,8 +1888,10 @@ var Engine = (function () {
   }
   function aloft(v) { return isAir(v) && !v.on && U[v.type].fuel > 0 && !cityAt(v.x, v.y); }
 
-  function atkStrength(u) {
+  function atkStrength(u, foe, x, y) {
     var ut = U[u.type], a = ut.a * (u.vet ? 1.5 : 1) * (S.diff === 'hard' && !civ(u.civ).human ? 1.1 : 1), f = fx(u.civ), m = 1;
+    if (x == null) { x = foe ? foe.x : u.x; y = foe ? foe.y : u.y; }
+    m += promoMod(u, foe, x, y, true);
     if (ut.kind !== 'ship' && ut.kind !== 'air') m += f.attackMul || 0;
     if (ut.mounted) m += f.mountedAtk || 0;
     if (ut.gun) m += f.gunAtk || 0;
@@ -1788,6 +1916,7 @@ var Engine = (function () {
     if (S.nws && S.nws.length && !isShip(v)) d *= 1 + nwDef(v);
     if (ut.anti && att && U[att.type].mounted) d *= 2;
     if (ut.antiAir && ak === 'air') d *= ut.antiAir;
+    d *= 1 + promoMod(v, att, v.x, v.y, false);
     if (S.diff === 'easy' && civ(v.civ).human) d *= 1.15;
     return d;
   }
@@ -1816,25 +1945,26 @@ var Engine = (function () {
     var d = defenderOf(x, y, u);
     if (!d) return 1;
     if (!U[u.type].a) return 0;
-    return winProb(atkStrength(u), defStrength(d, u), u.hp, d.hp);
+    return winProb(atkStrength(u, d, x, y), defStrength(d, u), u.hp, d.hp);
   }
   function attack(u, x, y) {
     var d = defenderOf(x, y, u);
     if (!d) return { err: 'Nothing there to attack.' };
-    var A = atkStrength(u), D = defStrength(d, u), p = A / (A + D);
+    var A = atkStrength(u, d, x, y), D = defStrength(d, u), p = A / (A + D), pw = winProb(A, D, u.hp, d.hp);
     var ah = u.hp, dh = d.hp;
     while (ah > 0 && dh > 0) { if (Math.random() < p) dh--; else ah--; }
-    var from = [u.x, u.y];
-    u.mv = Math.max(0, u.mv - 3); u.fort = 0; u.moved = 1; u.job = null;
+    var from = [u.x, u.y], blitz = hasPromo(u, 'blitz') && u.bz !== S.turn;
+    u.mv = Math.max(0, u.mv - (blitz ? 1 : 3)); u.fort = 0; u.moved = 1; u.job = null;
+    if (blitz) u.bz = S.turn;
     var res = { combat: true, x: x, y: y, from: from, aType: u.type, dType: d.type, aCiv: u.civ, dCiv: d.civ, aId: u.id, dId: d.id };
     if (dh <= 0) {
       removeUnit(d); u.hp = ah; res.win = true;
       if (isBarb(d.civ) && !isBarb(u.civ)) { civ(u.civ).gold += 10; res.ransom = 10; }
       var pl = fx(u.civ).plunder; if (pl && !isBarb(u.civ)) { civ(u.civ).gold += pl; res.ransom = (res.ransom || 0) + pl; }
-      if (!u.vet && Math.random() < 0.34) { u.vet = 1; res.promoted = true; }
+      if (gainXp(u, R.XP.win + (pw < 0.5 ? R.XP.upset : 0), d.civ)) res.promoted = true;
     } else {
       d.hp = dh; removeUnit(u); res.win = false;
-      if (!d.vet && Math.random() < 0.34) d.vet = 1;
+      if (gainXp(d, R.XP.defend, u.civ)) res.dPromoted = true;
     }
     res.hpLeft = res.win ? ah : dh;
     if (res.win) csKill(u.civ, d.civ, x, y); else csKill(d.civ, u.civ, from[0], from[1]);
@@ -1896,7 +2026,7 @@ var Engine = (function () {
     if (foe >= 0) {
       if (!atWar(u.civ, foe)) return { needWar: foe };
       if (!U[u.type].a) return { err: 'This unit cannot attack.' };
-      if (u.on && isWater(u.x, u.y) && !U[u.type].amphibious && !fx(u.civ).amphibious) return { err: 'Land on an empty shore first, then attack (Marines can attack from ships).' };
+      if (u.on && isWater(u.x, u.y) && !U[u.type].amphibious && !fx(u.civ).amphibious && !hasPromo(u, 'amphibious')) return { err: 'Land on an empty shore first, then attack (Marines can attack from ships).' };
       if (hasEnemyUnits && !defenderOf(x, y, u)) return { err: 'Only fighters can attack aircraft in flight.' };
       if (!hasEnemyUnits && isBarb(u.civ)) return sack(u, city);
       if (hasEnemyUnits) return attack(u, x, y);
@@ -3019,7 +3149,7 @@ var Engine = (function () {
     var cs = citiesOf(cv.id); if (!cs.length) return;
     var c = cs.slice().sort(function (a, b) { return cultureYield(b) - cultureYield(a) || b.size - a.size; })[0];
     var w = { science: 1 + bSum(c, 'sm') * 2, culture: 1 + cultureYield(c) / 4, gold: 1 + bSum(c, 'gm') * 2, production: 1 + bSum(c, 'pm') * 2 + (B[c.build] && B[c.build].wonder ? 1.5 : 0),
-              war: Object.keys(cv.war).some(function (k) { return cv.war[k] && !civ(+k).barb; }) ? 2.5 : 0.3 };
+              war: 0 };      // Great Generals are born from battle (gainXp), not from the great-person pool
     var tot = 0, k; for (k in w) tot += w[k];
     var pick = Math.random() * tot, type = 'science';
     for (k in w) { pick -= w[k]; if (pick <= 0) { type = k; break; } }
@@ -3039,7 +3169,7 @@ var Engine = (function () {
     if (g === 'culture' && own) out.push('masterpiece');
     if (g === 'gold') out.push(c && c.civ !== u.civ && !atWar(u.civ, c.civ) ? 'mission' : 'fortune');
     if (g === 'production' && own && c.build && c.build !== 'wealth') out.push('hurry');
-    if (g === 'war') { out.push('inspire'); if (own && !c.b.gpschool) out.push('school'); }
+    if (g === 'war') { out.push('inspire'); if (own && !c.b.gpschool) out.push('school'); if (canCitadel(u)) out.push('citadel'); }
     if (g === 'faith') {
       if (!canFoundReligion(u)) out.push('found');
       if (!canEnhance(u)) out.push('enhance');
@@ -3056,6 +3186,7 @@ var Engine = (function () {
     mission: ['Trade mission', 'A large sum of gold, and the hosts like you better.'],
     hurry: ['Hurry production', 'Finish what this city is building, wonders included.'],
     inspire: ['Inspire the troops', 'Your land units on and next to this tile become veterans and heal fully.'],
+    citadel: ['Build a citadel', 'A fortress that claims the tiles around it, doubles defence and wounds enemy units next to it every turn.'],
     found: ['Found a religion', 'Found a new religion with this city as its holy city, and choose its beliefs.'],
     enhance: ['Enhance religion', 'Add a second follower belief to your religion.'],
     spread: ['Spread religion', 'Preach powerfully in this or a neighbouring city.'],
@@ -3083,6 +3214,7 @@ var Engine = (function () {
       var n = 0; S.units.forEach(function (v) { if (v.civ === u.civ && v !== u && isMil(v) && !isShip(v) && !isAir(v) && dist(v.x, v.y, u.x, u.y) <= 1) { v.vet = 1; v.hp = 10; n++; } });
       text = n + ' units were inspired by your Great General.';
     } else if (act === 'school') { c.b.gpschool = 1; text = c.name + ' founded a Military Academy.'; }
+    else if (act === 'citadel') { if (!canCitadel(u) || !buildCitadel(u)) return { err: 'A citadel cannot be built here.' }; text = 'Your Great General built a citadel.'; }
     else if (act === 'golden') { startGolden(cv); text = 'A celebration begins.'; }
     removeUnit(u);
     if (!cv.human) emit({ type: 'info', civ: cv.id, text: 'The ' + cv.name + ': ' + text, quiet: true });
@@ -3224,14 +3356,17 @@ var Engine = (function () {
     globalWarming();
     cultureFlips();
     spawnBarbarians();
+    citadelTick();
     S.turn++;
+    var medics = S.units.filter(function (v) { return hasPromo(v, 'medic'); });
     S.units.forEach(function (u) {
-      if (!u.moved && u.hp < 10) {
+      if ((!u.moved || hasPromo(u, 'march')) && u.hp < 10) {
         var c = cityAt(u.x, u.y);
         var hm = fx(u.civ).healFast ? 2 : 1;
         if (S.nws && S.nws.length && nwHeals(u)) u.hp = 10;
         else if (c) u.hp = Math.min(10, u.hp + hm * (bList(c).some(function (k) { return B[k].vet; }) || (isShip(u) && hasB(c, 'harbour')) || (isAir(u) && hasB(c, 'airport')) ? 10 : 3));
         else if (!isShip(u) && !isAir(u)) u.hp = Math.min(10, u.hp + hm * (tile(u.x, u.y).fortress ? 3 : u.fort ? 2 : 1));
+        if (u.pr || medics.length) u.hp = Math.min(10, u.hp + promoHeal(u, medics));
       }
       u.mv = u.job ? 0 : fullMv(u); u.moved = 0;
     });
@@ -3359,6 +3494,8 @@ var Engine = (function () {
     addUnit: addUnit, removeUnit: removeUnit, step: step, findPath: findPath, followPath: followPath, odds: odds,
     atkStrength: atkStrength, defStrength: defStrength, defenderOf: defenderOf, moveCost: moveCost, enemyOn: enemyOn,
     atWar: atWar, declareWar: declareWar, makePeace: makePeace, militaryPower: militaryPower,
+    promoChoices: promoChoices, promoOK: promoOK, promote: promote, promoPending: promoPending, unitLevel: unitLevel, nextXp: nextXp, hasPromo: hasPromo,
+    unitDom: unitDom, ggNear: ggNear, ggNeed: ggNeed, canCitadel: canCitadel, gainXp: gainXp, atkStrength: atkStrength, defStrength: defStrength,
     mem: mem, opinionMods: opinionMods, grievances: grievances, grieve: grieve, justified: justified, persOf: persOf, temperament: temperament,
     agendaName: agendaName, agendaKnown: agendaKnown, agendaVal: agendaVal, condemned: condemned,
     ageKind: ageKind, isGoldenAge: isGoldenAge, ageThresh: ageThresh, ageName: ageName, dedSlots: dedSlots, setDedications: setDedications, moment: moment,

@@ -434,7 +434,7 @@
     if (r.combat) {
       Render.boom(x, y);
       Render.floatText(x, y, r.win ? 'Victory' : 'Defeat', r.win ? '#a8e88a' : '#ff8466');
-      if (r.promoted) setTimeout(function () { Render.floatText(r.from[0], r.from[1], 'Veteran ★', '#ffd34d'); }, 400);
+      if (r.promoted) setTimeout(function () { Render.floatText(r.win ? r.x : r.from[0], r.win ? r.y : r.from[1], 'Promotion ready \u2191', '#7ed36b'); }, 400);
       queue = queue.filter(function (e) { return e.type !== 'combat'; });
     } else if (r.moved) Render.animate(u, fx, fy);
     if (r.captured) toast('You took ' + r.captured + '!', 'good');
@@ -713,6 +713,33 @@
   $('bCities').onclick = openCities; $('bNations').onclick = openNations; $('bLog').onclick = openLog; $('bMenu').onclick = openMenu; $('bReports').onclick = function () { openReports('demo'); };
   $('endturn').onclick = endTurn;
 
+  /* ---------- experience and promotions ---------- */
+  function xpLine(u) {
+    if (U[u.type].type === 'ggeneral' || u.type === 'ggeneral') return '<p style="color:var(--gold)">Land units within ' + R.GG.auraR + ' tiles: +' + Math.round(R.GG.aura * 100) + '% attack and defence, +' + R.XP.gg + ' XP per fight.</p>';
+    if (!E.unitDom(u) || !E.isMil(u)) return '';
+    var nx = E.nextXp(u), lv = E.unitLevel(u), pr = (u.pr || []).map(function (p) { return R.PROMOS[p].name; });
+    var h = '<p style="font-size:13.5px">Level ' + lv + ' \u00b7 XP ' + (u.xp || 0) + (nx ? '/' + nx : '') + (pr.length ? ' \u00b7 <span style="color:var(--gold)">' + esc(pr.join(', ')) + '</span>' : '') + '</p>';
+    if (E.ggNear(u)) h += '<p style="font-size:13px;color:var(--gold)">Led by a Great General: +' + Math.round(R.GG.aura * 100) + '%</p>';
+    return h;
+  }
+  function promoModal(u) {
+    function render() {
+      var ch = E.promoChoices(u), n = E.promoPending(u);
+      var h = '<p style="font-size:15.5px;margin-top:0">' + esc(U[u.type].name) + ' has reached level ' + E.unitLevel(u) + '. Choose ' + (n > 1 ? n + ' promotions' : 'a promotion') + '; it also heals the unit a little. Promotions stay with the unit when it is upgraded.</p>';
+      h += '<div class="opts" style="grid-template-columns:repeat(auto-fill,minmax(240px,1fr))">' + ch.map(function (p) {
+        var P = R.PROMOS[p];
+        return '<div class="opt" data-pr="' + p + '" style="cursor:pointer"><span><b>' + esc(P.name) + '</b><small>' + esc(P.desc) + '</small>' + (P.req ? '<small style="color:var(--mute)">After ' + esc(P.req.map(function (r) { return R.PROMOS[r].name; }).join(' or ')) + '</small>' : '') + '</span></div>';
+      }).join('') + '</div>';
+      if ((u.pr || []).length) h += '<p style="font-size:13.5px;color:var(--mute)">Already has: ' + esc(u.pr.map(function (p) { return R.PROMOS[p].name; }).join(', ')) + '.</p>';
+      $('mbody').innerHTML = '<div class="scroll">' + h + '</div>';
+      $('mbody').querySelectorAll('[data-pr]').forEach(function (b) { b.onclick = function () {
+        var r = E.promote(u, b.dataset.pr); if (r.err) { toast(r.err, 'alert'); return; }
+        if (E.promoPending(u)) render(); else { closeModal(); renderPanel(); dirty = true; }
+      }; });
+    }
+    showModal('Promotion', ''); render();
+  }
+
   /* ---------- unit panel ---------- */
   function renderPanel() {
     var p = $('panel'), u = sel && E.unitById(sel.id) ? sel : null;
@@ -726,8 +753,9 @@
       if (ut.aircap) status += ' \u00b7 aircraft ' + E.cargoOf(u).filter(E.isAir).length + '/' + ut.aircap;
       if (ut.fuel) status += ' \u00b7 ' + (E.canRefuel(u) ? 'refuelled' : '<b style="color:' + (u.fl <= 1 ? '#ff8a70' : 'var(--gold)') + '">must land ' + (u.fl <= 1 ? 'this turn' : 'within ' + u.fl + ' turns') + '</b>');
       h += '<div class="ucard"><canvas id="ucv" width="128" height="128"></canvas><div><h3>' + esc(ut.name) + (u.vet ? ' <span style="color:#ffd34d">★</span>' : '') + '</h3>' +
-        '<p>Attack ' + ut.a + ' · Defence ' + ut.d + ' · Moves ' + ut.m + (ut.civ ? ' · <span style="color:var(--gold)">unique</span>' : '') + '</p><p>Health ' + u.hp + '/10 · ' + status + '</p></div></div>';
+        '<p>Attack ' + ut.a + ' · Defence ' + ut.d + ' · Moves ' + ut.m + (ut.civ ? ' · <span style="color:var(--gold)">unique</span>' : '') + '</p><p>Health ' + u.hp + '/10 · ' + status + '</p>' + xpLine(u) + '</div></div>';
       h += '<div class="acts">';
+      if (E.promoPending(u)) h += '<button class="btn primary" data-act="promote" title="This unit has earned a promotion">Promote \u2191</button>';
       if (ut.kind === 'settler') { var why = E.canFound(u); h += '<button class="btn primary" data-act="found"' + (why ? ' disabled title="' + esc(why) + '"' : '') + '>Found city<kbd>B</kbd></button>'; }
       if (ut.kind === 'worker') {
         if (u.auto) h += '<button class="btn primary" data-act="stopauto">Stop automating</button>';
@@ -827,6 +855,7 @@
       if (pr.err) toast(pr.err, 'alert'); else toast(pr.converted ? pc.name + ' now follows ' + pr.name + '!' : 'Your preaching moves the people of ' + pc.name + ' toward ' + pr.name + '.', 'good');
       if (!E.unitById(u.id)) sel = null; flushEvents(); renderTop(); afterAction(); return;
     }
+    if (a === 'promote') { promoModal(u); return; }
     if (a === 'gp:found') { foundModal(u); return; }
     if (a === 'gp:enhance') { enhanceModal(u); return; }
     if (a === 'gp:spread') {
@@ -1044,6 +1073,8 @@
       ages: ['Ages and era score', 'The game moves through ages. A new age begins when the world as a whole reaches a new era (or after ' + R.AGES.maxLen + ' turns at most, scaled to the game length). During an age every nation earns era score from historic moments: founding its first few cities each age, a first colony across the sea, wonders (+' + R.AGES.MOMENTS.wonder + '), natural wonders (+' + R.AGES.MOMENTS.nw + ', +' + (R.AGES.MOMENTS.nw + R.AGES.MOMENTS.nwFirst) + ' if first), meeting nations, destroying barbarian camps, Great People, pantheons and religions, entering a new era (+' + R.AGES.MOMENTS.eraFirst + ' if first in the world), new governments, conquests, city-state alliances, big cities and more. When the age ends, a score below the dark threshold brings a Dark Age; reaching the golden threshold brings a Golden Age, and climbing straight from a dark age to golden brings a Heroic Age. The thresholds rise every age, and further after each golden age. A Golden Age gives +1 content citizen in every city, +10% culture and protection from culture flips, plus the golden bonus of your dedication; a Heroic Age the same with three dedications. A Dark Age costs one content citizen in every city but the capital and makes defections likelier, but lets you pick a powerful Dark Age policy. Click the age next to the turn counter to see your score and choose dedications.'],
       agendas: ['Agendas and grievances', 'Every leader has a temperament (warlike, devout, scholarly and so on) that shapes what they build, research and fight for, and two agendas: a historical one everyone knows, and a hidden one revealed by an embassy or after ' + R.AGENDA_REVEAL + ' turns of contact. Agendas make a leader like or dislike you for what you do: a big army, many wonders, a different religion, cities settled close to theirs. Grievances are wrongs a nation remembers: declaring war (' + R.GRIEVANCE.war + '), capturing a city (' + R.GRIEVANCE.capture + ', a capital ' + R.GRIEVANCE.captureCapital + '), destroying one (' + R.GRIEVANCE.raze + '), breaking an alliance, spying, bullying their city-state ally, demanding tribute or preaching in their cities. Each grievance lowers their opinion of you by half its value, other nations who see it think less of you too, and grievances fade over time, faster in peace. If a nation holds ' + R.GRIEVANCE.justify + ' or more grievances against someone, its war on them is justified and costs it nothing in the eyes of the world. Talk to a leader to see exactly why they feel as they do.'],
       congress: ['World Congress', 'Founded when the first nation reaches the ' + R.ERAS[R.CONGRESS.era] + ' era, the World Congress meets every ' + R.CONGRESS.every + ' turns (scaled to the game length) to vote on two resolutions, such as a luxury ban, a trade embargo or condemnation of a nation, a world religion, arms control, patronage of the arts or a climate accord. Every nation has one delegate, plus one for each city-state it is the ally of and one in a golden or heroic age. A resolution passes with more votes for than against and stays in force until the next session. Leaders vote by their interests and their temperament, and favour proposals from nations they like.'],
+      promotions: ['Experience and promotions', 'Military units earn experience in battle: ' + R.XP.win + ' XP for winning an attack (' + (R.XP.win + R.XP.upset) + ' when the odds were against them) and ' + R.XP.defend + ' for surviving one. Barbarians teach nothing past ' + R.XP.barbCap + ' XP. At ' + R.PROMO_XP.slice(0, 5).join(', ') + '\u2026 XP a unit reaches a new level and can take a promotion (a green arrow over the unit). Promotions: ' + Object.keys(R.PROMOS).map(function (k) { var P = R.PROMOS[k]; return P.name + ' (' + P.desc.replace(/\.$/, '') + ')'; }).join('; ') + '. Units trained as veterans can take the others straight away.'],
+      generals: ['Great Generals', 'Every point of experience your units earn also counts towards a Great General; the first needs ' + R.GG.base + ' points and each later one ' + R.GG.growth + ' times more (Sun Tzu\u2019s Art of War adds half again). A Great General gives your land units within ' + R.GG.auraR + ' tiles +' + Math.round(R.GG.aura * 100) + '% attack and defence, and they earn +' + R.XP.gg + ' XP per fight. Keep it with your army but out of harm\u2019s way: it cannot fight. It can instead be spent to inspire the troops, found a Military Academy, or build a citadel on or beside your border: a fortress that claims the tiles around it and wounds adjacent enemies by ' + R.GG.citadelDmg + ' a turn.'],
       policies: ['Policy cards', 'Each government has slots for military, economic and civic policy cards: Despotism 1 military and 1 economic; Monarchy 2, 1 and 1; Republic 1, 2 and 1; Democracy 1, 2 and 2. Technologies unlock new cards, such as Drill Grounds (Bronze Working), Caravan Trade (Trade), Patronage (Writing) or the Five-Year Plan (Industrialization). Open the Government screen to slot them. Once adopted, cards can be rearranged only every ' + R.POLICY_EVERY + ' turns, except right after a change of government, when your new government chooses freely. Anarchy suspends all policies.'],
       events: ['Random events', 'Now and then something happens in one of your cities. Disasters: earthquakes (near hills and mountains) can bring down a building; rivers flood, losing stored food but leaving rich silt (+2 food for 15 turns); plague strikes big cities without an Aqueduct and Medicine; droughts, wildfires and great fires. Good fortune: gold rushes, bumper harvests, migrants, a scholar\u2019s breakthrough, festivals and comets. Sometimes you must choose: pay rebels or fight them, buy a merchant\u2019s luxury, take in refugees. The frequency is set in Advanced settings.'],
       natural: ['Natural wonders', 'Rare landmarks such as Mount Kilimanjaro, the Great Barrier Reef and Uluru (in their real places on the Earth map). A city working one gets extra food, shields or trade, and a city whose borders hold one gains culture every turn. Nothing can be built on them. The first nation to find each one earns gold; city-states sometimes ask you to find one.'],

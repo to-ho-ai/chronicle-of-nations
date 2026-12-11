@@ -56,6 +56,44 @@ var RULES = {
              radius: [2, 2, 3, 4, 5, 6], wonder: 3, palace: 2, flipChance: 0.04, legendaryCities: 3 },
   /* Great People: culture and wonders earn Great People points; each new Great Person costs more. */
   GREAT: { base: 120, growth: 1.45 },
+  /* Experience and promotions. Units earn experience (XP) in battle: a win in attack brings `win` (+`upset` more when
+     the odds were against them), surviving an attack brings `defend`. Barbarians teach nothing past `barbCap` XP.
+     Every threshold in PROMO_XP is a new level, and each level is one promotion to choose. */
+  PROMO_XP: [5, 12, 21, 32, 45, 60, 77, 96, 118, 142],
+  XP: { win: 2, upset: 2, defend: 2, barbCap: 10, gg: 1 },
+  /* Great Generals are born from battle: each XP your units earn adds a point; the first needs `base` points, each
+     later one `growth` times more. A Great General gives land units within `auraR` tiles +`aura` attack and defence,
+     and those units earn `gg` extra XP per fight. A citadel deals `citadelDmg` damage to adjacent enemies every turn. */
+  GG: { base: 25, growth: 1.6, aura: 0.15, auraR: 2, citadelDmg: 2, sunTzu: 0.5 },
+  /* dom: land (foot, horse, siege, tank), sea, air or all; kinds limits to some unit kinds; req: any of these first.
+     atk/def: always; open: attacking a tile of open ground; rough: fighting in or into rough ground; city: attacking
+     a city; garrison: defending a city; vsMounted: against mounted units and tanks; vsLand: ships attacking land;
+     vsAir: against aircraft; heal, medic, march, blitz, moves: see desc. */
+  PROMOS: {
+    veteran:   { name: 'Veteran', dom: 'all', desc: '+50% attack and defence, the same as veteran training.', vetPick: 1 },
+    combat1:   { name: 'Combat I', dom: 'all', atk: 0.1, def: 0.1, desc: '+10% attack and defence.' },
+    combat2:   { name: 'Combat II', dom: 'all', atk: 0.1, def: 0.1, req: ['combat1'], desc: '+10% more attack and defence.' },
+    combat3:   { name: 'Combat III', dom: 'all', atk: 0.15, def: 0.15, req: ['combat2'], desc: '+15% more attack and defence.' },
+    shock1:    { name: 'Shock I', dom: 'land', kinds: ['foot', 'horse', 'tank'], open: 0.2, desc: '+20% attack against units on open ground.' },
+    shock2:    { name: 'Shock II', dom: 'land', kinds: ['foot', 'horse', 'tank'], open: 0.2, req: ['shock1'], desc: '+20% more attack against units on open ground.' },
+    drill1:    { name: 'Drill I', dom: 'land', kinds: ['foot', 'horse', 'tank'], rough: 0.2, desc: '+20% attack and defence in rough ground (forest, jungle, hills, mountains, swamp).' },
+    drill2:    { name: 'Drill II', dom: 'land', kinds: ['foot', 'horse', 'tank'], rough: 0.2, req: ['drill1'], desc: '+20% more in rough ground.' },
+    raider1:   { name: 'City Raider I', dom: 'land', kinds: ['foot', 'siege', 'tank'], city: 0.25, desc: '+25% attack against cities.' },
+    raider2:   { name: 'City Raider II', dom: 'land', kinds: ['foot', 'siege', 'tank'], city: 0.25, req: ['raider1'], desc: '+25% more attack against cities.' },
+    garrison1: { name: 'Garrison I', dom: 'land', kinds: ['foot', 'tank'], garrison: 0.25, desc: '+25% defence in a city.' },
+    garrison2: { name: 'Garrison II', dom: 'land', kinds: ['foot', 'tank'], garrison: 0.25, req: ['garrison1'], desc: '+25% more defence in a city.' },
+    ambush:    { name: 'Ambush', dom: 'land', kinds: ['foot', 'horse', 'tank'], vsMounted: 0.5, req: ['combat1', 'drill1'], desc: '+50% against mounted units and tanks.' },
+    medic:     { name: 'Medic', dom: 'land', kinds: ['foot', 'horse', 'tank'], medic: 1, req: ['combat1', 'drill1', 'garrison1'], desc: 'Units on this tile and next to it heal 1 more each turn.' },
+    march:     { name: 'March', dom: 'land', kinds: ['foot', 'horse', 'tank'], march: 1, req: ['medic'], desc: 'Heals every turn, even after moving or fighting.' },
+    blitz:     { name: 'Blitz', dom: 'land', kinds: ['horse', 'tank'], blitz: 1, req: ['shock2'], desc: 'The first attack each turn costs only a third of a move, so it can attack again.' },
+    mobility:  { name: 'Mobility', dom: 'land', kinds: ['horse', 'tank', 'siege'], moves: 1, req: ['combat2', 'shock2', 'drill2', 'raider2'], desc: '+1 move.' },
+    amphibious:{ name: 'Amphibious', dom: 'land', kinds: ['foot'], amph: 1, req: ['combat1'], desc: 'Can attack straight from a ship.' },
+    gunnery:   { name: 'Coastal Raider', dom: 'sea', vsLand: 0.4, desc: '+40% attack against units on land and coastal cities.' },
+    navigator: { name: 'Navigator', dom: 'sea', moves: 1, req: ['combat1', 'gunnery'], desc: '+1 move.' },
+    damagectl: { name: 'Damage Control', dom: 'sea', heal: 2, req: ['combat1'], desc: 'Heals 2 a turn at sea.' },
+    ace:       { name: 'Air Ace', dom: 'air', vsAir: 0.3, desc: '+30% against aircraft.' },
+    bombard:   { name: 'Siege Bombing', dom: 'air', city: 0.25, req: ['combat1'], desc: '+25% attack against cities.' }
+  },
   GOLDEN_TURNS: 8,
   UN: { every: 10, need: 0.66 },
   /* Barbarians. Land raiders come from visible camps: each camp keeps a defender and sends out raiders every so often
