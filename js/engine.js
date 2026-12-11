@@ -117,7 +117,7 @@ var Engine = (function () {
     if (F.templeFaith && hasB(c, 'temple')) f += F.templeFaith;
     if ((S.rels || []).some(function (r) { return r.holy === c.id; })) f += RL.holyFaith;
     var nwf = 0; (S.nws || []).forEach(function (w) { if (tile(w.x, w.y).own === c.id) nwf += RL.nwFaith + (F.nwFaith || 0); }); f += nwf;
-    f += (F.cityFaith || 0) + nwCityPow(c, 'faith') + nwNear(c, 'faith') + gvrF(c, 'faith');
+    f += (F.cityFaith || 0) + nwCityPow(c, 'faith') + nwNear(c, 'faith') + gvrF(c, 'faith') + (c.d ? districtYield(c).faith : 0);
     if (c.rel != null && wcActive('worldrel').some(function (r) { return r.target === c.rel; })) f += 1;
     if (F.peakFaith && DIR8.some(function (d) { var X = c.x + d[0], Y = c.y + d[1]; return inb(X, Y) && tile(X, Y).t === 'mountains'; })) f += F.peakFaith;
     return f;
@@ -418,6 +418,84 @@ var Engine = (function () {
         v.hp = Math.max(1, v.hp - R.GG.citadelDmg);
       });
     });
+  }
+
+  /* ---------- districts ----------
+     A district stands on one of its city's tiles: tile.dk = district key, tile.dc = city id; c.d = { key: tile index }. */
+  var DST = R.DISTRICTS, DR = R.DISTRICT_RULES;
+  function districtSlots(c) { return 1 + Math.floor((c.size - 1) / DR.per); }
+  function districtCount(c) { return Object.keys(c.d || {}).length; }
+  function districtSiteOK(c, k, x, y) {
+    if (!inb(x, y) || (x === c.x && y === c.y)) return false;
+    var t = tile(x, y);
+    if (t.own !== c.id || t.dk || t.nw || t.camp || cityAt(x, y)) return false;
+    if (dist(x, y, c.x, c.y) > 2) return false;
+    if (DST[k].water) {
+      if (!T[t.t].water) return false;
+      return DIR8.some(function (d) { var X = x + d[0], Y = y + d[1]; return inb(X, Y) && !isWater(X, Y); });
+    }
+    return !T[t.t].water && t.t !== 'mountains' && t.t !== 'glacier';
+  }
+  function districtSites(c, k) {
+    var out = [];
+    RAD.forEach(function (d) { var x = c.x + d[0], y = c.y + d[1]; if (districtSiteOK(c, k, x, y)) out.push([x, y]); });
+    return out;
+  }
+  /* the adjacency bonus district k would get at (x, y) for city c: { v, parts: [[label, amount]] } */
+  function districtAdj(c, k, x, y) {
+    var A = DST[k].adj || {}, parts = {}, v = 0;
+    function add(lbl, n) { if (!n) return; parts[lbl] = (parts[lbl] || 0) + n; v += n; }
+    var t0 = tile(x, y);
+    if (A.river && t0.river) add('river', A.river);
+    var riverDone = !!t0.river;
+    DIR8.forEach(function (d) {
+      var X = x + d[0], Y = y + d[1]; if (!inb(X, Y)) return;
+      var t = tile(X, Y);
+      if (A[t.t]) add(T[t.t].name ? T[t.t].name.toLowerCase() : t.t, A[t.t]);
+      if (A.river && t.river && !riverDone) { add('river', A.river); riverDone = true; }
+      if (A.mine && t.mine) add('mines', A.mine);
+      if (A.nw && t.nw) add('natural wonder', A.nw);
+      if (A.district && t.dk) add('districts', A.district);
+      if (A.port && t.dk === 'port') add('port', A.port);
+      if (A.seaRes && T[t.t].water && t.sp) add('sea resources', A.seaRes);
+      if (X === c.x && Y === c.y) {
+        if (A.center) add('city centre', A.center);
+        if (A.wonder) { var w = 0; for (var b in c.b) if (B[b] && B[b].wonder) w++; add('wonders', A.wonder * w); }
+      }
+    });
+    return { v: v, parts: Object.keys(parts).map(function (p) { return [p, parts[p]]; }) };
+  }
+  function districtValue(c, k, x, y) { return DST[k].y ? DR.base + Math.floor(districtAdj(c, k, x, y).v) : 0; }
+  function bestDistrictSite(c, k) {
+    var best = null, bv = -1;
+    districtSites(c, k).forEach(function (p) {
+      var v = districtAdj(c, k, p[0], p[1]).v - tileWorth(p[0], p[1], c) * 0.35;
+      if (v > bv) { bv = v; best = p; }
+    });
+    return best;
+  }
+  function tileWorth(x, y, c) { var yy = tileYield(x, y, c); return yy.f * 1.5 + yy.p * 1.2 + yy.t; }
+  function placeDistrict(c, k, x, y) {
+    var t = tile(x, y);
+    t.dk = k; t.dc = c.id; t.farm = 0; t.mine = 0;
+    c.d = c.d || {}; c.d[k] = idx(x, y); c.dplan = null;
+    assign(c);
+  }
+  /* the yields of all of a city's districts: { sci, gold, prod, faith, cul } */
+  function districtYield(c) {
+    var o = { sci: 0, gold: 0, prod: 0, faith: 0, cul: 0 };
+    if (!c.d) return o;
+    for (var k in c.d) {
+      var i = c.d[k], y = DST[k].y; if (!y) continue;
+      o[y] += districtValue(c, k, i % S.w, (i / S.w) | 0);
+    }
+    return o;
+  }
+  function hasDistrict(c, k) { return !!(c.d && c.d[k] != null); }
+  function clearDistricts(c) {
+    if (!c.d) return;
+    for (var k in c.d) { var t = S.tiles[c.d[k]]; if (t && t.dc === c.id) { t.dk = null; t.dc = null; } }
+    c.d = {};
   }
 
   /* ---------- governors ----------
@@ -1494,7 +1572,7 @@ var Engine = (function () {
       var x = c.x + dx, y = c.y + dy;
       if (!inb(x, y)) continue;
       var t = tile(x, y);
-      if (t.own !== c.id || enemyOn(c.civ, x, y)) continue;
+      if (t.own !== c.id || t.dk || enemyOn(c.civ, x, y)) continue;
       cand.push(idx(x, y));
     }
     var food = tileYield(c.x, c.y, c).f - c.size * 2 + bSum(c, 'food');
@@ -1532,8 +1610,9 @@ var Engine = (function () {
     if (relB(c, 'feed')) f += 2;
     if (relB(c, 'guruship')) p += 2;
     if (c.drought > S.turn) f -= 2;
-    var gf = gvrFx(c);
+    var gf = gvrFx(c), dy = c.d ? districtYield(c) : null;
     if (gf) { f += gf.food || 0; p += gf.prod || 0; if (gf.routeT) t += gf.routeT * (c.routes || []).length; }
+    if (dy) p += dy.prod;
     f = Math.floor(f * (1 + bSum(c, 'foodPct') + (gf ? gf.foodPct || 0 : 0)));
     if (hasWonder(c.civ, 'eiffel')) t += 2;
     var pm = 1 + bSum(c, 'pm') + (f0.prodMul || 0) + (hasWonder(c.civ, 'hoover') ? 0.25 : 0);
@@ -1545,6 +1624,7 @@ var Engine = (function () {
     var gv = govOf(cv), sciPct = Math.min(cv.sci, gv.rate), luxPct = Math.min(cv.lux || 0, gv.rate, 100 - sciPct);
     if (cv.gov === 'anarchy') { sciPct = 0; luxPct = 100; }
     var sci = Math.round(t * sciPct / 100), lux = Math.round(t * luxPct / 100), gold = Math.max(0, t - sci - lux);
+    if (dy) { sci += dy.sci; gold += dy.gold; }
     lux += specialists * 2;
     var sm = 1 + bSum(c, 'sm') + (f0.sciMul || 0) + (hasWonder(c.civ, 'internet') ? 0.25 : 0) + (S.nws && S.nws.length ? nwCityPow(c, 'sciPct') : 0);
     if (gf) sm += gf.sciPct || 0;
@@ -1696,6 +1776,7 @@ var Engine = (function () {
     cs[0].b.palace = 1;
   }
   function destroyCity(c) {
+    clearDistricts(c);
     S.cities.forEach(function (k) { if (k.routes) k.routes = k.routes.filter(function (id) { return id !== c.id; }); });
     S.tiles.forEach(function (t) { if (t.own === c.id) t.own = -1; });
     S.cities.splice(S.cities.indexOf(c), 1);
@@ -1753,6 +1834,7 @@ var Engine = (function () {
     if (id === 'wealth') return 0;
     var it = U[id] || B[id], c = it.cost;
     if (city && U[id] && (U[id].kind === 'settler' || U[id].kind === 'worker')) c *= 1 - gvrF(city, 'civCost');
+    if (B[id] && B[id].district) c += DR.eraCost * eraOf(civ(cid));
     if (cid == null || !S.civs[cid]) return c;
     var f = fx(cid);
     if (U[id]) {
@@ -1785,6 +1867,7 @@ var Engine = (function () {
       return S.wonders.apollo != null && !sp.launched && (sp[b.space] || 0) < lim[b.space] && !(S.vic && S.vic.space === false);
     }
     if (hasB(c, id)) return false;
+    if (b.district && (districtCount(c) >= districtSlots(c) || !districtSites(c, b.district).length)) return false;
     if (b.req && !hasB(c, b.req)) return false;
     if (b.coastal && !coastal(c)) return false;
     if (b.wonder && S.wonders[id] != null) return false;
@@ -1833,6 +1916,7 @@ var Engine = (function () {
         var fv = fx(c.civ); if ((cat === 'land' && fv.landVet) || (cat === 'sea' && fv.shipVet)) u.vet = 1;
         if (cat === 'land' && relB(c, 'holywar')) u.vet = 1;
         if (gvrF(c, 'startXp') && isMil(u)) u.xp = Math.max(u.xp || 0, R.PROMO_XP[0]);
+        if (hasDistrict(c, 'encampment') && isMil(u)) u.xp = (u.xp || 0) + DST.encampment.xp;
         if (cat === 'land' && S.nws && S.nws.length && nwOfCity(c).some(function (N) { return (N.pow || {}).vet; })) u.vet = 1;
       }
       if (cv.human && c.rally && (c.rally[0] !== c.x || c.rally[1] !== c.y) && ut.kind !== 'ship' && ut.kind !== 'air') { u.path = findPath(u, c.rally[0], c.rally[1]); }
@@ -1847,6 +1931,10 @@ var Engine = (function () {
         cv.ship = cv.ship || { s: 0, c: 0, m: 0 }; cv.ship[b.space]++;
         emit({ type: 'space', civ: c.civ, text: c.name + ' finished a ' + b.name + ' for the ' + cv.name + ' spaceship (' + cv.ship.s + ' structurals, ' + cv.ship.c + ' components, ' + cv.ship.m + ' modules).', x: c.x, y: c.y, city: c.id, quiet: !cv.human });
       } else c.b[c.build] = 1;
+      if (b.district) {
+        var dp = c.dplan && districtSiteOK(c, b.district, c.dplan[0], c.dplan[1]) ? c.dplan : bestDistrictSite(c, b.district);
+        if (dp) placeDistrict(c, b.district, dp[0], dp[1]); else delete c.b[c.build];
+      }
       if (b.wonder) {
         S.wonders[c.build] = c.id;
         emit({ type: 'wonder', civ: c.civ, w: c.build, text: 'The ' + cv.name + ' completed the ' + b.name + ' in ' + c.name + '.', x: c.x, y: c.y, city: c.id });
@@ -2046,7 +2134,7 @@ var Engine = (function () {
     if (ut.anti && att && U[att.type].mounted) d *= 2;
     if (ut.antiAir && ak === 'air') d *= ut.antiAir;
     d *= 1 + promoMod(v, att, v.x, v.y, false);
-    var dc = cityAt(v.x, v.y); if (dc && dc.civ === v.civ) d *= 1 + gvrF(dc, 'cityDef');
+    var dc = cityAt(v.x, v.y); if (dc && dc.civ === v.civ) d *= 1 + gvrF(dc, 'cityDef') + (hasDistrict(dc, 'encampment') ? DST.encampment.def : 0);
     if (S.diff === 'easy' && civ(v.civ).human) d *= 1.15;
     return d;
   }
@@ -3249,7 +3337,7 @@ var Engine = (function () {
   /* ---------- culture, borders, Great People, celebrations ---------- */
   function cultureYield(c) {
     var F = fx(c.civ), v = bSum(c, 'cult') + (c.b.palace ? R.CULTURE.palace : 0) + (F.cityCul || 0) + nwCulture(c) + (relB(c, 'choral') ? 2 : 0);
-    v += gvrF(c, 'cul');
+    v += gvrF(c, 'cul') + (c.d ? districtYield(c).cul : 0);
     if (F.heritage) { v += nwCulture(c); for (var wk in c.b) if (B[wk] && B[wk].wonder) v += B[wk].cult || 0; }
     if (civ(c.civ).golden > 0) v = Math.round(v * 1.5);
     if (F.cultureMul) v = Math.max(0, Math.round(v * (1 + F.cultureMul)));
@@ -3608,6 +3696,8 @@ var Engine = (function () {
     addUnit: addUnit, removeUnit: removeUnit, step: step, findPath: findPath, followPath: followPath, odds: odds,
     atkStrength: atkStrength, defStrength: defStrength, defenderOf: defenderOf, moveCost: moveCost, enemyOn: enemyOn,
     atWar: atWar, declareWar: declareWar, makePeace: makePeace, militaryPower: militaryPower,
+    districtSlots: districtSlots, districtCount: districtCount, districtSites: districtSites, districtSiteOK: districtSiteOK, districtAdj: districtAdj,
+    districtValue: districtValue, bestDistrictSite: bestDistrictSite, districtYield: districtYield, hasDistrict: hasDistrict,
     loyalty: loyalty, gvrOf: gvrOf, gvrAt: gvrAt, gvrFx: gvrFx, appointGov: appointGov, promoteGov: promoteGov,
     promoChoices: promoChoices, promoOK: promoOK, promote: promote, promoPending: promoPending, unitLevel: unitLevel, nextXp: nextXp, hasPromo: hasPromo,
     unitDom: unitDom, ggNear: ggNear, ggNeed: ggNeed, canCitadel: canCitadel, gainXp: gainXp, atkStrength: atkStrength, defStrength: defStrength,

@@ -162,6 +162,8 @@ var AI = (function () {
     if (c.size >= 8 && Engine.coastal(c)) order.push('offshore');
     if (war) order.push('barracks');
     order = order.map(function (id) { return Engine.ownB(c.civ, id); });
+    var dpick = chooseDistrict(c, cv, war);
+    if (dpick && (dpick[1] >= 4 || Math.random() < 0.3)) return dpick[0];
     for (var i = 0; i < order.length; i++) if (Engine.canBuild(c, order[i])) {
       var b = B[order[i]];
       if (b.up >= 2 && cv.lastNet < 2 && cv.gold < 60) continue;
@@ -172,6 +174,22 @@ var AI = (function () {
     if (here.length < 2 && c.size >= 6) return bestUnit(c, 'def');
     if (cv.gold > 250 && mil < ncity * 3) return bestUnit(c, mil % 2 ? 'atk' : 'def');
     return 'wealth';
+  }
+
+  /* the district worth most to this city, weighed by the leader's personality: [item, value] or null */
+  var DIST_FLAVOR = { campus: 'science', holy: 'faith', commercial: 'trade', port: 'navy', industrial: 'wonder', theater: 'wonder', encampment: 'war' };
+  function chooseDistrict(c, cv, war) {
+    var best = null, bv = 0;
+    Object.keys(R.DISTRICTS).forEach(function (k) {
+      if (!Engine.canBuild(c, 'd_' + k)) return;
+      var site = Engine.bestDistrictSite(c, k); if (!site) return;
+      var v = R.DISTRICTS[k].y ? Engine.districtValue(c, k, site[0], site[1]) : (war ? 3 : 1);
+      if (k === 'holy' && cv.rel == null && !cv.pantheon) v += 1;
+      if (k === 'theater' && Engine.citiesOf(cv.id).length > 2) v += 0.5;
+      v *= 0.6 + fl(cv, DIST_FLAVOR[k]) / 12;
+      if (v > bv) { bv = v; best = 'd_' + k; }
+    });
+    return best && bv >= 1.4 ? [best, bv] : null;
   }
 
   function chooseTech(cv) {

@@ -8,7 +8,7 @@
   var view = { cx: 0, cy: 0, z: 1.1, W: 0, H: 0, dpr: 1 }, camT = null;
   var me = 0, started = false, sel = null, hover = null, info = null, vis = null;
   var dirty = true, miniDirty = true, lastDraw = 0, inputLock = false, gotoMode = false;
-  var group = false, rallyFor = null;
+  var group = false, rallyFor = null, distPick = null;
   var skipped = {}, pathPrev = null, pathAttack = false, pendingTap = null, nextTimer = 0;
   var queue = [], modalQueue = [], modalOpen = false, modalOnClose = null, overShown = false;
   var SAVE = 'chronicle-of-nations-save-v1';
@@ -53,7 +53,7 @@
   function drawState() {
     if (sel) Render.waitSince = waitPulse;
     return { me: started ? me : -1, explored: started ? myCiv().explored : null, vis: started ? vis : null, sel: sel, hover: hover,
-             path: pathPrev, pathAttack: pathAttack, showBuild: started, turnsFor: turnsFor, unrest: started ? unrest : null };
+             path: pathPrev, pathAttack: pathAttack, showBuild: started, turnsFor: turnsFor, unrest: started ? unrest : null, sites: distPick };
   }
   function frame(now) {
     if (camT) {
@@ -587,6 +587,12 @@
   function click(t, touch, ev) {
     var x = t[0], y = t[1];
     if (!E.inb(x, y)) return;
+    if (distPick) {
+      var dc0 = E.cityById(distPick.c), dk0 = distPick.k; distPick = null; hideTip(); dirty = true;
+      if (dc0 && E.districtSiteOK(dc0, dk0, x, y)) { dc0.dplan = [x, y]; toast('The ' + R.DISTRICTS[dk0].name + ' of ' + dc0.name + ' will stand here.', 'good', { x: x, y: y }); openCity(dc0); }
+      else { toast('Not a site for the ' + R.DISTRICTS[dk0].name + '. Choose one of the marked tiles.', 'alert'); if (dc0) openCity(dc0); }
+      return;
+    }
     if (rallyFor) {
       var rc = E.cityById(rallyFor); rallyFor = null; hideTip();
       if (rc && !E.isWater(x, y)) { rc.rally = [x, y]; toast('New units from ' + rc.name + ' will march to the rally point.', 'good', { x: x, y: y }); }
@@ -717,6 +723,32 @@
   $('bReligion').onclick = function () { openReligion(); }; $('faithbox').onclick = function () { openReligion(); };
   $('bCities').onclick = openCities; $('bNations').onclick = openNations; $('bLog').onclick = openLog; $('bMenu').onclick = openMenu; $('bReports').onclick = function () { openReports('demo'); };
   $('endturn').onclick = endTurn;
+
+  /* ---------- districts ---------- */
+  var DYN = { sci: ['science', 'y-s'], gold: ['gold', 'y-t'], prod: ['shields', 'y-p'], faith: ['faith', ''], cul: ['culture', ''] };
+  function districtRows(c) {
+    var D = R.DISTRICTS, have = Object.keys(c.d || {}), h = '<div class="lbl">Districts \u00b7 ' + have.length + ' of ' + E.districtSlots(c) + '</div>';
+    if (have.length) h += '<div style="font-size:14px;line-height:1.6">' + have.map(function (k) {
+      var i = c.d[k], x = i % E.S.w, y = (i / E.S.w) | 0, v = E.districtValue(c, k, x, y), a = E.districtAdj(c, k, x, y);
+      return '<div><span style="color:' + D[k].color + '">' + D[k].glyph + '</span> <b>' + esc(D[k].name) + '</b> ' + (D[k].y ? '<span class="' + DYN[D[k].y][1] + '">+' + v + ' ' + DYN[D[k].y][0] + '</span>' : '<span style="color:var(--mute)">' + esc(D[k].desc) + '</span>') +
+        (a.parts.length ? ' <span style="color:var(--mute);font-size:12.5px">(' + a.parts.map(function (p) { return esc(p[0]) + ' +' + p[1]; }).join(', ') + ')</span>' : '') + '</div>';
+    }).join('') + '</div>';
+    else h += '<div style="font-size:13.5px;color:var(--mute)">None yet. Districts appear in the build list; each stands on one of the city\u2019s tiles and earns more from what is next to it. A new slot opens every ' + R.DISTRICT_RULES.per + ' citizens.</div>';
+    var bk = B[c.build] && B[c.build].district;
+    if (bk) {
+      var plan = c.dplan && E.districtSiteOK(c, bk, c.dplan[0], c.dplan[1]) ? c.dplan : E.bestDistrictSite(c, bk);
+      var pv = plan ? E.districtValue(c, bk, plan[0], plan[1]) : 0;
+      h += '<div class="row" style="margin-top:6px;font-size:14px"><span>Site for the ' + esc(D[bk].name) + ': ' + (plan ? (c.dplan ? 'chosen' : 'best found') + (D[bk].y ? ', <b class="' + DYN[D[bk].y][1] + '">+' + pv + ' ' + DYN[D[bk].y][0] + '</b>' : '') : 'none') + '</span><button class="btn" id="cSite" style="min-height:32px">Choose site</button></div>';
+    }
+    return h;
+  }
+  function startDistrictPick(c, k) {
+    var list = E.districtSites(c, k).map(function (p) { return [p[0], p[1], E.districtValue(c, k, p[0], p[1])]; });
+    if (!list.length) { toast('No free site for this district.', 'alert'); return; }
+    distPick = { c: c.id, k: k, list: list, best: E.bestDistrictSite(c, k) || list[0] };
+    closeModal(); centerOn(c.x, c.y); dirty = true;
+    toast('Choose a site for the ' + R.DISTRICTS[k].name + ' of ' + c.name + '. The numbers show what each site would yield; the gold one is the best.', 'good');
+  }
 
   /* ---------- advisors and the tutorial ---------- */
   var advIdx = 0, advHidden = false;
@@ -1183,6 +1215,7 @@
       combat: ['Combat', 'Battles are fought in rounds until one unit is destroyed. Attack meets defence, which grows on hills (+50%), forest and jungle (+25%), mountains (+100%), rivers (+25%), when fortified or in a city (+50%), in a Fortress (×2) and behind walls (×2 or more). Veterans fight 50% harder. Hover over a target to see your odds.'],
       resources: ['Resources', 'Food resources simply make a tile richer. Strategic resources (Horses, Iron, Saltpeter, Coal, Oil, Aluminium, Uranium) are needed to build certain units and buildings, and most only appear once you know the right technology. Luxuries (Gold, Gems, Silk, Spices, Wine, Furs) each make one citizen content in every city. A resource is yours once it lies inside your borders with a road, mine or farm on it, or under a city. Nations can share resources for ' + R.RES_TRADE_TURNS + ' turns at a time.'],
       culture: ['Culture and borders', 'Buildings and wonders give culture every turn. Each culture level (' + R.CULTURE.names.join(', ') + ') pushes the city’s borders further out. Culture also earns Great People.'],
+      districts: ['Districts', 'A city builds districts from its build list and places each on one of its own tiles within 2 of the centre (not on mountains; the Port goes on the coast). The tile is no longer farmed; instead the district yields ' + R.DISTRICT_RULES.base + ' plus its adjacency bonus, rounded down. ' + Object.keys(R.DISTRICTS).map(function (k) { var D = R.DISTRICTS[k]; return D.name + ' (' + E.TECH[D.tech].name + '): ' + D.desc; }).join(' ') + ' A city has room for one district, and one more for every ' + R.DISTRICT_RULES.per + ' citizens beyond the first. Choose the site in the city screen, or leave it to the city to pick the best.'],
       loyalty: ['Loyalty', 'Every city has a loyalty of 0 to 100. Each turn the citizens of every city within ' + R.LOYALTY.range + ' tiles pull it towards their nation, more strongly the closer and bigger they are (a city\u2019s own citizens count double). A golden age makes your pull half as strong again; a dark age halves it. Loyalty also rises with the capital (+' + R.LOYALTY.capital + '), a governor (+' + R.LOYALTY.governor + '), a garrison (+' + R.LOYALTY.garrison + '), happy citizens and your own faith, and falls with civil disorder (' + R.LOYALTY.disorder + '). A captured city starts at ' + R.LOYALTY.captured + '. At 0 the city rebels and joins the nation pulling hardest on it; if no nation is near, rebels rise against you. Capitals never rebel. Hover over the loyalty in a city to see why it is moving.'],
       governors: ['Governors', 'Seven governors can be appointed to your cities: the Steward (growth), Treasurer (wealth), Marshal (defence), Scholar (learning), Cleric (faith), Architect (production) and Envoy (loyalty). You earn titles from ' + R.GOV_TITLE_TECHS.length + ' technologies and every golden age; each title appoints a governor or buys one of its three promotions. A governor takes ' + R.GOV_ESTABLISH + ' turns to settle into a city, then gives its bonuses and +' + R.LOYALTY.governor + ' loyalty a turn there. Moving it starts the settling over. Open Cities \u2192 Governors.'],
       great: ['Great People', 'Culture and wonders earn Great People points. When enough are gathered a Great Person is born in your most cultured city: a Scientist, Artist, Merchant, Engineer or General, depending on what that city is good at. Each can use a special power once, or start a celebration.'],
@@ -1416,6 +1449,7 @@
       c.queue = (c.queue || []).filter(function (q) { return E.canBuild(c, q) || U[q]; });
       h += '<div class="lbl">Queue</div><div class="tags">' + (c.queue.length ? c.queue.map(function (q, qi) { return '<button class="chip" data-unq="' + qi + '" title="Remove">' + (qi + 1) + '. ' + esc(E.itemName(q)) + ' \u00d7</button>'; }).join('') : '<span style="color:var(--mute);font-size:13.5px">Empty. Use + on an item to queue it after the current build.</span>') + '</div>';
       h += '<div class="row" style="margin-top:8px;font-size:14px"><span>Rally point: ' + (c.rally ? '<b>set</b>' : 'none') + '</span><span style="display:flex;gap:6px"><button class="btn" id="cRally" style="min-height:32px">' + (c.rally ? 'Move' : 'Set') + ' rally point</button>' + (c.rally ? '<button class="btn" id="cRallyX" style="min-height:32px">Clear</button>' : '') + '</span></div>';
+      h += districtRows(c);
       var routes = (c.routes || []).map(function (id) { var o = E.cityById(id); return o ? esc(o.name) + ' (+' + E.routeValue(c, o) + ')' : null; }).filter(Boolean);
       var lvC = E.cultureLevel(c), nextC = R.CULTURE.levels[lvC + 1];
       h += '<div class="row" style="margin-top:6px;font-size:14px"><span>Culture</span><span class="num" style="color:#e0a0d8">' + R.CULTURE.names[lvC] + ' \u00b7 ' + (c.cul || 0) + (nextC ? ' / ' + nextC : '') + ' (+' + E.cultureYield(c) + ' a turn) \u00b7 border ' + E.borderR(c) + ' tiles</span></div>';
@@ -1466,6 +1500,7 @@
       if ($('cbuy')) $('cbuy').onclick = function () { if (E.buy(c)) { renderTop(); render(); } };
       if ($('cMiss')) $('cMiss').onclick = function () { var mr = E.buyMissionary(c); if (mr.err) toast(mr.err, 'alert'); else toast('A missionary sets out from ' + c.name + '.', 'good'); renderTop(); render(); dirty = true; };
       if ($('cGov')) $('cGov').onclick = function () { closeModal(); openGovernors(c); };
+      if ($('cSite')) $('cSite').onclick = function () { startDistrictPick(c, B[c.build].district); };
       if ($('cFbuy')) $('cFbuy').onclick = function () { var fr = E.buyWithFaith(c); if (fr.err) toast(fr.err, 'alert'); renderTop(); render(); };
       if ($('cprev')) { $('cprev').onclick = function () { c = cs[(i - 1 + cs.length) % cs.length]; render(); }; $('cnext').onclick = function () { c = cs[(i + 1) % cs.length]; render(); }; }
     }
@@ -2061,6 +2096,7 @@
       '<p style="margin:0 0 8px"><b>Governments</b> (V): Despotism cuts tiles producing more than 2; Monarchy removes that and keeps strong martial law; Republic and Democracy add +1 trade on tiles with trade but make citizens unhappy for every military unit outside your borders. Changing government costs ' + R.REVOLUTION_TURNS + ' turns of anarchy.</p>' +
       '<p style="margin:0 0 8px"><b>Diplomacy:</b> in Nations, Talk to a leader to trade technologies and gold, give gifts, form or end alliances and demand tribute. Attitude reflects how they feel about you. <b>Caravans</b> (Trade) open a lasting trade route between cities at least ' + R.TRADE.minDist + ' tiles apart (more for foreign or overseas cities) or add their shields to a wonder. <b>Tribal villages</b> may give gold, technology, units or maps, or hide barbarians. <b>Barbarians</b> raid from camps on land, and by sea, and sack cities they reach. March a military unit into a camp (after defeating its guard) to destroy it for gold.</p>' +
       '<p style="margin:0 0 8px"><b>Ages:</b> historic moments (wonders, discoveries, firsts, great people, conquests) earn era score. When the world enters a new era, a high score brings a <b>Golden Age</b> and a low one a <b>Dark Age</b>. Click the age beside the turn counter to see your score and pick a dedication.</p>' +
+      '<p style="margin:0 0 8px"><b>Districts:</b> Campus, Holy Site, Commercial Hub, Port, Industrial Zone, Theater Square and Encampment are built like buildings but stand on a tile of the city. What lies next to them decides what they yield: mountains for a Campus, rivers for a Commercial Hub, mines for an Industrial Zone. Use Choose site in the city screen.</p>' +
       '<p style="margin:0 0 8px"><b>Advisors:</b> the card beside the minimap shows your advisors\u2019 most urgent advice; Show me takes you there, All lists everything. Turn it, or the tutorial, on and off under Menu \u2192 Advisors and tutorial.</p>' +
       '<p style="margin:0 0 8px"><b>Loyalty and governors:</b> big foreign cities nearby pull your border cities away; a city at 0 loyalty rebels. Garrisons, happiness and <b>governors</b> (Cities \u2192 Governors) keep them loyal. Units earn <b>experience</b> and promotions in battle (a green arrow over the unit), and battles bring <b>Great Generals</b>.</p>' +
       '<p style="margin:0 0 8px"><b>Leaders</b> have temperaments and agendas, and remember grievances: wars you start, cities you take, alliances you break. Talk to a leader to see why they feel as they do. From the Medieval era the <b>World Congress</b> votes on resolutions every so often; city-state allies give you more delegates.</p>' +

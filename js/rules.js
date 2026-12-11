@@ -140,6 +140,29 @@ var RULES = {
                 propaganda: { name: 'Propaganda', desc: 'Foreign cities within 7 tiles lose 2 loyalty a turn.', fx: { propaganda: 2 } },
                 diplomat: { name: 'Diplomat', desc: 'Your influence with city-states within 10 tiles grows by 1 a turn.', fx: { csInf: 1 } } } }
   },
+  /* Districts: special quarters a city builds on one of its tiles (not the centre). A district tile is no longer worked
+     as farmland; instead it yields `base` plus its adjacency bonus each turn (rounded down): adj lists what counts, per
+     neighbouring tile: mountains, hills, forest, jungle (terrain), river, mine, nw (natural wonder), district (another
+     district), center (the city centre), seaRes (a resource in the sea), port (a Port district), wonder (each wonder in the
+     city, if the district touches the city centre). A city has room for 1 district, plus 1 for every `per` citizens
+     beyond the first. Cost rises by `eraCost` for every era the nation has reached. y: sci, gold, prod, faith or cul. */
+  DISTRICT_RULES: { per: 3, eraCost: 15, base: 1 },
+  DISTRICTS: {
+    campus: { name: 'Campus', y: 'sci', tech: 'writing', cost: 60, color: '#5e8fe0', glyph: '✦', adj: { mountains: 1, jungle: 0.5, nw: 1, district: 0.5 },
+      desc: 'Science: +1 for each mountain or natural wonder next to it, +½ for each jungle or other district.' },
+    holy: { name: 'Holy Site', y: 'faith', tech: 'ceremonial', cost: 50, color: '#b78ae6', glyph: '✡', adj: { mountains: 1, nw: 2, forest: 0.5, district: 0.5 },
+      desc: 'Faith: +1 for each mountain, +2 for each natural wonder, +½ for each forest or other district next to it.' },
+    commercial: { name: 'Commercial Hub', y: 'gold', tech: 'currency', cost: 60, color: '#e0b440', glyph: '◉', adj: { river: 2, port: 2, district: 0.5 },
+      desc: 'Gold: +2 on or beside a river, +2 next to a Port, +½ for each other district next to it.' },
+    port: { name: 'Port', y: 'gold', tech: 'mapmaking', cost: 50, water: true, color: '#3fa7c9', glyph: '⚓', adj: { center: 2, seaRes: 1, district: 0.5 },
+      desc: 'Built on the coast. Gold: +2 next to the city centre, +1 for each sea resource, +½ for each other district next to it.' },
+    industrial: { name: 'Industrial Zone', y: 'prod', tech: 'invention', cost: 70, color: '#c07a45', glyph: '⚒', adj: { mine: 1, hills: 0.5, district: 0.5 },
+      desc: 'Shields: +1 for each mine, +½ for each hill or other district next to it.' },
+    theater: { name: 'Theater Square', y: 'cul', tech: 'literacy', cost: 60, color: '#e0708f', glyph: '♫', adj: { wonder: 1, nw: 1, district: 0.5 }, works: 2,
+      desc: 'Culture: +1 for each wonder in the city (if it touches the city centre) or natural wonder next to it, +½ for each other district. Holds 2 Great Works.' },
+    encampment: { name: 'Encampment', y: null, tech: 'bronze', cost: 50, color: '#c4513d', glyph: '⚔', adj: {}, xp: 3, def: 0.25,
+      desc: 'Military units trained in the city start with 3 experience, and the city defends with +25% strength.' }
+  },
   GOLDEN_TURNS: 8,
   UN: { every: 10, need: 0.66 },
   /* Barbarians. Land raiders come from visible camps: each camp keeps a defender and sends out raiders every so often
@@ -802,3 +825,10 @@ var RULES = {
       cities: ['Aksum','Gondar','Lalibela','Addis Ababa','Harar','Adwa','Mekele','Dire Dawa','Bahir Dar','Jimma','Debre Markos','Dessie','Adigrat','Shire','Yeha','Debre Birhan'] }
   ]
 };
+/* each district is also a buildable item (d_campus, d_holy, ...) so it appears in a city's build list */
+(function () {
+  var D = RULES.DISTRICTS;
+  Object.keys(D).forEach(function (k) {
+    RULES.BUILDINGS['d_' + k] = { name: D[k].name, district: k, tech: D[k].tech, cost: D[k].cost, up: 1, desc: D[k].desc + ' District.' };
+  });
+})();
