@@ -99,7 +99,7 @@
       eventSound(e);
       var mine = e.civ === me || e.other === me, seen = vis && e.x != null && vis[idx(e.x, e.y)];
       if (e.type === 'combat') {
-        if (seen) Render.boom(e.x, e.y);
+        if (seen) { Render.clash(e.fx != null ? e.fx : e.x, e.fy != null ? e.fy : e.y, e.x, e.y, { win: e.win, aLoss: e.aLoss, dLoss: e.dLoss, aId: e.aId, aLives: e.win }); setTimeout(function () { Render.boom(e.x, e.y); }, 260); }
         if (mine && e.civ !== me) toast(e.text, e.win ? 'alert' : 'good', e);
         return;
       }
@@ -145,7 +145,31 @@
     });
   }
   /* vassals, monopolies, migration and artifacts: toasts for what touches you, the turn report for the rest */
+  function worldEvent(e) {
+    if (e.type === 'spy') {
+      if (e.civ === me) { toast(e.text, e.ok ? 'good' : 'alert', e); turnNews.push(esc(e.text)); }
+      else if (e.other === me) { var m0 = e.victim ? e.text : e.caught ? 'Our counter-agents caught a spy of the ' + E.civ(e.civ).name + ' in ' + (E.cityById(e.city) || {}).name + '.' : null; if (m0) { toast(m0, e.caught ? 'good' : 'alert', e); turnNews.push('<b>' + esc(m0) + '</b>'); } }
+      return true;
+    }
+    if (e.type === 'cwarn') { if (e.civ === me) { toast('\u26a0 ' + e.text, 'alert', e); turnNews.push('<b style="color:#f0b050">\u26a0 ' + esc(e.text) + '</b>'); if (window.Sound) Sound.play('alert'); } return true; }
+    if (e.type === 'disaster' && e.k) { if (e.civ === me) { toast(e.text, 'alert', e); turnNews.push('<b style="color:#ff8a70">' + esc(e.text) + '</b>'); } else if (myCiv().met[e.civ]) turnNews.push(esc(e.text)); return true; }
+    if (e.type === 'civilwar') {
+      if (e.civ === me) modalQueue.push(function () { showModal('Civil war!', '<p style="font-size:17px;margin-top:0">' + esc(e.text) + '</p><p style="color:var(--mute)">They are at war with you. Retake the cities, or make peace from the Nations screen.</p><div class="go"><button class="btn primary" data-close>To arms</button></div>'); });
+      else if (myCiv().met[e.civ]) { toast(e.text, 'alert', e); turnNews.push('<b>' + esc(e.text) + '</b>'); }
+      return true;
+    }
+    if (e.type === 'succession') { if (e.civ !== me && myCiv().met[e.civ]) { toast(e.text, '', e); turnNews.push(esc(e.text)); } return true; }
+    if (e.type === 'corp' || e.type === 'corpbranch') {
+      if (e.civ === me || e.other === me) { if (e.type === 'corp' || e.other === me && e.civ !== me) toast(e.text, 'good', e); turnNews.push(esc(e.text)); }
+      else if (e.type === 'corp' && myCiv().met[e.civ]) turnNews.push(esc(e.text));
+      return true;
+    }
+    if (e.type === 'deal') { if (e.civ === me || e.other === me) { toast(e.text, 'alert', e); turnNews.push(esc(e.text)); } return true; }
+    if (e.type === 'news') { modalQueue.push(function () { openNews(E.S.news.length - 1, true); }); return true; }
+    return false;
+  }
   function legacyEvent(e) {
+    if (worldEvent(e)) return true;
     if (e.type === 'vassal') {
       var mineV = e.civ === me || e.other === me;
       if (mineV) { toast(e.text, e.civ === me && !e.free ? 'alert' : 'good', e); if (e.other === me && !e.free) modalQueue.push(function () { vassalModal(E.civ(e.civ)); }); }
@@ -176,8 +200,78 @@
       '<div class="go"><button class="btn primary" data-close>Very well</button></div>');
     var pc = $('vPortrait'); if (pc) pc.getContext('2d').drawImage(Render.portrait(o.name, o.color, 96, 'sad'), 0, 0, 192, 192);
   }
+  /* ---------- espionage ---------- */
+  function openEspionage() {
+    function render() {
+      var ag = E.agentsOf(me), M = R.SPY.MISSIONS, RANK = ['Recruit', 'Agent', 'Special Agent', 'Master Spy'];
+      var h = '<p style="margin:0 0 8px;color:var(--mute);font-size:14px">Agents are Diplomats or Spies stationed in a city: move one next to a foreign city and choose <b>Station as an agent</b>, or station one in your own city as a counter-agent to catch enemy spies within ' + R.SPY.counterRange + ' tiles. Missions in a nation at peace with you risk a diplomatic incident if the agent is caught.</p>';
+      if (!ag.length) h += '<p>You have no agents yet.</p>';
+      ag.forEach(function (a) {
+        var c = E.cityById(a.city); if (!c) return;
+        var mine = c.civ === me, rep = E.agentReport(me, a), cur = M[a.m];
+        h += '<div class="agent"><div class="row"><b>' + esc(a.name) + '</b> <span style="color:var(--mute)">' + RANK[a.rank] + '</span><span>' + (mine ? 'Counter-agent in ' + esc(c.name) : 'In ' + esc(c.name) + ' (' + esc(E.civ(c.civ).name) + ')') + '</span><button class="btn" data-recall="' + a.id + '" style="min-height:30px">Recall</button></div>';
+        if (!mine) {
+          h += '<div style="font-size:13px;color:var(--mute);margin:2px 0 6px">Size ' + rep.size + ' · building ' + esc(rep.build) + ' (' + rep.shields + ' shields, +' + rep.prod + '/turn) · ' + rep.units + ' units inside · their research: ' + esc(rep.research) + ' · their gold: ' + rep.gold + '</div>';
+          h += '<div class="seg missions">' + Object.keys(M).map(function (k) { return '<button data-mis="' + a.id + ':' + k + '"' + (a.m === k ? ' class="on"' : '') + ' title="' + esc(M[k].desc) + '">' + esc(M[k].name) + '</button>'; }).join('') + '</div>';
+          h += '<div style="font-size:13px;margin-top:4px">' + esc(cur.desc) + (cur.turns ? ' · progress ' + a.p + '/' + cur.turns + ' turns · success chance ' + Math.round(E.missionChance(me, a, c) * 100) + '%' : '') + '</div>';
+        } else h += '<div style="font-size:13px;color:var(--mute)">Catches enemy agents in your cities within ' + R.SPY.counterRange + ' tiles of ' + esc(c.name) + '.</div>';
+        h += '</div>';
+      });
+      h += '<div class="go"><button class="btn primary" data-close>Close</button></div>';
+      $('mbody').innerHTML = h;
+      $('mbody').querySelectorAll('[data-mis]').forEach(function (b) { b.onclick = function () { var q = b.dataset.mis.split(':'); E.setMission(me, +q[0], q[1]); render(); }; });
+      $('mbody').querySelectorAll('[data-recall]').forEach(function (b) { b.onclick = function () { var u = E.recallAgent(me, +b.dataset.recall); toast(u ? 'Your agent is back home.' : 'Your agent could not get home.', ''); render(); dirty = true; }; });
+    }
+    showModal('Espionage', ''); render();
+  }
+  /* a new leader for the player: pick the heir's strength */
+  function heirModal(p) {
+    var H = R.SUCCESSION.HEIRS, c = myCiv();
+    showModal('The ' + c.name + ' mourn', '<div class="talkhead"><canvas id="hPortrait" width="192" height="192"></canvas><div><p style="font-size:17px;margin:0">' + esc(p.old) + ' has died after a long reign. <b>' + esc(c.leader) + '</b> takes the throne.</p><p style="color:var(--mute);margin:6px 0 0">The new ruler was raised for a purpose. Choose their strength: it helps for ' + R.SUCCESSION.heirTurns + ' turns.</p></div></div>' +
+      '<div class="opts">' + Object.keys(H).map(function (k) { return '<button class="opt" data-heir="' + k + '"><span>' + esc(H[k].name) + '<small>' + esc(H[k].desc) + '</small></span></button>'; }).join('') + '</div>');
+    var pc = $('hPortrait'); if (pc) pc.getContext('2d').drawImage(Render.audience(c.name, c.color, E.eraOf(c), 'neutral', 96, 96), 0, 0, 192, 192);
+    $('mbody').querySelectorAll('[data-heir]').forEach(function (b) { b.onclick = function () { E.chooseHeir(me, b.dataset.heir); closeModal(); toast(c.leader + ', ' + H[b.dataset.heir].name + ', rules the ' + c.name + '.', 'good'); }; });
+  }
+  /* ---------- the world news: a newspaper in the style of its era ---------- */
+  var PAPER = [
+    { name: 'The Proclamation', motto: 'Carved and cried in every marketplace', cls: 'p0' },
+    { name: 'The Herald of the Known World', motto: 'Copied by hand for the courts of kings', cls: 'p1' },
+    { name: 'The Town Crier', motto: 'News from every realm under heaven', cls: 'p2' },
+    { name: 'The Gazette of Nations', motto: 'Printed by royal licence', cls: 'p3' },
+    { name: 'The Daily Courier', motto: 'All the news of the world, by telegraph', cls: 'p4' },
+    { name: 'World News Network', motto: 'Live from every capital', cls: 'p5' }
+  ];
+  function headline(it) {
+    var t = it.text || '';
+    var H = { wonder: 'WONDER COMPLETED', war: 'WAR!', elim: 'A NATION FALLS', captured: 'CITY TAKEN', religion: 'NEW FAITH', vassal: 'SURRENDER', civilwar: 'CIVIL WAR', succession: 'A NEW RULER', peace: 'PEACE', alliance: 'ALLIANCE', congress: 'CONGRESS', unvote: 'WORLD LEADER', space: 'TO THE STARS', disaster: 'DISASTER', corp: 'BUSINESS', monopoly: 'TRADE', age: 'A NEW AGE', nwfound: 'DISCOVERY', flip: 'REVOLT', liberated: 'LIBERATION', golden: 'CELEBRATIONS' }[it.type] || 'NEWS';
+    return { kick: H, text: t };
+  }
+  function openNews(i, fresh) {
+    var S = E.S, list = S.news || [];
+    if (!list.length) { showModal('World news', '<p>No edition has been printed yet. The first appears once the world has a little history.</p>'); return; }
+    i = i == null ? list.length - 1 : Math.max(0, Math.min(list.length - 1, i));
+    var ed = list[i], P = PAPER[Math.min(5, ed.era)], c = myCiv();
+    var known = ed.items.filter(function (it) { return it.civ == null || it.civ < 0 || it.civ === me || c.met[it.civ] || it.type === 'wonder' || it.type === 'unvote' || it.type === 'space'; });
+    var lead = known[0], rest = known.slice(1, 9);
+    var nations = S.civs.filter(function (k) { return E.isNation(k) && k.alive && (k.id === me || c.met[k.id]); });
+    var big = nations.slice().sort(function (a, b) { return E.citiesOf(b.id).length - E.citiesOf(a.id).length; })[0];
+    var sci = nations.slice().sort(function (a, b) { return Object.keys(b.techs).length - Object.keys(a.techs).length; })[0];
+    var rich = nations.slice().sort(function (a, b) { return b.gold - a.gold; })[0];
+    var h = '<div class="paper ' + P.cls + '"><div class="mast"><small>' + esc(P.motto) + '</small><h1>' + esc(P.name) + '</h1><div class="dateline"><span>' + esc(E.yearOf(ed.t)) + '</span><span>' + esc(R.ERAS[Math.min(5, ed.era)]) + ' era</span><span>Edition ' + (i + 1) + '</span></div></div>';
+    if (lead) { var hl = headline(lead); h += '<div class="lead"><small>' + hl.kick + '</small><h2>' + esc(hl.text) + '</h2></div>'; }
+    else h += '<div class="lead"><h2>A quiet age: the known world holds its breath.</h2></div>';
+    h += '<div class="cols"><div>' + (rest.length ? rest.map(function (it) { var q = headline(it); return '<div class="item"><small>' + q.kick + ' · ' + esc(E.yearOf(it.t)) + '</small>' + esc(q.text) + '</div>'; }).join('') : '<div class="item">Little else of note reached our correspondents.</div>') + '</div>' +
+      '<div class="side"><div class="box"><small>THE GREAT POWERS</small>' + (big ? '<div>Largest realm: <b>' + esc(big.name) + '</b> (' + E.citiesOf(big.id).length + ' cities)</div>' : '') + (sci ? '<div>Most learned: <b>' + esc(sci.name) + '</b></div>' : '') + (rich ? '<div>Richest treasury: <b>' + esc(rich.name) + '</b></div>' : '') + '</div>' +
+      '<div class="box"><small>FROM OUR OWN LAND</small><div>The ' + esc(c.name) + ' under ' + esc(c.leader) + ' hold ' + E.citiesOf(me).length + ' cities and know ' + Object.keys(c.techs).length + ' technologies.</div></div></div></div></div>';
+    h += '<div class="go">' + (i > 0 ? '<button class="btn" id="npPrev">← Earlier edition</button>' : '') + (i < list.length - 1 ? '<button class="btn" id="npNext">Later edition →</button>' : '') + '<button class="btn primary" data-close>' + (fresh ? 'Back to the world' : 'Close') + '</button></div>';
+    showModal('World news', h);
+    if ($('npPrev')) $('npPrev').onclick = function () { openNews(i - 1); };
+    if ($('npNext')) $('npNext').onclick = function () { openNews(i + 1); };
+  }
   /* ---------- wonders: the big announcement, the camera visit, lost races and early warnings ---------- */
   var WFX_KEY = 'con.wfx';
+  function seasonsOn() { try { return localStorage.getItem('con.seasons') !== 'off'; } catch (e) { return true; } }
+  Render.setSeasons(seasonsOn());
   function wfxMode() { try { return localStorage.getItem(WFX_KEY) || 'all'; } catch (e) { return 'all'; } }   // all | mine | off
   function wonderEvent(e, q) {
     var cvm = myCiv();
@@ -568,7 +662,8 @@
     if (r.diplomat) { openDiplomat(u, E.cityById(r.diplomat)); return; }
     if (r.err) { if (r.wait) { toast('Out of movement for this turn. The unit will continue next turn.'); } else toast(r.err); }
     if (r.combat) {
-      Render.boom(x, y);
+      Render.clash(r.from[0], r.from[1], x, y, { win: r.win, aLoss: r.aLoss, dLoss: r.dLoss, aId: u.id, aLives: r.win });
+      setTimeout(function () { Render.boom(x, y); dirty = true; }, 260);
       if (window.Sound) { Sound.play('attack'); Sound.play(r.win ? 'win' : 'lose'); if (r.promoted) setTimeout(function () { Sound.play('promote'); }, 700); }
       Render.floatText(x, y, r.win ? 'Victory' : 'Defeat', r.win ? '#a8e88a' : '#ff8466');
       if (r.promoted) setTimeout(function () { Render.floatText(r.win ? r.x : r.from[0], r.win ? r.y : r.from[1], 'Promotion ready \u2191', '#7ed36b'); }, 400);
@@ -813,12 +908,12 @@
   function unrest(c) { if (c.autoOrder) return false; return E.happiness(c).disorder; }
   function renderTop() {
     var c = myCiv(), S = E.S, ec = econ();
-    if (window.Sound) Sound.setEra(E.eraOf(c));
+    if (window.Sound) { Sound.setCulture((R.CIVS[c.ci] || {}).style); Sound.setEra(E.eraOf(c)); }
     $('crest').style.background = c.color; $('crest').style.color = Render.lum(c.color) > 0.62 ? '#1d1a16' : '#fff';
     $('crest').textContent = c.name[0];
     $('civname').textContent = c.name; $('leader').textContent = c.leader;
     var ak = E.ageKind(c), AK = R.AGES.KINDS[ak];
-    $('date').innerHTML = esc(E.yearOf(S.turn)) + '<small title="Turn ' + S.turn + ' of ' + E.maxTurns() + '"><span class="tn">Turn ' + S.turn + ' \u00b7 </span><span id="ageTag" role="button" tabindex="0" title="' + esc(E.ageName()) + ': ' + AK.name + '. Era score ' + (c.es || 0) + ' (dark below ' + E.ageThresh(c).dark + ', golden at ' + E.ageThresh(c).golden + '). Click for ages and era score." style="color:' + AK.color + ';cursor:pointer;' + (c.agePick ? 'text-decoration:underline' : '') + '">' + AK.name.replace(' Age', '') + ' ' + (c.es || 0) + '</span></small>';
+    $('date').innerHTML = esc(E.yearOf(S.turn)) + (seasonsOn() ? ' <span class="season" title="The season (north of the equator)">' + ['\u273f Spring', '\u2600 Summer', '\u2766 Autumn', '\u2744 Winter'][Render.seasonOf(S.turn)] + '</span>' : '') + '<small title="Turn ' + S.turn + ' of ' + E.maxTurns() + '"><span class="tn">Turn ' + S.turn + ' \u00b7 </span><span id="ageTag" role="button" tabindex="0" title="' + esc(E.ageName()) + ': ' + AK.name + '. Era score ' + (c.es || 0) + ' (dark below ' + E.ageThresh(c).dark + ', golden at ' + E.ageThresh(c).golden + '). Click for ages and era score." style="color:' + AK.color + ';cursor:pointer;' + (c.agePick ? 'text-decoration:underline' : '') + '">' + AK.name.replace(' Age', '') + ' ' + (c.es || 0) + '</span></small>';
     $('ageTag').onclick = function (ev) { ev.stopPropagation(); openAges(); };
     $('gold').textContent = c.gold;
     var fy = 0; E.citiesOf(me).forEach(function (k) { fy += E.faithYield(k); });
@@ -962,6 +1057,19 @@
 
   /* ---------- loyalty and governors ---------- */
   var GVR = R.GOVERNORS;
+  function focusRow(c) {
+    var F = R.FOCUS, cur = c.focus || 'none', wait = c.focusAt != null && cur !== 'none' ? Math.max(0, F.wait - (E.S.turn - c.focusAt)) : 0;
+    return '<div class="row" style="margin-top:6px;font-size:14px;align-items:flex-start"><span>Focus</span><span class="seg focusseg">' + Object.keys(F).filter(function (k) { return F[k] && F[k].name; }).map(function (k) {
+      return '<button data-focus="' + k + '"' + (k === cur ? ' class="on"' : '') + ' title="' + esc(F[k].desc) + '">' + esc(F[k].name) + '</button>'; }).join('') + '</span></div>' +
+      '<div style="font-size:12.5px;color:var(--mute);text-align:right">' + esc(F[cur].desc) + (wait ? ' Can change in ' + wait + ' turns.' : '') + '</div>';
+  }
+  function corpRow(c) {
+    var here = E.corpsIn(c), can = E.corpFoundable(me), h = '';
+    if (!here.length && !can.length) return '';
+    h += '<div class="row" style="margin-top:6px;font-size:14px"><span>Corporations</span><span class="num">' + (here.length ? here.map(function (k) { return esc(k.name) + (k.hq === c.id ? ' (headquarters, ' + k.br.length + ' branches, +' + (k.lastGold || 0) + ' gold)' : ' (branch, +' + R.CORP.host + ' trade)'); }).join('; ') : '<span style="color:var(--mute)">none</span>') + '</span></div>';
+    if (can.length && here.length < R.CORP.perCity) h += '<div class="row" style="font-size:13.5px"><span style="color:var(--mute)">Found a corporation here on a resource you hold</span><span style="display:flex;gap:6px"><select id="cCorpR">' + can.map(function (r) { return '<option value="' + r + '">' + esc(R.SPECIALS[r].name) + '</option>'; }).join('') + '</select><button class="btn" id="cCorp" style="min-height:32px"' + (myCiv().gold < R.CORP.cost ? ' disabled' : '') + '>Found (' + R.CORP.cost + ' gold)</button></span></div>';
+    return h;
+  }
   function loyRow(c) {
     var L = E.loyalty(c), v = Math.round(c.loy == null ? 100 : c.loy), col = v < 30 ? '#ff8a70' : v < 60 ? '#f0b040' : 'var(--food)';
     var tip = L.parts.map(function (q) { return (q.v > 0 ? '+' : '') + q.v + ' ' + q.x; }).join('\n');
@@ -1051,6 +1159,7 @@
         '<p>Attack ' + ut.a + ' · Defence ' + ut.d + ' · Moves ' + ut.m + (ut.civ ? ' · <span style="color:var(--gold)">unique</span>' : '') + '</p><p>Health ' + u.hp + '/10 · ' + status + '</p>' + xpLine(u) + '</div></div>';
       h += '<div class="acts">';
       if (E.promoPending(u)) h += '<button class="btn primary" data-act="promote" title="This unit has earned a promotion">Promote \u2191</button>';
+      if (ut.kind === 'diplomat' && E.opt('spy')) { var oc = E.cityAt(u.x, u.y); if (oc && oc.civ === me && !E.agentsOf(me).some(function (a) { return a.city === oc.id; })) h += '<button class="btn" data-act="counter" title="Stay in ' + esc(oc.name) + ' to catch enemy agents in nearby cities">Station as counter-agent</button>'; }
       if (ut.kind === 'archaeologist') { var dg = E.digAt(u.x, u.y); h += dg ? '<button class="btn primary" data-act="excavate" title="Dig up an Artifact for one of your cities with room">Excavate</button>' : '<span style="font-size:13px;color:var(--mute);align-self:center">Move onto a dig site (\u26cf on the map) to excavate \u00b7 ' + (u.digs == null ? ut.digs : u.digs) + ' digs left</span>'; }
       if (ut.kind === 'settler') { var why = E.canFound(u); h += '<button class="btn primary" data-act="found"' + (why ? ' disabled title="' + esc(why) + '"' : '') + '>Found city<kbd>B</kbd></button>'; }
       if (ut.kind === 'worker') {
@@ -1180,6 +1289,10 @@
     if (a === 'board') { var bd = E.board(u); if (bd.err) { toast(bd.err, 'alert'); return; } toast(U[u.type].name + ' boarded the ' + U[bd.ship.type].name + '.'); afterAction(); return; }
     if (a === 'unload') { var ud = E.unload(u); if (ud.err) { toast(ud.err, 'alert'); return; } renderPanel(); dirty = true; return; }
     if (a === 'goto') { gotoMode = true; toast('Choose a destination on the map.'); return; }
+    if (a === 'counter') {
+      var occ = E.cityAt(u.x, u.y), sr = occ && E.stationAgent(u, occ); if (!sr || sr.err) { toast(sr ? sr.err : 'Go to one of your cities.', 'alert'); return; }
+      toast(sr.text, 'good'); sel = null; afterAction(); return;
+    }
     if (a === 'excavate') {
       var xr = E.excavate(u); if (xr.err) { toast(xr.err, 'alert'); return; }
       flushEvents(); if (!E.unitById(u.id)) sel = null; afterAction(); return;
@@ -1223,7 +1336,8 @@
     var lbl = { embassy: ['Establish embassy', 'See their treasury, technologies and spaceship. ' + (spy ? 'Your spy stays.' : 'Uses up the diplomat.')],
       steal: ['Steal technology', 'Take one technology they know and you lack. Once per city.'],
       sabotage: ['Sabotage', 'Destroy a building or the city\u2019s production.'],
-      incite: ['Incite a revolt', 'The city and its garrison join you for ' + E.inciteCost(c, me) + ' gold (you have ' + myCiv().gold + ').'] };
+      incite: ['Incite a revolt', 'The city and its garrison join you for ' + E.inciteCost(c, me) + ' gold (you have ' + myCiv().gold + ').'],
+      station: ['Station as an agent', 'Stay undercover in ' + c.name + ' and run longer missions from the Espionage screen: steal technology, sabotage, stir unrest, rig Congress votes.'] };
     var h = '<p style="font-size:16px;margin-top:0">Your ' + esc(U[u.type].name) + ' has reached ' + esc(c.name) + ' of the ' + esc(o.name) + '.' + (war ? '' : ' <span style="color:#f0b050">You are at peace: anything but an embassy will anger them and may start a war.</span>') + '</p><div class="opts">';
     opts.forEach(function (k) { h += '<button class="opt" data-dip="' + k + '"' + (k === 'incite' && myCiv().gold < E.inciteCost(c, me) ? ' disabled' : '') + '><span>' + lbl[k][0] + '<small>' + esc(lbl[k][1]) + '</small></span></button>'; });
     h += '</div><div class="go"><button class="btn" data-close>Cancel</button></div>';
@@ -1463,6 +1577,15 @@
       archaeology: ['Archaeology', 'Battles, destroyed cities, cleared barbarian camps and old villages leave dig sites, and a few ancient ones lie hidden from the start. Once you know Archaeology you can see them (\u26cf on the map). Archaeologists dig up an Artifact from a site and send it to your nearest city with room: a Museum holds two, and a Palace or Theater Square holds any Great Work. Each Archaeologist digs ' + U.archaeologist.digs + ' times. Digging in another nation\u2019s land annoys them.'],
       techtree: ['The tech tree', 'Research \u2192 Open the tech tree shows every technology, with lines to what it needs. Pick one to see the road to it and how long it should take, then make it your research goal: when a discovery is made, your scholars go on to the next step toward the goal on their own.'],
       halloffame: ['Hall of Fame and achievements', 'Every game you finish is recorded in the Hall of Fame (start screen or Menu), with its result, difficulty, world and score. ' + Legacy.LIST.length + ' achievements can be earned along the way. At the end of a game you can also read your nation\u2019s story: a timeline of its cities, wars, wonders, ages and eras. They are kept in this browser.'],
+      espionage: ['Espionage', '(An optional rule, set before the game.) Move a Diplomat or Spy next to a foreign city and choose Station as an agent. From Nations \u2192 Espionage, give each agent a mission: ' + Object.keys(R.SPY.MISSIONS).map(function (k) { var M = R.SPY.MISSIONS[k]; return M.name + (M.turns ? ' (' + M.turns + ' turns)' : '') + ': ' + M.desc; }).join(' ') + ' Agents rank up with each success. A Diplomat or Spy stationed in your own city is a counter-agent: it makes enemy missions in your cities within ' + R.SPY.counterRange + ' tiles less likely to succeed. Caught agents cause a diplomatic incident.'],
+      deals: ['Deals over time', 'In Talks you can trade gold every turn (for ' + R.DEALS.turns + ' turns) as part of an exchange, and sign a research agreement: each side pays gold now, and after ' + R.DEALS.research.turns + ' turns each learns a technology. Ending a deal early angers the other side; war ends all deals between two nations.'],
+      corporations: ['Corporations', 'With The Corporation, found a corporation in a city on a luxury or strategic resource you hold (' + R.CORP.cost + ' gold; one per resource in the world, up to ' + R.CORP.max + ' per nation). Every ' + R.CORP.every + ' turns it opens a branch in another city within ' + R.CORP.range + ' tiles: yours first, then nations at peace with you. You earn ' + R.CORP.own + ' gold per branch at home and ' + R.CORP.abroad + ' per branch abroad; a city with a branch gets +' + R.CORP.host + ' trade. War closes branches.'],
+      catastrophes: ['Great disasters', 'Volcanic eruptions, hurricanes and tsunamis are announced one turn ahead, so you can move units out of harm\u2019s way. ' + ['volcano', 'hurricane', 'tsunami'].map(function (k) { return R.CATASTROPHES[k].name + ': ' + R.CATASTROPHES[k].desc; }).join(' ') + ' How often they come follows the random-events setting.'],
+      civilwar: ['Civil war', 'If a nation of ' + R.CIVILWAR.minCities + ' or more cities has a third of them rioting or disloyal for ' + R.CIVILWAR.turns + ' turns in a row, the unhappiest cities (up to ' + Math.round(R.CIVILWAR.maxShare * 100) + '%), furthest from the capital, break away as a new nation at war with it. You are warned a turn before.'],
+      focus: ['City focus', 'Each city can specialise: ' + Object.keys(R.FOCUS).filter(function (k) { return R.FOCUS[k] && R.FOCUS[k].name; }).map(function (k) { return R.FOCUS[k].name + ' (' + R.FOCUS[k].desc.replace(/\.$/, '') + ')'; }).join('; ') + '. A focus can be changed every ' + R.FOCUS.wait + ' turns.'],
+      succession: ['Leader succession', '(An optional rule, set before the game.) Leaders reign for a lifetime, then die. Their heir takes over, often with a different hidden agenda, and grudges and friendships fade by half. When your own leader dies you choose your heir\u2019s strength: ' + Object.keys(R.SUCCESSION.HEIRS).map(function (k) { return R.SUCCESSION.HEIRS[k].name + ' (' + R.SUCCESSION.HEIRS[k].desc.replace(/\.$/, '') + ')'; }).join('; ') + ', for ' + R.SUCCESSION.heirTurns + ' turns.'],
+      worldnews: ['The world news', 'Each time the world enters a new era, and every 60 turns, a newspaper in the style of its time reports the great events you know of. Read past editions from Nations \u2192 World news.'],
+      seasons: ['Seasons and weather', 'The map shows the seasons, two turns each: snow far north and south and on high ground in winter, autumn colours in the forests, and passing storms. They do not change the rules. Turn them off in the Menu.'],
       space: ['The space race', 'Once any nation builds the Apollo Program, nations with Space Flight can build spaceship Structurals (which need Aluminium), with Plastics Components and with Superconductors Modules. Launch from the Nations screen. More Components make the flight shorter; if your capital falls during the flight the ship is lost.']
     };
     function list(c0) {
@@ -1650,7 +1773,7 @@
       var y = E.cityYield(c), grow = E.growCost(c.size, c.civ), cost = c.build ? E.itemCost(c.build, c.civ, c) : 0, buy = E.buyCost(c);
       var foodTurns = y.surplus > 0 ? Math.ceil((grow - c.food) / y.surplus) : 0;
       var units = E.unitsAt(c.x, c.y).filter(function (u) { return u.civ === me; });
-      var h = (note ? '<div class="picknote">' + esc(note) + ' <span>Pick from \u201cChange production\u201d; shift-click adds to the queue instead.</span></div>' : '') + '<div class="grid2"><div><canvas id="cityview" width="896" height="560"></canvas>';
+      var h = (note ? '<div class="picknote">' + esc(note) + ' <span>Pick from \u201cChange production\u201d; shift-click adds to the queue instead.</span></div>' : '') + '<canvas id="cSky" width="1792" height="400" style="width:100%;height:auto;aspect-ratio:896/200;border-radius:12px;display:block;margin:0 0 10px" title="' + esc(c.name) + ': its houses, buildings and wonders"></canvas><div class="grid2"><div><canvas id="cityview" width="896" height="560"></canvas>';
       h += '<div class="lbl">Buildings</div><div class="tags">' + (Object.keys(c.b).length ? Object.keys(c.b).map(function (k) { return k === 'palace' ? '<span class="tag w">Palace (capital)</span>' : '<span class="tag' + (B[k].wonder ? ' w' : '') + '">' + esc(B[k].name) + '</span>'; }).join('') : '<span style="color:var(--mute);font-size:14px">None yet</span>') + '</div>';
       h += '<div class="lbl">Units in the city</div><div class="tags">' + (units.length ? units.map(function (u) { return '<button class="chip" data-sel="' + u.id + '">' + esc(U[u.type].name) + (u.fort ? ' · fortified' : '') + '</button>'; }).join('') : '<span style="color:#ff8a70;font-size:14px">No defenders</span>') + '</div></div>';
       h += '<div>';
@@ -1687,7 +1810,7 @@
       h += '<div class="row" style="margin-top:6px;font-size:14px"><span>Religion</span><span style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end"><span class="num">' + (crel ? '<b style="color:' + crel.color + '">' + esc(crel.name) + '</b>' + (E.S.rels.some(function (r) { return r.holy === c.id; }) ? ' (holy city)' : '') : '<span style="color:var(--mute)">none</span>') + (press.length ? ' <span style="color:var(--mute)" title="Religious pressure on this city">\u00b7 ' + press.join(', ') + '</span>' : '') + ' \u00b7 faith +' + E.faithYield(c) + '</span>' +
         (crel ? '<button class="btn" id="cMiss" style="min-height:32px"' + ((myCiv().faith || 0) < mcost ? ' disabled' : '') + '>Missionary (' + mcost + ' faith)</button>' : '') +
         (fbc ? '<button class="btn" id="cFbuy" style="min-height:32px"' + ((myCiv().faith || 0) < fbc ? ' disabled' : '') + '>Buy with faith (' + fbc + ')</button>' : '') + '</span></div>';
-      h += loyRow(c) + govRow(c);
+      h += loyRow(c) + govRow(c) + focusRow(c) + corpRow(c);
       h += '<div class="row" style="margin-top:6px;font-size:14px"><span>Trade routes</span><span class="num y-t">' + (routes.length ? routes.join(', ') : '<span style="color:var(--mute)">none</span>') + '</span></div>';
       h += '<div class="lbl">Change production</div><div class="opts">';
       var opts = E.buildOptions(c);
@@ -1718,6 +1841,7 @@
       $('mtitle').textContent = c.name + (c.b.palace ? ' ★' : '');
       $('mbody').innerHTML = (cs.length > 1 ? '<div style="display:flex;gap:6px;margin-bottom:12px"><button class="btn" id="cprev">← ' + esc(cs[(i - 1 + cs.length) % cs.length].name) + '</button><button class="btn" id="cnext">' + esc(cs[(i + 1) % cs.length].name) + ' →</button></div>' : '') + h;
       drawCityView(c);
+      var sky = $('cSky'); if (sky) sky.getContext('2d').drawImage(Render.skyline(c, 448, 100), 0, 0, 1792, 400);
       $('mbody').querySelectorAll('[data-build]').forEach(function (b) { b.onclick = function (ev) { if (ev.shiftKey) { c.queue.push(b.dataset.build); } else { E.setBuild(c, b.dataset.build); if (picking) { toast(c.name + ' will build ' + E.itemName(b.dataset.build) + '.', 'good'); closeModal(); return; } } note = ''; render(); }; });
       $('mbody').querySelectorAll('[data-queue]').forEach(function (b) { b.onclick = function () { c.queue.push(b.dataset.queue); render(); }; });
       $('mbody').querySelectorAll('[data-unq]').forEach(function (b) { b.onclick = function () { c.queue.splice(+b.dataset.unq, 1); render(); }; });
@@ -1727,6 +1851,8 @@
       $('entUp').onclick = function () { c.autoOrder = 0; c.ent = Math.min(c.size, (c.ent || 0) + 1); E.assign(c); render(); };
       $('entDn').onclick = function () { c.autoOrder = 0; c.ent = Math.max(0, (c.ent || 0) - 1); E.assign(c); render(); };
       $('autoOrd').onchange = function () { c.autoOrder = this.checked ? 1 : 0; if (c.autoOrder) E.fixOrder(c); render(); };
+      $('mbody').querySelectorAll('[data-focus]').forEach(function (b) { b.onclick = function () { var r = E.setFocus(c, b.dataset.focus); if (r.err) toast(r.err, 'alert'); render(); }; });
+      if ($('cCorp')) $('cCorp').onclick = function () { var r = E.foundCorp(c, $('cCorpR').value); if (r.err) toast(r.err, 'alert'); else { toast('The ' + r.corp.name + ' is founded. It will open branches in nearby cities.', 'good'); flushEvents(); } renderTop(); render(); };
       if ($('cbuy')) $('cbuy').onclick = function () { if (E.buy(c)) { if (window.Sound) Sound.play('coin'); renderTop(); render(); } };
       if ($('cMiss')) $('cMiss').onclick = function () { var mr = E.buyMissionary(c); if (mr.err) toast(mr.err, 'alert'); else toast('A missionary sets out from ' + c.name + '.', 'good'); renderTop(); render(); dirty = true; };
       if ($('cGov')) $('cGov').onclick = function () { closeModal(); openGovernors(c); };
@@ -1930,6 +2056,8 @@
           '<td class="r" style="white-space:nowrap"><button class="btn primary" data-talk="' + o.id + '">Talk</button> ' + (war ? '<button class="btn" data-peace="' + o.id + '">Propose peace</button>' : '<button class="btn" data-war="' + o.id + '">Declare war</button>') + '</td></tr>';
       });
       h += '</tbody></table>';
+      if (E.opt('spy')) h += '<div class="go" style="margin:8px 0 0"><button class="btn" id="nEsp">Espionage (' + E.agentsOf(me).length + ' agent' + (E.agentsOf(me).length === 1 ? '' : 's') + ')</button><button class="btn" id="nNews">World news</button></div>';
+      else h += '<div class="go" style="margin:8px 0 0"><button class="btn" id="nNews">World news</button></div>';
       h += congressHtml();
       h += csTable();
       var myRes = E.resOf(me), rkeys = Object.keys(myRes);
@@ -1946,6 +2074,8 @@
       h += '<p style="color:var(--mute);font-size:13px">Nations you meet start at peace. Attacking a nation at peace declares war. Rivals may sue for peace when a war goes badly for them. Each leader judges you by their agendas and by the grievances they hold: declaring war, conquering, breaking alliances, spying and settling too close all leave grievances, and other nations see it too. Hover over a mood to see why; Talk shows it in full.</p>';
       $('mbody').innerHTML = '<div class="scroll">' + h + '</div>';
       if ($('launch')) $('launch').onclick = function () { var r = E.launch(myCiv()); if (r.err) toast(r.err, 'alert'); flushEvents(); render(); };
+      if ($('nEsp')) $('nEsp').onclick = function () { openEspionage(); };
+      if ($('nNews')) $('nNews').onclick = function () { openNews(); };
       $('mbody').querySelectorAll('[data-war]').forEach(function (b) { b.onclick = function () { E.declareWar(me, +b.dataset.war); flushEvents(); render(); }; });
       $('mbody').querySelectorAll('[data-talk]').forEach(function (b) { b.onclick = function () { openTalk(E.civ(+b.dataset.talk)); }; });
       $('mbody').querySelectorAll('[data-emj]').forEach(function (b) { b.onclick = function () { var i = +b.dataset.emj, e = E.S.wc.em[i]; E.joinEmergency(me, i, true); if (e) E.grieve(e.target, me, 10, 'joined an emergency against them', true); openNations(); }; });
@@ -2250,6 +2380,7 @@
     var msg = '';
     function techOpts(list) { return '<option value="">Nothing</option>' + list.map(function (t) { return '<option value="' + t + '">' + esc(E.TECH[t].name) + '</option>'; }).join(''); }
     function resOpts(list) { return '<option value="">No resource</option>' + list.map(function (r) { return '<option value="' + r + '">' + esc(R.SPECIALS[r].name) + ' (' + R.SPECIALS[r].kind + ')</option>'; }).join(''); }
+    function gptOpts(lbl) { return '<option value="0">' + lbl + ': nothing</option>' + R.DEALS.gpt.map(function (g) { return '<option value="' + g + '">' + lbl + ' ' + g + '/turn</option>'; }).join(''); }
     function goldOpts(max) { return [0, 25, 50, 100, 200, 400].filter(function (g) { return g <= max; }).map(function (g) { return '<option value="' + g + '">' + g + ' gold</option>'; }).join(''); }
     function render() {
       var c = myCiv(), war = E.atWar(me, o.id), ally = E.allied(me, o.id);
@@ -2265,12 +2396,19 @@
       if (!war) {
         h += '<div class="lbl">Exchange</div><div class="talk"><label>You give <select id="tGiveT">' + techOpts(mine) + '</select> <select id="tGiveR">' + resOpts(rMine) + '</select> <select id="tGiveG">' + goldOpts(c.gold) + '</select></label>' +
           '<label>You ask for <select id="tGetT">' + techOpts(theirs) + '</select> <select id="tGetR">' + resOpts(rTheirs) + '</select> <select id="tGetG">' + goldOpts(o.gold) + '</select></label>' +
-          '<div style="font-size:12.5px;color:var(--mute)">Resources are shared for ' + R.RES_TRADE_TURNS + ' turns; the giver keeps theirs.</div>' +
+          '<label>Gold every turn <select id="tGiveP">' + gptOpts('you pay') + '</select> <select id="tGetP">' + gptOpts('they pay') + '</select></label>' +
+          '<div style="font-size:12.5px;color:var(--mute)">Resources are shared for ' + R.RES_TRADE_TURNS + ' turns; the giver keeps theirs. Gold every turn runs for ' + R.DEALS.turns + ' turns.</div>' +
           '<div class="go" style="margin-top:6px"><button class="btn primary" id="tProp">Propose exchange</button><button class="btn" id="tGift" title="Give what is in the first line and ask nothing back">Give as a gift</button></div></div>';
         h += '<div class="lbl">Relations</div><div class="go" style="margin-top:0">' +
           (vas ? '<button class="btn" id="tRelease" title="Set them free; they will remember it kindly">Release from vassalage</button>' : mymaster ? '<button class="btn" id="tIndep" title="Stop paying tribute. They may go to war to keep you.">Declare independence</button>' :
           (ally ? '<button class="btn" id="tUnally">End alliance</button>' : '<button class="btn" id="tAlly">Propose alliance</button>') +
           '<button class="btn" id="tTrib">Demand tribute</button><button class="btn" id="tWar">Declare war</button>') + '</div>';
+        var rc = Math.max(E.researchCost(me), E.researchCost(o.id)), myDeals = E.dealsOf(me).filter(function (d) { return d.a === o.id || d.b === o.id; });
+        h += '<div class="lbl">Agreements</div><div class="go" style="margin-top:0"><button class="btn" id="tRes"' + (c.gold < rc || myDeals.some(function (d) { return d.k === 'research'; }) ? ' disabled' : '') + ' title="Each side pays ' + rc + ' gold; in ' + R.DEALS.research.turns + ' turns each learns a technology">Research agreement (' + rc + ' gold each)</button></div>' +
+          (myDeals.length ? '<div style="font-size:14px;margin-top:6px">' + myDeals.map(function (d) {
+            var txt = d.k === 'research' ? 'Research agreement: both learn a technology in ' + (d.until - E.S.turn) + ' turns' : (d.a === me ? 'You pay them ' : 'They pay you ') + d.amt + ' gold a turn for ' + (d.until - E.S.turn) + ' more turns';
+            return '<div class="row"><span>' + txt + '</span><button class="btn" data-cancel="' + d.id + '" style="min-height:30px" title="Ending a deal early angers them">Cancel</button></div>';
+          }).join('') + '</div>' : '');
       } else {
         var sb = E.surrenderBlock(me, o.id);
         h += '<div class="go"><button class="btn primary" id="tPeace">Propose peace</button><button class="btn" id="tSurr"' + (sb ? ' disabled title="' + esc(sb) + '"' : ' title="They become your vassal: tribute every turn, and they fight your wars"') + '>Demand surrender</button></div>' +
@@ -2280,13 +2418,15 @@
       var pc = $('tPortrait'); if (pc) { pc.width = 192; pc.height = 192; pc.getContext('2d').drawImage(Render.audience(o.name, o.color, E.eraOf(o), leaderMood(o), 96, 96), 0, 0, 192, 192); }
       function val(id) { var e = $(id); return e ? e.value : ''; }
       if ($('tProp')) $('tProp').onclick = function () {
-        var give = { tech: val('tGiveT'), res: val('tGiveR'), gold: +val('tGiveG') || 0 }, get = { tech: val('tGetT'), res: val('tGetR'), gold: +val('tGetG') || 0 };
-        if (!give.tech && !give.gold && !give.res && !get.tech && !get.gold && !get.res) { msg = 'Choose something to give or ask for.'; render(); return; }
+        var give = { tech: val('tGiveT'), res: val('tGiveR'), gold: +val('tGiveG') || 0, gpt: +val('tGiveP') || 0 }, get = { tech: val('tGetT'), res: val('tGetR'), gold: +val('tGetG') || 0, gpt: +val('tGetP') || 0 };
+        if (!give.tech && !give.gold && !give.res && !give.gpt && !get.tech && !get.gold && !get.res && !get.gpt) { msg = 'Choose something to give or ask for.'; render(); return; }
         if (E.embargoed(me, o.id) && (give.tech || give.res || get.tech || get.res)) { msg = 'The embargo forbids trading technologies or resources with them. Gold is still allowed.'; render(); return; }
         if (AI.considerTrade(o, me, give, get)) {
           if (give.tech) E.giveTech(me, o.id, give.tech); if (get.tech) E.giveTech(o.id, me, get.tech);
           if (give.res) E.giveRes(me, o.id, give.res); if (get.res) E.giveRes(o.id, me, get.res);
           E.giveGold(me, o.id, give.gold); E.giveGold(o.id, me, get.gold);
+          if (give.gpt) E.addDeal({ a: me, b: o.id, k: 'gpt', amt: give.gpt, until: E.S.turn + R.DEALS.turns });
+          if (get.gpt) E.addDeal({ a: o.id, b: me, k: 'gpt', amt: get.gpt, until: E.S.turn + R.DEALS.turns });
           E.adjAtt(o.id, me, 5); msg = esc(o.leader) + ' agrees.' + (get.tech ? ' Your scholars learn ' + esc(E.TECH[get.tech].name) + '.' : '');
           renderTop();
         } else msg = esc(o.leader) + ' declines. Offer more, or ask for less.';
@@ -2301,6 +2441,11 @@
         if (g) { E.giveGold(me, o.id, g); E.adjAtt(o.id, me, Math.min(25, Math.round(g / 5))); }
         msg = esc(o.leader) + ' gratefully accepts your gift.'; renderTop(); render();
       };
+      if ($('tRes')) $('tRes').onclick = function () {
+        if (!AI.considerResearchDeal(o, me)) { msg = esc(o.leader) + ' is not interested in a research agreement now.'; render(); return; }
+        var r = E.startResearchDeal(me, o.id); msg = r.err ? esc(r.err) : 'A research agreement is signed: each side paid ' + r.cost + ' gold, and in ' + R.DEALS.research.turns + ' turns your scholars will share a discovery.'; renderTop(); render();
+      };
+      $('mbody').querySelectorAll('[data-cancel]').forEach(function (b) { b.onclick = function () { E.cancelDeal(+b.dataset.cancel, me); flushEvents(); msg = 'The deal is cancelled. ' + esc(o.leader) + ' is not pleased.'; render(); }; });
       if ($('tAlly')) $('tAlly').onclick = function () {
         if (AI.considerAlliance(o, me)) { E.makeAlliance(me, o.id); flushEvents(); msg = 'An alliance is sealed.'; }
         else msg = esc(o.leader) + ' is not ready for an alliance. Shared enemies and gifts help.';
@@ -2370,6 +2515,7 @@
     var h, act0;
     if (p.kind === 'congress') return congressModal();
     if (p.kind === 'emergency') return emergencyModal(p.em);
+    if (p.kind === 'heir') { return heirModal(p); }
     if (p.kind === 'surrender') {
       if (!E.atWar(me, o.id) || E.surrenderBlock(o.id, me)) return runModalQueue();
       h = '<p style="font-size:17px;margin-top:0">' + esc(o.leader) + ' of the ' + esc(o.name) + ' demands your surrender: \u201cLay down your arms and serve us, and your cities will be spared.\u201d</p>' +
@@ -2477,6 +2623,7 @@
       '<div class="lbl">Save slots</div>' + slots + '<div id="mIO"></div>' +
       '<div class="lbl">Sound</div><div class="audrow"><label><input type="checkbox" id="auM"' + (Sound.prefs.music ? ' checked' : '') + '> Music</label><input type="range" id="auMv" min="0" max="1" step="0.05" value="' + Sound.prefs.mv + '" aria-label="Music volume">' +
       '<label><input type="checkbox" id="auS"' + (Sound.prefs.sfx ? ' checked' : '') + '> Sound effects</label><input type="range" id="auSv" min="0" max="1" step="0.05" value="' + Sound.prefs.sv + '" aria-label="Effects volume"></div>' +
+      '<label style="display:flex;gap:8px;align-items:center;font-size:14.5px;margin:0 0 10px"><input type="checkbox" id="mSeasons"' + (seasonsOn() ? ' checked' : '') + '> Seasons and weather on the map</label>' +
       '<div class="lbl">Wonder announcements</div><div class="seg" id="wfxSeg" style="margin-bottom:10px">' + [['all', 'Every wonder'], ['mine', 'Mine and lost races'], ['off', 'Short notes only']].map(function (o) { return '<button data-v="' + o[0] + '"' + (wfxMode() === o[0] ? ' class="on"' : '') + '>' + o[1] + '</button>'; }).join('') + '</div>' +
       '<div class="go" style="margin:0 0 10px"><button class="btn" id="mAdv">Advisors and tutorial</button><button class="btn" id="mPedia">Open the Civilopedia (F1)</button><button class="btn" id="mReports">Reports and world replay</button><button class="btn" id="mHall">Hall of Fame</button></div>' +
       '<div class="lbl">How to play</div><div style="font-size:14.5px;line-height:1.6">' +
@@ -2508,6 +2655,7 @@
     $('mAdv').onclick = function () { closeModal(); setTimeout(openAdvisors, 80); };
     $('mHall').onclick = function () { closeModal(); setTimeout(function () { openHall(); }, 80); };
     $('auM').onchange = function () { Sound.init(); Sound.set('music', this.checked); };
+    $('mSeasons').onchange = function () { try { localStorage.setItem('con.seasons', this.checked ? 'on' : 'off'); } catch (e) { } Render.setSeasons(this.checked); dirty = true; renderTop(); };
     $('wfxSeg').onclick = function (ev) { var b = ev.target.closest('button'); if (!b) return; try { localStorage.setItem(WFX_KEY, b.dataset.v); } catch (e) { } this.querySelectorAll('button').forEach(function (x) { x.classList.toggle('on', x === b); }); };
     $('auS').onchange = function () { Sound.init(); Sound.set('sfx', this.checked); Sound.play('click'); };
     $('auMv').oninput = function () { Sound.set('mv', +this.value); };
@@ -2598,7 +2746,7 @@
     random: 'One of the generated kinds above, chosen at random (not Earth). You find out which when the game begins.'
   };
   var opt = { civ: Math.floor(Math.random() * R.CIVS.length), rivals: 4, size: 'standard', difficulty: 'prince', mapType: 'continents' };
-  var adv = { era: 0, turns: 400, barbs: 'normal', huts: 'normal', nw: 'normal', events: 'normal', cs: 'auto', aggr: 'normal', sea: 'normal', temp: 'normal', rain: 'normal', age: 'normal', space: true, culture: true, diplo: true, score: true };
+  var adv = { era: 0, turns: 400, barbs: 'normal', huts: 'normal', nw: 'normal', events: 'normal', cs: 'auto', aggr: 'normal', sea: 'normal', temp: 'normal', rain: 'normal', age: 'normal', space: true, culture: true, diplo: true, score: true, spy: true, succession: true };
   function csSuggested() { var big = opt.size === 'large' || opt.size === 'huge' || opt.size === 'gigantic'; return opt.mapType === 'earth' ? R.CS.earthCount[big ? 'large' : 'small'] : R.CS.count[opt.size] || 6; }
   function renderCS() {
     var sug = csSuggested(), n = adv.cs === 'auto' ? sug : adv.cs;
@@ -2628,6 +2776,8 @@
     advSeg('aAge', ['young', 'normal', 'old'], 'age', ['Young (rugged)', 'Normal', 'Old (flat)']);
     $('aVic').innerHTML = [['space', 'Space race'], ['culture', 'Culture'], ['diplo', 'United Nations'], ['score', 'Score at the end of time']].map(function (q) { return '<label><input type="checkbox" data-vic="' + q[0] + '"' + (adv[q[0]] ? ' checked' : '') + '> ' + q[1] + '</label>'; }).join('');
     $('aVic').querySelectorAll('[data-vic]').forEach(function (cb) { cb.onchange = function () { adv[cb.dataset.vic] = cb.checked; }; });
+    $('aRules').innerHTML = [['spy', 'Espionage missions', 'Station spies in rival cities for long missions'], ['succession', 'Leader succession', 'Leaders die and heirs take over']].map(function (q) { return '<label title="' + q[2] + '"><input type="checkbox" data-rule="' + q[0] + '"' + (adv[q[0]] !== false ? ' checked' : '') + '> ' + q[1] + '</label>'; }).join('');
+    $('aRules').querySelectorAll('[data-rule]').forEach(function (cb) { cb.onchange = function () { adv[cb.dataset.rule] = cb.checked; }; });
     var notes = [];
     if (adv.era) notes.push('Every nation starts with the earlier eras\u2019 technologies, ' + (adv.era + 1) + ' settlers, workers, defenders and gold, in ' + E.yearOf(Math.round([1, 70, 135, 195][adv.era] * adv.turns / 400) || 1) + '.');
     if (opt.mapType === 'earth' && (adv.sea !== 'normal' || adv.temp !== 'normal' || adv.rain !== 'normal' || adv.age !== 'normal')) notes.push('Sea level, climate, rainfall and world age do not change the Earth map.');

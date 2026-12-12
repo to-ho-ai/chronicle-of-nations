@@ -26,6 +26,15 @@ The game is designed for PC (mouse and keyboard). Press **F1** in game for the C
 - **Migration:** people leave unhappy or starving cities for happier ones, even across borders.
 - **Leaders:** leader portraits change with their mood, in an audience hall, with lines that fit their temperament and grievances.
 - **Tech tree:** a zoomable map of every technology, showing everything each one gives (units, buildings, wonders, districts, governments, policy cards, worker actions, resources revealed and other effects); a dozen techs also give a lasting bonus. Set a research goal and your scholars head for it.
+- **Espionage** (optional rule): station Diplomats and Spies in rival cities for multi-turn missions, and in your own as counter-agents.
+- **Deals over time:** gold every turn and research agreements, which can be cancelled.
+- **Corporations:** found companies on your resources; their branches spread and earn gold.
+- **Great disasters:** volcanoes, hurricanes and tsunamis, announced a turn ahead.
+- **Civil war:** large, unhappy empires can split into a new nation.
+- **City focus:** trade, learning, faith, war, growth or industry.
+- **Leader succession** (optional rule): leaders die, heirs take over; you choose your heir's strength.
+- **World news:** a newspaper in each era's style reports the events you know of.
+- **Presentation:** a drawn panorama of each city, battle animations, seasons and weather on the map, and music shaped by your culture.
 - **Sea resources:** fish, whales, crabs, pearls, coral and offshore oil; sea resources count as soon as they lie inside your borders.
 - **Hall of Fame:** finished games and 25 achievements are kept in your browser, and each game ends with your nation's story as a timeline.
 - **Maps:**

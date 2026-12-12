@@ -852,6 +852,8 @@ var AI = (function () {
     }
     if (Engine.dist(u.x, u.y, tgt.x, tgt.y) === 1) {
       var o = Engine.diploOptions(u, tgt), war2 = Engine.atWar(u.civ, tgt.civ), act;
+      // a spy may settle in as an agent instead of acting at once
+      if (o.indexOf('station') >= 0 && !Engine.isCS(tgt.civ) && Engine.agentsOf(u.civ).length < 3 && Math.random() < (U[u.type].spy ? 0.6 : 0.3)) { Engine.diploAction(u, tgt, 'station'); return; }
       if (o.indexOf('incite') >= 0 && war2 && Engine.inciteCost(tgt, u.civ) < cv.gold * 0.6) act = 'incite';
       else if (o.indexOf('steal') >= 0 && (war2 || !Engine.isCS(tgt.civ))) act = 'steal';
       else if (o.indexOf('embassy') >= 0) act = 'embassy';
@@ -1076,11 +1078,16 @@ var AI = (function () {
     if (Engine.embargoed(cv.id, other) && (offer.tech || offer.res || ask.tech || ask.res)) return false;
     var a = Engine.att(cv.id, other);
     if ((ask.tech || ask.res) && a < -30) return false;
-    var gain = (offer.tech ? Engine.techValue(offer.tech) : 0) + (offer.gold || 0) + (offer.res ? resValue(offer.res, cv.id) : 0);
-    var cost = (ask.tech ? Engine.techValue(ask.tech) : 0) + (ask.gold || 0) + (ask.res ? resValue(ask.res, other) * 0.5 : 0);
+    var gain = (offer.tech ? Engine.techValue(offer.tech) : 0) + (offer.gold || 0) + (offer.res ? resValue(offer.res, cv.id) : 0) + (offer.gpt || 0) * R.DEALS.turns * 0.8;
+    var cost = (ask.tech ? Engine.techValue(ask.tech) : 0) + (ask.gold || 0) + (ask.res ? resValue(ask.res, other) * 0.5 : 0) + (ask.gpt || 0) * R.DEALS.turns;
+    if (ask.gpt && cv.lastNet != null && cv.lastNet < ask.gpt) return false;          // cannot afford it every turn
     if (!cost) return true;
     var need = a >= 40 ? 0.75 : a >= 10 ? 0.9 : a >= -20 ? 1.0 : 1.35;
     return gain >= cost * need;
+  }
+  function considerResearchDeal(cv, other) {
+    if (Engine.atWar(cv.id, other)) return false;
+    return Engine.att(cv.id, other) >= 5 && cv.gold >= Engine.researchCost(cv.id) + 30 && fl(cv, 'science') >= 4;
   }
   function considerAlliance(cv, other) {
     if (Engine.atWar(cv.id, other) || Engine.allied(cv.id, other)) return false;
@@ -1422,6 +1429,11 @@ var AI = (function () {
         .sort(function (a, b) { return Engine.upgradeCost(a) - Engine.upgradeCost(b); });
       for (var oi = 0; oi < olds.length && cv.gold - Engine.upgradeCost(olds[oi]) > 100; oi++) Engine.upgrade(olds[oi]);
     }
+    manageAgents(cv); if ((s.turn + cv.id) % 20 === 0) chooseFocus(cv);
+    if (Engine.corpFoundable(cv.id).length && cv.gold > R.CORP.cost + 120 && Math.random() < 0.1) {
+      var hq = Engine.citiesOf(cv.id).filter(function (c) { return Engine.corpsIn(c).length < R.CORP.perCity; }).sort(function (a, b) { return b.size - a.size; })[0];
+      if (hq) Engine.foundCorp(hq, Engine.corpFoundable(cv.id)[0]);
+    }
     var units = Engine.unitsOf(cv.id).slice();
     var order = { settler: 0, worker: 1, caravan: 1, ship: 3, air: 4 };
     units.sort(function (a, b) { return (order[U[a.type].kind] || 2) - (order[U[b.type].kind] || 2); });
@@ -1458,6 +1470,33 @@ var AI = (function () {
     if (!u.path || !u.path.length || u.goal !== best[0] + ',' + best[1]) { u.path = Engine.findPath(u, best[0], best[1]); u.goal = best[0] + ',' + best[1]; }
     if (u.path) Engine.followPath(u); else u.mv = 0;
     if (Engine.unitById(u.id) && Engine.digAt(u.x, u.y) && u.mv > 0) Engine.excavate(u);
+  }
+
+  /* agents: steal from those ahead of us, stir unrest or sabotage in wartime, rig votes otherwise */
+  function manageAgents(cv) {
+    (cv.agents || []).forEach(function (a) {
+      var c = Engine.cityById(a.city); if (!c || c.civ === cv.id || a.m !== 'intel') return;
+      var war = Engine.atWar(cv.id, c.civ), m;
+      if (Engine.techsOnlyA(c.civ, cv.id).length) m = 'steal';
+      else if (war) m = B[c.build] && B[c.build].wonder ? 'wonder' : Math.random() < 0.5 ? 'unrest' : 'sabotage';
+      else if (B[c.build] && B[c.build].wonder) m = 'wonder';
+      else m = Engine.S.wc ? 'rig' : 'intel';
+      if (Engine.missionChance(cv.id, { m: m, rank: a.rank }, c) > 0.3) Engine.setMission(cv.id, a.id, m);
+    });
+  }
+  /* city focus: wonders and buildings in the best producer, war cities when fighting, learning or trade in big cities */
+  function chooseFocus(cv) {
+    var cs = Engine.citiesOf(cv.id); if (!cs.length) return;
+    var top = prodOrder(cv.id), war = wars(cv).length > 0;
+    cs.forEach(function (c, i) {
+      var k = 'none';
+      if (c === top[0]) k = 'industry';
+      else if (war && c === top[1]) k = 'war';
+      else if (c.size >= 8) k = fl(cv, 'science') >= fl(cv, 'trade') ? 'learning' : 'trade';
+      else if (c.size <= 3 && Engine.cityYield(c).surplus <= 1) k = 'growth';
+      else if (fl(cv, 'faith') >= 7 && c.size >= 5) k = 'faith';
+      Engine.setFocus(c, k);
+    });
   }
 
   /* ---------- barbarians ---------- */
@@ -1644,5 +1683,5 @@ var AI = (function () {
   }
 
   return { joinEmergency: joinEmergency, governors: governors, choosePromotions: choosePromotions, chooseDedications: chooseDedications, congressVote: congressVote, choosePantheon: choosePantheon, polScore: polScore, takeTurn: takeTurn, barbTurn: barbTurn, csTurn: csTurn, csPeace: csPeace, csBuild: csBuild, considerTrade: considerTrade, resValue: resValue, pickResSwap: pickResSwap, considerAlliance: considerAlliance,
-    considerTribute: considerTribute, tributeRefused: tributeRefused, pickSwap: pickSwap, GOV_RANK: GOV_RANK, workerTurn: workerTurn, chooseBuild: chooseBuild, chooseTech: chooseTech, considerSurrender: considerSurrender, considerPeace: considerPeace, bestUnit: bestUnit };
+    considerTribute: considerTribute, tributeRefused: tributeRefused, pickSwap: pickSwap, GOV_RANK: GOV_RANK, workerTurn: workerTurn, chooseBuild: chooseBuild, chooseTech: chooseTech, considerSurrender: considerSurrender, considerResearchDeal: considerResearchDeal, considerPeace: considerPeace, bestUnit: bestUnit };
 })();

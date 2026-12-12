@@ -124,10 +124,29 @@ var Sound = (function () {
     { root: 48, scale: [0, 2, 4, 5, 7, 9, 11], prog: [0, 5, 3, 4], bpm: 80, voice: { type: 'triangle', lp: 3200, sus: 0.25, r: 1.1 }, pad: 'strings' },
     { root: 53, scale: [0, 2, 4, 6, 7, 9, 11], prog: [0, 1, 5, 4], bpm: 76, voice: { type: 'sine', sus: 0.3, r: 1.4 }, pad: 'synth' }
   ];
-  var music = { era: null, timer: null, next: 0, bar: 0, beat: 0, mel: 7 };
+  /* each culture colours the music of the early eras (Ancient to Renaissance): its own scale, a voice that sounds like
+     its instruments and a drum pattern; from the Industrial era on, only the scale's colour remains */
+  var CULT = {
+    asian:      { scale: [0, 2, 4, 7, 9], voice: { type: 'triangle', lp: 3200, sus: 0, r: 0.7 }, drum: 'gong', bpm: -6 },
+    babylonian: { scale: [0, 1, 4, 5, 7, 8, 10], voice: { type: 'sawtooth', lp: 1300, sus: 0.6, r: 0.4, vib: 6 }, drum: 'frame', bpm: 0 },
+    tropical:   { scale: [0, 3, 5, 7, 10], voice: { type: 'sine', sus: 0, r: 0.35 }, drum: 'hand', bpm: 8 },
+    celtic:     { scale: [0, 2, 3, 5, 7, 9, 10], voice: { type: 'square', lp: 1800, sus: 0.5, r: 0.3 }, drum: 'bodhran', bpm: 4 },
+    classical:  { scale: [0, 2, 4, 5, 7, 9, 10], voice: { type: 'triangle', lp: 2600, sus: 0.05, r: 0.9 }, drum: null, bpm: 0 },
+    european:   null
+  };
+  var music = { era: null, timer: null, next: 0, bar: 0, beat: 0, mel: 7, cult: null };
+  function eraMusic() {
+    var base = ERAS[Math.min(ERAS.length - 1, music.era)], C = CULT[music.cult];
+    if (!C) return base;
+    var early = music.era <= 3, o = {};
+    for (var k in base) o[k] = base[k];
+    o.scale = C.scale; o.prog = C.scale.length === 5 ? [0, 0, 3, 2] : base.prog;
+    if (early) { o.voice = C.voice; o.drum = C.drum; o.bpm = base.bpm + (C.bpm || 0); if (music.cult === 'babylonian' || music.cult === 'celtic') o.pad = 'drone'; }
+    return o;
+  }
   function deg(E0, d, oct) { var sc = E0.scale, n = sc.length, o = Math.floor(d / n); return E0.root + sc[((d % n) + n) % n] + 12 * (o + (oct || 0)); }
   function scheduleBar(t) {
-    var E0 = ERAS[Math.min(ERAS.length - 1, music.era)], beat = 60 / E0.bpm, bar = beat * 4, root = E0.prog[music.bar % E0.prog.length];
+    var E0 = eraMusic(), beat = 60 / E0.bpm, bar = beat * 4, root = E0.prog[music.bar % E0.prog.length];
     var B = musBus;
     // pad
     var chord = [deg(E0, root, -1), deg(E0, root + 2, -1), deg(E0, root + 4, -1)];
@@ -146,6 +165,13 @@ var Sound = (function () {
       var len = beat * (Math.random() < 0.3 ? 1 : 0.5);
       var vo = E0.voice, o = { bus: B, type: vo.type, lp: vo.lp, sus: vo.sus, r: vo.r, vib: vo.vib, gain: 0.07, a: 0.01, wet: 0.6 };
       note(hz(deg(E0, music.mel)), t + b * beat / 2, len, o);
+    }
+    // percussion in the culture's manner
+    if (E0.drum === 'frame' || E0.drum === 'hand' || E0.drum === 'bodhran') {
+      var pat = E0.drum === 'frame' ? [0, 1.5, 2, 3] : E0.drum === 'hand' ? [0, 0.75, 1.5, 2, 2.75, 3.5] : [0, 1, 1.5, 2, 3, 3.5];
+      pat.forEach(function (p, i) { noise(t + p * beat, 0.08, { f: i === 0 ? 180 : E0.drum === 'hand' ? 520 : 320, ftype: 'lowpass', gain: (i === 0 ? 0.14 : 0.07), bus: B }); if (i === 0) note(E0.drum === 'hand' ? 140 : 90, t + p * beat, 0.04, { bus: B, type: 'sine', gain: 0.12, r: 0.25, glide: 55, sus: 1 }); });
+    } else if (E0.drum === 'gong' && music.bar % 4 === 0) {
+      [98, 147, 233, 311].forEach(function (f, i) { note(f, t, 0.02, { bus: B, type: 'sine', gain: [0.07, 0.04, 0.025, 0.015][i], r: 3.5, sus: 1, wet: 0.8 }); });
     }
     music.bar++;
     return bar;
@@ -167,6 +193,7 @@ var Sound = (function () {
     var v = prefs.mv * 0.9, n0 = now(); musBus.gain.cancelScheduledValues(n0); musBus.gain.setValueAtTime(musBus.gain.value, n0);
     musBus.gain.linearRampToValueAtTime(v * 0.15, n0 + 0.3); musBus.gain.setValueAtTime(v * 0.15, n0 + sec); musBus.gain.linearRampToValueAtTime(v, n0 + sec + 2);
   }
+  function setCulture(style) { music.cult = style || null; }
   function setEra(n) {
     if (n === music.era) return;
     var first = music.era == null;
@@ -183,6 +210,6 @@ var Sound = (function () {
   }
   /* the current output level (0-1), for testing */
   function level() { if (!meter) return 0; var d = new Float32Array(meter.fftSize); meter.getFloatTimeDomainData(d); var m = 0; for (var i = 0; i < d.length; i++) m = Math.max(m, Math.abs(d[i])); return m; }
-  return { init: init, play: play, setEra: setEra, set: set, prefs: prefs, level: level, ready: function () { return !!ac; } };
+  return { init: init, play: play, setEra: setEra, setCulture: setCulture, set: set, prefs: prefs, level: level, ready: function () { return !!ac; } };
 })();
 if (typeof window !== 'undefined') window.Sound = Sound;

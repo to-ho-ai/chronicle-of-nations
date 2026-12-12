@@ -134,6 +134,17 @@ h1,h2,h3{font-family:Cinzel,Georgia,serif;font-weight:700;margin:0;line-height:1
 .wtile.unbuilt{cursor:default;opacity:.55}.wtile.unbuilt canvas{filter:grayscale(1) brightness(.45)}.wtile.mine{border-color:#8a7440}
 #modal{position:fixed;inset:0;background:rgba(6,9,12,.62);display:grid;place-items:center;z-index:10;padding:14px}
 #modal.wide .sheet{width:min(1400px,100%)}
+.season{font-size:12px;font-family:"Alegreya Sans",sans-serif;color:#cfe3ef;margin-left:4px;font-weight:600}
+.agent{padding:8px 10px;border-radius:10px;background:#1c2420;border:1px solid var(--line);margin:0 0 8px}.agent .row{gap:10px;align-items:center}
+.seg.missions,.seg.focusseg{flex-wrap:wrap}.seg.focusseg button{padding:4px 9px;font-size:13px}
+.paper{background:#efe6cf;color:#2a241a;border-radius:6px;padding:16px 20px;font-family:Alegreya,Georgia,serif;box-shadow:inset 0 0 60px rgba(120,90,40,.25)}
+.paper .mast{text-align:center;border-bottom:3px double #6a5a3a;padding-bottom:6px;margin-bottom:10px}.paper h1{margin:2px 0;font-size:34px;letter-spacing:.02em}
+.paper .mast small{font-style:italic;color:#6a5a3a}.paper .dateline{display:flex;justify-content:space-between;font-size:13px;border-top:1px solid #6a5a3a;margin-top:4px;padding-top:3px;text-transform:uppercase;letter-spacing:.08em}
+.paper .lead small,.paper .item small,.paper .box small{display:block;font-family:"Alegreya Sans",sans-serif;font-size:11px;letter-spacing:.14em;color:#8a3a2a;font-weight:800}
+.paper .lead h2{margin:2px 0 10px;font-size:26px;line-height:1.15}.paper .cols{display:grid;grid-template-columns:2fr 1fr;gap:16px}
+.paper .item{padding:6px 0;border-bottom:1px solid rgba(106,90,58,.35);font-size:15px}.paper .box{border:1px solid #6a5a3a;padding:8px;margin-bottom:8px;font-size:14px}
+.paper.p0{background:#d9c9a3}.paper.p0 h1{font-family:Alegreya,serif;font-variant:small-caps}.paper.p1{background:#e8dcbf}.paper.p2{background:#ebe0c6}
+.paper.p4{background:#f1ece0}.paper.p4 h1{font-family:Georgia,serif;font-weight:900}.paper.p5{background:#f6f7f9;color:#1a1e26;font-family:"Alegreya Sans",sans-serif}.paper.p5 h1{font-family:"Alegreya Sans",sans-serif;font-weight:900;color:#b8352b}
 .hofsum{display:flex;gap:10px;margin:0 0 10px}.hofsum div{flex:1;padding:8px 12px;border-radius:10px;background:#1c2420;border:1px solid var(--line)}.hofsum b{display:block;font-size:22px}.hofsum small{color:var(--mute)}
 table.hof tr.hl td{background:rgba(232,192,96,.12)}
 .achgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px}
@@ -254,6 +265,7 @@ td.r,th.r{text-align:right}
         <div><div class="lbl">Climate</div><div class="seg" id="aTemp"></div></div>
         <div><div class="lbl">Rainfall</div><div class="seg" id="aRain"></div></div>
         <div><div class="lbl">World age</div><div class="seg" id="aAge"></div></div>
+        <div class="wide"><div class="lbl">Optional rules</div><div id="aRules" class="vicrow"></div></div>
         <div class="wide"><div class="lbl">Victory conditions <span style="text-transform:none;letter-spacing:0;color:var(--mute)">(conquest always counts)</span></div><div id="aVic" class="vicrow"></div></div>
         <div class="wide"><div class="lbl">Map seed <span style="text-transform:none;letter-spacing:0;color:var(--mute)">(optional: the same number makes the same world)</span></div><input id="aSeed" inputmode="numeric" placeholder="Random" style="width:200px;background:#0f1412;color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font:inherit"></div>
       </div>

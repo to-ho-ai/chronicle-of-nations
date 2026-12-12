@@ -546,6 +546,75 @@ var RULES = {
      free once its army reaches `free` of its master's (after `minTurns`), or when its master falls. Surrender needs
      the loser's army below `surrender` of the winner's. */
   VASSAL: { base: 2, perCity: 1, cap: 0.25, free: 0.9, minTurns: 20, surrender: 0.45 },
+  /* Espionage (an optional rule): a Spy or Diplomat can be stationed in a foreign city as an agent. Agents run one
+     mission at a time (turns, base success chance); a counter-agent in your own city catches enemy agents in cities
+     within `counterRange`. Agents rank up with each success (+`rankBonus` per rank, up to 3). */
+  SPY: {
+    counter: 0.25, counterRange: 6, rankBonus: 0.08, caughtGrievance: 15,
+    MISSIONS: {
+      intel:    { name: 'Gather intelligence', turns: 0, chance: 1, desc: 'See the city, its production and its research while stationed. Safe.' },
+      steal:    { name: 'Steal technology', turns: 8, chance: 0.6, desc: 'Learn a technology they know and you lack.' },
+      sabotage: { name: 'Sabotage production', turns: 5, chance: 0.65, desc: 'Destroy the shields stored toward what the city is building.' },
+      unrest:   { name: 'Foment unrest', turns: 6, chance: 0.6, desc: 'Stir up the people: the city loses loyalty and may riot.' },
+      wonder:   { name: 'Sabotage a wonder', turns: 6, chance: 0.5, desc: 'Set back the wonder this city is building by half.' },
+      rig:      { name: 'Rig the Congress', turns: 0, chance: 1, desc: 'While stationed: one extra vote for you at every World Congress session.' }
+    }
+  },
+  /* Deals over time (Talks): gold every turn, and research agreements. A cancelled deal angers the other side. */
+  DEALS: { turns: 20, gpt: [2, 5, 10, 20], research: { turns: 15, cost: [60, 120, 200, 300, 450, 600] }, cancelAtt: -15 },
+  /* Corporations (The Corporation): found one on a connected luxury or strategic resource for `cost` gold. Every
+     `every` turns it opens a branch in another city within `range` (yours first, then nations at peace with you).
+     The owner earns `own` gold per branch at home and `abroad` gold (plus `tour` tourism) per branch abroad; a city
+     with a branch gets +`host` trade. A city holds at most `perCity` branches; a nation can own `max` corporations. */
+  CORP: { cost: 300, every: 5, range: 12, own: 1, abroad: 2, tour: 0, host: 1, perCity: 2, max: 3 },
+  /* Great disasters, announced one turn ahead (`warn`). Each turn there is a `chance` (by the random-events setting)
+     that one strikes somewhere near a city. Flood Barriers protect from hurricanes and tsunamis. */
+  CATASTROPHES: {
+    chance: { off: 0, few: 0.015, normal: 0.03, many: 0.06 },
+    volcano:   { name: 'Volcanic eruption', warn: 'Smoke rises from the mountain near {city}. Seismologists fear an eruption next turn.', desc: 'Lava and ash ruin improvements around a mountain and kill units there; the ash leaves the land fertile (+1 food) afterwards.' },
+    hurricane: { name: 'Hurricane', warn: 'Sailors report a great storm gathering off {city}. It should make landfall next turn.', desc: 'Strikes a tropical coastal city: ships at sea nearby are damaged, improvements are ruined and the city may lose people. A Flood Barrier protects it.' },
+    tsunami:   { name: 'Tsunami', warn: 'The sea has drawn back strangely from the shore at {city}. A great wave may follow next turn.', desc: 'Strikes a coastal city: it loses people and improvements on the shore. A Flood Barrier protects it.' }
+  },
+  /* Civil war: a nation of at least `minCities` cities with `share` of them in disorder or below `loyalty` loyalty for
+     `turns` turns in a row splits. The unhappiest third (at most `maxShare`) form a new nation at war with it. */
+  CIVILWAR: { minCities: 7, share: 0.34, loyalty: 45, turns: 3, maxShare: 0.4, cooldown: 60 },
+  /* City focus: a city may specialise. Changing focus waits `wait` turns. */
+  FOCUS: {
+    wait: 10,
+    none:     { name: 'Balanced', desc: 'No special focus.' },
+    trade:    { name: 'Trade', desc: '+15% gold and +1 trade.' },
+    learning: { name: 'Learning', desc: '+15% science.' },
+    faith:    { name: 'Faith', desc: '+2 faith and +1 content citizen.' },
+    war:      { name: 'War', desc: '+20% shields toward units, and new units start with extra experience.' },
+    growth:   { name: 'Growth', desc: '+2 food.' },
+    industry: { name: 'Industry', desc: '+15% shields toward buildings and wonders.' }
+  },
+  /* Leader succession (an optional rule): a leader reigns for `reign` turns (scaled by game length), then a successor
+     takes over with a new hidden agenda. The player picks an heir, whose trait helps for `heirTurns` turns. */
+  SUCCESSION: {
+    reign: [70, 130], heirTurns: 30,
+    HEIRS: {
+      builder: { name: 'The Builder', desc: '+20% shields toward wonders and buildings.', fx: { prodMul: 0.1, wonderProd: 0.1 } },
+      general: { name: 'The General', desc: '+15% shields toward units, and units heal faster.', fx: { milProd: 0.15, healFast: 1 } },
+      scholar: { name: 'The Scholar', desc: '+15% science.', fx: { sciMul: 0.15 } },
+      merchant:{ name: 'The Merchant', desc: '+15% gold.', fx: { goldMul: 0.15 } },
+      priest:  { name: 'The Priest', desc: '+1 faith and +1 content citizen in every city.', fx: { cityFaith: 1, content: 1 } }
+    },
+    NAMES: {
+      Romans: ['Trajan', 'Hadrian', 'Marcus Aurelius', 'Constantine', 'Justinian'], Egyptians: ['Thutmose III', 'Ramesses II', 'Cleopatra', 'Akhenaten', 'Seti I'],
+      Chinese: ['Wu of Han', 'Taizong of Tang', 'Wu Zetian', 'Kublai', 'Yongle'], Persians: ['Darius', 'Xerxes', 'Shapur', 'Khosrow', 'Abbas'],
+      Malians: ['Sundiata', 'Mansa Sulayman', 'Askia Muhammad', 'Sonni Ali', 'Mansa Uli'], English: ['Victoria', 'Henry V', 'Alfred', 'Edward I', 'Anne'],
+      Japanese: ['Meiji', 'Oda Nobunaga', 'Toyotomi Hideyoshi', 'Kammu', 'Suiko'], Aztecs: ['Itzcoatl', 'Ahuitzotl', 'Tizoc', 'Axayacatl', 'Cuauhtemoc'],
+      Greeks: ['Gorgo', 'Alexander', 'Themistocles', 'Leonidas', 'Solon'], Mongols: ['Kublai Khan', 'Ogedei', 'Mongke', 'Batu', 'Tamerlane'],
+      Vikings: ['Cnut', 'Olaf', 'Ragnar', 'Erik', 'Sigrid'], Zulus: ['Cetshwayo', 'Dingane', 'Mpande', 'Dinuzulu', 'Senzangakhona'],
+      Ottomans: ['Mehmed II', 'Selim', 'Osman', 'Murad', 'Kosem'], Russians: ['Peter', 'Ivan IV', 'Alexander II', 'Elizabeth Petrovna', 'Nicholas I'],
+      Incas: ['Huayna Capac', 'Tupac Inca', 'Atahualpa', 'Viracocha', 'Manco Capac'], Arabs: ['Saladin', 'al-Mamun', 'Abd al-Malik', 'Umar', 'Baybars'],
+      French: ['Louis XIV', 'Charlemagne', 'Eleanor', 'Henri IV', 'Joan'], Germans: ['Frederick', 'Otto', 'Barbarossa', 'Maria Theresa', 'Wilhelm'],
+      Spanish: ['Philip II', 'Charles V', 'Ferdinand', 'Alfonso X', 'Isabella II'], Indians: ['Chandragupta', 'Akbar', 'Samudragupta', 'Harsha', 'Rajaraja'],
+      Koreans: ['Gwanggaeto', 'Seondeok', 'Taejo', 'Jinheung', 'Yeongjo'], Babylonians: ['Nebuchadnezzar', 'Sargon', 'Nabonidus', 'Shulgi', 'Gilgamesh'],
+      Americans: ['Washington', 'Jefferson', 'Teddy Roosevelt', 'Franklin Roosevelt', 'Eisenhower'], Ethiopians: ['Ezana', 'Zara Yaqob', 'Tewodros', 'Taytu', 'Haile Selassie']
+    }
+  },
   /* Archaeology: battles (chance `battle` per fight to the death), destroyed cities and camps, and old villages leave
      dig sites; `ancient` per 100 land tiles are placed at the start. Once a nation knows Archaeology it can see them;
      an Archaeologist excavates one for an Artifact (a Great Work for a Museum). At most `max` sites at a time. */
