@@ -21,7 +21,7 @@ The game is designed for PC (mouse and keyboard). Press **F1** in game for the C
 - **Military:** land, sea and air units, including aircraft with fuel and carriers. Units earn experience and choose from 23 promotions; battles bring Great Generals, who lead armies and build citadels.
 - **Wonders:** 27 wonders, each announced with an original picture drawn in code, a quotation and a fanfare; the camera visits the city when you can see it. Lost races refund shields or gold, advisors warn when a rival is close to finishing a wonder you're building, and Reports has a wonder gallery.
 - **Maps:**
-  - Random worlds from Small to Gigantic (128×82) with up to 16 nations.
+  - Generated worlds from Small to Gigantic (128×82) with up to 16 nations: Continents, One landmass, Small continents, Archipelago, Old & New World, Inland sea, Highlands, Fractal or Random. Every world varies its shapes, mountain chains, lakes and rivers.
   - The real Earth (80×50 or 160×90), with every nation starting in its historical homeland.
 - **Terrain and resources:** rivers, jungle, swamp, glacier and deep ocean. Strategic resources gate units, luxuries make citizens content, and nations can trade them.
 - **Workers:** roads, railroads, farms, mines, fortresses and airbases. Engineers can transform terrain.
@@ -45,8 +45,9 @@ The game is designed for PC (mouse and keyboard). Press **F1** in game for the C
 - **Districts:** Campus, Holy Site, Commercial Hub, Port, Industrial Zone, Theater Square and Encampment, placed on a city's tiles and earning more from what lies next to them.
 - **Sound and music:** effects and slow generative music for each era, all synthesized in the browser (no audio files); settings under Menu.
 - **Advisors and tutorial:** domestic, military, science and foreign advisors point out problems and chances each turn, with a button that takes you there; a 12-step tutorial guides a first game.
-- **Reports:** demographics, score history, wonders, top cities, a chronicle of events and an animated world replay.
-- **Advanced setup:** starting era, game length, barbarians, villages, natural wonders, random events, number of city-states, AI temperament, sea level, climate, rainfall, victory conditions and map seed.
+- **Difficulty:** seven levels, from Settler to Deity. Prince is even; below it rivals produce, research, grow and expand more slowly and fight less, above it they get the advantages.
+- **Reports:** demographics, score history, wonders, top cities, a chronicle of events and an animated world replay (it keeps the fog of war until the game ends).
+- **Advanced setup:** starting era, game length, barbarians, villages, natural wonders, random events, number of city-states, AI temperament, sea level, climate, rainfall, world age, victory conditions and map seed.
 
 ## Code layout
 

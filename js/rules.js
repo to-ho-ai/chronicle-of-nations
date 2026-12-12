@@ -183,9 +183,25 @@ var RULES = {
   /* Barbarians. Land raiders come from visible camps: each camp keeps a defender and sends out raiders every so often
      until someone clears it. Sea raids still arrive by ship. campLand = land tiles per camp (the cap on camps);
      campEvery = turns between new camps; raidStart = first turn camps send raiders; raidEvery = turns between raids from one camp. */
-  BARB: { start: 60, every: { easy: 24, normal: 15, hard: 10 }, villages: 40,
+  /* Difficulty levels, easiest first. For rivals: prod, sci, gold multiply their shields, science and gold; grow
+     multiplies the food their cities need to grow; content is their content citizens per city (the player gets
+     `you`); combat multiplies their units' strength (the player's units defend with `youDef`); war scales how readily
+     they start wars, expand how many cities they aim for; start gives them extra settlers and warriors at the start
+     (`youStart` for the player). barbStr multiplies barbarian strength, barbFreq how often they appear and raid.
+     Old saves: easy -> chieftain, normal -> prince, hard -> king. */
+  DIFFICULTY: {
+    order: ['settler', 'chieftain', 'warlord', 'prince', 'king', 'emperor', 'deity'],
+    settler:   { name: 'Settler',   desc: 'For learning the game: rivals are slow, few and peaceable; barbarians are weak.', prod: 0.6, sci: 0.6, gold: 0.7, grow: 1.35, content: 3, you: 6, combat: 0.85, youDef: 1.25, war: 0.25, expand: 0.55, start: [0, 0], youStart: [1, 1], barbStr: 0.55, barbFreq: 0.5 },
+    chieftain: { name: 'Chieftain', desc: 'Easy: rivals are well behind you and slow to fight.', prod: 0.75, sci: 0.75, gold: 0.8, grow: 1.2, content: 3, you: 5, combat: 0.9, youDef: 1.15, war: 0.45, expand: 0.65, start: [0, 0], youStart: [1, 0], barbStr: 0.7, barbFreq: 0.65 },
+    warlord:   { name: 'Warlord',   desc: 'Relaxed: rivals are a little behind you.', prod: 0.9, sci: 0.9, gold: 0.9, grow: 1.1, content: 4, you: 5, combat: 0.95, youDef: 1.1, war: 0.7, expand: 0.8, start: [0, 0], youStart: [0, 0], barbStr: 0.8, barbFreq: 0.8 },
+    prince:    { name: 'Prince',    desc: 'Even: everyone plays by the same rules.', prod: 1, sci: 1, gold: 1, grow: 1, content: 4, you: 4, combat: 1, youDef: 1, war: 1, expand: 1, start: [0, 0], youStart: [0, 0], barbStr: 0.9, barbFreq: 1 },
+    king:      { name: 'King',      desc: 'Hard: rivals produce and research faster and start with an extra settler.', prod: 1.15, sci: 1.15, gold: 1.1, grow: 0.95, content: 4, you: 3, combat: 1.05, youDef: 1, war: 1.25, expand: 1.1, start: [1, 0], youStart: [0, 0], barbStr: 1, barbFreq: 1.2 },
+    emperor:   { name: 'Emperor',   desc: 'Very hard: rivals are much stronger and more warlike.', prod: 1.3, sci: 1.3, gold: 1.25, grow: 0.9, content: 5, you: 3, combat: 1.1, youDef: 1, war: 1.5, expand: 1.2, start: [1, 1], youStart: [0, 0], barbStr: 1.1, barbFreq: 1.4 },
+    deity:     { name: 'Deity',     desc: 'Brutal: every advantage goes to your rivals.', prod: 1.5, sci: 1.5, gold: 1.4, grow: 0.8, content: 6, you: 3, combat: 1.15, youDef: 1, war: 1.8, expand: 1.3, start: [2, 2], youStart: [0, 0], barbStr: 1.2, barbFreq: 1.6 }
+  },
+  BARB: { start: 60, every: 15, villages: 40,
           campLand: { rare: 280, normal: 150, raging: 95 }, campEvery: { rare: 24, normal: 13, raging: 7 },
-          raidStart: { rare: 70, normal: 40, raging: 20 }, raidEvery: { easy: 30, normal: 22, hard: 16 }, raiders: 2, reward: 25 },
+          raidStart: { rare: 70, normal: 40, raging: 20 }, raidEvery: 22, raiders: 2, reward: 25 },
 
   /* City-states: independent single-city nations. Nations earn influence with them (gifts, quests, protection); it
      decays by 1 every other turn toward 0. At `friend` influence a nation gets the city-state's friend bonus; the one nation with
@@ -436,7 +452,7 @@ var RULES = {
 
   /* Happiness: the first `base` citizens of a city are content, the rest unhappy.
      Every `empireStep` cities beyond `empireFree` costs one more content citizen. */
-  HAPPY: { base: { easy: 5, normal: 4, hard: 3 }, aiBase: 4, empireFree: 7, empireStep: 6, martialMax: 2 },
+  HAPPY: { empireFree: 7, empireStep: 6, martialMax: 2 },
 
   TERRAIN: {
     ocean:     { name: 'Ocean',     f: 1, p: 0, t: 2, move: 1, def: 1,    water: true },

@@ -1287,7 +1287,7 @@
       } else if (t === 'replay') {
         h += '<div style="display:flex;gap:12px;align-items:center;margin-bottom:8px"><button class="btn primary" id="rpPlay">Play</button><input type="range" id="rpSlide" min="0" max="0" value="0" style="flex:1"><b id="rpYear" class="num" style="min-width:90px;text-align:right"></b></div>' +
           '<canvas id="rpMap" style="max-width:100%;border-radius:10px;background:#0d1a26;image-rendering:pixelated"></canvas><div id="rpNews" style="font-size:14px;min-height:42px;margin-top:6px;color:#e9e1cc"></div>' +
-          '<p style="color:var(--mute);font-size:12.5px;margin:4px 0 0">The world as historians will remember it: every nation’s land, ' + (S.over ? 'from the first cities to the end of the age.' : 'up to today. The whole map is shown, including lands you have not explored.') + '</p>';
+          '<p style="color:var(--mute);font-size:12.5px;margin:4px 0 0">The world as historians will remember it: every nation’s land, ' + (S.over ? 'from the first cities to the end of the age.' : 'up to today. Only lands you have explored are shown; the whole world is revealed when the game ends.') + '</p>';
       }
       return h;
     }
@@ -1337,18 +1337,21 @@
       cvs.width = S.w * cell; cvs.height = S.h * cell;
       var x = cvs.getContext('2d'), sl = $('rpSlide'); sl.max = snaps.length - 1; sl.value = 0;
       var cols = S.civs.map(function (k) { return k.color; });
+      // during the game the replay keeps the fog: unexplored land stays dark and unmet nations' news is left out
+      var fog = !S.over && c && c.explored ? c.explored : null;
       function frame(i) {
         var sn = snaps[i], m = E.unRLE(sn.m);
         for (var k = 0; k < m.length; k++) {
           var ch = m[k], X = (k % S.w) * cell, Y = ((k / S.w) | 0) * cell;
-          if (ch === '.') x.fillStyle = '#123247'; else if (ch === '-') x.fillStyle = '#4c5b45';
+          if (fog && !fog[k]) x.fillStyle = '#070a0e';
+          else if (ch === '.') x.fillStyle = '#123247'; else if (ch === '-') x.fillStyle = '#4c5b45';
           else x.fillStyle = cols[E.snapId(ch)] || '#888';
           x.fillRect(X, Y, cell, cell);
-          if (ch !== '.' && ch !== '-' && E.snapCity(ch)) { x.fillStyle = '#fff'; x.fillRect(X + cell * 0.2 - 1, Y + cell * 0.2 - 1, cell * 0.6 + 2, cell * 0.6 + 2); x.fillStyle = '#111'; x.fillRect(X + cell * 0.3, Y + cell * 0.3, cell * 0.4, cell * 0.4); }
+          if ((!fog || fog[k]) && ch !== '.' && ch !== '-' && E.snapCity(ch)) { x.fillStyle = '#fff'; x.fillRect(X + cell * 0.2 - 1, Y + cell * 0.2 - 1, cell * 0.6 + 2, cell * 0.6 + 2); x.fillStyle = '#111'; x.fillRect(X + cell * 0.3, Y + cell * 0.3, cell * 0.4, cell * 0.4); }
         }
         $('rpYear').textContent = E.yearOf(sn.t);
         var prev = i ? snaps[i - 1].t : 0;
-        var news = (S.chron || []).filter(function (e) { return e.t > prev && e.t <= sn.t && (e.type === 'wonder' || e.type === 'captured' || e.type === 'elim' || e.type === 'war' || e.type === 'flip' || e.type === 'space' || e.type === 'unvote'); }).slice(-2);
+        var news = (S.chron || []).filter(function (e) { return e.t > prev && e.t <= sn.t && (e.type === 'wonder' || e.type === 'captured' || e.type === 'elim' || e.type === 'war' || e.type === 'flip' || e.type === 'space' || e.type === 'unvote') && (!fog || e.type === 'wonder' || e.civ === me || e.civ == null || e.civ < 0 || c.met[e.civ]); }).slice(-2);
         if (news.length) $('rpNews').textContent = news.map(function (e) { return e.text; }).join('  ·  ');
       }
       frame(0);
@@ -1396,7 +1399,9 @@
       policies: ['Policy cards', 'Each government has slots for military, economic and civic policy cards: Despotism 1 military and 1 economic; Monarchy 2, 1 and 1; Republic 1, 2 and 1; Democracy 1, 2 and 2. Technologies unlock new cards, such as Drill Grounds (Bronze Working), Caravan Trade (Trade), Patronage (Writing) or the Five-Year Plan (Industrialization). Open the Government screen to slot them. Once adopted, cards can be rearranged only every ' + R.POLICY_EVERY + ' turns, except right after a change of government, when your new government chooses freely. Anarchy suspends all policies.'],
       events: ['Random events', 'Now and then something happens in one of your cities. Disasters: earthquakes (near hills and mountains) can bring down a building; rivers flood, losing stored food but leaving rich silt (+2 food for 15 turns); plague strikes big cities without an Aqueduct and Medicine; droughts, wildfires and great fires. Good fortune: gold rushes, bumper harvests, migrants, a scholar\u2019s breakthrough, festivals and comets. Sometimes you must choose: pay rebels or fight them, buy a merchant\u2019s luxury, take in refugees. The frequency is set in Advanced settings.'],
       natural: ['Natural wonders', 'Rare landmarks such as Mount Kilimanjaro, the Great Barrier Reef and Uluru (in their real places on the Earth map). A city working one gets extra food, shields or trade, and a city whose borders hold one gains culture every turn. Nothing can be built on them. The first nation to find each one earns gold; city-states sometimes ask you to find one.'],
-      camps: ['Barbarian camps', 'Barbarian raiders on land come from camps in unclaimed land. Each camp keeps a guard and every so often sends raiders at the nearest city. Defeat the guard and move a military unit into the camp to destroy it and take its gold (more in later eras). New camps appear in wild land no one is watching; once borders cover the land they stop appearing. Raiders can still arrive by sea.'],
+      camps: ['Barbarian camps', 'Barbarian raiders on land come from camps in unclaimed land. Each camp keeps a guard and every so often sends raiders at the nearest city. Defeat the guard and move a military unit into the camp to destroy it and take its gold (more in later eras). New camps appear in wild land no one is watching; once borders cover the land they stop appearing. Raiders can still arrive by sea. Barbarians arm themselves from the nations around them and lag behind: a camp near you is guarded by units of your era or older (one era behind from the Medieval era on), and they re-arm only slowly. On easier difficulty levels they are weaker too.'],
+      difficulty: ['Difficulty levels', 'Seven levels, from Settler to Deity. Prince is even: everyone plays by the same rules. Below Prince your rivals produce, research and grow more slowly, aim for fewer cities, start fewer wars, fight a little weaker, and your units defend more strongly; you get more content citizens per city, and on Settler and Chieftain an extra settler at the start. Above Prince the advantages go to your rivals instead: faster production and research, more cities, extra starting units and more aggression. Barbarians scale with the level too.'],
+      maps: ['World types', 'Continents: two to four large continents and islands. One landmass: a single lobed supercontinent. Small continents: five to nine mid-sized lands. Archipelago: many islands; nations start on their own. Old & New World: all nations start in the Old World, with an empty New World across the deep ocean. Inland sea: a ring of land around a central sea. Highlands: one rugged landmass with mountain chains and many lakes. Fractal: shapes straight from the noise. Earth: the real world. Random: any generated kind. Every generated world varies its shapes, coastlines, mountain chains, lakes and rivers; the advanced settings add sea level, climate, rainfall and world age (young worlds are rugged, old ones flat).'],
       wonderrace: ['Wonder races', 'Only one nation can build each wonder. When a wonder is finished the world hears of it: a full announcement with a picture, a quotation and a fanfare (Menu → Wonder announcements sets how often). If you can see the city, the camera flies there first. A nation you have not met is named only as an unknown civilization. If a rival finishes a wonder you were building, the shields carry over to that city’s next build, or you can melt them down for the same amount of gold that turn or the next. Your advisors warn you once when a nation you have met is about five turns or less from finishing a wonder you are also building. Reports → Wonders shows a gallery of every finished wonder. Quotations marked historical come from public-domain sources; the others are written for this game.'],
       space: ['The space race', 'Once any nation builds the Apollo Program, nations with Space Flight can build spaceship Structurals (which need Aluminium), with Plastics Components and with Superconductors Modules. Launch from the Nations screen. More Components make the flight shorter; if your capital falls during the flight the ship is lost.']
     };
@@ -1582,7 +1587,7 @@
     function render() {
       if (!E.cityById(c.id) || c.civ !== me) { closeModal(); return; }
       E.assign(c);
-      var y = E.cityYield(c), grow = E.growCost(c.size), cost = c.build ? E.itemCost(c.build, c.civ, c) : 0, buy = E.buyCost(c);
+      var y = E.cityYield(c), grow = E.growCost(c.size, c.civ), cost = c.build ? E.itemCost(c.build, c.civ, c) : 0, buy = E.buyCost(c);
       var foodTurns = y.surplus > 0 ? Math.ceil((grow - c.food) / y.surplus) : 0;
       var units = E.unitsAt(c.x, c.y).filter(function (u) { return u.civ === me; });
       var h = (note ? '<div class="picknote">' + esc(note) + ' <span>Pick from \u201cChange production\u201d; shift-click adds to the queue instead.</span></div>' : '') + '<div class="grid2"><div><canvas id="cityview" width="896" height="560"></canvas>';
@@ -2303,7 +2308,7 @@
       '<p style="margin:8px 0 0"><b>Winning:</b> conquer every rival, or be first to land a spaceship on Alpha Centauri: once anyone builds the Apollo Program, nations with Space Flight build Structurals, Components and Modules and launch from the Nations screen. Otherwise the highest score in 2000 AD wins.</p>' +
       '<p style="margin:8px 0 0"><b>Happiness:</b> each city has a few content citizens (4 on Normal, fewer as your empire grows); the rest are unhappy. When unhappy citizens outnumber happy ones the city falls into civil disorder and produces nothing. Temples, Amphitheatres and Cathedrals calm citizens, up to two garrisoned units each calm one, luxuries (set in the top bar, 2 per citizen) make citizens happy, and entertainers trade a worked tile for 2 luxuries.</p></div>' +
       '<p style="color:var(--mute);font-size:13px;margin-top:14px">Artwork: the Amplio2 tileset and nation flags from <a href="https://www.freeciv.org/" style="color:var(--acc2)">Freeciv</a>, by Hogne H\u00e5skjold, Peter Arbor, CapTVK, Eleazar and many other artists (full list in art/CREDITS.txt); the Earth maps come from Freeciv\u2019s scenarios by Daniel Gudlat and Daniel Markstedt, used under the GNU General Public License v2. Chronicle of Nations is likewise free software under the GNU GPL, version 2 or later.</p>' +
-      '<p style="color:var(--mute);font-size:13px;margin-top:6px">Saves live in this browser only. World ' + E.S.w + '×' + E.S.h + ' · difficulty ' + esc(E.S.diff) + '.</p>';
+      '<p style="color:var(--mute);font-size:13px;margin-top:6px">Saves live in this browser only. World ' + E.S.w + '×' + E.S.h + ' · ' + esc(MAP_NAME[E.S.mapType] || E.S.mapType) + ' · difficulty ' + esc(E.diff().name) + '.</p>';
     showModal('Menu', h);
     $('mSave').onclick = function () { autosave(); toast('Game saved.'); closeModal(); };
     $('mPedia').onclick = function () { closeModal(); setTimeout(openPedia, 80); };
@@ -2371,8 +2376,21 @@
   }
 
   /* ---------- start screen ---------- */
-  var opt = { civ: Math.floor(Math.random() * R.CIVS.length), rivals: 4, size: 'standard', difficulty: 'normal', mapType: 'continents' };
-  var adv = { era: 0, turns: 400, barbs: 'normal', huts: 'normal', nw: 'normal', events: 'normal', cs: 'auto', aggr: 'normal', sea: 'normal', temp: 'normal', rain: 'normal', space: true, culture: true, diplo: true, score: true };
+  var MAP_ORDER = ['continents', 'pangaea', 'smallcont', 'archipelago', 'terra', 'inland', 'highlands', 'fractal', 'earth', 'random'];
+  var MAP_NAME = { continents: 'Continents', pangaea: 'One landmass', smallcont: 'Small continents', archipelago: 'Archipelago', terra: 'Old & New World', inland: 'Inland sea', highlands: 'Highlands', fractal: 'Fractal', earth: 'Earth', random: 'Random' };
+  var MAP_DESC = {
+    continents: 'Two to four large continents (more on big maps), each with its own shape, plus scattered islands. Nations share continents.',
+    pangaea: 'One great lobed landmass with a few islands offshore. Everyone can walk to everyone.',
+    smallcont: 'Five to nine mid-sized lands. Most nations get a land of their own; boats matter early.',
+    archipelago: 'A scatter of islands large and small. Nations start on islands of their own and must take to the sea.',
+    terra: 'Every nation starts in the Old World. Across the deep ocean lies an empty New World waiting for whoever can cross it first.',
+    inland: 'A ring of land around a great inland sea, with a strait or two to the outer ocean.',
+    highlands: 'One rugged landmass of hills, mountain chains and many lakes: good for production and defence, hard going for armies.',
+    fractal: 'No plan at all: coasts, bays, peninsulas and islands straight from the noise. Anything can happen.',
+    random: 'One of the generated kinds above, chosen at random (not Earth). You find out which when the game begins.'
+  };
+  var opt = { civ: Math.floor(Math.random() * R.CIVS.length), rivals: 4, size: 'standard', difficulty: 'prince', mapType: 'continents' };
+  var adv = { era: 0, turns: 400, barbs: 'normal', huts: 'normal', nw: 'normal', events: 'normal', cs: 'auto', aggr: 'normal', sea: 'normal', temp: 'normal', rain: 'normal', age: 'normal', space: true, culture: true, diplo: true, score: true };
   function csSuggested() { var big = opt.size === 'large' || opt.size === 'huge' || opt.size === 'gigantic'; return opt.mapType === 'earth' ? R.CS.earthCount[big ? 'large' : 'small'] : R.CS.count[opt.size] || 6; }
   function renderCS() {
     var sug = csSuggested(), n = adv.cs === 'auto' ? sug : adv.cs;
@@ -2399,11 +2417,12 @@
     advSeg('aSea', ['low', 'normal', 'high'], 'sea', ['Low', 'Normal', 'High']);
     advSeg('aTemp', ['cold', 'normal', 'hot'], 'temp', ['Cold', 'Temperate', 'Hot']);
     advSeg('aRain', ['arid', 'normal', 'wet'], 'rain', ['Arid', 'Normal', 'Wet']);
+    advSeg('aAge', ['young', 'normal', 'old'], 'age', ['Young (rugged)', 'Normal', 'Old (flat)']);
     $('aVic').innerHTML = [['space', 'Space race'], ['culture', 'Culture'], ['diplo', 'United Nations'], ['score', 'Score at the end of time']].map(function (q) { return '<label><input type="checkbox" data-vic="' + q[0] + '"' + (adv[q[0]] ? ' checked' : '') + '> ' + q[1] + '</label>'; }).join('');
     $('aVic').querySelectorAll('[data-vic]').forEach(function (cb) { cb.onchange = function () { adv[cb.dataset.vic] = cb.checked; }; });
     var notes = [];
     if (adv.era) notes.push('Every nation starts with the earlier eras\u2019 technologies, ' + (adv.era + 1) + ' settlers, workers, defenders and gold, in ' + E.yearOf(Math.round([1, 70, 135, 195][adv.era] * adv.turns / 400) || 1) + '.');
-    if (opt.mapType === 'earth' && (adv.sea !== 'normal' || adv.temp !== 'normal' || adv.rain !== 'normal')) notes.push('Sea level, climate and rainfall do not change the Earth map.');
+    if (opt.mapType === 'earth' && (adv.sea !== 'normal' || adv.temp !== 'normal' || adv.rain !== 'normal' || adv.age !== 'normal')) notes.push('Sea level, climate, rainfall and world age do not change the Earth map.');
     if (adv.turns !== 400) notes.push('Research pace is scaled to the game length.');
     $('advnote').textContent = notes.join(' ');
   }
@@ -2420,11 +2439,14 @@
     var maxR = { small: 4, standard: 6, large: 9, huge: 12, gigantic: 15 }[opt.size];
     var bigEarth = opt.size === 'large' || opt.size === 'huge' || opt.size === 'gigantic';
     if (opt.mapType === 'earth') maxR = bigEarth ? 15 : 9;
-    $('earthnote').textContent = opt.mapType === 'earth' ? 'The real world, ' + (bigEarth ? '160×90' : '80×50') + ' tiles (map size ' + (bigEarth ? 'Large or bigger' : 'Standard or smaller') + '). Every nation starts in its historical homeland, and city-states sit in their real places; nations crowded too close together sit this one out.' : '';
+    $('earthnote').textContent = opt.mapType === 'earth' ? 'The real world, ' + (bigEarth ? '160×90' : '80×50') + ' tiles (map size ' + (bigEarth ? 'Large or bigger' : 'Standard or smaller') + '). Every nation starts in its historical homeland, and city-states sit in their real places; nations crowded too close together sit this one out.' : MAP_DESC[opt.mapType] || '';
     if (opt.rivals > maxR) opt.rivals = maxR;
     seg('segR', [2, 3, 4, 5, 6, 7, 9, 11, 13, 15].filter(function (n) { return n <= maxR; }), 'rivals');
     seg('segS', ['small', 'standard', 'large', 'huge', 'gigantic'], 'size', ['Small', 'Standard', 'Large', 'Huge', 'Gigantic']);
- seg('segD', ['easy', 'normal', 'hard'], 'difficulty', ['Easy', 'Normal', 'Hard']); seg('segM', ['continents', 'pangaea', 'earth'], 'mapType', ['Continents', 'One landmass', 'Earth']);
+    var DF = R.DIFFICULTY;
+    seg('segD', DF.order, 'difficulty', DF.order.map(function (k) { return DF[k].name; }));
+    $('diffnote').textContent = (DF[opt.difficulty] || DF.prince).desc;
+    seg('segM', MAP_ORDER, 'mapType', MAP_ORDER.map(function (k) { return MAP_NAME[k]; }));
     var has = false; try { has = !!localStorage.getItem(SAVE); } catch (e) { }
     $('cont').hidden = !has;
   }

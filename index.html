@@ -195,7 +195,8 @@ td.r,th.r{text-align:right}
 .civ.on{border-color:var(--gold);box-shadow:inset 0 0 0 1px var(--gold)}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
 .seg button{border:0;background:#202824;min-height:40px;padding:0 14px;font-weight:700}.seg button.on{background:#3a4a40;color:var(--gold)}
-.setrow{display:flex;flex-wrap:wrap;gap:14px 22px;margin-top:4px}
+.setrow{display:flex;flex-wrap:wrap;gap:14px 22px;margin-top:4px}.setrow .wide{flex-basis:100%}.seg.wrap{flex-wrap:wrap}
+.setnote{font-size:13px;color:var(--mute);margin-top:6px;min-height:18px}
 .csrange{display:flex;align-items:center;gap:10px;min-height:42px}.csrange input{width:170px;accent-color:var(--gold)}.csrange b{min-width:150px;font-size:14px}.csrange small{color:var(--mute);font-weight:500}.csrange .btn{min-height:32px;padding:0 10px;font-size:13px}
 .agebar{position:relative;height:12px;border-radius:6px;background:rgba(255,255,255,.08);margin-top:6px}.agebar>i{position:absolute;left:0;top:0;bottom:0;border-radius:6px}.agebar>u{position:absolute;top:-4px;bottom:-4px;width:2px;background:#a99bd6}.agebar>u.g{background:var(--gold)}.optab td{padding:2px 8px;font-size:14px}
 .infbar{position:relative;height:9px;border-radius:5px;background:rgba(255,255,255,.08);min-width:120px;margin-top:4px}.infbar>i{position:absolute;top:0;bottom:0;border-radius:5px}.infbar>u{position:absolute;top:-3px;bottom:-3px;width:2px;background:rgba(239,231,214,.5)}.infbar>s{position:absolute;top:-4px;width:3px;height:17px;border-radius:2px;text-decoration:none}
@@ -213,9 +214,9 @@ td.r,th.r{text-align:right}
     <div class="setrow">
       <div><div class="lbl">Rivals</div><div class="seg" id="segR"></div></div>
       <div><div class="lbl">World size</div><div class="seg" id="segS"></div></div>
-      <div><div class="lbl">Difficulty</div><div class="seg" id="segD"></div></div>
-      <div><div class="lbl">World</div><div class="seg" id="segM"></div>
-      <div id="earthnote" style="font-size:13px;color:var(--mute);margin-top:6px;min-height:0"></div></div>
+      <div class="wide"><div class="lbl">Difficulty</div><div class="seg wrap" id="segD"></div><div id="diffnote" class="setnote"></div></div>
+      <div class="wide"><div class="lbl">World</div><div class="seg wrap" id="segM"></div>
+      <div id="earthnote" class="setnote"></div></div>
     </div>
     <details id="advanced"><summary>Advanced settings</summary>
       <div class="advgrid">
@@ -230,6 +231,7 @@ td.r,th.r{text-align:right}
         <div><div class="lbl">Sea level</div><div class="seg" id="aSea"></div></div>
         <div><div class="lbl">Climate</div><div class="seg" id="aTemp"></div></div>
         <div><div class="lbl">Rainfall</div><div class="seg" id="aRain"></div></div>
+        <div><div class="lbl">World age</div><div class="seg" id="aAge"></div></div>
         <div class="wide"><div class="lbl">Victory conditions <span style="text-transform:none;letter-spacing:0;color:var(--mute)">(conquest always counts)</span></div><div id="aVic" class="vicrow"></div></div>
         <div class="wide"><div class="lbl">Map seed <span style="text-transform:none;letter-spacing:0;color:var(--mute)">(optional: the same number makes the same world)</span></div><input id="aSeed" inputmode="numeric" placeholder="Random" style="width:200px;background:#0f1412;color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font:inherit"></div>
       </div>

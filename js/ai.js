@@ -64,11 +64,16 @@ var AI = (function () {
       cs.filter(function (k) { return k !== c && k.build === 'settlers'; }).length;
     var threatened = enemyNear(c, 3);
     if (here.length < 1 || (threatened && here.length < 2) || (war && here.length < 2 && c.size >= 4)) return bestUnit(c, 'def');
-    var target = cv.human ? 12 : (cv.cityTarget || (cv.cityTarget = 3 + Math.round(fl(cv, 'expand') * 0.9) + Math.floor(Math.random() * 4)));
-    var y = Engine.cityYield(c);
+    // how many cities a rival aims for: its expansion flavour, the map size and the difficulty level
     var bigMap = s.w * s.h > 4000;
-    if (!cv.human && !cv.cityTargetSet) { cv.cityTargetSet = 1; if (bigMap) cv.cityTarget = target = target + 4 + Math.floor(Math.random() * 5); }
-    if (ncity + settlersOut < target && settlersOut < (bigMap ? 3 : 2) && (c.size >= 2 || y.surplus >= 2) && y.surplus >= 1 && hasSites(cv) && !threatened) return 'settlers';
+    if (!cv.human && !cv.cityTarget) {
+      var t0 = 2 + Math.round(fl(cv, 'expand') * 0.6) + Math.floor(Math.random() * 3) + (bigMap ? 2 + Math.floor(Math.random() * 3) : 0);
+      cv.cityTarget = Math.max(2, Math.round(t0 * Engine.diff().expand)); cv.cityTargetSet = 1;
+    }
+    var target = cv.human ? 12 : cv.cityTarget;
+    var y = Engine.cityYield(c);
+    // the first two cities may come from small capitals; after that a city must be size 3 to spare a settler
+    if (ncity + settlersOut < target && settlersOut < (bigMap ? 2 : 1) + (ncity < 3 ? 1 : 0) && (c.size >= (ncity < 3 ? 2 : 3) || y.surplus >= 3) && y.surplus >= 1 && hasSites(cv) && !threatened) return 'settlers';
     // the space race: top production cities build parts once the Apollo Program exists
     if (Engine.canBuild(c, 'space_s') && !threatened) {
       var sp = cv.ship || { s: 0, c: 0, m: 0 }, partQ = function (k) { return cs.filter(function (x) { return x !== c && x.build === 'space_' + k; }).length; };
@@ -119,7 +124,7 @@ var AI = (function () {
         cs.filter(function (k) { return k !== c && U[k.build] && U[k.build].kind === 'ship' && U[k.build].cap > 0; }).length;
       if (!hasSites(cv) && seaSite(cv)) {
         if (carriers < 1) { var tr = bestShip(c, 'cargo'); if (tr) return tr; }
-        else if (settlersOut < 1 && ncity < target + 4 && c.size >= 3 && y.surplus >= 1) return 'settlers';
+        else if (settlersOut < 1 && ncity < target + 1 && c.size >= 4 && y.surplus >= 1) return 'settlers';
       }
       var warships = ships.filter(function (u) { return U[u.type].a > 0; }).length;
       var ws0 = bestShip(c, 'war');
@@ -193,6 +198,7 @@ var AI = (function () {
     return best && bv >= 1.4 ? [best, bv] : null;
   }
 
+  function cramped(cv) { return Engine.citiesOf(cv.id).length > 0 && Engine.citiesOf(cv.id).length < (cv.cityTarget || 4) && !hasSites(cv); }
   function chooseTech(cv) {
     var opts = Engine.researchOptions(cv);
     if (!opts.length) return null;
@@ -210,6 +216,7 @@ var AI = (function () {
         if (bs.some(function (k) { return B[k].sm; })) w *= flm(cv, 'science', 0.1);
         if (bs.some(function (k) { return B[k].faith; })) w *= flm(cv, 'faith', 0.1);
         if (bs.some(function (k) { return B[k].wonder; })) w *= flm(cv, 'wonder', 0.08);
+        if (id === 'mapmaking' && cramped(cv)) w *= 8;     // boxed in on an island: boats first
       }
       if (['writing', 'bronze', 'currency', 'philosophy', 'university', 'railroad', 'monarchy', 'republic', 'sanitation', 'industrialization', 'computers', 'spaceflight', 'plastics', 'superconductor'].indexOf(id) >= 0) w *= 1.5;
       if (S().wonders.apollo != null && ['spaceflight', 'plastics', 'superconductor', 'computers', 'rocketry', 'nuclearpower', 'laser', 'refining', 'miniaturization', 'massproduction', 'advancedflight', 'nuclearfission'].indexOf(id) >= 0) w *= 3;
@@ -1142,7 +1149,7 @@ var AI = (function () {
       if (myWars.length && ratio < 2) return;
       var near = 99;
       Engine.citiesOf(cv.id).forEach(function (a) { Engine.citiesOf(o.id).forEach(function (b) { near = Math.min(near, Engine.dist(a.x, a.y, b.x, b.y)); }); });
-      var diffMul = s.diff === 'easy' ? 0.5 : s.diff === 'hard' ? 1.5 : 1;
+      var diffMul = Engine.diff().war;
       var attMul = a > 40 ? 0.15 : a > 15 ? 0.5 : a < -30 ? 1.6 : 1;
       if (Engine.justified(cv.id, o.id)) attMul *= 2;              // they have wronged us
       if (Engine.allied(o.id, cv.id) || (cv.betray || {})[o.id] == null && fl(cv, 'loyal') >= 8 && a > 0) attMul *= 0.5;
