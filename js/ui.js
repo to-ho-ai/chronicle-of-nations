@@ -80,7 +80,7 @@
     return false;
   }
   /* the sound an event makes for the player, if any */
-  var SOUND_OF = { city: 'city', wonder: 'wonder', tech: 'tech', great: 'great', age: 'age', built: 'build', golden: 'great', disaster: 'disaster', flood: 'disaster', storm: 'disaster',
+  var SOUND_OF = { city: 'city', tech: 'tech', great: 'great', age: 'age', built: 'build', golden: 'great', disaster: 'disaster', flood: 'disaster', storm: 'disaster',
                    loyalty: 'alert', revolt: 'alert', plunder: 'alert', emergency: 'alert', famine: 'alert', pollution: 'alert', dominance: 'great', religion: 'great', pantheonfound: 'peace', csally: 'peace', route: 'coin' };
   function eventSound(e) {
     if (!window.Sound) return;
@@ -104,6 +104,7 @@
         return;
       }
       if (e.type === 'over') return;
+      if (wonderEvent(e, q)) return;
       if (csEvent(e)) return;
       if (e.quiet && !(e.type === 'tech' && e.civ === me)) return;
       if (e.type === 'built' && e.civ === me) { toast(e.text, '', e); return; }
@@ -141,6 +142,82 @@
       if (e.type === 'barbs' || e.type === 'sacked') kind = 'alert';
       toast(e.text, kind, e);
     });
+  }
+  /* ---------- wonders: the big announcement, the camera visit, lost races and early warnings ---------- */
+  var WFX_KEY = 'con.wfx';
+  function wfxMode() { try { return localStorage.getItem(WFX_KEY) || 'all'; } catch (e) { return 'all'; } }   // all | mine | off
+  function wonderEvent(e, q) {
+    var cvm = myCiv();
+    if (e.type === 'wonderrace') {
+      if (e.civ !== me) return true;
+      toast(e.text, 'alert', e); turnNews.push('<b style="color:#f0c36a">' + esc(e.text) + '</b>');
+      if (window.Sound) Sound.play('alert');
+      return true;
+    }
+    if (e.type === 'wonderlost') {
+      if (e.civ !== me) return true;
+      var hasCard = q.some(function (z) { return z.type === 'wonder' && z.w === e.w; }) && wfxMode() !== 'off';
+      if (!hasCard) { toast(e.text + (e.shields ? ' Its ' + e.shields + ' shields carry over to its next build.' : ''), 'alert', e); turnNews.push(esc(e.text)); }
+      return true;
+    }
+    if (e.type !== 'wonder') return false;
+    var mine = e.civ === me, met = mine || !!cvm.met[e.civ];
+    var lost = q.filter(function (z) { return z.type === 'wonderlost' && z.civ === me && z.w === e.w; })[0] || null;
+    turnNews.push(mine ? '<b style="color:#f0d68a">You completed the ' + esc(R.BUILDINGS[e.w].name) + '!</b>' : esc(wonderHeadline(e.w, e.civ, met)));
+    var mode = wfxMode();
+    if (mode === 'off' || (mode === 'mine' && !mine && !lost)) { toast(mine ? 'You completed the ' + R.BUILDINGS[e.w].name + '!' : wonderHeadline(e.w, e.civ, met), mine ? 'good' : lost ? 'alert' : '', e); if (window.Sound && mine) Sound.play('wonder'); return true; }
+    modalQueue.unshift(function () { wonderMoment(e, lost); });
+    return true;
+  }
+  function wonderHeadline(w, cid, met) { return (met ? 'The ' + E.civ(cid).name : 'An unknown civilization') + ' ha' + (met ? 've' : 's') + ' completed the ' + R.BUILDINGS[w].name + '.'; }
+  /* who built wonder w, where and when (from the record kept since this version, else from the chronicle) */
+  function wonderInfo(w) {
+    var S = E.S, rec = (S.wonderT || {})[w], ct = S.wonders[w] != null ? E.cityById(S.wonders[w]) : null, info = { built: S.wonders[w] != null, city: ct };
+    if (rec) { info.t = rec.t; info.civ = rec.civ; info.cityName = rec.city; }
+    else {
+      var nm = R.BUILDINGS[w].name, ch = (S.chron || []).filter(function (z) { return z.type === 'wonder' && z.text.indexOf(' the ' + nm + ' in ') >= 0; })[0];
+      if (ch) { info.t = ch.t; info.civ = ch.civ; info.cityName = (ch.text.split(' in ')[1] || '').replace(/\.$/, ''); }
+      else if (ct) { info.civ = ct.civ; info.cityName = ct.name; }
+    }
+    return info;
+  }
+  function wonderCardHtml(w, info, lost, replay) {
+    var B0 = R.BUILDINGS[w], lore = WonderArt.LORE[w] || {}, cvm = myCiv(), mine = info.civ === me, met = mine || (info.civ != null && cvm.met[info.civ]);
+    var by = mine ? 'You completed it in ' + esc(info.cityName || 'your city') : met ? 'Completed by the ' + esc(E.civ(info.civ).name) + ' in ' + esc(info.cityName || 'a distant city') : 'Completed by an unknown civilization in a land you have not found';
+    var kick = lost ? 'The race is lost' : mine ? 'A wonder of the world is yours' : 'A wonder of the world';
+    var h = '<div class="wcard' + (mine ? ' mine' : lost ? ' lost' : '') + '"><div class="wkick">' + kick + '</div>' +
+      '<canvas id="wPic" width="960" height="540"></canvas>' +
+      '<h2>' + (mine || replay ? 'The ' : met ? 'The ' + esc(E.civ(info.civ).name) + ' have completed the ' : 'An unknown civilization has completed the ') + esc(B0.name) + '</h2>' +
+      '<div class="wby">' + by + (info.t ? ', ' + esc(E.yearOf(info.t)) : '') + '.</div>';
+    if (lore.q) h += '<blockquote class="wq">“' + esc(lore.q) + '”<cite>— ' + esc(lore.by) + '</cite><span class="wtag">' + (lore.real ? 'Historical quotation' : 'From the chronicle of this game') + '</span></blockquote>';
+    h += '<p class="weff"><b>' + (mine ? 'Its gift to you' : 'What it gives its owner') + ':</b> ' + esc(B0.desc) + '</p>';
+    if (lost) {
+      var lc = E.cityById(lost.city);
+      h += '<p class="wlost">' + esc(lc ? lc.name : 'Your city') + ' had <b>' + lost.shields + ' shields</b> toward it. They carry over to whatever it builds next' + (lost.shields > 0 ? ', or you can melt them down for gold now.' : '.') + '</p>';
+    }
+    h += '<div class="go">' + (lost && lost.shields > 0 ? '<button class="btn" id="wGold">Take ' + lost.shields + ' gold</button>' : '') + '<button class="btn primary" id="wOk">Continue</button></div></div>';
+    return h;
+  }
+  /* the full announcement: if the player can see the city, the camera flies there first and the city lights up */
+  function wonderMoment(e, lost) {
+    var cvm = myCiv(), mine = e.civ === me, met = mine || !!cvm.met[e.civ];
+    var seen = met && cvm.explored && cvm.explored[idx(e.x, e.y)];
+    modalOpen = true;
+    if (seen) { centerOn(e.x, e.y); Render.glory(e.x, e.y); setTimeout(show, 1600); } else show();
+    function show() {
+      var info = wonderInfo(e.w); if (info.civ == null) info.civ = e.civ;
+      var ov = document.createElement('div'); ov.id = 'wfx'; ov.innerHTML = wonderCardHtml(e.w, info, lost);
+      document.body.appendChild(ov);
+      WonderArt.draw($('wPic'), e.w, mine ? 'gold' : lost ? 'dark' : '');
+      if (window.Sound) Sound.play(mine ? 'fanfare' : lost ? 'wonderlost' : 'wonder');
+      requestAnimationFrame(function () { ov.classList.add('on'); });
+      function done() { window.removeEventListener('keydown', key, true); ov.remove(); modalOpen = false; renderTop(); renderPanel(); dirty = miniDirty = true; setTimeout(runModalQueue, 50); }
+      function key(ev) { if (ev.key === 'Enter' || ev.key === 'Escape' || ev.key === ' ') { ev.preventDefault(); ev.stopPropagation(); done(); } }
+      window.addEventListener('keydown', key, true);
+      $('wOk').onclick = done;
+      if ($('wGold')) $('wGold').onclick = function () { var g = E.lostWonderGold(lost.city); if (g && window.Sound) Sound.play('coin'); this.disabled = true; this.textContent = g ? '+' + g + ' gold' : 'Too late'; renderTop(); };
+      $('wOk').focus();
+    }
   }
   /* city-state and camp news: what you did gets a toast, what rivals did goes into the turn report */
   /* ---------- religion ---------- */
@@ -1184,12 +1261,17 @@
           return '<div><b>' + esc(q.c.name) + '</b>: ' + q.n + ' lowland tile' + (q.n === 1 ? '' : 's') + ' (stage 3: ' + q.fr[1] + ', stage 5: ' + q.fr[2] + ', stage 7: ' + q.fr[3] + ')' + (q.center ? ', and its people flee when the sea reaches stage ' + E.floodStage(q.center) : '') + '</div>';
         }).join('') + '</div>' : '<p style="margin:0;font-size:14px;color:var(--mute)">None' + (E.citiesOf(me).some(function (ct) { return ct.b.floodbarrier; }) ? ' (Flood Barriers protect the rest)' : '') + '.</p>');
       } else if (t === 'wonders') {
-        h += '<table><thead><tr><th>Wonder</th><th>Where</th><th>Nation</th></tr></thead><tbody>';
+        h += '<div id="wDetail"></div><div class="wgal">' + Object.keys(R.BUILDINGS).filter(function (k) { return R.BUILDINGS[k].wonder; }).map(function (w) {
+          var inf = wonderInfo(w), kn = inf.built && (inf.civ === me || c.met[inf.civ]);
+          return '<button class="wtile' + (inf.built ? '' : ' unbuilt') + (inf.civ === me ? ' mine' : '') + '" data-wg="' + w + '"' + (inf.built ? '' : ' disabled') + '><canvas data-wpic="' + w + '" width="240" height="135"></canvas><b>' + esc(R.BUILDINGS[w].name) + '</b><small>' +
+            (!inf.built ? 'Not yet built' : (kn ? (inf.civ === me ? 'You' : esc(E.civ(inf.civ).name)) : 'Unknown civilization') + (inf.t ? ', ' + esc(E.yearOf(inf.t)) : '')) + '</small></button>';
+        }).join('') + '</div><p style="color:var(--mute);font-size:13px">Pick a finished wonder to see it again. Unfinished ones are shown in shadow.</p>';
+        h += '<details style="margin-top:6px"><summary style="cursor:pointer;color:var(--mute)">Table view</summary><table><thead><tr><th>Wonder</th><th>Where</th><th>Nation</th></tr></thead><tbody>';
         Object.keys(R.BUILDINGS).filter(function (k) { return R.BUILDINGS[k].wonder; }).forEach(function (w) {
           var ct = S.wonders[w] != null ? E.cityById(S.wonders[w]) : null, known = ct && (ct.civ === me || c.met[ct.civ]);
           h += '<tr><td><b>' + esc(R.BUILDINGS[w].name) + '</b><br><span style="color:var(--mute);font-size:12.5px">' + esc(R.BUILDINGS[w].desc) + '</span></td><td>' + (S.wonders[w] == null ? '<span style="color:var(--mute)">Not yet built</span>' : ct ? (known ? esc(ct.name) : 'A distant land') : '<span style="color:var(--mute)">Destroyed</span>') + '</td><td>' + (ct && known ? '<span class="sw" style="background:' + E.civ(ct.civ).color + '"></span>' + esc(E.civ(ct.civ).name) : '') + '</td></tr>';
         });
-        h += '</tbody></table>';
+        h += '</tbody></table></details>';
       } else if (t === 'cities') {
         var all = S.cities.filter(function (ct) { return ct.civ === me || c.met[ct.civ]; });
         function top(title, f, fmt) {
@@ -1216,6 +1298,16 @@
       $('mbody').querySelectorAll('[data-rtab]').forEach(function (b) { b.onclick = function () { stopReplay(); render(b.dataset.rtab); }; });
       if (t === 'graph') drawGraph();
       if (t === 'replay') setupReplay();
+      if (t === 'wonders') {
+        document.querySelectorAll('[data-wpic]').forEach(function (cv0) { var w = cv0.dataset.wpic; WonderArt.draw(cv0, w, S.wonders[w] == null ? 'dark' : ''); });
+        document.querySelectorAll('[data-wg]').forEach(function (b) { b.onclick = function () {
+          var w = b.dataset.wg, inf = wonderInfo(w);
+          $('wDetail').innerHTML = '<div class="wfxin">' + wonderCardHtml(w, inf, null, true) + '</div>';
+          WonderArt.draw($('wPic'), w, inf.civ === me ? 'gold' : '');
+          $('wOk').textContent = 'Close'; $('wOk').onclick = function () { $('wDetail').innerHTML = ''; };
+          $('wDetail').scrollIntoView({ block: 'start', behavior: 'smooth' });
+        }; });
+      }
     }
     function drawGraph() {
       var cv0 = $('rGraph'), x = cv0.getContext('2d'), hist = S.hist || [], W = 1640, H = 760, pad = [70, 30, 30, 50];
@@ -1310,6 +1402,7 @@
       camps: ['Barbarian camps', 'Barbarian raiders on land come from camps in unclaimed land. Each camp keeps a guard and every so often sends raiders at the nearest city. Defeat the guard and move a military unit into the camp to destroy it and take its gold (more in later eras). New camps appear in wild land no one is watching; once borders cover the land they stop appearing. Raiders can still arrive by sea. Barbarians arm themselves from the nations around them and lag behind: a camp near you is guarded by units of your era or older (one era behind from the Medieval era on), and they re-arm only slowly. On easier difficulty levels they are weaker too.'],
       difficulty: ['Difficulty levels', 'Seven levels, from Settler to Deity. Prince is even: everyone plays by the same rules. Below Prince your rivals produce, research and grow more slowly, aim for fewer cities, start fewer wars, fight a little weaker, and your units defend more strongly; you get more content citizens per city, and on Settler and Chieftain an extra settler at the start. Above Prince the advantages go to your rivals instead: faster production and research, more cities, extra starting units and more aggression. Barbarians scale with the level too.'],
       maps: ['World types', 'Continents: two to four large continents and islands. One landmass: a single lobed supercontinent. Small continents: five to nine mid-sized lands. Archipelago: many islands; nations start on their own. Old & New World: all nations start in the Old World, with an empty New World across the deep ocean. Inland sea: a ring of land around a central sea. Highlands: one rugged landmass with mountain chains and many lakes. Fractal: shapes straight from the noise. Earth: the real world. Random: any generated kind. Every generated world varies its shapes, coastlines, mountain chains, lakes and rivers; the advanced settings add sea level, climate, rainfall and world age (young worlds are rugged, old ones flat).'],
+      wonderrace: ['Wonder races', 'Only one nation can build each wonder. When a wonder is finished the world hears of it: a full announcement with a picture, a quotation and a fanfare (Menu → Wonder announcements sets how often). If you can see the city, the camera flies there first. A nation you have not met is named only as an unknown civilization. If a rival finishes a wonder you were building, the shields carry over to that city’s next build, or you can melt them down for the same amount of gold that turn or the next. Your advisors warn you once when a nation you have met is about five turns or less from finishing a wonder you are also building. Reports → Wonders shows a gallery of every finished wonder. Quotations marked historical come from public-domain sources; the others are written for this game.'],
       space: ['The space race', 'Once any nation builds the Apollo Program, nations with Space Flight can build spaceship Structurals (which need Aluminium), with Plastics Components and with Superconductors Modules. Launch from the Nations screen. More Components make the flight shorter; if your capital falls during the flight the ship is lost.']
     };
     function list(c0) {
@@ -2191,6 +2284,7 @@
       '<div class="lbl">Save slots</div>' + slots + '<div id="mIO"></div>' +
       '<div class="lbl">Sound</div><div class="audrow"><label><input type="checkbox" id="auM"' + (Sound.prefs.music ? ' checked' : '') + '> Music</label><input type="range" id="auMv" min="0" max="1" step="0.05" value="' + Sound.prefs.mv + '" aria-label="Music volume">' +
       '<label><input type="checkbox" id="auS"' + (Sound.prefs.sfx ? ' checked' : '') + '> Sound effects</label><input type="range" id="auSv" min="0" max="1" step="0.05" value="' + Sound.prefs.sv + '" aria-label="Effects volume"></div>' +
+      '<div class="lbl">Wonder announcements</div><div class="seg" id="wfxSeg" style="margin-bottom:10px">' + [['all', 'Every wonder'], ['mine', 'Mine and lost races'], ['off', 'Short notes only']].map(function (o) { return '<button data-v="' + o[0] + '"' + (wfxMode() === o[0] ? ' class="on"' : '') + '>' + o[1] + '</button>'; }).join('') + '</div>' +
       '<div class="go" style="margin:0 0 10px"><button class="btn" id="mAdv">Advisors and tutorial</button><button class="btn" id="mPedia">Open the Civilopedia (F1)</button><button class="btn" id="mReports">Reports and world replay</button></div>' +
       '<div class="lbl">How to play</div><div style="font-size:14.5px;line-height:1.6">' +
       '<p style="margin:0 0 8px">Found cities with Settlers on grassland or plains near food. Cities grow, work the land around them (food, shields, trade), and build units, buildings and wonders. Trade becomes science and gold; set the split in the top bar.</p>' +
@@ -2220,6 +2314,7 @@
     $('mPedia').onclick = function () { closeModal(); setTimeout(openPedia, 80); };
     $('mAdv').onclick = function () { closeModal(); setTimeout(openAdvisors, 80); };
     $('auM').onchange = function () { Sound.init(); Sound.set('music', this.checked); };
+    $('wfxSeg').onclick = function (ev) { var b = ev.target.closest('button'); if (!b) return; try { localStorage.setItem(WFX_KEY, b.dataset.v); } catch (e) { } this.querySelectorAll('button').forEach(function (x) { x.classList.toggle('on', x === b); }); };
     $('auS').onchange = function () { Sound.init(); Sound.set('sfx', this.checked); Sound.play('click'); };
     $('auMv').oninput = function () { Sound.set('mv', +this.value); };
     $('auSv').oninput = function () { Sound.set('sv', +this.value); };
