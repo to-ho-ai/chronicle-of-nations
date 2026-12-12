@@ -117,6 +117,7 @@ var Engine = (function () {
       });
     }
     if (isNation(cv)) monopolyFx(o, cid);
+    for (var tb in R.TECH_BONUS) if (cv.techs[tb]) fxMerge(o, R.TECH_BONUS[tb].fx);
     fxCache[cid] = { S: S, g: S.fxGen || 0, v: o };
     return o;
   }
@@ -1779,12 +1780,14 @@ var Engine = (function () {
         if (tt.deep) continue;
         var nearLand = false;
         for (var d = 0; d < 8; d++) { var X = x0 + DIR8[d][0], Y = y0 + DIR8[d][1]; if (X >= 0 && Y >= 0 && X < w && Y < h && tiles[Y * w + X].t !== 'ocean') nearLand = true; }
-        if (nearLand) { var q = r(); if (q < 0.08) tt.sp = 'fish'; else if (q < 0.11) tt.sp = 'whales'; }
+        // shallow water by the coast: fish, whales, crabs, pearls, coral; now and then oil under the sea bed
+        if (nearLand) { var q = r(); if (q < 0.065) tt.sp = 'fish'; else if (q < 0.09) tt.sp = 'whales'; else if (q < 0.11) tt.sp = 'crabs'; else if (q < 0.122) tt.sp = 'pearls'; else if (q < 0.132) tt.sp = 'coral'; else if (q < 0.138) tt.sp = 'oil'; }
+        else if (r() < 0.012) tt.sp = 'oil';
         continue;
       }
       if (r() >= 0.11) continue;
       var opts = [], tot = 0;
-      for (var k in R.SPECIALS) { var sp = R.SPECIALS[k]; if (sp.on.indexOf(tt.t) < 0 || k === 'fish' || k === 'whales') continue; var wgt = RES_WEIGHT[sp.kind] * (RARE[k] || 1); opts.push([k, wgt]); tot += wgt; }
+      for (var k in R.SPECIALS) { var sp = R.SPECIALS[k]; if (sp.on.indexOf(tt.t) < 0 || sp.on.length === 1 && sp.on[0] === 'ocean') continue; var wgt = RES_WEIGHT[sp.kind] * (RARE[k] || 1); opts.push([k, wgt]); tot += wgt; }
       var pick = r() * tot;
       for (var o = 0; o < opts.length; o++) { pick -= opts[o][1]; if (pick <= 0) { tt.sp = opts[o][0]; break; } }
     }
@@ -1809,7 +1812,7 @@ var Engine = (function () {
         var X = c.x + dx, Y = c.y + dy; if (!inb(X, Y)) continue;
         var t = tile(X, Y); if (t.own !== c.id) continue;
         var sp = spSeen(t, cid); if (!sp || R.SPECIALS[sp].kind === 'food') continue;
-        if (t.road || t.mine || t.farm || (X === c.x && Y === c.y)) v[sp] = v[sp] || 'own';
+        if (t.road || t.mine || t.farm || T[t.t].water || (X === c.x && Y === c.y)) v[sp] = v[sp] || 'own';
       }
     });
     if (cv && cv.imp) for (var r0 in cv.imp) if (cv.imp[r0].until > S.turn && !v[r0]) v[r0] = 'import';
@@ -2071,6 +2074,8 @@ var Engine = (function () {
     if (t.river) tr += 1;
     if (t.farm) f += 1;
     if (t.mine) p += t.t === 'hills' ? 2 : 1;
+    var ty0 = c ? fx(c.civ) : null;
+    if (ty0) { if (t.mine && ty0.mineP) p += ty0.mineP; if (t.river && t.road && ty0.riverRoadT) tr += ty0.riverRoadT; }
     if (c && c.x === x && c.y === y && (t.t === 'jungle' || t.t === 'swamp' || t.t === 'glacier')) f += 1;
     if (t.rail && p > 0) p += 1;
     if (c && civ(c.civ).golden > 0) { if (p > 0) p += 1; if (tr > 0) tr += 1; }
@@ -2135,6 +2140,7 @@ var Engine = (function () {
     f += bSum(c, 'food');
     if (!cv.cs && !cv.barb) { var cb = csBonus(c.civ); f += c.b.palace ? cb.food : cb.foodAll; }   // maritime city-states
     f += f0.cityF || 0; p += f0.cityP || 0; t += f0.cityT || 0;
+    if (f0.riverCityP && tile(c.x, c.y).river) p += f0.riverCityP;
     if ((f0.coastF || f0.coastP || f0.coastT) && coastal(c)) { f += f0.coastF || 0; p += f0.coastP || 0; t += f0.coastT || 0; }
     if (c.silt > S.turn) f += 2;                    // floodwaters left rich soil
     if (relB(c, 'feed')) f += 2;
@@ -2165,6 +2171,7 @@ var Engine = (function () {
     if (gf && gf.goldPop) gold += Math.floor(c.size * gf.goldPop);
     if (S.nws && S.nws.length) gold += nwCityPow(c, 'gold');
     if (relB(c, 'monastic')) sci += 2;
+    if (f0.capSci && c.b.palace) sci += f0.capSci;
     if (!cv.human && !cv.barb) { var dd = D(); if (dd.prod !== 1) prod = Math.max(1, Math.round(prod * dd.prod)); if (dd.sci !== 1) sci = Math.round(sci * dd.sci); if (dd.gold !== 1 && gold > 0) gold = Math.round(gold * dd.gold); }
     var upkeep = 0, smith = hasWonder(c.civ, 'smith');
     bList(c).forEach(function (b) { var u0 = B[b].up || 0; if (!(smith && u0 === 1)) upkeep += u0; });
@@ -3729,7 +3736,7 @@ var Engine = (function () {
     };
     return (L[top] || L.war)[n];
   }
-  function giveTech(from, to, t) { if (!civ(to).techs[t]) { civ(to).techs[t] = S.turn; if (civ(to).research === t) civ(to).research = null; } }
+  function giveTech(from, to, t) { if (!civ(to).techs[t]) { civ(to).techs[t] = S.turn; if (civ(to).research === t) civ(to).research = null; if (R.TECH_BONUS[t]) fxChanged(); } }
   function giveGold(from, to, n) { n = Math.max(0, Math.min(n, civ(from).gold)); civ(from).gold -= n; civ(to).gold += n; return n; }
   function techsOnlyA(a, b) { return Object.keys(civ(a).techs).filter(function (t) { return !civ(b).techs[t] && TECH[t]; }); }
   function techValue(t) { return (TECH[t].era + 1) * 25; }
@@ -3878,7 +3885,7 @@ var Engine = (function () {
         var X = c.x + dx, Y = c.y + dy; if (!inb(X, Y)) continue;
         var i = idx(X, Y), t = S.tiles[i]; if (t.own !== c.id || seen[i]) continue;
         var sp = spSeen(t, cid); if (!sp || R.SPECIALS[sp].kind !== 'strategic') continue;
-        if (t.road || t.mine || t.farm || (X === c.x && Y === c.y)) { seen[i] = 1; v[sp] = (v[sp] || 0) + R.STRATEGIC.perSource; }
+        if (t.road || t.mine || t.farm || T[t.t].water || (X === c.x && Y === c.y)) { seen[i] = 1; v[sp] = (v[sp] || 0) + R.STRATEGIC.perSource; }
       }
     });
     var have = resOf(cid);
@@ -4052,6 +4059,29 @@ var Engine = (function () {
     return out;
   }
 
+  /* everything a technology gives, grouped, as nation cid would get it (its own unique units and buildings) */
+  function techInfo(id, cid) {
+    var nm = cid != null && S.civs[cid] ? S.civs[cid].name : null, o = { units: [], buildings: [], wonders: [], districts: [], govs: [], policies: [], improve: [], reveals: [], obsoletes: [], leadsTo: [] };
+    o.desc = (R.TECH_DESC || {})[id] || '';
+    o.bonus = R.TECH_BONUS && R.TECH_BONUS[id] ? R.TECH_BONUS[id].desc : '';
+    o.notes = R.TECH_NOTES && R.TECH_NOTES[id] || '';
+    for (var k in U) {
+      var u = U[k]; if (u.tech !== id || (u.civ ? u.civ !== nm : cid != null && ownU(cid, k) !== k)) continue;
+      o.units.push({ id: k, name: u.name, a: u.a, d: u.d, m: u.m, kind: u.kind, res: u.res, uniq: !!u.civ });
+      for (var j in U) if (U[j].up === k || (u.replaces && U[j].up === u.replaces)) if (!U[j].civ || U[j].civ === nm) o.obsoletes.push(U[j].name);
+    }
+    for (k in B) {
+      var b = B[k]; if (b.tech !== id || (b.civ ? b.civ !== nm : cid != null && ownB(cid, k) !== k)) continue;
+      var row = { id: k, name: b.name, desc: b.desc || '', res: b.res, uniq: !!b.civ };
+      (b.wonder ? o.wonders : b.district ? o.districts : o.buildings).push(row);
+    }
+    for (k in R.GOVS) if (R.GOVS[k].tech === id) o.govs.push({ name: R.GOVS[k].name, desc: R.GOVS[k].desc });
+    for (k in R.POLICIES) if (R.POLICIES[k].tech === id) o.policies.push({ name: R.POLICIES[k].name, slot: R.POLICIES[k].slot, desc: R.POLICIES[k].desc });
+    for (k in R.IMPROVE) if (R.IMPROVE[k].tech === id) o.improve.push({ name: R.IMPROVE[k].name, desc: R.IMPROVE[k].desc || '' });
+    for (k in R.SPECIALS) if (R.SPECIALS[k].reveal === id) o.reveals.push(R.SPECIALS[k].name);
+    R.TECHS.forEach(function (t) { if (t.req.indexOf(id) >= 0) o.leadsTo.push(t.name); });
+    return o;
+  }
   /* ---------- turn processing ---------- */
   function civEndTurn(cv) {
     var sci = 0, gold = 0, cs = citiesOf(cv.id), csb = csBonus(cv.id);
@@ -4126,7 +4156,7 @@ var Engine = (function () {
     if (!cv.research) cv.research = cv.human ? null : AI.chooseTech(cv);
     if (cv.research && cv.beakers >= techCost(cv)) {
       cv.beakers -= techCost(cv);
-      var t = cv.research, era0 = eraOf(cv); cv.techs[t] = S.turn; cv.research = null;
+      var t = cv.research, era0 = eraOf(cv); cv.techs[t] = S.turn; cv.research = null; if (R.TECH_BONUS[t]) fxChanged();
       if (eraOf(cv) > era0 && cv.human) emit({ type: 'era', civ: cv.id, quiet: true, text: 'The ' + cv.name + ' entered the ' + R.ERAS[eraOf(cv)] + ' era with ' + TECH[t].name + '.' });
       emit({ type: 'tech', civ: cv.id, tech: t, text: (cv.human ? 'Your scholars' : 'The ' + cv.name) + ' discovered ' + TECH[t].name + '.', quiet: !cv.human });
       if (!cv.human) cv.research = AI.chooseTech(cv);
@@ -4318,7 +4348,7 @@ var Engine = (function () {
     }
     return null;
   }
-  function workRate(u, k) { return (U[u.type].work || 1) * ((k === 'road' || k === 'rail') ? (fx(u.civ).roadSpeed || 1) : 1); }
+  function workRate(u, k) { return (U[u.type].work || 1) * ((k === 'road' || k === 'rail') ? (fx(u.civ).roadSpeed || 1) : 1) * (1 + (fx(u.civ).workMul || 0)); }
   function startJob(u, k) { var e = canImprove(u, k); if (e) return { err: e }; u.job = k; u.path = null; u.fort = 0; u.mv = 0; return { ok: true }; }
   function jobLeft(u) { if (!u.job) return 0; var t = tile(u.x, u.y), done = t.jp && t.jp.k === u.job ? t.jp.n : 0; var crew = 0; S.units.forEach(function (w) { if (w.job === u.job && w.x === u.x && w.y === u.y) crew += workRate(w, w.job); }); return Math.max(1, Math.ceil((jobTime(u.job, t.t) - done) / Math.max(1, crew))); }
   function processJobs() {
@@ -4354,6 +4384,7 @@ var Engine = (function () {
   }
   function endTurn() {
     if (S.over) return;
+    fxChanged();          // technologies gained in any way (villages, Great Library, theft) take effect
     var aiCivs = S.civs.filter(function (c) { return c.alive && !c.human; });
     aiCivs.forEach(function (cv) { if (cv.alive && !S.over) { if (cv.barb) AI.barbTurn(cv); else if (cv.cs) AI.csTurn(cv); else AI.takeTurn(cv); } });
     processJobs();
@@ -4375,12 +4406,13 @@ var Engine = (function () {
     S.units.forEach(function (u) {
       if ((!u.moved || hasPromo(u, 'march')) && u.hp < 10) {
         var c = cityAt(u.x, u.y);
-        var hm = fx(u.civ).healFast ? 2 : 1;
+        var hm = fx(u.civ).healFast ? 2 : 1, hp0 = u.hp;
         if (S.nws && S.nws.length && nwHeals(u)) u.hp = 10;
         else if (c && c.civ === u.civ && gvrF(c, 'heal')) u.hp = 10;
         else if (c) u.hp = Math.min(10, u.hp + hm * (bList(c).some(function (k) { return B[k].vet; }) || (isShip(u) && hasB(c, 'harbour')) || (isAir(u) && hasB(c, 'airport')) ? 10 : 3));
         else if (!isShip(u) && !isAir(u)) u.hp = Math.min(10, u.hp + hm * (tile(u.x, u.y).fortress ? 3 : u.fort ? 2 : 1));
         if (u.pr || medics.length) u.hp = Math.min(10, u.hp + promoHeal(u, medics));
+        if (u.hp > hp0 && fx(u.civ).healPlus) u.hp = Math.min(10, u.hp + fx(u.civ).healPlus);
       }
       u.mv = u.job ? 0 : fullMv(u); u.moved = 0;
     });
@@ -4543,7 +4575,7 @@ var Engine = (function () {
     upgradeCost: upgradeCost, canUpgrade: canUpgrade, upgrade: upgrade, diploOptions: diploOptions, diploAction: diploAction, inciteCost: inciteCost, canRefuel: canRefuel,
     spaceReady: spaceReady, spaceTravel: spaceTravel, launch: launch, pollutionChance: pollutionChance, workRate: workRate, wallMul: wallMul,
     snapId: snapId, snapCity: snapCity, worldEra: worldEra, barbEra: barbEra, lostWonderGold: lostWonderGold, turnsLeft: turnsLeft,
-    techPath: techPath, setGoal: setGoal, masterOf: masterOf, vassalsOf: vassalsOf, tributeOf: tributeOf, surrenderBlock: surrenderBlock, makeVassal: makeVassal, freeVassal: freeVassal,
+    techPath: techPath, setGoal: setGoal, techInfo: techInfo, masterOf: masterOf, vassalsOf: vassalsOf, tributeOf: tributeOf, surrenderBlock: surrenderBlock, makeVassal: makeVassal, freeVassal: freeVassal,
     stratSupply: stratSupply, stratUsed: stratUsed, stratInfo: stratInfo, resFree: resFree, appeal: appeal, digAt: digAt, canSeeDigs: canSeeDigs, excavate: excavate, addDig: addDig,
     isCS: isCS, isNation: isNation, nm: nm, Nm: Nm, csCity: csCity, csInf: inf, csTier: csTier, csStatus: csStatus, csBonus: csBonus,
     giftValue: giftValue, giftGold: giftGold, giftUnitTo: giftUnitTo, giftUnit: giftUnit, unitGiftValue: unitGiftValue, questText: questText, liberate: liberate, addInf: addInf,

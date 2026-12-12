@@ -495,11 +495,13 @@ var RULES = {
 
   /* Resources. kind: food (just better yields) | strategic (needed for some units) | luxury (+1 content citizen in every city).
      A resource counts for your nation once it is inside your borders and connected: a road, mine or farm on it, or a city.
+     Sea resources (fish, whales, crabs, pearls, coral and offshore oil) count as soon as they lie inside your borders.
      reveal = the technology that lets you see (and use) it. */
   SPECIALS: {
     wheat:     { name: 'Wheat',     kind: 'food', on: ['grass', 'plains'],               f: 2, p: 0, t: 0 },
     fish:      { name: 'Fish',      kind: 'food', on: ['ocean'],                         f: 2, p: 0, t: 0 },
     whales:    { name: 'Whales',    kind: 'food', on: ['ocean'],                         f: 1, p: 2, t: 0 },
+    crabs:     { name: 'Crabs',     kind: 'food', on: ['ocean'],                         f: 1, p: 0, t: 2 },
     game:      { name: 'Game',      kind: 'food', on: ['forest', 'tundra'],              f: 2, p: 0, t: 0 },
     oasis:     { name: 'Oasis',     kind: 'food', on: ['desert'],                        f: 3, p: 0, t: 1 },
     fruit:     { name: 'Fruit',     kind: 'food', on: ['jungle'],                        f: 3, p: 0, t: 1 },
@@ -509,7 +511,7 @@ var RULES = {
     iron:      { name: 'Iron',      kind: 'strategic', reveal: 'bronze', on: ['hills', 'mountains'], f: 0, p: 3, t: 0 },
     saltpeter: { name: 'Saltpeter', kind: 'strategic', reveal: 'gunpowder', on: ['desert', 'plains', 'hills'], f: 0, p: 2, t: 0 },
     coal:      { name: 'Coal',      kind: 'strategic', reveal: 'steamengine', on: ['hills', 'mountains'], f: 0, p: 3, t: 0 },
-    oil:       { name: 'Oil',       kind: 'strategic', reveal: 'refining', on: ['desert', 'tundra', 'swamp', 'glacier'], f: 0, p: 4, t: 0 },
+    oil:       { name: 'Oil',       kind: 'strategic', reveal: 'refining', on: ['desert', 'tundra', 'swamp', 'glacier', 'ocean'], f: 0, p: 4, t: 0 },
     aluminium: { name: 'Aluminium', kind: 'strategic', reveal: 'electricity', on: ['hills', 'mountains', 'plains'], f: 0, p: 2, t: 0 },
     uranium:   { name: 'Uranium',   kind: 'strategic', reveal: 'atomictheory', on: ['mountains', 'desert', 'tundra', 'hills'], f: 0, p: 2, t: 0 },
     gold:      { name: 'Gold',      kind: 'luxury', on: ['hills', 'mountains', 'desert'], f: 0, p: 0, t: 4 },
@@ -517,7 +519,9 @@ var RULES = {
     silk:      { name: 'Silk',      kind: 'luxury', on: ['forest', 'jungle'],             f: 0, p: 0, t: 3 },
     spices:    { name: 'Spices',    kind: 'luxury', on: ['jungle', 'swamp'],              f: 1, p: 0, t: 2 },
     wine:      { name: 'Wine',      kind: 'luxury', on: ['hills', 'plains'],              f: 1, p: 0, t: 2 },
-    furs:      { name: 'Furs',      kind: 'luxury', on: ['tundra', 'forest'],             f: 1, p: 0, t: 2 }
+    furs:      { name: 'Furs',      kind: 'luxury', on: ['tundra', 'forest'],             f: 1, p: 0, t: 2 },
+    pearls:    { name: 'Pearls',    kind: 'luxury', on: ['ocean'],                        f: 1, p: 0, t: 3 },
+    coral:     { name: 'Coral',     kind: 'luxury', on: ['ocean'],                        f: 1, p: 1, t: 2 }
   },
   RES_TRADE_TURNS: 20,
   /* Strategic resources come in amounts: each connected source supports `perSource` units that need it, each import or
@@ -531,7 +535,9 @@ var RULES = {
     silk:   { desc: '+1 trade in every city.', fx: { cityT: 1 } },
     spices: { desc: '+1 food in every city.', fx: { cityF: 1 } },
     wine:   { desc: '+1 content citizen in every city.', fx: { content: 1 } },
-    furs:   { desc: '+1 shield in every city.', fx: { cityP: 1 } } },
+    furs:   { desc: '+1 shield in every city.', fx: { cityP: 1 } },
+    pearls: { desc: '+10% science in every city.', fx: { sciMul: 0.1 } },
+    coral:  { desc: '+1 food in every coastal city.', fx: { coastF: 1 } } },
   /* Migration: every `every` turns, people leave cities of at least `minSize` that are in disorder or starving (chance
      `chance` each) for a happier, well-fed city within `range` tiles, their own nation's first, then a nation at peace. */
   MIGRATION: { every: 5, minSize: 4, chance: 0.5, range: 10, gap: 10, foreign: 0.5 },
@@ -640,6 +646,67 @@ var RULES = {
     { id: 'stealth',      name: 'Stealth',           era: 5, req: ['superconductor', 'robotics'] },
     { id: 'fusionpower',  name: 'Fusion Power',      era: 5, req: ['nuclearpower', 'superconductor'] }
   ],
+
+  /* What each technology is, in a line, for the tech tree and the Civilopedia. */
+  TECH_DESC: {
+    alphabet: 'Letters for sounds: the start of every written record.', bronze: 'The first strong metal, for weapons, tools and statues.',
+    ceremonial: 'Rites for the dead, and the first priests.', horse: 'Taming horses to carry riders.', masonry: 'Cut stone, stacked to last.',
+    pottery: 'Fired clay to store grain and water.', warriorcode: 'Discipline and the bow: a warrior class.', mapmaking: 'Charting coasts so boats can find their way home.',
+    codeoflaws: 'Written laws that apply to all.', writing: 'Keeping knowledge beyond one lifetime.', wheel: 'Carts and chariots.',
+    currency: 'Coins of agreed value make trade easy.', iron: 'Iron tools and swords, harder and cheaper than bronze.', math: 'Numbers for building, trade and siegecraft.',
+    monarchy: 'One ruler, a court and a crown.', literacy: 'Reading spreads beyond the priests and scribes.', seafaring: 'Sailing the open coast and building safe harbours.',
+    mysticism: 'Spirits and omens: faith becomes a source of comfort.', trade: 'Caravans and markets tie distant cities together.', republic: 'Citizens choose their own leaders.',
+    philosophy: 'Asking why: the beginning of ethics and logic.', polytheism: 'Many gods, many temples and many festivals.', astronomy: 'Watching the sky to keep calendars and steer ships.',
+    construction: 'Concrete, arches and great public buildings.', engineering: 'Levers, pulleys and the art of building big.', bridgebuilding: 'Spanning rivers so roads and armies can cross.',
+    monotheism: 'One god, great cathedrals and organised churches.', feudalism: 'Lords, vassals and armies of pikes.', chivalry: 'Armoured knights and a code of honour.',
+    banking: 'Loans and credit let wealth grow.', university: 'Scholars gather to teach and argue.', navigation: 'Compass and charts for the open ocean.',
+    physics: 'The laws of motion, put to work in mills and machines.', medicine: 'Treating the sick with study instead of superstition.', invention: 'Clockwork, the printing press and clever machines.',
+    theology: 'Faith studied and written down; churches grow rich and powerful.', gunpowder: 'Explosive powder changes war forever.', magnetism: 'The compass needle and better ships.',
+    theoryofgravity: 'One law for apples and planets.', democracy: 'Government by the people, through elected assemblies.', economics: 'The study of markets, prices and wealth.',
+    chemistry: 'Elements and reactions, from alchemy to science.', leadership: 'Professional officers and drilled armies.', metallurgy: 'Better alloys for cannon and armour.',
+    steamengine: 'Steam power for pumps, mills and ships.', railroad: 'Iron rails carry goods and armies across the land.', conscription: 'Whole nations under arms.',
+    tactics: 'Fast cavalry and flexible armies.', industrialization: 'Factories and mass production, and smoke over the cities.', electricity: 'Power through wires.',
+    explosives: 'Dynamite for mines, canals and war.', thecorporation: 'Companies bigger than many kingdoms.', refining: 'Turning crude oil into fuel.',
+    steel: 'Strong, cheap metal for ships, bridges and towers.', electronics: 'Valves and circuits.', sanitation: 'Clean water and sewers: cities can grow huge.',
+    atomictheory: 'Everything is made of atoms.', archaeology: 'Digging up the past with care and method.', combustion: 'The internal combustion engine.',
+    automobile: 'Cars, tanks and the end of the horse.', flight: 'Powered aircraft take to the sky.', radio: 'Voices across the world in an instant.',
+    machinetools: 'Precise machines that make machines.', massproduction: 'Assembly lines make goods cheap and plentiful.', refrigeration: 'Fresh food all year round.',
+    advancedflight: 'Bigger aircraft that fly further.', amphibiouswarfare: 'Landing armies from the sea.', mobilewarfare: 'Armoured columns and lightning war.',
+    espionage: 'Professional spies and secret services.', nuclearfission: 'Splitting the atom: the most terrible weapon ever made.', nuclearpower: 'Splitting atoms to make electricity.',
+    miniaturization: 'Ever smaller machines and offshore engineering.', computers: 'Machines that calculate and remember.', rocketry: 'Rockets for missiles, and one day for space.',
+    recycling: 'Using things again to cut waste.', geneticeng: 'Rewriting the code of life.', combinedarms: 'Air, land and sea fighting as one.',
+    robotics: 'Machines that work on their own.', laser: 'Light, focused into a precise tool.', spaceflight: 'Rockets that reach orbit, and beyond.',
+    plastics: 'Light, strong materials for space.', superconductor: 'Electricity without resistance.', stealth: 'Aircraft that radar cannot see.', fusionpower: 'The power of the sun, harnessed at last.'
+  },
+  /* A lasting bonus some technologies give, beyond what they unlock (fx keys as for policies). */
+  TECH_BONUS: {
+    alphabet:      { desc: '+1 science in your capital.', fx: { capSci: 1 } },
+    mysticism:     { desc: 'Temples make 1 more citizen content.', fx: { templeContent: 1 } },
+    polytheism:    { desc: '+1 faith from every Temple.', fx: { templeFaith: 1 } },
+    astronomy:     { desc: '+5% science in every city.', fx: { sciMul: 0.05 } },
+    engineering:   { desc: 'Workers build everything 25% faster.', fx: { workMul: 0.25 } },
+    bridgebuilding:{ desc: 'Roads on river tiles give +1 trade; cities on a river get +1 shield.', fx: { riverRoadT: 1, riverCityP: 1 } },
+    physics:       { desc: '+5% shields in every city.', fx: { prodMul: 0.05 } },
+    medicine:      { desc: 'Units heal 1 more point a turn. With an Aqueduct, cities no longer suffer plague.', fx: { healPlus: 1 } },
+    theology:      { desc: '+1 faith in every city.', fx: { cityFaith: 1 } },
+    chemistry:     { desc: 'Mines give +1 shield.', fx: { mineP: 1 } },
+    nuclearfission:{ desc: 'Deterrence: rivals are a third less likely to declare war on you.', fx: { deter: 1 } },
+    laser:         { desc: '+5% science in every city.', fx: { sciMul: 0.05 } },
+    fusionpower:   { desc: '+10% shields in every city.', fx: { prodMul: 0.1 } }
+  },
+  /* Other things a technology changes that the tech tree should mention. */
+  TECH_NOTES: {
+    mapmaking: 'Ships let you cross the sea to settle and meet other nations; barbarians can now raid by sea too.',
+    trade: 'Caravans can open trade routes between cities.',
+    monarchy: 'Despots who learn it in the Medieval era or later become monarchs.',
+    railroad: 'Workers can lay railroads, and your cities count as railway stations.',
+    metallurgy: 'The Great Wall stops working for its owner.',
+    industrialization: 'Factories bring pollution: big cities start to foul their land.',
+    automobile: 'Cars add more pollution.', massproduction: 'Mass production adds more pollution.',
+    electricity: 'Tourism +25%.', radio: 'Tourism +25%.', computers: 'Tourism +50%.',
+    archaeology: 'You can see dig sites on the map.', spaceflight: 'Once anyone builds the Apollo Program, you can join the space race.',
+    refining: 'Oil is found on land and under shallow seas.'
+  },
 
   /* kind: foot | horse | siege | tank | settler | worker | caravan | explorer | diplomat | ship | air
      cap = land cargo for ships, aircap = aircraft a carrier holds, fuel = turns an aircraft may stay aloft (0 = unlimited).

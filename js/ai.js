@@ -1172,6 +1172,7 @@ var AI = (function () {
       var diffMul = Engine.diff().war;
       var attMul = a > 40 ? 0.15 : a > 15 ? 0.5 : a < -30 ? 1.6 : 1;
       if (Engine.justified(cv.id, o.id)) attMul *= 2;              // they have wronged us
+      if (Engine.fx(o.id).deter && !Engine.fx(cv.id).deter) attMul *= 0.67;   // nuclear deterrence
       if (Engine.allied(o.id, cv.id) || (cv.betray || {})[o.id] == null && fl(cv, 'loyal') >= 8 && a > 0) attMul *= 0.5;
       var aggrMul = { peaceful: 0.4, normal: 1, aggressive: 1.8 }[s.aggr || 'normal'] || 1;
       if (ratio > (fl(cv, 'war') <= 3 ? 2 : 1.3) && near < 26 && Math.random() < (0.004 + cv.aggr * 0.045) * diffMul * attMul * aggrMul) Engine.declareWar(cv.id, o.id);

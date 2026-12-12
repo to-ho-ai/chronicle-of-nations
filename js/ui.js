@@ -1500,10 +1500,10 @@
       if (c0 === 'techs') {
         var t = E.TECH[k], un = E.unlocks(k, E.S && started ? me : null), later = R.TECHS.filter(function (o) { return o.req.indexOf(k) >= 0; });
         h = '<h3>' + esc(t.name) + '</h3><p style="color:var(--mute)">' + R.ERAS[t.era] + ' era</p><table><tbody><tr><td>Requires</td><td>' + (t.req.length ? t.req.map(function (q) { return link('techs', q, E.TECH[q].name); }).join(', ') : 'nothing') + '</td></tr>' +
-          '<tr><td>Allows</td><td>' + (un.length ? esc(un.join(', ')) : '—') + '</td></tr><tr><td>Leads to</td><td>' + (later.length ? later.map(function (o) { return link('techs', o.id, o.name); }).join(', ') : '—') + '</td></tr>';
+          '<tr><td>Leads to</td><td>' + (later.length ? later.map(function (o) { return link('techs', o.id, o.name); }).join(', ') : '—') + '</td></tr>';
         var rv = Object.keys(SP).filter(function (q) { return SP[q].reveal === k; });
         if (rv.length) h += '<tr><td>Reveals</td><td>' + rv.map(function (q) { return link('resources', q, SP[q].name); }).join(', ') + '</td></tr>';
-        return h + '</tbody></table>';
+        return h + '</tbody></table>' + techGivesHtml(k, E.S && started ? me : null, true);
       }
       if (c0 === 'terrain') {
         var tt = TT[k];
@@ -1760,6 +1760,27 @@
   }
 
   /* ---------- research ---------- */
+  /* what a technology gives, as readable HTML (tech tree, Civilopedia); compact = fewer details */
+  function techGivesHtml(id, cid, compact) {
+    var o = E.techInfo(id, cid), h = '', rows = [];
+    function li(name, txt) { return '<li><b>' + esc(name) + '</b>' + (txt ? ' \u2014 ' + esc(txt) : '') + '</li>'; }
+    if (o.desc && !compact) h += '<p class="tdesc">' + esc(o.desc) + '</p>';
+    if (o.bonus) h += '<div class="tbonus">\u2605 <b>Lasting bonus:</b> ' + esc(o.bonus) + '</div>';
+    if (o.units.length) rows.push(['Units', o.units.map(function (u) { return li(u.name + (u.uniq ? ' (unique)' : ''), u.kind === 'settler' || u.kind === 'worker' || !(u.a || u.d) ? unitBlurb(u.id) : 'attack ' + u.a + ', defence ' + u.d + ', moves ' + u.m + (u.res ? ', needs ' + R.SPECIALS[u.res].name : '')); }).join('')]);
+    if (o.buildings.length) rows.push(['Buildings', o.buildings.map(function (b) { return li(b.name + (b.uniq ? ' (unique)' : ''), b.desc + (b.res ? ' Needs ' + R.SPECIALS[b.res].name + '.' : '')); }).join('')]);
+    if (o.districts.length) rows.push(['Districts', o.districts.map(function (b) { return li(b.name, b.desc.replace(/ District\.$/, '')); }).join('')]);
+    if (o.wonders.length) rows.push(['Wonders', o.wonders.map(function (b) { return li(b.name, b.desc); }).join('')]);
+    if (o.govs.length) rows.push(['Government', o.govs.map(function (g) { return li(g.name, g.desc); }).join('')]);
+    if (o.policies.length) rows.push(['Policy cards', o.policies.map(function (p) { return li(p.name + ' (' + p.slot + ')', p.desc); }).join('')]);
+    if (o.improve.length) rows.push(['Workers can build', o.improve.map(function (p) { return li(p.name, p.desc); }).join('')]);
+    if (o.reveals.length) rows.push(['Reveals', '<li>' + esc(o.reveals.join(', ')) + ' on the map</li>']);
+    if (o.notes) rows.push(['Also', '<li>' + esc(o.notes) + '</li>']);
+    if (o.obsoletes.length) rows.push(['Replaces', '<li>' + esc(o.obsoletes.join(', ')) + '</li>']);
+    if (!compact && o.leadsTo.length) rows.push(['Leads to', '<li>' + esc(o.leadsTo.join(', ')) + '</li>']);
+    if (!rows.length && !o.bonus) h += '<p style="color:var(--mute);margin:4px 0">Nothing of its own, but it leads to ' + esc(o.leadsTo.join(', ') || 'the future') + '.</p>';
+    h += rows.map(function (r) { return '<div class="tgrp"><small>' + r[0] + '</small><ul>' + r[1] + '</ul></div>'; }).join('');
+    return '<div class="tgives">' + h + '</div>';
+  }
   /* ---------- the tech tree: every technology in columns by depth, lines to its prerequisites, click to set a goal ---------- */
   var treeZoom = 1;
   function openTechTree(focus) {
@@ -1793,14 +1814,15 @@
         var p = pos[t.id], st = c.techs[t.id] ? 'k' : c.research === t.id ? 'c' : E.canResearch(c, t.id) ? 'a' : 'l';
         var un = E.unlocks(t.id, me);
         return '<button class="tn ' + st + (onPath[t.id] ? ' path' : '') + (sel === t.id ? ' sel' : '') + '" data-tn="' + t.id + '" style="left:' + p[0] + 'px;top:' + p[1] + 'px;width:' + NW + 'px;height:' + NH + 'px;border-left-color:' + ERA_COL[t.era] + '" title="' + esc(un.join(', ')) + '">' +
-          '<b>' + esc(t.name) + '</b><small>' + esc(un.slice(0, 2).join(', ') + (un.length > 2 ? ' +' + (un.length - 2) : '')) + '</small></button>';
+          '<b>' + (R.TECH_BONUS[t.id] ? '<span style="color:#f0c860">\u2605</span> ' : '') + esc(t.name) + '</b><small>' + esc(un.length ? un.slice(0, 2).join(', ') + (un.length > 2 ? ' +' + (un.length - 2) : '') : R.TECH_BONUS[t.id] ? R.TECH_BONUS[t.id].desc : (R.TECH_DESC[t.id] || '')) + '</small></button>';
       }).join('');
       var cost = E.techCost(c), sci = econ().sci, info = '';
       if (sel) {
         var t0 = E.TECH[sel], need = path.length, left = 0; path.forEach(function (id, i) { left += cost * (1 + i * 0.08); });
         info = '<b style="font-size:16px">' + esc(t0.name) + '</b> <span style="color:var(--mute)">' + esc(R.ERAS[t0.era]) + '</span>' +
           (c.techs[sel] ? ' · <span style="color:var(--food)">known</span>' : ' · ' + need + ' discover' + (need === 1 ? 'y' : 'ies') + ' away' + (sci > 0 ? ', about ' + Math.ceil(left / sci) + ' turns' : '')) +
-          '<div style="font-size:13.5px;margin-top:2px">' + (E.unlocks(sel, me).length ? 'Unlocks: ' + esc(E.unlocks(sel, me).join(', ')) : 'Unlocks nothing new to build, but leads further.') + (t0.req.length ? ' · Needs ' + esc(t0.req.map(function (r) { return E.TECH[r].name; }).join(' + ')) : '') + '</div>' +
+          (t0.req.length ? ' · <span style="color:var(--mute)">needs ' + esc(t0.req.map(function (r) { return E.TECH[r].name; }).join(' + ')) + '</span>' : '') +
+          techGivesHtml(sel, me) +
           (!c.techs[sel] ? '<div class="go" style="margin:6px 0 0"><button class="btn primary" id="tgGo">' + (c.goal === sel ? 'This is your goal' : 'Make this my research goal') + '</button>' + (c.goal ? '<button class="btn" id="tgClear">Clear goal</button>' : '') + '</div>' : '');
       } else info = '<span style="color:var(--mute)">Pick a technology to see the road to it. Setting a goal makes your scholars research toward it, one step after another.</span>';
       $('mbody').innerHTML = '<div class="tinfo">' + info + '</div>' +
@@ -1831,7 +1853,7 @@
         h += '<div class="lbl">Available now</div><div class="opts">';
         opts.forEach(function (id) {
           var t = E.TECH[id], un = E.unlocks(id, me), tl = ec.sci > 0 ? Math.max(1, Math.ceil((cost - c.beakers) / ec.sci)) + 't' : '';
-          h += '<button class="opt' + (c.research === id ? ' on' : '') + '" data-tech="' + id + '"><span>' + esc(t.name) + '<small>' + esc(R.ERAS[t.era]) + (un.length ? ' · ' + esc(un.join(', ')) : '') + '</small></span><span class="num">' + tl + '</span></button>';
+          h += '<button class="opt' + (c.research === id ? ' on' : '') + '" data-tech="' + id + '"><span>' + esc(t.name) + '<small>' + esc(R.ERAS[t.era]) + (un.length ? ' · ' + esc(un.join(', ')) : '') + (R.TECH_BONUS[id] ? ' · \u2605 ' + esc(R.TECH_BONUS[id].desc) : '') + (!un.length && !R.TECH_BONUS[id] && R.TECH_NOTES[id] ? ' · ' + esc(R.TECH_NOTES[id]) : '') + '</small></span><span class="num">' + tl + '</span></button>';
         });
         h += '</div>';
       }
@@ -1861,12 +1883,14 @@
     if (!cs.length) { showModal('Cities', '<p>You have no cities yet. Move your Settlers to good land (grassland, plains, rivers of food nearby) and press <b>Found city</b>.</p>'); return; }
     var t0 = myCiv().gtitles || 0;
     var h = '<div class="row" style="margin-bottom:8px"><span style="font-size:14px;color:var(--mute)">Click a city to open it.</span><button class="btn' + (t0 ? ' primary' : '') + '" id="cGovs">Governors' + (t0 ? ' (' + t0 + ' title' + (t0 > 1 ? 's' : '') + ' to spend)' : '') + '</button></div>';
-    h += '<div class="scroll"><table><thead><tr><th>City</th><th class="r">Size</th><th class="r">Food</th><th class="r">Shields</th><th class="r">Trade</th><th>Mood</th><th class="r">Loyalty</th><th>Building</th></tr></thead><tbody>';
+    h += '<div class="scroll"><table><thead><tr><th>City</th><th class="r">Size</th><th class="r">Food</th><th class="r">Shields</th><th class="r">Trade</th><th class="r">Science</th><th class="r">Gold</th><th>Mood</th><th class="r">Loyalty</th><th>Building</th></tr></thead><tbody>';
+    var tot = { sci: 0, gold: 0 };
     cs.forEach(function (c) {
       var y = E.cityYield(c);
-      h += '<tr data-city="' + c.id + '" style="cursor:pointer"><td><b>' + esc(c.name) + '</b>' + (c.b.palace ? ' ★' : '') + '</td><td class="r num">' + c.size + '</td><td class="r num y-f">' + (y.surplus >= 0 ? '+' : '') + y.surplus + '</td><td class="r num y-p">' + y.p + '</td><td class="r num y-t">' + y.t + '</td><td>' + mood(c) + '</td><td class="r num" style="color:' + ((c.loy || 100) < 30 ? '#ff8a70' : (c.loy || 100) < 60 ? '#f0b040' : 'inherit') + '">' + Math.round(c.loy == null ? 100 : c.loy) + ((c.ld || 0) < 0 ? ' \u2193' : '') + (E.gvrAt(c) ? ' <span style="color:' + R.GOVERNORS[E.gvrAt(c)].color + '" title="' + esc(R.GOVERNORS[E.gvrAt(c)].name) + '">' + R.GOVERNORS[E.gvrAt(c)].icon + '</span>' : '') + '</td><td>' + esc(c.build ? E.itemName(c.build) : '') + ' <span style="color:var(--mute)">' + turnsFor(c) + '</span></td></tr>';
+      h += '<tr data-city="' + c.id + '" style="cursor:pointer"><td><b>' + esc(c.name) + '</b>' + (c.b.palace ? ' ★' : '') + '</td><td class="r num">' + c.size + '</td><td class="r num y-f">' + (y.surplus >= 0 ? '+' : '') + y.surplus + '</td><td class="r num y-p">' + y.p + '</td><td class="r num y-t">' + y.t + '</td><td class="r num y-s">' + y.sci + '</td><td class="r num" style="color:var(--gold)">' + y.gold + '</td><td>' + mood(c) + '</td><td class="r num" style="color:' + ((c.loy || 100) < 30 ? '#ff8a70' : (c.loy || 100) < 60 ? '#f0b040' : 'inherit') + '">' + Math.round(c.loy == null ? 100 : c.loy) + ((c.ld || 0) < 0 ? ' \u2193' : '') + (E.gvrAt(c) ? ' <span style="color:' + R.GOVERNORS[E.gvrAt(c)].color + '" title="' + esc(R.GOVERNORS[E.gvrAt(c)].name) + '">' + R.GOVERNORS[E.gvrAt(c)].icon + '</span>' : '') + '</td><td>' + esc(c.build ? E.itemName(c.build) : '') + ' <span style="color:var(--mute)">' + turnsFor(c) + '</span></td></tr>';
     });
-    h += '</tbody></table></div>';
+    cs.forEach(function (c) { var y = E.cityYield(c); tot.sci += y.sci; tot.gold += y.gold; });
+    h += '</tbody><tfoot><tr><td><b>All cities</b></td><td></td><td></td><td></td><td></td><td class="r num y-s"><b>' + tot.sci + '</b></td><td class="r num" style="color:var(--gold)"><b>' + tot.gold + '</b></td><td colspan="3" style="font-size:12.5px;color:var(--mute)">science and gold per turn, before upkeep</td></tr></tfoot></table></div>';
     showModal('Cities', h);
     $('mbody').querySelectorAll('[data-city]').forEach(function (r) { r.onclick = function () { closeModal(); openCity(E.cityById(+r.dataset.city)); }; });
     $('cGovs').onclick = function () { closeModal(); openGovernors(); };

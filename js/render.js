@@ -454,8 +454,13 @@ var Render = (function () {
     };
     var simple = { whales: ['#2d5d7a', 'Wh'], fruit: ['#d35a2a', 'Fr'], buffalo: ['#7a5232', 'Bu'], peat: ['#4c3b26', 'Pe'], coal: ['#2b2b2b', 'Co'], oil: ['#151515', 'Oil'],
       saltpeter: ['#d9d4c3', 'Sa', '#5a4a2a'], aluminium: ['#9aa7b3', 'Al', '#1c2833'], uranium: ['#3f8f2f', 'U', '#eaffd0'], gems: ['#8a3dbf', 'Ge'], silk: ['#d8a7c4', 'Si', '#4a1f38'],
-      spices: ['#b8471f', 'Sp'], wine: ['#6e1f3a', 'Wi'], furs: ['#8e6a43', 'Fu'] };
+      spices: ['#b8471f', 'Sp'], wine: ['#6e1f3a', 'Wi'], furs: ['#8e6a43', 'Fu'], crabs: ['#c4502a', 'Cr'], coral: ['#e07a6a', 'Co', '#4a1a14'] };
     if (simple[sp]) { drawnIcon(simple[sp][0], simple[sp][1], simple[sp][2]); }
+    else if (sp === 'pearls') {
+      x.fillStyle = '#7a6a8a'; x.beginPath(); x.ellipse(12, 15, 7.5, 4.5, 0, 0, Math.PI); x.fill();
+      x.fillStyle = '#9a8aaa'; x.beginPath(); x.ellipse(12, 11, 7.5, 4.5, 0, Math.PI, 0); x.fill();
+      [[9.5, 13.5], [12.5, 13], [15, 14]].forEach(function (p) { x.fillStyle = '#f4f2ee'; circ(x, p[0], p[1], 1.7); x.fill(); x.fillStyle = '#fff'; circ(x, p[0] - 0.5, p[1] - 0.6, 0.5); x.fill(); });
+    }
     else if (sp === 'wheat') {
       [[-3, 0], [0, -1], [3, 0]].forEach(function (d) {
         x.strokeStyle = '#a7842f'; x.lineWidth = 0.9; line(x, 12 + d[0], 19, 12 + d[0] * 1.3, 8 + d[1]);
@@ -829,7 +834,7 @@ var Render = (function () {
     x.fillStyle = '#e0b84a'; x.beginPath(); x.moveTo(42, 18); x.lineTo(52, 21); x.lineTo(42, 25); x.fill();
     cache.dig = c; return c;
   }
-  var DRAWN_SP = { saltpeter: 1, aluminium: 1, uranium: 1 };   // no Freeciv sprite: drawn in code on top
+  var DRAWN_SP = { saltpeter: 1, aluminium: 1, uranium: 1, crabs: 1, pearls: 1, coral: 1 };   // no Freeciv sprite: drawn in code on top
   function loadArt(cb) {
     function fail() { FC.ready = false; if (cb) cb(false); }
     try {
