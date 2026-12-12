@@ -987,6 +987,7 @@ var Render = (function () {
   /* ---------- frame ---------- */
   var anims = {}, effects = [];
   function animate(u, fx, fy) { anims[u.id] = { fx: fx, fy: fy, tx: u.x, ty: u.y, t0: performance.now(), dur: 170 }; }
+  function glory(x, y) { effects.push({ k: 'glory', x: x, y: y, t0: performance.now(), dur: 2600 }); }
   function boom(x, y) { effects.push({ k: 'boom', x: x, y: y, t0: performance.now(), dur: 650 }); }
   function floatText(x, y, text, col) { effects.push({ k: 'text', x: x, y: y, text: text, col: col, t0: performance.now(), dur: 1400 }); }
   function busy() { var now = performance.now(); for (var k in anims) if (now - anims[k].t0 < anims[k].dur) return true; return effects.length > 0; }
@@ -1270,6 +1271,18 @@ var Render = (function () {
       if (fx.k === 'boom') {
         for (var n = 0; n < 3; n++) { var ff = Math.max(0, f - n * 0.12); ctx.globalAlpha = Math.max(0, 1 - ff * 1.3); ctx.fillStyle = n === 0 ? '#fff0b0' : n === 1 ? '#ff9a3c' : '#c8432b'; circ(ctx, p[0] + (n - 1) * 5, p[1] - 10 - n * 3, 4 + ff * 18); ctx.fill(); }
         ctx.globalAlpha = Math.max(0, 0.6 - f * 0.6); ctx.fillStyle = '#6b6560'; circ(ctx, p[0], p[1] - 18 - f * 14, 6 + f * 12); ctx.fill(); ctx.globalAlpha = 1;
+      } else if (fx.k === 'glory') {     // a wonder is finished: a golden glow, rising light and fireworks over the city
+        var fade = f < 0.15 ? f / 0.15 : f > 0.8 ? (1 - f) / 0.2 : 1, gg = ctx.createRadialGradient(p[0], p[1] - 10, 2, p[0], p[1] - 10, 70);
+        gg.addColorStop(0, 'rgba(255,226,140,' + 0.75 * fade + ')'); gg.addColorStop(1, 'rgba(255,200,100,0)');
+        ctx.fillStyle = gg; ctx.fillRect(p[0] - 80, p[1] - 90, 160, 160);
+        ctx.globalAlpha = 0.35 * fade; ctx.fillStyle = '#fff3c4'; ctx.beginPath(); ctx.moveTo(p[0] - 10, p[1]); ctx.lineTo(p[0] - 3, p[1] - 160); ctx.lineTo(p[0] + 3, p[1] - 160); ctx.lineTo(p[0] + 10, p[1]); ctx.fill();
+        for (var b = 0; b < 5; b++) {
+          var bt0 = 0.12 + b * 0.13, bf = (f - bt0) / 0.35; if (bf < 0 || bf > 1) continue;
+          var bx = p[0] + Math.sin(b * 2.4) * 44, by = p[1] - 70 - Math.cos(b * 1.7) * 22, cols = ['#ffd34d', '#ff7a6b', '#7ad0ff', '#b8ff8a', '#ff9fe0'];
+          ctx.globalAlpha = Math.max(0, 1 - bf); ctx.fillStyle = cols[b];
+          for (var sp = 0; sp < 12; sp++) { var an = sp / 12 * Math.PI * 2; circ(ctx, bx + Math.cos(an) * bf * 26, by + Math.sin(an) * bf * 26 + bf * bf * 10, 1.8); ctx.fill(); }
+        }
+        ctx.globalAlpha = 1;
       } else {
         ctx.globalAlpha = Math.min(1, (1 - f) * 2.2); ctx.font = '800 11px "Alegreya Sans", system-ui, sans-serif'; ctx.textAlign = 'center';
         ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(10,12,16,.85)'; ctx.strokeText(fx.text, p[0], p[1] - 40 - f * 22);
@@ -1322,7 +1335,7 @@ var Render = (function () {
     x.drawImage(unitSprite(type, color), 0, 0, canvas.width, canvas.height);
   }
 
-  var api = { waitSince: 0, loadArt: loadArt, art: FC, setArt: function (on) { FC.on = !!on; }, draw: draw, pick: pick, worldOf: worldOf, animate: animate, boom: boom, floatText: floatText, busy: busy,
+  var api = { waitSince: 0, loadArt: loadArt, art: FC, setArt: function (on) { FC.on = !!on; }, draw: draw, pick: pick, worldOf: worldOf, animate: animate, boom: boom, glory: glory, floatText: floatText, busy: busy,
     drawMini: drawMini, miniToWorld: miniToWorld, paintUnit: paintUnit, portrait: portrait, csEmblem: csEmblem, relGlyph: relGlyph, campSprite: campSprite, nwSprite: nwSprite, specialSprite: specialSprite, lum: lum, unitSprite: unitSprite, citySprite: citySprite };
   return api;
 })();

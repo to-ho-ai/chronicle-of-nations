@@ -2337,7 +2337,9 @@ var Engine = (function () {
       }
       if (b.wonder) {
         S.wonders[c.build] = c.id;
+        S.wonderT = S.wonderT || {}; S.wonderT[c.build] = { t: S.turn, civ: c.civ, city: c.name };
         emit({ type: 'wonder', civ: c.civ, w: c.build, text: 'The ' + cv.name + ' completed the ' + b.name + ' in ' + c.name + '.', x: c.x, y: c.y, city: c.id });
+        wonderLostElsewhere(c, c.build);
         wonderBuilt(c, c.build);
       } else if (!b.space) emit({ type: 'built', civ: c.civ, text: c.name + ' completed ' + b.name + '.', x: c.x, y: c.y, city: c.id });
       if (!cv.human || !nextInQueue(c, true)) { c.build = AI.chooseBuild(c); if (cv.human) { c.pick = 1; c.lastBuilt = b.name; } }
@@ -2349,6 +2351,46 @@ var Engine = (function () {
   /* resources a unit or building needs that the city's nation lacks */
   function missingRes(cid, id) { var it = U[id] || B[id]; return it && it.res && !haveRes(cid, it.res) ? it.res : null; }
   /* one-off effects when a wonder is finished */
+  /* every other city that was building wonder w loses the race: its shields stay for its next build, and its
+     owner may instead melt them down for gold this turn or next (lostWonderGold) */
+  function wonderLostElsewhere(c0, w) {
+    S.cities.forEach(function (k) {
+      if (k === c0 || k.build !== w) return;
+      var kc = civ(k.civ);
+      k.lostW = { w: w, t: S.turn, sh: k.shields };
+      emit({ type: 'wonderlost', civ: k.civ, other: c0.civ, w: w, city: k.id, shields: k.shields, x: k.x, y: k.y,
+             text: k.name + ' lost the race for the ' + B[w].name + ' to the ' + civ(c0.civ).name + '.', quiet: !kc.human });
+      k.build = AI.chooseBuild(k);
+      if (kc.human) { k.pick = 1; k.lastBuilt = null; }
+    });
+  }
+  function lostWonderGold(cid) {
+    var c = cityById(cid); if (!c || !c.lostW || S.turn - c.lostW.t > 1) return 0;
+    var g = Math.min(c.shields, c.lostW.sh); delete c.lostW;
+    if (g <= 0) return 0;
+    c.shields -= g; civ(c.civ).gold += g;
+    return g;
+  }
+  /* turns until city c finishes what it is building (99 if it makes no progress) */
+  function turnsLeft(c) { var p = cityYield(c).p; var need = itemCost(c.build, c.civ, c) - c.shields; return need <= 0 ? 1 : p > 0 ? Math.ceil(need / p) : 99; }
+  /* warn the player when a rival they have met is close to finishing a wonder they are building too (once per race) */
+  function wonderRace() {
+    S.civs.forEach(function (me) {
+      if (!me.human || !me.alive) return;
+      var mine = {}; citiesOf(me.id).forEach(function (c) { if (c.build && B[c.build] && B[c.build].wonder) (mine[c.build] = mine[c.build] || []).push(c); });
+      if (!Object.keys(mine).length) return;
+      S.wwarn = S.wwarn || {};
+      S.cities.forEach(function (k) {
+        if (k.civ === me.id || !mine[k.build] || !me.met[k.civ] || !isNation(civ(k.civ))) return;
+        var key = me.id + ':' + k.id + ':' + k.build; if (S.wwarn[key]) return;
+        var tl = turnsLeft(k); if (tl > 5) return;
+        S.wwarn[key] = S.turn;
+        var ours = mine[k.build].slice().sort(function (a, b) { return turnsLeft(a) - turnsLeft(b); })[0], ol = turnsLeft(ours);
+        emit({ type: 'wonderrace', civ: me.id, other: k.civ, w: k.build, city: ours.id, rival: k.id, theirs: tl, ours: ol, x: ours.x, y: ours.y,
+               text: 'The ' + civ(k.civ).name + ' are about ' + tl + ' turn' + (tl === 1 ? '' : 's') + ' from finishing the ' + B[k.build].name + ' in ' + k.name + '. ' + ours.name + ' needs ' + (ol >= 99 ? 'more production' : ol + ' turn' + (ol === 1 ? '' : 's')) + '.' });
+      });
+    });
+  }
   function wonderBuilt(c, w) {
     var cv = civ(c.civ);
     if (w === 'marcopolo') S.civs.forEach(function (o) { if (o !== cv && o.alive && !o.barb && !cv.met[o.id]) { cv.met[o.id] = 1; o.met[cv.id] = 1; emit({ type: 'contact', civ: cv.id, other: o.id, text: 'Marco Polo brought the ' + cv.name + ' into contact with the ' + o.name + '.' }); } });
@@ -3980,6 +4022,7 @@ var Engine = (function () {
     competitionTick();
     ageTick();
     congressTick();
+    wonderRace();
     checkOver();
   }
   /* ---------- history: scores for the graph, map snapshots for the replay ---------- */
@@ -4127,7 +4170,7 @@ var Engine = (function () {
     greatActs: greatActs, greatAct: greatAct, GREAT_ACT: GREAT_ACT, startGolden: startGolden,
     upgradeCost: upgradeCost, canUpgrade: canUpgrade, upgrade: upgrade, diploOptions: diploOptions, diploAction: diploAction, inciteCost: inciteCost, canRefuel: canRefuel,
     spaceReady: spaceReady, spaceTravel: spaceTravel, launch: launch, pollutionChance: pollutionChance, workRate: workRate, wallMul: wallMul,
-    snapId: snapId, snapCity: snapCity, worldEra: worldEra,
+    snapId: snapId, snapCity: snapCity, worldEra: worldEra, lostWonderGold: lostWonderGold, turnsLeft: turnsLeft,
     isCS: isCS, isNation: isNation, nm: nm, Nm: Nm, csCity: csCity, csInf: inf, csTier: csTier, csStatus: csStatus, csBonus: csBonus,
     giftValue: giftValue, giftGold: giftGold, giftUnitTo: giftUnitTo, giftUnit: giftUnit, unitGiftValue: unitGiftValue, questText: questText, liberate: liberate, addInf: addInf,
     campAt: campAt, campCap: campCap, nwCulture: nwCulture, resolveEvent: resolveEvent,
