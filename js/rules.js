@@ -174,8 +174,8 @@ var RULES = {
      route between you, a shared faith and an alliance. You are culturally dominant over a nation once your visitors there
      outnumber its domestic tourists (its lifetime culture x `domestic`, and at least `floor` per turn played). Tourism is
      scaled by the nation's era (`era`). Dominant over every other nation once in era `winEra` or later: a culture victory. */
-  WORKS: { writing: { name: 'Great Work of Writing', cul: 2, tour: 2 }, art: { name: 'Great Work of Art', cul: 3, tour: 3 }, music: { name: 'Great Work of Music', cul: 4, tour: 4 } },
-  SLOTS: { palace: { any: 1 }, library: { writing: 1 }, university: { writing: 1 }, cathedral: { art: 1 }, amphitheatre: { music: 1 }, d_theater: { any: 2 },
+  WORKS: { writing: { name: 'Great Work of Writing', cul: 2, tour: 2 }, art: { name: 'Great Work of Art', cul: 3, tour: 3 }, music: { name: 'Great Work of Music', cul: 4, tour: 4 }, artifact: { name: 'Artifact', cul: 2, tour: 1 } },
+  SLOTS: { museum: { artifact: 2 }, palace: { any: 1 }, library: { writing: 1 }, university: { writing: 1 }, cathedral: { art: 1 }, amphitheatre: { music: 1 }, d_theater: { any: 2 },
            greatlib: { writing: 2 }, michelangelo: { art: 2 }, shakespeare: { writing: 2 }, bach: { music: 2 }, artemis: { art: 1 } },
   TOURISM: { era: [0.25, 0.35, 0.5, 0.75, 1, 1.25], winEra: 5, floor: 4, wonder: 2, nw: 3, techs: { electricity: 0.25, radio: 0.25, computers: 0.5 }, internet: 0.5, mods: { route: 0.25, faith: 0.25, ally: 0.25 }, domestic: 0.25 },
   GOLDEN_TURNS: 8,
@@ -520,6 +520,30 @@ var RULES = {
     furs:      { name: 'Furs',      kind: 'luxury', on: ['tundra', 'forest'],             f: 1, p: 0, t: 2 }
   },
   RES_TRADE_TURNS: 20,
+  /* Strategic resources come in amounts: each connected source supports `perSource` units that need it, each import or
+     city-state share `perImport`. Units already in the field are never lost, but no more can be built past the limit. */
+  STRATEGIC: { perSource: 4, perImport: 2 },
+  /* Luxury monopolies: a nation whose land holds at least `share` of every source of a luxury on the map (at least `min`
+     of them, and more than any other nation) gets that luxury's monopoly bonus. */
+  MONOPOLY: { share: 0.5, min: 2,
+    gold:   { desc: '+15% gold in every city.', fx: { goldMul: 0.15 } },
+    gems:   { desc: '+15% culture in every city.', fx: { cultureMul: 0.15 } },
+    silk:   { desc: '+1 trade in every city.', fx: { cityT: 1 } },
+    spices: { desc: '+1 food in every city.', fx: { cityF: 1 } },
+    wine:   { desc: '+1 content citizen in every city.', fx: { content: 1 } },
+    furs:   { desc: '+1 shield in every city.', fx: { cityP: 1 } } },
+  /* Migration: every `every` turns, people leave cities of at least `minSize` that are in disorder or starving (chance
+     `chance` each) for a happier, well-fed city within `range` tiles, their own nation's first, then a nation at peace. */
+  MIGRATION: { every: 5, minSize: 4, chance: 0.5, range: 10, gap: 10, foreign: 0.5 },
+  /* Vassals: a nation beaten in war can surrender and serve another. Each turn it pays `base` + `perCity` per city in
+     tribute (never more than `cap` of its treasury). It fights its master's wars and starts none of its own. It breaks
+     free once its army reaches `free` of its master's (after `minTurns`), or when its master falls. Surrender needs
+     the loser's army below `surrender` of the winner's. */
+  VASSAL: { base: 2, perCity: 1, cap: 0.25, free: 0.9, minTurns: 20, surrender: 0.45 },
+  /* Archaeology: battles (chance `battle` per fight to the death), destroyed cities and camps, and old villages leave
+     dig sites; `ancient` per 100 land tiles are placed at the start. Once a nation knows Archaeology it can see them;
+     an Archaeologist excavates one for an Artifact (a Great Work for a Museum). At most `max` sites at a time. */
+  DIGS: { battle: 0.3, village: 0.35, ancient: 0.8, max: 160 },
 
 
   ERAS: ['Ancient', 'Classical', 'Medieval', 'Renaissance', 'Industrial', 'Modern'],
@@ -587,6 +611,7 @@ var RULES = {
     { id: 'electronics',  name: 'Electronics',       era: 4, req: ['thecorporation', 'electricity'] },
     { id: 'sanitation',   name: 'Sanitation',        era: 4, req: ['engineering', 'medicine'] },
     { id: 'atomictheory', name: 'Atomic Theory',     era: 4, req: ['theoryofgravity', 'physics'] },
+    { id: 'archaeology',  name: 'Archaeology',       era: 4, req: ['economics', 'chemistry'] },
     // Modern
     { id: 'combustion',   name: 'Combustion',        era: 5, req: ['refining', 'explosives'] },
     { id: 'automobile',   name: 'Automobile',        era: 5, req: ['combustion', 'steel'] },
@@ -625,6 +650,7 @@ var RULES = {
     engineers:  { name: 'Engineers',    tech: 'explosives',   cost: 40,  a: 0,  d: 2,  m: 2,  kind: 'worker',  art: 'engineers', work: 2 },
     caravan:    { name: 'Caravan',      tech: 'trade',        cost: 40,  a: 0,  d: 1,  m: 1,  kind: 'caravan', art: 'caravan', up: 'freight' },
     freight:    { name: 'Freight',      tech: 'thecorporation', cost: 60, a: 0, d: 1,  m: 2,  kind: 'caravan', art: 'freight' },
+    archaeologist: { name: 'Archaeologist', tech: 'archaeology', cost: 50, a: 0, d: 1, m: 2, kind: 'archaeologist', art: 'explorer', digs: 3 },
     explorer:   { name: 'Explorer',     tech: 'seafaring',    cost: 20,  a: 0,  d: 1,  m: 3,  kind: 'explorer', art: 'early_explorer', allTerrain: 1 },
     /* Great People are born, never built */
     gscientist: { name: 'Great Scientist', tech: 'nobuild', cost: 0, a: 0, d: 1, m: 1, kind: 'great', art: 'emissary', gp: 'science' },
@@ -722,6 +748,7 @@ var RULES = {
     market:      { name: 'Marketplace',    tech: 'currency',       cost: 60,  up: 0, gm: 0.5, lm: 0.5, desc: '+50% gold and luxuries.' },
     courthouse:  { name: 'Courthouse', cult: 1,     tech: 'codeoflaws',     cost: 50,  up: 1, calm: 1, desc: 'Makes 1 unhappy citizen content.' },
     harbour:     { name: 'Harbour',        tech: 'seafaring',      cost: 60,  up: 1, coastal: 1, oceanFood: 1, desc: '+1 food on ocean tiles. Coastal cities only.' },
+    museum:      { name: 'Museum', cult: 2,         tech: 'archaeology',    cost: 110, up: 2, desc: 'Holds 2 artifacts dug up by Archaeologists.' },
     amphitheatre:{ name: 'Amphitheatre', cult: 2,   tech: 'construction',   cost: 70,  up: 3, calm: 3, desc: 'Makes 3 unhappy citizens content.' },
     aqueduct:    { name: 'Aqueduct',       tech: 'construction',   cost: 60,  up: 1, cap: 16, desc: 'Lets the city grow past size 8.' },
     cathedral:   { name: 'Cathedral', cult: 3, faith: 2,      tech: 'monotheism',     cost: 100, up: 2, calm: 3, desc: 'Makes 3 unhappy citizens content.' },

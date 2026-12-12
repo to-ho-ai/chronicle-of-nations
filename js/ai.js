@@ -164,6 +164,13 @@ var AI = (function () {
     if (c.size >= 10) order.push('supermarket');
     if (y.rawP >= 6) order.push('factory', 'powerplant');
     order.push('stockexchange', 'researchlab');
+    // archaeology: a museum in a big city, then archaeologists while there are sites to dig
+    if (cv.techs.archaeology) {
+      var digs = Engine.S.digs ? Object.keys(Engine.S.digs).length : 0;
+      if (digs && c.size >= 6 && prodOrder(c.civ)[0] === c) order.push('museum');
+      var arch = s.units.filter(function (u) { return u.civ === c.civ && U[u.type].kind === 'archaeologist'; }).length + cs.filter(function (k) { return k !== c && k.build === 'archaeologist'; }).length;
+      if (digs && arch < 1 && !war && cs.some(function (k) { return Engine.workRoom(k, 'artifact'); }) && Math.random() < 0.12 + fl(cv, 'wonder') * 0.02) return 'archaeologist';
+    }
     if (y.rawP >= 14) order.push('mfgplant');
     if (c.size >= 8 && Engine.coastal(c)) order.push('offshore');
     if (war) order.push('barracks');
@@ -1041,7 +1048,13 @@ var AI = (function () {
     for (var k in A.war) if (A.war[k] && Bc.war[k] && S().civs[k].alive) return +k;
     return null;
   }
+  /* will cv, losing a war against other, surrender as its vassal? */
+  function considerSurrender(cv, other) {
+    if (Engine.surrenderBlock(other, cv.id)) return false;
+    return Math.random() < 0.55 + (5 - fl(cv, 'war')) * 0.06;
+  }
   function considerPeace(cv, other) {
+    var mst = Engine.masterOf(cv.id); if (mst != null && mst !== other && Engine.atWar(mst, other)) return false;   // a vassal makes peace only with its master
     var since = Engine.S.turn - (cv.war[other] || Engine.S.turn);
     var ratio = Engine.militaryPower(cv.id) / Math.max(1, Engine.militaryPower(other));
     var a = Engine.att(cv.id, other);
@@ -1136,6 +1149,12 @@ var AI = (function () {
         var invading = (cv.inv && Engine.cityById(cv.inv.t) && Engine.cityById(cv.inv.t).civ === o.id) ||
                        (o.inv && Engine.cityById(o.inv.t) && Engine.cityById(o.inv.t).civ === cv.id);
         if (invading && ratio > 0.5) return;
+        // a crushing win: demand the loser's surrender
+        if (ratio > 2.5 && Engine.masterOf(cv.id) == null && !Engine.surrenderBlock(cv.id, o.id)) {
+          if (o.human) { if (ask(cv, 'surrender', 25)) s.pending.push({ from: cv.id, kind: 'surrender' }); }
+          else if (Math.random() < 0.2 && considerSurrender(o, cv.id)) { Engine.makeVassal(o.id, cv.id); return; }
+        }
+        var mst0 = Engine.masterOf(cv.id); if (mst0 != null && mst0 !== o.id && Engine.atWar(mst0, o.id)) return;
         if (len > (o.human ? 10 : 16) && (ratio < 0.8 || Math.random() < 0.05)) {
           if (o.human) {
             if ((cv.lastAsk || 0) < s.turn - 12) { cv.lastAsk = s.turn; s.pending = s.pending || []; s.pending.push({ from: cv.id, kind: 'peace' }); }
@@ -1145,6 +1164,7 @@ var AI = (function () {
       }
       if (cv.peaceAt && cv.peaceAt[o.id] && s.turn - cv.peaceAt[o.id] < 20) return;
       if (Engine.allied(cv.id, o.id)) return;
+      if (Engine.masterOf(cv.id) != null || o.master === cv.id || Engine.masterOf(o.id) === Engine.masterOf(cv.id) && o.master != null) return;   // vassals start no wars; nobody attacks their own vassals
       if (o.human && s.turn < 45) return;
       if (myWars.length && ratio < 2) return;
       var near = 99;
@@ -1416,8 +1436,27 @@ var AI = (function () {
       else if (k === 'air') airTurn(u, cv);
       else if (k === 'great') greatTurn(u, cv);
       else if (k === 'missionary') missionaryTurn(u, cv);
+      else if (k === 'archaeologist') archaeologistTurn(u, cv);
       else milTurn(u, cv);
     });
+  }
+
+  /* archaeologists dig the nearest site in their own or unclaimed land (or a friend's), then retire when done */
+  function archaeologistTurn(u, cv) {
+    var s = S();
+    if (Engine.digAt(u.x, u.y)) { var r = Engine.excavate(u); if (r.ok || !Engine.unitById(u.id)) return; }
+    if (!s.digs) return;
+    var best = null, bd = 1e9;
+    Object.keys(s.digs).forEach(function (k) {
+      var i = +k, x = i % s.w, y = (i / s.w) | 0, own = Engine.tileOwner(x, y);
+      if (own >= 0 && own !== cv.id && (Engine.atWar(own, cv.id) || Engine.att(own, cv.id) < 20)) return;
+      if (Engine.unitsAt(x, y).some(function (o) { return o.civ !== cv.id; })) return;
+      var d = Engine.dist(u.x, u.y, x, y) + (own === cv.id ? 0 : 4); if (d < bd) { bd = d; best = [x, y]; }
+    });
+    if (!best) { Engine.disband ? Engine.disband(u) : Engine.removeUnit(u); return; }
+    if (!u.path || !u.path.length || u.goal !== best[0] + ',' + best[1]) { u.path = Engine.findPath(u, best[0], best[1]); u.goal = best[0] + ',' + best[1]; }
+    if (u.path) Engine.followPath(u); else u.mv = 0;
+    if (Engine.unitById(u.id) && Engine.digAt(u.x, u.y) && u.mv > 0) Engine.excavate(u);
   }
 
   /* ---------- barbarians ---------- */
@@ -1604,5 +1643,5 @@ var AI = (function () {
   }
 
   return { joinEmergency: joinEmergency, governors: governors, choosePromotions: choosePromotions, chooseDedications: chooseDedications, congressVote: congressVote, choosePantheon: choosePantheon, polScore: polScore, takeTurn: takeTurn, barbTurn: barbTurn, csTurn: csTurn, csPeace: csPeace, csBuild: csBuild, considerTrade: considerTrade, resValue: resValue, pickResSwap: pickResSwap, considerAlliance: considerAlliance,
-    considerTribute: considerTribute, tributeRefused: tributeRefused, pickSwap: pickSwap, GOV_RANK: GOV_RANK, workerTurn: workerTurn, chooseBuild: chooseBuild, chooseTech: chooseTech, considerPeace: considerPeace, bestUnit: bestUnit };
+    considerTribute: considerTribute, tributeRefused: tributeRefused, pickSwap: pickSwap, GOV_RANK: GOV_RANK, workerTurn: workerTurn, chooseBuild: chooseBuild, chooseTech: chooseTech, considerSurrender: considerSurrender, considerPeace: considerPeace, bestUnit: bestUnit };
 })();

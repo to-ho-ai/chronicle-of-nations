@@ -133,6 +133,24 @@ h1,h2,h3{font-family:Cinzel,Georgia,serif;font-weight:700;margin:0;line-height:1
 .wtile canvas{width:100%;aspect-ratio:16/9;border-radius:7px}.wtile b{font-size:13.5px;line-height:1.2}.wtile small{color:var(--mute);font-size:12px}
 .wtile.unbuilt{cursor:default;opacity:.55}.wtile.unbuilt canvas{filter:grayscale(1) brightness(.45)}.wtile.mine{border-color:#8a7440}
 #modal{position:fixed;inset:0;background:rgba(6,9,12,.62);display:grid;place-items:center;z-index:10;padding:14px}
+#modal.wide .sheet{width:min(1400px,100%)}
+.hofsum{display:flex;gap:10px;margin:0 0 10px}.hofsum div{flex:1;padding:8px 12px;border-radius:10px;background:#1c2420;border:1px solid var(--line)}.hofsum b{display:block;font-size:22px}.hofsum small{color:var(--mute)}
+table.hof tr.hl td{background:rgba(232,192,96,.12)}
+.achgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px}
+.ach{display:flex;gap:10px;align-items:flex-start;padding:8px 10px;border-radius:10px;background:#1a201d;border:1px solid var(--line);opacity:.6}
+.ach.got{opacity:1;border-color:#6a5a30;background:#211f16}.ach.new{box-shadow:0 0 0 2px #e8c060}
+.ach .medal{font-size:22px;line-height:1;color:#8a8a80}.ach.got .medal{color:#f0c860}.ach b{display:block;font-size:14.5px}.ach small{display:block;font-size:12.5px;color:var(--mute)}.ach small.when{color:#b9a46a}
+.story{position:relative;margin:4px 0 0;padding-left:4px}.story:before{content:'';position:absolute;left:92px;top:4px;bottom:4px;width:2px;background:#2e3833}
+.sto{display:flex;gap:12px;align-items:flex-start;margin:0 0 8px;position:relative}.sto .yr{width:80px;flex:none;text-align:right;font-size:12.5px;color:var(--mute);padding-top:2px}
+.sto i{flex:none;width:12px;height:12px;border-radius:50%;margin-top:3px;box-shadow:0 0 0 3px #181e1b;position:relative;left:-1px}
+.sto div{font-size:14.5px}.sto small{display:block;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
+.sto.era div{font-weight:700;color:#f3e6c4}.sto.end div{font-weight:700;font-size:16px}
+.tview{overflow:auto;border:1px solid var(--line);border-radius:12px;background:#121614}
+.tn{position:absolute;display:flex;flex-direction:column;justify-content:center;gap:1px;padding:4px 8px;text-align:left;border-radius:9px;border:1px solid #2e3833;border-left:5px solid;background:#1c2420;color:#cfd8d2;cursor:pointer;overflow:hidden}
+.tn b{font-size:13.5px;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tn small{font-size:11.5px;color:#8a9a92;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tn.k{background:#1d3326;color:#bfe6c8}.tn.a{background:#1d2a38;color:#cfe3ff}.tn.c{background:#3a3218;color:#ffe6a0}.tn.l{opacity:.78}
+.tn.path{box-shadow:0 0 0 2px #e8c060}.tn.sel{box-shadow:0 0 0 3px #fff3c4}.tn:hover{filter:brightness(1.2)}
+.tinfo{min-height:62px;padding:8px 12px;border-radius:10px;background:#1c2420;border:1px solid var(--line);font-size:14.5px}
 .sheet{width:min(940px,100%);max-height:calc(100dvh - 28px);overflow:auto;background:#181e1b;border:1px solid var(--line);border-radius:16px;box-shadow:0 30px 80px rgba(0,0,0,.5);user-select:text;-webkit-user-select:text}
 .sheet header{display:flex;align-items:center;gap:12px;padding:14px 18px;border-bottom:1px solid var(--line);position:sticky;top:0;background:#181e1b;z-index:1}
 .sheet header h2{font-size:24px;flex:1}
@@ -185,7 +203,7 @@ td.r,th.r{text-align:right}
 .advgrid{display:flex;flex-wrap:wrap;gap:10px 22px;margin-top:10px}.advgrid .wide{flex-basis:100%}
 .vicrow{display:flex;gap:16px;flex-wrap:wrap;font-size:14.5px}.vicrow label{display:flex;gap:6px;align-items:center;cursor:pointer}
 /* talks */
-.talkhead{display:flex;gap:14px;align-items:center}.talkhead canvas{width:96px;height:96px;border-radius:12px;flex:none;box-shadow:0 2px 10px rgba(0,0,0,.4)}.talkhead>div{flex:1}
+.talkhead{display:flex;gap:14px;align-items:center}.talkhead canvas{width:128px;height:128px;border-radius:12px;flex:none;box-shadow:0 2px 10px rgba(0,0,0,.4)}.talkhead>div{flex:1}
 .greet{font-style:italic;font-size:15.5px;margin:6px 0 0;color:#e9e1cc}
 .restag{display:inline-block;border-radius:8px;padding:1px 8px;margin:0 2px 4px 0;font-size:13.5px;border:1px solid var(--line)}.restag.strategic{background:#1d2a3a;color:#bcd6ff}.restag.luxury{background:#33213a;color:#f0c8ea}.restag small{color:var(--mute)}
 #civinfo{margin-top:10px;padding:10px 14px;border:1px solid var(--line);border-radius:10px;background:#1b221f;font-size:14.5px;line-height:1.5;min-height:66px}
@@ -238,7 +256,7 @@ td.r,th.r{text-align:right}
       <div id="advnote" style="font-size:13px;color:var(--mute);margin-top:8px"></div>
     </details>
     <label style="display:flex;gap:8px;align-items:center;font-size:15px;margin-top:10px"><input type="checkbox" id="tutOn"> Show the tutorial (recommended for a first game)</label>
-    <div class="go"><button class="btn primary" id="begin">Begin</button><button class="btn" id="cont" hidden>Continue saved game</button></div>
+    <div class="go"><button class="btn primary" id="begin">Begin</button><button class="btn" id="cont" hidden>Continue saved game</button><button class="btn" id="hallBtn">Hall of Fame</button></div>
     <p class="note">The world also holds independent city-states to befriend and barbarian camps to clear. Win by conquest, by landing the first spaceship on Alpha Centauri, by cultural dominance (tourism), by a United Nations vote, or by holding the highest score in 2000 AD. Huge and Gigantic worlds with many rivals take longer between turns. Your game is saved in this browser at the start of each turn.</p>
   </div>
 </div>
@@ -251,6 +269,7 @@ td.r,th.r{text-align:right}
 <script src="js/advisor.js"></script>
 <script src="js/audio.js"></script>
 <script src="js/wonders.js"></script>
+<script src="js/legacy.js"></script>
 <script src="js/ui.js"></script>
 </body>
 </html>

@@ -383,8 +383,9 @@ var Render = (function () {
     French: ['bicorne', '#1d1d24', '#2b3f8f'], Germans: ['pickelhaube', '#2b2b2b', '#5a5f66'], Spanish: ['crown', '#3a1f24', '#e2c045', 1], Indians: ['turban', '#e0a33a', '#7a2a5a'],
     Koreans: ['gat', '#111111', '#3a7a9a'], Babylonians: ['tiara', '#3a5ea0', '#d9b24a'], Americans: ['tophat', '#151515', '#2a2a2a'], Ethiopians: ['crown', '#5a3a22', '#e2c045']
   };
-  function portrait(civName, color, size) {
-    var key = 'pt' + civName + color + size; if (cache[key]) return cache[key];
+  /* mood: 'happy' | 'neutral' | 'angry' | 'sad' changes the brows and mouth */
+  function portrait(civName, color, size, mood) {
+    var key = 'pt' + civName + color + size + (mood || ''); if (cache[key]) return cache[key];
     var o = mk(size, size), c = o[0], x = o[1], k = size / 96, d = DRESS[civName] || ['crown', '#444', '#c9a040'];
     x.scale(k, k);
     var g = x.createRadialGradient(48, 40, 8, 48, 48, 70); g.addColorStop(0, shade(color, 0.25)); g.addColorStop(1, shade(color, -0.35));
@@ -400,7 +401,15 @@ var Render = (function () {
     x.fillStyle = skin; x.beginPath(); x.ellipse(48, 40, 14, 17, 0, 0, 7); x.fill();
     if (female) { x.fillStyle = '#5a3a22'; x.beginPath(); x.ellipse(48, 34, 16, 14, 0, Math.PI, 0); x.fill(); x.fillRect(32, 32, 5, 18); x.fillRect(59, 32, 5, 18); }
     x.fillStyle = 'rgba(0,0,0,.55)'; x.beginPath(); x.ellipse(42.5, 40, 1.8, 1.3, 0, 0, 7); x.fill(); x.beginPath(); x.ellipse(53.5, 40, 1.8, 1.3, 0, 0, 7); x.fill();
-    x.strokeStyle = 'rgba(80,40,30,.6)'; x.lineWidth = 1.2; line(x, 45, 50, 51, 50);
+    x.strokeStyle = 'rgba(80,40,30,.6)'; x.lineWidth = 1.2;
+    if (mood === 'happy') { x.beginPath(); x.moveTo(44, 49); x.quadraticCurveTo(48, 53, 52, 49); x.stroke(); }
+    else if (mood === 'angry' || mood === 'sad') { x.beginPath(); x.moveTo(44.5, 51.5); x.quadraticCurveTo(48, 48.5, 51.5, 51.5); x.stroke(); }
+    else line(x, 45, 50, 51, 50);
+    x.strokeStyle = 'rgba(40,24,16,.75)'; x.lineWidth = 1.5;
+    if (mood === 'angry') { line(x, 39.5, 35.5, 45, 37.5); line(x, 56.5, 35.5, 51, 37.5); }
+    else if (mood === 'sad') { line(x, 40, 37, 45, 35.5); line(x, 56, 37, 51, 35.5); }
+    else if (mood === 'happy') { x.beginPath(); x.arc(42.5, 37.5, 3, Math.PI * 1.15, Math.PI * 1.85); x.stroke(); x.beginPath(); x.arc(53.5, 37.5, 3, Math.PI * 1.15, Math.PI * 1.85); x.stroke(); }
+    else { line(x, 40, 36.5, 45, 36.5); line(x, 51, 36.5, 56, 36.5); }
     if (!female && /Persians|Babylonians|Vikings|Ottomans|Americans|Mongols|Ethiopians|Arabs|Greeks/.test(civName)) { x.fillStyle = civName === 'Vikings' ? '#b5652a' : '#2b2018'; x.beginPath(); x.moveTo(35, 44); x.quadraticCurveTo(48, 70, 61, 44); x.quadraticCurveTo(48, 52, 35, 44); x.fill(); }
     // headgear
     var h = d[0], a = d[1], b = d[2];
@@ -792,6 +801,34 @@ var Render = (function () {
   var FCT = { grass: 'grassland', plains: 'plains', desert: 'desert', tundra: 'tundra', forest: 'forest', hills: 'hills', mountains: 'mountains', jungle: 'jungle', swamp: 'swamp', glacier: 'arctic' };
   var VIEWER = -1;   // whose eyes the map is drawn with (hidden resources stay hidden)
   function spv(t) { return Engine.spSeen(t, VIEWER); }
+  /* an audience hall behind a leader: their colour, columns, a banner and a soft light; era 0..5 changes the hall */
+  function audience(civName, color, era, mood, w, h) {
+    var o = mk(w, h), c = o[0], x = o[1], dark = shade(color, -0.55), mid = shade(color, -0.25);
+    var g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, dark); g.addColorStop(1, '#0d0f0e'); x.fillStyle = g; x.fillRect(0, 0, w, h);
+    var cols = era >= 4 ? '#5a6066' : era >= 2 ? '#6a5a48' : '#8a7a5a';
+    for (var i = 0; i < 6; i++) { var cx = 12 + i * (w - 24) / 5; x.fillStyle = cols; x.globalAlpha = 0.55; x.fillRect(cx - 7, h * 0.08, 14, h); x.globalAlpha = 0.35; x.fillStyle = '#000'; x.fillRect(cx + 3, h * 0.08, 4, h); }
+    x.globalAlpha = 1;
+    x.fillStyle = mid; x.beginPath(); x.moveTo(w / 2 - 34, 0); x.lineTo(w / 2 + 34, 0); x.lineTo(w / 2 + 34, h * 0.7); x.lineTo(w / 2, h * 0.62); x.lineTo(w / 2 - 34, h * 0.7); x.fill();
+    var lg = x.createRadialGradient(w / 2, h * 0.5, 10, w / 2, h * 0.5, w * 0.55);
+    lg.addColorStop(0, mood === 'angry' ? 'rgba(255,90,60,.28)' : mood === 'happy' ? 'rgba(255,220,140,.3)' : 'rgba(255,240,210,.16)'); lg.addColorStop(1, 'rgba(0,0,0,0)');
+    x.fillStyle = lg; x.fillRect(0, 0, w, h);
+    var p = portrait(civName, color, 96, mood); x.save(); x.beginPath(); x.ellipse(w / 2, h * 0.52, h * 0.42, h * 0.46, 0, 0, 7); x.clip(); x.drawImage(p, w / 2 - h * 0.46, h * 0.06, h * 0.92, h * 0.92); x.restore();
+    x.strokeStyle = '#c9a24a'; x.lineWidth = 3; x.beginPath(); x.ellipse(w / 2, h * 0.52, h * 0.42, h * 0.46, 0, 0, 7); x.stroke();
+    return c;
+  }
+  /* a dig site: a mound of earth with a pick and a little flag */
+  function digSprite() {
+    if (cache.dig) return cache.dig;
+    var o = mk(56, 56), c = o[0], x = o[1];
+    x.fillStyle = 'rgba(0,0,0,.25)'; x.beginPath(); x.ellipse(28, 46, 20, 6, 0, 0, 7); x.fill();
+    x.fillStyle = '#8a6238'; x.beginPath(); x.ellipse(28, 42, 18, 9, 0, Math.PI, 0); x.fill();
+    x.fillStyle = '#a9794a'; x.beginPath(); x.ellipse(24, 40, 9, 4, 0, Math.PI, 0); x.fill();
+    x.strokeStyle = '#5a3d22'; x.lineWidth = 3; x.beginPath(); x.moveTo(20, 38); x.lineTo(38, 16); x.stroke();
+    x.strokeStyle = '#c9ccd2'; x.lineWidth = 3.5; x.beginPath(); x.moveTo(31, 13); x.quadraticCurveTo(38, 14, 44, 22); x.stroke();
+    x.strokeStyle = '#3a2a1a'; x.lineWidth = 1.6; x.beginPath(); x.moveTo(42, 40); x.lineTo(42, 18); x.stroke();
+    x.fillStyle = '#e0b84a'; x.beginPath(); x.moveTo(42, 18); x.lineTo(52, 21); x.lineTo(42, 25); x.fill();
+    cache.dig = c; return c;
+  }
   var DRAWN_SP = { saltpeter: 1, aluminium: 1, uranium: 1 };   // no Freeciv sprite: drawn in code on top
   function loadArt(cb) {
     function fail() { FC.ready = false; if (cb) cb(false); }
@@ -931,11 +968,11 @@ var Render = (function () {
     if (t.pol) fcBlit(ctx, FC.spr['imp.pollution'], p, 0, 0, seen);
   }
   /* a district: a paved plaza in the district's colour with a few small buildings and its symbol */
-  function shade(hex, f) { var n = parseInt(hex.slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255; r = Math.min(255, Math.round(r * f)); g = Math.min(255, Math.round(g * f)); b = Math.min(255, Math.round(b * f)); return 'rgb(' + r + ',' + g + ',' + b + ')'; }
+  function shadeM(hex, f) { var n = parseInt(hex.slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255; r = Math.min(255, Math.round(r * f)); g = Math.min(255, Math.round(g * f)); b = Math.min(255, Math.round(b * f)); return 'rgb(' + r + ',' + g + ',' + b + ')'; }
   function isoBox(ctx, x, y, w, d, h, col) {
-    ctx.fillStyle = shade(col, 0.72); ctx.beginPath(); ctx.moveTo(x - w, y); ctx.lineTo(x, y + d); ctx.lineTo(x, y + d - h); ctx.lineTo(x - w, y - h); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = shade(col, 0.55); ctx.beginPath(); ctx.moveTo(x + w, y); ctx.lineTo(x, y + d); ctx.lineTo(x, y + d - h); ctx.lineTo(x + w, y - h); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = shade(col, 1.12); ctx.beginPath(); ctx.moveTo(x, y - d - h); ctx.lineTo(x + w, y - h); ctx.lineTo(x, y + d - h); ctx.lineTo(x - w, y - h); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = shadeM(col, 0.72); ctx.beginPath(); ctx.moveTo(x - w, y); ctx.lineTo(x, y + d); ctx.lineTo(x, y + d - h); ctx.lineTo(x - w, y - h); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = shadeM(col, 0.55); ctx.beginPath(); ctx.moveTo(x + w, y); ctx.lineTo(x, y + d); ctx.lineTo(x, y + d - h); ctx.lineTo(x + w, y - h); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = shadeM(col, 1.12); ctx.beginPath(); ctx.moveTo(x, y - d - h); ctx.lineTo(x + w, y - h); ctx.lineTo(x, y + d - h); ctx.lineTo(x - w, y - h); ctx.closePath(); ctx.fill();
   }
   function drawDistrict(ctx, t, p, seen, sc) {
     var D = RULES.DISTRICTS[t.dk]; if (!D) return;
@@ -1011,6 +1048,7 @@ var Render = (function () {
   function draw(ctx, view, st) {
     var E = Engine, S = E.S, W = view.W, H = view.H, z = view.z, dpr = view.dpr;
     var me = st.me, exp = st.explored, vis = st.vis, now = performance.now();
+    var digsOn = !!(S.digs && VIEWER != null && VIEWER >= 0 && Engine.canSeeDigs(VIEWER));
     VIEWER = me;
     var q, X, Y;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -1155,6 +1193,7 @@ var Render = (function () {
       if (ds) ctx.drawImage(seen ? ds : dim(ds), p[0] - 32, p[1] - 64, 64, 96);
       if (fc) {} else if (t.hut && !c) { var hs = hutSprite(); ctx.drawImage(seen ? hs : dim(hs), p[0] - 20, p[1] - 28, 40, 36); }
       if (t.camp && !c) { var cs0 = campSprite(); ctx.drawImage(seen ? cs0 : dim(cs0), p[0] - 24, p[1] - 30, 48, 40); }
+      if (digsOn && S.digs[y * S.w + x] && !c) { var dgs = digSprite(); ctx.drawImage(seen ? dgs : dim(dgs), p[0] - 14, p[1] - 30, 28, 28); }
       if (t.nw && !c) { var nws = nwSprite(t.nw); ctx.drawImage(seen ? nws : dim(nws), p[0] - 32, p[1] - 44, 64, 56); labels.push({ nw: t.nw, at: [p[0], p[1] + 10] }); }
       if (!fc && t.mine && !c) { var ms = mineSprite(); ctx.drawImage(seen ? ms : dim(ms), p[0] - 26, p[1] - 22, 32, 32); }
       var svh = spv(t);
@@ -1335,7 +1374,7 @@ var Render = (function () {
     x.drawImage(unitSprite(type, color), 0, 0, canvas.width, canvas.height);
   }
 
-  var api = { waitSince: 0, loadArt: loadArt, art: FC, setArt: function (on) { FC.on = !!on; }, draw: draw, pick: pick, worldOf: worldOf, animate: animate, boom: boom, glory: glory, floatText: floatText, busy: busy,
+  var api = { waitSince: 0, loadArt: loadArt, art: FC, setArt: function (on) { FC.on = !!on; }, draw: draw, pick: pick, worldOf: worldOf, animate: animate, boom: boom, glory: glory, audience: audience, floatText: floatText, busy: busy,
     drawMini: drawMini, miniToWorld: miniToWorld, paintUnit: paintUnit, portrait: portrait, csEmblem: csEmblem, relGlyph: relGlyph, campSprite: campSprite, nwSprite: nwSprite, specialSprite: specialSprite, lum: lum, unitSprite: unitSprite, citySprite: citySprite };
   return api;
 })();

@@ -20,6 +20,13 @@ The game is designed for PC (mouse and keyboard). Press **F1** in game for the C
 - **Research:** 84 technologies across six eras, from Bronze Working to Fusion Power.
 - **Military:** land, sea and air units, including aircraft with fuel and carriers. Units earn experience and choose from 23 promotions; battles bring Great Generals, who lead armies and build citadels.
 - **Wonders:** 27 wonders, each announced with an original picture drawn in code, a quotation and a fanfare; the camera visits the city when you can see it. Lost races refund shields or gold, advisors warn when a rival is close to finishing a wonder you're building, and Reports has a wonder gallery.
+- **Vassals:** a nation beaten badly in war can surrender as a vassal: it pays tribute, fights its master's wars and may later break free.
+- **Archaeology:** battles, ruins, camps and old villages leave dig sites; Archaeologists dig up Artifacts for Museums.
+- **Resources:** strategic resources come in amounts (each source supports a number of units), and holding most of a luxury gives a monopoly bonus.
+- **Migration:** people leave unhappy or starving cities for happier ones, even across borders.
+- **Leaders:** leader portraits change with their mood, in an audience hall, with lines that fit their temperament and grievances.
+- **Tech tree:** a zoomable map of every technology; set a research goal and your scholars head for it.
+- **Hall of Fame:** finished games and 25 achievements are kept in your browser, and each game ends with your nation's story as a timeline.
 - **Maps:**
   - Generated worlds from Small to Gigantic (128×82) with up to 16 nations: Continents, One landmass, Small continents, Archipelago, Old & New World, Inland sea, Highlands, Fractal or Random. Every world varies its shapes, mountain chains, lakes and rivers.
   - The real Earth (80×50 or 160×90), with every nation starting in its historical homeland.
@@ -60,6 +67,7 @@ The game is designed for PC (mouse and keyboard). Press **F1** in game for the C
 | `js/render.js` | Isometric map renderer (Freeciv atlas plus hand-drawn fallback art), portraits and minimap. |
 | `js/audio.js` | Sound effects and generative music with the Web Audio API. |
 | `js/wonders.js` | Wonder pictures (drawn in code) and their quotations. |
+| `js/legacy.js` | Hall of Fame, achievements and the end-of-game story. |
 | `js/advisor.js` | Advisors (advice from the game state) and the tutorial steps. |
 | `js/ui.js` | Screens, input, dialogs, reports, Civilopedia and saves. |
 | `art/` | The Freeciv Amplio2 sprite atlas (`amplio2.png` and `amplio2.json`), credits and licence. |
