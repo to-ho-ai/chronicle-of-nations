@@ -876,10 +876,10 @@ var Render = (function () {
   function waterClass(S) {
     if (FC.clsFor === S.tiles) return FC.cls;
     var cls = new Uint8Array(S.w * S.h);   // 0 land, 1 shallow, 2 deep
-    for (var y = 0; y < S.h; y++) for (var x = 0; x < S.w; x++) {
-      var i = y * S.w + x; if (!T[S.tiles[i].t].water) continue;
+    for (var i = 0; i < S.tiles.length; i++) {
+      var x = Engine.xOf(i), y = Engine.yOf(i); if (!T[S.tiles[i].t].water) continue;
       var near = false;
-      for (var q = 0; q < 8 && !near; q++) { var X = x + Engine.DIR8[q][0], Y = y + Engine.DIR8[q][1]; if (X >= 0 && Y >= 0 && X < S.w && Y < S.h && !T[S.tiles[Y * S.w + X].t].water) near = true; }
+      for (var q = 0; q < 8 && !near; q++) { var X = x + Engine.DIR8[q][0], Y = y + Engine.DIR8[q][1]; if (Engine.inb(X, Y) && !T[S.tiles[Engine.idx(X, Y)].t].water) near = true; }
       cls[i] = S.tiles[i].deep ? 2 : 1;
     }
     FC.cls = cls; FC.clsFor = S.tiles; return cls;
@@ -891,13 +891,13 @@ var Render = (function () {
   var LET = ['l', 's', 'd'];
   function fcGround(ctx, S, x, y, t, p, seen, exp) {
     var cls = waterClass(S);
-    function L(dx, dy, me) { var X = x + dx, Y = y + dy; if (X < 0 || Y < 0 || X >= S.w || Y >= S.h) return me; return LET[cls[Y * S.w + X]]; }
+    function L(dx, dy, me) { var X = x + dx, Y = y + dy; if (!Engine.inb(X, Y)) return me; return LET[cls[Engine.idx(X, Y)]]; }
     if (T[t.t].water) {
-      var me = LET[cls[y * S.w + x]];
+      var me = LET[cls[Engine.idx(x, y)]];
       var cells = { N: L(-1, -1, me) + L(0, -1, me) + me + L(-1, 0, me), S: me + L(1, 0, me) + L(1, 1, me) + L(0, 1, me),
                     E: L(0, -1, me) + L(1, -1, me) + L(1, 0, me) + me, W: L(-1, 0, me) + me + L(0, 1, me) + L(-1, 1, me) };
       var wk = 'w' + cells.N + cells.S + cells.E + cells.W, outs = '';
-      [['n', 0, -1], ['e', 1, 0], ['s', 0, 1], ['w', -1, 0]].forEach(function (o) { var X = x + o[1], Y = y + o[2]; if (X >= 0 && Y >= 0 && X < S.w && Y < S.h && S.tiles[Y * S.w + X].river) outs += o[0]; });
+      [['n', 0, -1], ['e', 1, 0], ['s', 0, 1], ['w', -1, 0]].forEach(function (o) { var X = x + o[1], Y = y + o[2]; if (Engine.inb(X, Y) && S.tiles[Engine.idx(X, Y)].river) outs += o[0]; });
       if (outs) wk += 'o' + outs;
       fcBlit(ctx, composed(wk, function (g) {
         for (var d in cells) { var at = CELL_AT[d], cc = coastCell(cells[d], d); if (cc) g.drawImage(cc, at[0], at[1]); }
@@ -908,8 +908,8 @@ var Render = (function () {
     var terr = FCT[t.t], NB4 = { N: [0, -1], S: [0, 1], E: [1, 0], W: [-1, 0] }, nb = {}, key = 'l' + terr;
     for (var dir in NB4) {
       var X = x + NB4[dir][0], Y = y + NB4[dir][1];
-      if (X < 0 || Y < 0 || X >= S.w || Y >= S.h || (exp && !exp[Y * S.w + X])) { key += '-'; continue; }
-      var o = S.tiles[Y * S.w + X].t; if (T[o].water || o === t.t) { key += '-'; continue; }
+      if (!Engine.inb(X, Y) || (exp && !exp[Engine.idx(X, Y)])) { key += '-'; continue; }
+      var o = S.tiles[Engine.idx(X, Y)].t; if (T[o].water || o === t.t) { key += '-'; continue; }
       nb[dir] = FCT[o]; key += o[0] + o[1];
     }
     if (t.farm) key += 'F';
@@ -937,7 +937,7 @@ var Render = (function () {
   /* river connections: n=1 e=2 s=4 w=8, to other river tiles or the sea */
   function riverMask(S, x, y) {
     var m = 0, D = [[0, -1], [1, 0], [0, 1], [-1, 0]];
-    for (var k = 0; k < 4; k++) { var X = x + D[k][0], Y = y + D[k][1]; if (X < 0 || Y < 0 || X >= S.w || Y >= S.h) continue; var o = S.tiles[Y * S.w + X]; if (o.river || T[o.t].water) m |= 1 << k; }
+    for (var k = 0; k < 4; k++) { var X = x + D[k][0], Y = y + D[k][1]; if (!Engine.inb(X, Y)) continue; var o = S.tiles[Engine.idx(X, Y)]; if (o.river || T[o.t].water) m |= 1 << k; }
     return m;
   }
   var ROAD_DIRS = { n: [0, -1], ne: [1, -1], e: [1, 0], se: [1, 1], s: [0, 1], sw: [-1, 1], w: [-1, 0], nw: [-1, -1] };
@@ -949,8 +949,8 @@ var Render = (function () {
     var any = false;
     for (var d in ROAD_DIRS) {
       var X = x + ROAD_DIRS[d][0], Y = y + ROAD_DIRS[d][1];
-      if (X < 0 || Y < 0 || X >= S.w || Y >= S.h) continue;
-      var o = S.tiles[Y * S.w + X];
+      if (!Engine.inb(X, Y)) continue;
+      var o = S.tiles[Engine.idx(X, Y)];
       if (!(o.rail || (t.rail && Engine.cityAt(X, Y) && Engine.hasRail(X, Y)))) continue;
       fcBlit(ctx, FC.spr['rail.' + d], p, 0, 0, seen); any = true;
     }
@@ -958,7 +958,7 @@ var Render = (function () {
   }
   var HILLY = { hills: 1, mountains: 1 };
   function l1mask(S, x, y, t) {
-    function same(X, Y) { if (X < 0 || Y < 0 || X >= S.w || Y >= S.h) return 1; var o = S.tiles[Y * S.w + X].t; return t.t === 'forest' || t.t === 'jungle' ? (o === 'forest' || o === 'jungle' ? 1 : 0) : (HILLY[o] ? 1 : 0); }
+    function same(X, Y) { if (!Engine.inb(X, Y)) return 1; var o = S.tiles[Engine.idx(X, Y)].t; return t.t === 'forest' || t.t === 'jungle' ? (o === 'forest' || o === 'jungle' ? 1 : 0) : (HILLY[o] ? 1 : 0); }
     return same(x, y - 1) | (same(x + 1, y) << 1) | (same(x, y + 1) << 2) | (same(x - 1, y) << 3);
   }
   // only mountains rise above their tile; everything else is baked into the ground image
@@ -1143,15 +1143,15 @@ var Render = (function () {
     if (cache.storms && cache.storms.t === S.turn && cache.storms.S === S) return cache.storms.v;
     var seed = S.turn * 9301 + (S.seed || 7), rnd = function () { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }, v = [];
     var n = 2 + Math.floor(rnd() * 3);
-    for (var k = 0; k < n; k++) v.push({ x: rnd() * S.w, y: rnd() * S.h, rx: 3 + rnd() * 5, ry: 2 + rnd() * 3, heavy: rnd() < 0.35 });
+    for (var k = 0; k < n; k++) { var ti = Math.floor(rnd() * S.tiles.length); v.push({ x: Engine.xOf(ti), y: Engine.yOf(ti), rx: 3 + rnd() * 5, ry: 2 + rnd() * 3, heavy: rnd() < 0.35 }); }
     cache.storms = { t: S.turn, S: S, v: v }; return v;
   }
   function drawWeather(ctx, S, exp, wx0, wx1, wy0, wy1) {
     var sea = seasonOf(S.turn);
     stormsOf(S).forEach(function (st) {
       var c = worldOf(st.x, st.y); if (c[0] < wx0 - 300 || c[0] > wx1 + 300 || c[1] < wy0 - 200 || c[1] > wy1 + 200) return;
-      if (exp && !exp[Math.floor(st.y) * S.w + Math.floor(st.x)]) return;
-      var lat = Math.abs(st.y / (S.h - 1) * 2 - 1), north = st.y < S.h / 2, snow = lat > 0.45 && ((sea === 3 && north) || (sea === 1 && !north));
+      if (exp && !exp[Engine.idx(st.x, st.y)]) return;
+      var lat0 = Engine.latOf(st.x, st.y), lat = Math.abs(lat0), north = lat0 < 0, snow = lat > 0.45 && ((sea === 3 && north) || (sea === 1 && !north));
       var W0 = st.rx * 40, H0 = st.ry * 22;
       ctx.globalAlpha = st.heavy ? 0.32 : 0.2; ctx.fillStyle = st.heavy ? '#5a6068' : '#9aa2aa';
       for (var b = 0; b < 7; b++) { var bx = c[0] + Math.cos(b * 2.1) * W0 * 0.45, by = c[1] - 40 + Math.sin(b * 1.7) * H0 * 0.35; ctx.beginPath(); ctx.ellipse(bx, by, W0 * 0.28, H0 * 0.3, 0, 0, 7); ctx.fill(); }
@@ -1182,7 +1182,16 @@ var Render = (function () {
   function floatText(x, y, text, col) { effects.push({ k: 'text', x: x, y: y, text: text, col: col, t0: performance.now(), dur: 1400 }); }
   function busy() { var now = performance.now(); for (var k in anims) if (now - anims[k].t0 < anims[k].dur) return true; return effects.length > 0; }
 
-  function worldOf(x, y) { return [(x - y) * TW / 2, (x + y) * TH / 2]; }
+  /* On a globe the world repeats every S.w * TW pixels across: worldOf gives the copy nearest the camera,
+     worldRaw the canonical one (for the minimap). */
+  var VCX = 0, LX = [], LY = [];
+  function bandW() { var S = Engine.S; return S && S.topo === 'band' ? S.w * TW : 0; }
+  function worldRaw(x, y) { return [(x - y) * TW / 2, (x + y) * TH / 2]; }
+  function worldOf(x, y) {
+    var p = [(x - y) * TW / 2, (x + y) * TH / 2], PW = bandW();
+    if (PW) p[0] -= Math.round((p[0] - VCX) / PW) * PW;
+    return p;
+  }
   function drawRiver(ctx, S, x, y, p, seen) {
     var m = riverMask(S, x, y), MID = [[16, -8], [16, 8], [-16, 8], [-16, -8]];   // edge midpoints n e s w
     ctx.lineCap = 'round';
@@ -1195,7 +1204,9 @@ var Render = (function () {
   function pick(view, sx, sy) {
     var wx = (sx - view.W / 2) / view.z + view.cx, wy = (sy - view.H / 2) / view.z + view.cy;
     var a = wx / (TW / 2), b = wy / (TH / 2);
-    return [Math.round((a + b) / 2), Math.round((b - a) / 2)];
+    var X = Math.round((a + b) / 2), Y = Math.round((b - a) / 2);
+    if (bandW() && Engine.inb(X, Y)) return Engine.canon(X, Y);
+    return [X, Y];
   }
 
   /* map overlays: yields, resources, political borders, danger, city sites */
@@ -1205,7 +1216,7 @@ var Render = (function () {
     if (m === 'yields' || m === 'res' || m === 'borders') {
       for (var k = 0; k < list.length; k++) {
         var i = list[k]; if (exp && !exp[i]) continue;
-        var x = i % S.w, y = (i / S.w) | 0, t = S.tiles[i], p = worldOf(x, y);
+        var x = LX[k], y = LY[k], t = S.tiles[i], p = worldOf(x, y);
         if (m === 'yields') {
           if (E.cityAt(x, y)) continue;
           var yy = E.tileYield(x, y), parts = [[yy.f, '#8fe07a'], [yy.p, '#f0a050'], [yy.t, '#ffd34d']];
@@ -1227,10 +1238,10 @@ var Render = (function () {
       if (m === 'borders') {
         var done = {};
         S.cities.forEach(function (c) {
-          if (exp && !exp[c.y * S.w + c.x]) return;
+          if (exp && !exp[Engine.idx(c.x, c.y)]) return;
           var cv = S.civs[c.civ]; if (done[cv.id]) return;
           var cap = E.citiesOf(cv.id).filter(function (q) { return q.b.palace; })[0] || c; done[cv.id] = 1;
-          if (exp && !exp[cap.y * S.w + cap.x]) cap = c;
+          if (exp && !exp[Engine.idx(cap.x, cap.y)]) cap = c;
           var pw = worldOf(cap.x, cap.y), lbl = cv.name + (st.me >= 0 && cv.id !== st.me && !cv.cs && !cv.barb ? (E.atWar(st.me, cv.id) ? ' \u00b7 at war' : E.allied(st.me, cv.id) ? ' \u00b7 ally' : E.bordersOpen(st.me, cv.id) ? ' \u00b7 open borders' : ' \u00b7 borders closed') : '');
           ctx.font = '700 12px sans-serif'; var lw = ctx.measureText(lbl).width + 12;
           ctx.fillStyle = 'rgba(10,14,12,.8)'; ctx.fillRect(pw[0] - lw / 2, pw[1] + 22, lw, 17); ctx.fillStyle = '#fff'; ctx.fillText(lbl, pw[0], pw[1] + 34.5);
@@ -1264,25 +1275,27 @@ var Render = (function () {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.fillStyle = '#10161c'; ctx.fillRect(0, 0, W, H);
     ctx.setTransform(dpr * z, 0, 0, dpr * z, dpr * (W / 2 - view.cx * z), dpr * (H / 2 - view.cy * z));
+    VCX = view.cx;
     var wx0 = view.cx - W / 2 / z - 40, wx1 = view.cx + W / 2 / z + 40;
     var wy0 = view.cy - H / 2 / z - 30, wy1 = view.cy + H / 2 / z + 80;
-    var s0 = Math.max(0, Math.floor(wy0 / 16)), s1 = Math.min(S.w + S.h - 2, Math.ceil(wy1 / 16));
+    var band = S.topo === 'band';
+    var s0 = Math.max(0, Math.floor(wy0 / 16)), s1 = Math.min(band ? S.h - 1 : S.w + S.h - 2, Math.ceil(wy1 / 16));
     var d0 = Math.floor(wx0 / 32), d1 = Math.ceil(wx1 / 32);
-    var list = [];
+    var list = []; LX.length = 0; LY.length = 0;
     for (var s = s0; s <= s1; s++) for (var d = d0; d <= d1; d++) {
       if ((s + d) & 1) continue;
       var x = (s + d) / 2, y = (s - d) / 2;
-      if (x < 0 || y < 0 || x >= S.w || y >= S.h) continue;
-      var i = y * S.w + x;
+      if (!Engine.inb(x, y)) continue;
+      var i = Engine.idx(x, y);
       if (exp && !exp[i]) continue;
-      list.push(i);
+      list.push(i); LX.push(x); LY.push(y);
     }
-    function water(X, Y) { return E.inb(X, Y) && T[S.tiles[Y * S.w + X].t].water; }
+    function water(X, Y) { return E.inb(X, Y) && T[S.tiles[Engine.idx(X, Y)].t].water; }
     var fc = FC.ready && FC.on;
     var NB = [[1, 0], [0, 1], [-1, 0], [0, -1]];
     // pass 1: ground
     for (var k = 0; k < list.length; k++) {
-      i = list[k]; x = i % S.w; y = (i / S.w) | 0;
+      i = list[k]; x = LX[k]; y = LY[k];
       var t = S.tiles[i], p = worldOf(x, y), seen = !vis || vis[i];
       if (fc) {
         fcGround(ctx, S, x, y, t, p, seen, exp);
@@ -1303,8 +1316,8 @@ var Render = (function () {
     if (seasonsOn) {
       var sea0 = seasonOf(S.turn);
       for (k = 0; k < list.length; k++) {
-        i = list[k]; x = i % S.w; y = (i / S.w) | 0; var tt0 = S.tiles[i]; if (T[tt0.t].water) continue;
-        var lat0 = y / (S.h - 1) * 2 - 1, north = lat0 < 0, wint = (sea0 === 3 && north) || (sea0 === 1 && !north), aut = (sea0 === 2 && north) || (sea0 === 0 && !north);
+        i = list[k]; x = LX[k]; y = LY[k]; var tt0 = S.tiles[i]; if (T[tt0.t].water) continue;
+        var lat0 = Engine.latOf(x, y), north = lat0 < 0, wint = (sea0 === 3 && north) || (sea0 === 1 && !north), aut = (sea0 === 2 && north) || (sea0 === 0 && !north);
         var p0 = worldOf(x, y), al = 0;
         if (wint) al = Math.max(0, (Math.abs(lat0) - 0.42) * 1.5) + (tt0.t === 'mountains' || tt0.t === 'hills' ? 0.25 : 0);
         if (al > 0) { ctx.globalAlpha = Math.min(0.62, al) * (vis && !vis[i] ? 0.6 : 1); ctx.fillStyle = '#f4f8fc'; dia(ctx, p0[0], p0[1], 64, 32); ctx.fill(); }
@@ -1315,7 +1328,7 @@ var Render = (function () {
     // borders
     ctx.lineWidth = 2.2; ctx.lineCap = 'round';
     for (k = 0; k < list.length; k++) {
-      i = list[k]; x = i % S.w; y = (i / S.w) | 0;
+      i = list[k]; x = LX[k]; y = LY[k];
       var ow = E.tileOwner(x, y); if (ow < 0) continue;
       p = worldOf(x, y);
       ctx.strokeStyle = S.civs[ow].color;
@@ -1331,27 +1344,27 @@ var Render = (function () {
     for (var pass = 0; pass < 2; pass++) {   // bold dirt tracks with a dark edge, easy to spot on any terrain
       ctx.strokeStyle = pass ? '#cfae78' : 'rgba(58,40,20,.8)'; ctx.lineWidth = pass ? 2 : 4.2;
       for (k = 0; k < list.length; k++) {
-        i = list[k]; x = i % S.w; y = (i / S.w) | 0; t = S.tiles[i];
+        i = list[k]; x = LX[k]; y = LY[k]; t = S.tiles[i];
         if (!t.road && !E.cityAt(x, y)) continue;
         p = worldOf(x, y); var any = false;
         for (q = 0; q < 8; q++) {
           X = x + E.DIR8[q][0]; Y = y + E.DIR8[q][1];
-          if (!E.inb(X, Y) || !(S.tiles[Y * S.w + X].road || E.cityAt(X, Y))) continue;
-          if (!t.road && !S.tiles[Y * S.w + X].road) continue;
+          if (!E.inb(X, Y) || !(S.tiles[Engine.idx(X, Y)].road || E.cityAt(X, Y))) continue;
+          if (!t.road && !S.tiles[Engine.idx(X, Y)].road) continue;
           var p2 = worldOf(X, Y); any = true;
           line(ctx, p[0], p[1], (p[0] + p2[0]) / 2, (p[1] + p2[1]) / 2);
         }
         if (!any && t.road) { ctx.beginPath(); ctx.ellipse(p[0], p[1], pass ? 4 : 5.6, pass ? 2 : 2.8, 0, 0, 7); ctx.fillStyle = ctx.strokeStyle; ctx.fill(); }
       }
     }
-    if (fc) for (k = 0; k < list.length; k++) { i = list[k]; x = i % S.w; y = (i / S.w) | 0; fcRoads(ctx, S, x, y, S.tiles[i], worldOf(x, y), !vis || vis[i]); }
+    if (fc) for (k = 0; k < list.length; k++) { i = list[k]; x = LX[k]; y = LY[k]; fcRoads(ctx, S, x, y, S.tiles[i], worldOf(x, y), !vis || vis[i]); }
     if (!fc) for (k = 0; k < list.length; k++) {
-      i = list[k]; x = i % S.w; y = (i / S.w) | 0; t = S.tiles[i];
+      i = list[k]; x = LX[k]; y = LY[k]; t = S.tiles[i];
       if (!t.rail && !(E.cityAt(x, y) && E.hasRail(x, y))) continue;
       p = worldOf(x, y);
       for (q = 0; q < 8; q++) {
         X = x + E.DIR8[q][0]; Y = y + E.DIR8[q][1];
-        if (!E.inb(X, Y) || !E.hasRail(X, Y) || (!t.rail && !S.tiles[Y * S.w + X].rail)) continue;
+        if (!E.inb(X, Y) || !E.hasRail(X, Y) || (!t.rail && !S.tiles[Engine.idx(X, Y)].rail)) continue;
         var p3 = worldOf(X, Y), mx = (p[0] + p3[0]) / 2, my = (p[1] + p3[1]) / 2;
         ctx.strokeStyle = '#2b2622'; ctx.lineWidth = 2.6; line(ctx, p[0], p[1], mx, my);
         ctx.strokeStyle = '#b9bcc0'; ctx.lineWidth = 0.9; line(ctx, p[0], p[1], mx, my);
@@ -1359,7 +1372,7 @@ var Render = (function () {
     }
     if (!fc) for (k = 0; k < list.length; k++) {
       i = list[k]; t = S.tiles[i]; if (!t.fortress && !t.airbase && !t.dk) continue;
-      p = worldOf(i % S.w, (i / S.w) | 0);
+      p = worldOf(LX[k], LY[k]);
       if (t.dk) { drawDistrict(ctx, t, p, true, 0.55); continue; }
       if (t.airbase) { ctx.fillStyle = 'rgba(60,64,70,.85)'; dia(ctx, p[0], p[1], 46, 10); ctx.fill(); ctx.strokeStyle = '#e8e2c9'; ctx.lineWidth = 0.8; ctx.setLineDash([3, 3]); line(ctx, p[0] - 18, p[1], p[0] + 18, p[1]); ctx.setLineDash([]); }
       if (t.fortress) { ctx.strokeStyle = '#8f8778'; ctx.lineWidth = 3; dia(ctx, p[0], p[1], 50, 25); ctx.stroke(); ctx.strokeStyle = '#5b554b'; ctx.lineWidth = 1; dia(ctx, p[0], p[1], 50, 25); ctx.stroke(); }
@@ -1374,7 +1387,7 @@ var Render = (function () {
         for (var n = 0; n + 1 < rt.path.length; n++) {
           var i0 = rt.path[n], i1 = rt.path[n + 1];
           if (!exp[i0] && !exp[i1]) continue;
-          var p0 = worldOf(i0 % S.w, (i0 / S.w) | 0), p1 = worldOf(i1 % S.w, (i1 / S.w) | 0);
+          var p0 = worldOf(Engine.xOf(i0), Engine.yOf(i0)), p1 = worldOf(Engine.xOf(i1), Engine.yOf(i1));
           for (var f = 0; f < 3; f++) { var tt = (f + ((n + rt.a.id) % 2) * 0.5) / 3; ctx.beginPath(); ctx.ellipse(p0[0] + (p1[0] - p0[0]) * tt, p0[1] + (p1[1] - p0[1]) * tt, mine ? 2.4 : 1.8, mine ? 1.3 : 1, 0, 0, 7); ctx.fill(); }
         }
       });
@@ -1401,10 +1414,10 @@ var Render = (function () {
     if (st.hover && E.inb(st.hover[0], st.hover[1])) { p = worldOf(st.hover[0], st.hover[1]); ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 1.2; dia(ctx, p[0], p[1], 60, 30); ctx.stroke(); }
     // pass 2: things that stand up, back to front
     var sel = st.sel, unitsByTile = {};
-    S.units.forEach(function (u) { var j = u.y * S.w + u.x; (unitsByTile[j] = unitsByTile[j] || []).push(u); });
+    S.units.forEach(function (u) { var j = Engine.idx(u.x, u.y); (unitsByTile[j] = unitsByTile[j] || []).push(u); });
     var labels = [];
     for (k = 0; k < list.length; k++) {
-      i = list[k]; x = i % S.w; y = (i / S.w) | 0; t = S.tiles[i]; p = worldOf(x, y); seen = !vis || vis[i];
+      i = list[k]; x = LX[k]; y = LY[k]; t = S.tiles[i]; p = worldOf(x, y); seen = !vis || vis[i];
       var c = E.cityAt(x, y);
       if (fc) {
         fcStanding(ctx, S, x, y, t, p, seen, c);
@@ -1418,7 +1431,7 @@ var Render = (function () {
       if (ds) ctx.drawImage(seen ? ds : dim(ds), p[0] - 32, p[1] - 64, 64, 96);
       if (fc) {} else if (t.hut && !c) { var hs = hutSprite(); ctx.drawImage(seen ? hs : dim(hs), p[0] - 20, p[1] - 28, 40, 36); }
       if (t.camp && !c) { var cs0 = campSprite(); ctx.drawImage(seen ? cs0 : dim(cs0), p[0] - 24, p[1] - 30, 48, 40); }
-      if (digsOn && S.digs[y * S.w + x] && !c) { var dgs = digSprite(); ctx.drawImage(seen ? dgs : dim(dgs), p[0] - 14, p[1] - 30, 28, 28); }
+      if (digsOn && S.digs[Engine.idx(x, y)] && !c) { var dgs = digSprite(); ctx.drawImage(seen ? dgs : dim(dgs), p[0] - 14, p[1] - 30, 28, 28); }
       if (t.nw && !c) { var nws = nwSprite(t.nw); ctx.drawImage(seen ? nws : dim(nws), p[0] - 32, p[1] - 44, 64, 56); labels.push({ nw: t.nw, at: [p[0], p[1] + 10] }); }
       if (!fc && t.mine && !c) { var ms = mineSprite(); ctx.drawImage(seen ? ms : dim(ms), p[0] - 26, p[1] - 22, 32, 32); }
       var svh = spv(t);
@@ -1582,7 +1595,9 @@ var Render = (function () {
   /* ---------- minimap ---------- */
   var MINI = { grass: '#6f9a40', plains: '#ad9f55', desert: '#d6c084', tundra: '#9ea493', forest: '#3f6e2d', hills: '#86955a', mountains: '#8a826e', ocean: '#1d4c6e', jungle: '#2f6a25', swamp: '#56705a', glacier: '#e8eef0' };
   function miniGeom(cw, ch) {
-    var S = Engine.S, ww = (S.w + S.h) * 32, wh = (S.w + S.h) * 16, k = Math.min(cw / ww, ch / wh);
+    var S = Engine.S;
+    if (S.topo === 'band') { var bw = S.w * TW, bh = S.h * 16, bk = Math.min(cw / bw, ch / bh); return { k: bk, ox: (cw - bw * bk) / 2 + 32 * bk, oy: (ch - bh * bk) / 2 + 8 * bk, band: bw }; }
+    var ww = (S.w + S.h) * 32, wh = (S.w + S.h) * 16, k = Math.min(cw / ww, ch / wh);
     return { k: k, ox: (cw - ww * k) / 2 + S.h * 32 * k, oy: (ch - wh * k) / 2 + 16 * k };
   }
   function drawMini(cv, view, st) {
@@ -1590,7 +1605,7 @@ var Render = (function () {
     x.setTransform(1, 0, 0, 1, 0, 0); x.fillStyle = '#0c1116'; x.fillRect(0, 0, cw, ch);
     for (var i = 0; i < S.tiles.length; i++) {
       if (st.explored && !st.explored[i]) continue;
-      var tx = i % S.w, ty = (i / S.w) | 0, t = S.tiles[i], p = worldOf(tx, ty);
+      var tx = Engine.xOf(i), ty = Engine.yOf(i), t = S.tiles[i], p = worldRaw(tx, ty);
       var ow = Engine.tileOwner(tx, ty);
       x.fillStyle = ow >= 0 && !T[t.t].water ? S.civs[ow].color : MINI[t.t];
       if (st.vis && !st.vis[i]) x.globalAlpha = 0.6;
@@ -1599,22 +1614,29 @@ var Render = (function () {
       x.globalAlpha = 1;
     }
     S.cities.forEach(function (c) {
-      var i = c.y * S.w + c.x; if (st.explored && !st.explored[i]) return;
-      var p = worldOf(c.x, c.y); x.fillStyle = '#fff'; x.fillRect(g.ox + p[0] * k - 2, g.oy + p[1] * k - 2, 4, 4);
+      var i = Engine.idx(c.x, c.y); if (st.explored && !st.explored[i]) return;
+      var p = worldRaw(c.x, c.y); x.fillStyle = '#fff'; x.fillRect(g.ox + p[0] * k - 2, g.oy + p[1] * k - 2, 4, 4);
       x.fillStyle = S.civs[c.civ].color; x.fillRect(g.ox + p[0] * k - 1.2, g.oy + p[1] * k - 1.2, 2.4, 2.4);
     });
     (S.nws || []).forEach(function (w) {
-      var i = w.y * S.w + w.x; if (st.explored && !st.explored[i]) return;
-      var p = worldOf(w.x, w.y); x.fillStyle = '#2a1f05'; x.fillRect(g.ox + p[0] * k - 2.5, g.oy + p[1] * k - 2.5, 5, 5); x.fillStyle = '#ffd34d'; x.fillRect(g.ox + p[0] * k - 1.5, g.oy + p[1] * k - 1.5, 3, 3);
+      var i = Engine.idx(w.x, w.y); if (st.explored && !st.explored[i]) return;
+      var p = worldRaw(w.x, w.y); x.fillStyle = '#2a1f05'; x.fillRect(g.ox + p[0] * k - 2.5, g.oy + p[1] * k - 2.5, 5, 5); x.fillStyle = '#ffd34d'; x.fillRect(g.ox + p[0] * k - 1.5, g.oy + p[1] * k - 1.5, 3, 3);
     });
     (S.camps || []).forEach(function (i) {
       if (st.explored && !st.explored[i]) return;
-      var p = worldOf(i % S.w, (i / S.w) | 0); x.fillStyle = '#1a0c08'; x.fillRect(g.ox + p[0] * k - 2, g.oy + p[1] * k - 2, 4, 4); x.fillStyle = '#e0573a'; x.fillRect(g.ox + p[0] * k - 1.2, g.oy + p[1] * k - 1.2, 2.4, 2.4);
+      var p = worldRaw(Engine.xOf(i), Engine.yOf(i)); x.fillStyle = '#1a0c08'; x.fillRect(g.ox + p[0] * k - 2, g.oy + p[1] * k - 2, 4, 4); x.fillStyle = '#e0573a'; x.fillRect(g.ox + p[0] * k - 1.2, g.oy + p[1] * k - 1.2, 2.4, 2.4);
     });
     x.strokeStyle = '#fff3c4'; x.lineWidth = 1.2;
-    x.strokeRect(g.ox + (view.cx - view.W / 2 / view.z) * k, g.oy + (view.cy - view.H / 2 / view.z) * k, view.W / view.z * k, view.H / view.z * k);
+    var vx0 = view.cx - view.W / 2 / view.z;
+    if (g.band) vx0 = ((vx0 % g.band) + g.band) % g.band;
+    x.strokeRect(g.ox + vx0 * k, g.oy + (view.cy - view.H / 2 / view.z) * k, view.W / view.z * k, view.H / view.z * k);
+    if (g.band) x.strokeRect(g.ox + (vx0 - g.band) * k, g.oy + (view.cy - view.H / 2 / view.z) * k, view.W / view.z * k, view.H / view.z * k);
   }
-  function miniToWorld(cv, mx, my) { var g = miniGeom(cv.width, cv.height); return [(mx - g.ox) / g.k, (my - g.oy) / g.k]; }
+  function miniToWorld(cv, mx, my) {
+    var g = miniGeom(cv.width, cv.height), w = [(mx - g.ox) / g.k, (my - g.oy) / g.k];
+    if (g.band) w[0] -= Math.round((w[0] - VCX) / g.band) * g.band;      // stay on the copy of the world we are looking at
+    return w;
+  }
 
   function paintUnit(canvas, type, color) {
     var x = canvas.getContext('2d'); x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, canvas.width, canvas.height);
@@ -1622,7 +1644,7 @@ var Render = (function () {
     x.drawImage(unitSprite(type, color), 0, 0, canvas.width, canvas.height);
   }
 
-  var api = { waitSince: 0, loadArt: loadArt, art: FC, setArt: function (on) { FC.on = !!on; }, draw: draw, pick: pick, worldOf: worldOf, animate: animate, boom: boom, glory: glory, clash: clash, seasonOf: seasonOf, setSeasons: function (on) { seasonsOn = !!on; }, skyline: skyline, audience: audience, floatText: floatText, busy: busy,
+  var api = { waitSince: 0, loadArt: loadArt, art: FC, setArt: function (on) { FC.on = !!on; }, draw: draw, pick: pick, worldOf: worldOf, worldRaw: worldRaw, animate: animate, boom: boom, glory: glory, clash: clash, seasonOf: seasonOf, setSeasons: function (on) { seasonsOn = !!on; }, skyline: skyline, audience: audience, floatText: floatText, busy: busy,
     drawMini: drawMini, miniToWorld: miniToWorld, paintUnit: paintUnit, portrait: portrait, csEmblem: csEmblem, relGlyph: relGlyph, campSprite: campSprite, nwSprite: nwSprite, specialSprite: specialSprite, lum: lum, unitSprite: unitSprite, citySprite: citySprite };
   return api;
 })();

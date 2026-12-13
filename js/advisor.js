@@ -64,7 +64,7 @@ var Advisor = (function () {
       else if (!def && (nationFoes.length || S.turn > 30)) add('military', nationFoes.length ? 65 : 38, c.name + ' has no defenders. Barbarians and rivals look for undefended cities.', { city: c.id });
     });
     (S.camps || []).forEach(function (k) {
-      var x = k % S.w, y = (k / S.w) | 0;
+      var x = Engine.xOf(k), y = Engine.yOf(k);
       if (!S.tiles[k] || !S.tiles[k].camp || !cv.explored || !cv.explored[k]) return;
       var near = cs.some(function (c) { return En.dist(c.x, c.y, x, y) <= 7; });
       if (near) add('military', 40, 'A barbarian camp lies close to your cities. Destroy it before its raiders come: clearing it pays gold and earns era score.', { tile: [x, y] });

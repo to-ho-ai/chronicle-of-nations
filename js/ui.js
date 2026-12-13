@@ -15,7 +15,7 @@
 
   function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function myCiv() { return E.civ(me); }
-  function idx(x, y) { return y * E.S.w + x; }
+  function idx(x, y) { return E.idx(x, y); }
 
   /* ---------- canvas & camera ---------- */
   function resize() {
@@ -25,9 +25,16 @@
   }
   function clampCam() {
     var S = E.S; if (!S) return;
+    if (S.topo === 'band') {       // a globe: endless east and west, ice at top and bottom
+      view.z = Math.max(view.z, minZoom());
+      view.cy = Math.max(Math.min(S.h * 8, view.H / 2 / view.z - 40), Math.min(Math.max(S.h * 8, S.h * 16 - view.H / 2 / view.z + 40), view.cy));
+      return;
+    }
     view.cx = Math.max(-S.h * 32, Math.min(S.w * 32, view.cx));
     view.cy = Math.max(0, Math.min((S.w + S.h) * 16, view.cy));
   }
+  /* on a globe the view may not be wider than the world, or the far side would show twice */
+  function minZoom() { var S = E.S; return S && S.topo === 'band' ? Math.max(0.45, view.W / (S.w * 64 - 160)) : 0.45; }
   function centerOn(x, y, instant) {
     var w = Render.worldOf(x, y);
     if (instant) { view.cx = w[0]; view.cy = w[1]; camT = null; } else camT = [w[0], w[1]];
@@ -38,7 +45,7 @@
     return sx > 80 && sx < view.W - 80 && sy > 140 && sy < view.H - 200;
   }
   function zoomAt(f, sx, sy) {
-    var z0 = view.z, z1 = Math.max(0.45, Math.min(3, z0 * f));
+    var z0 = view.z, z1 = Math.max(minZoom(), Math.min(3, z0 * f));
     if (sx == null) { sx = view.W / 2; sy = view.H / 2; }
     var wx = (sx - view.W / 2) / z0 + view.cx, wy = (sy - view.H / 2) / z0 + view.cy;
     view.z = z1; view.cx = wx - (sx - view.W / 2) / z1; view.cy = wy - (sy - view.H / 2) / z1;
@@ -576,7 +583,7 @@
     (E.S.camps || []).forEach(function (i) {
       if (!vis[i] || mc.campSeen[i]) return;
       mc.campSeen[i] = 1;
-      var at = { x: i % E.S.w, y: (i / E.S.w) | 0 };
+      var at = { x: E.xOf(i), y: E.yOf(i) };
       if (!mc.campTip) { mc.campTip = 1; modalQueue.push(function () { showModal('A barbarian camp', '<div class="talkhead"><canvas id="campPic" width="96" height="80" style="width:96px;height:80px;box-shadow:none"></canvas><div><p style="font-size:17px;margin:0">Your people have found a barbarian camp.</p><p style="font-size:15px;color:var(--mute);margin:8px 0 0">Raiders set out from it every so often against the nearest cities. Defeat its guard and march a military unit into the camp to destroy it and claim its gold. City-states nearby may reward you for it too.</p></div></div><div class="go"><button class="btn primary" id="campGo">Show me</button><button class="btn" data-close>Close</button></div>'); $('campPic').getContext('2d').drawImage(Render.campSprite(), 0, 0, 96, 80); $('campGo').onclick = function () { closeModal(); centerOn(at.x, at.y); }; }); }
       else toast('A barbarian camp has been spotted.', 'alert', at);
     });
@@ -1083,7 +1090,7 @@
   function districtRows(c) {
     var D = R.DISTRICTS, have = Object.keys(c.d || {}), h = '<div class="lbl">Districts \u00b7 ' + have.length + ' of ' + E.districtSlots(c) + '</div>';
     if (have.length) h += '<div style="font-size:14px;line-height:1.6">' + have.map(function (k) {
-      var i = c.d[k], x = i % E.S.w, y = (i / E.S.w) | 0, v = E.districtValue(c, k, x, y), a = E.districtAdj(c, k, x, y);
+      var i = c.d[k], x = E.xOf(i), y = E.yOf(i), v = E.districtValue(c, k, x, y), a = E.districtAdj(c, k, x, y);
       return '<div><span style="color:' + D[k].color + '">' + D[k].glyph + '</span> <b>' + esc(D[k].name) + '</b> ' + (D[k].y ? '<span class="' + DYN[D[k].y][1] + '">+' + v + ' ' + DYN[D[k].y][0] + '</span>' : '<span style="color:var(--mute)">' + esc(D[k].desc) + '</span>') +
         (a.parts.length ? ' <span style="color:var(--mute);font-size:12.5px">(' + a.parts.map(function (p) { return esc(p[0]) + ' +' + p[1]; }).join(', ') + ')</span>' : '') + '</div>';
     }).join('') + '</div>';
@@ -1636,8 +1643,9 @@
     function setupReplay() {
       var snaps = (S.snaps || []).slice(), cvs = $('rpMap');
       snaps.push({ t: S.turn, m: E.snapOwners() });
-      var cell = Math.max(2, Math.min(8, Math.floor(860 / S.w), Math.floor(470 / S.h)));
-      cvs.width = S.w * cell; cvs.height = S.h * cell;
+      var band = S.topo === 'band', cell = band ? Math.max(4, Math.min(24, Math.floor(860 / (S.w + 0.5)), Math.floor(470 * 4 / S.h))) : Math.max(2, Math.min(8, Math.floor(860 / S.w), Math.floor(470 / S.h)));
+      var chh = band ? cell / 4 : cell;
+      cvs.width = Math.ceil(band ? (S.w + 0.5) * cell : S.w * cell); cvs.height = Math.ceil(S.h * chh);
       var x = cvs.getContext('2d'), sl = $('rpSlide'); sl.max = snaps.length - 1; sl.value = 0;
       var cols = S.civs.map(function (k) { return k.color; });
       // during the game the replay keeps the fog: unexplored land stays dark and unmet nations' news is left out
@@ -1645,11 +1653,11 @@
       function frame(i) {
         var sn = snaps[i], m = E.unRLE(sn.m);
         for (var k = 0; k < m.length; k++) {
-          var ch = m[k], X = (k % S.w) * cell, Y = ((k / S.w) | 0) * cell;
+          var ch = m[k], rk = (k / S.w) | 0, X = band ? ((k % S.w) + (rk & 1) * 0.5) * cell : (k % S.w) * cell, Y = rk * chh;
           if (fog && !fog[k]) x.fillStyle = '#070a0e';
           else if (ch === '.') x.fillStyle = '#123247'; else if (ch === '-') x.fillStyle = '#4c5b45';
           else x.fillStyle = cols[E.snapId(ch)] || '#888';
-          x.fillRect(X, Y, cell, cell);
+          x.fillRect(X, Y, cell, band ? chh + 0.5 : cell);
           if ((!fog || fog[k]) && ch !== '.' && ch !== '-' && E.snapCity(ch)) { x.fillStyle = '#fff'; x.fillRect(X + cell * 0.2 - 1, Y + cell * 0.2 - 1, cell * 0.6 + 2, cell * 0.6 + 2); x.fillStyle = '#111'; x.fillRect(X + cell * 0.3, Y + cell * 0.3, cell * 0.4, cell * 0.4); }
         }
         $('rpYear').textContent = E.yearOf(sn.t);
@@ -2068,7 +2076,7 @@
       x.strokeStyle = 'rgba(255,243,196,.28)'; x.lineWidth = 0.7; x.setLineDash([2, 2]);
       x.beginPath(); x.moveTo(p[0], p[1] - 16); x.lineTo(p[0] + 32, p[1]); x.lineTo(p[0], p[1] + 16); x.lineTo(p[0] - 32, p[1]); x.closePath(); x.stroke(); x.setLineDash([]);
     });
-    [[c.x, c.y]].concat(c.worked.map(function (i) { return [i % E.S.w, (i / E.S.w) | 0]; })).forEach(function (t, n) {
+    [[c.x, c.y]].concat(c.worked.map(function (i) { return [E.xOf(i), E.yOf(i)]; })).forEach(function (t, n) {
       var yy = E.tileYield(t[0], t[1], c), p = Render.worldOf(t[0], t[1]);
       var parts = [[yy.f, '#9fd468'], [yy.p, '#e0a35a'], [yy.t, '#e6c35c']].filter(function (q) { return q[0] > 0; });
       var wdt = parts.length * 9 + 4, X0 = p[0] - wdt / 2, Y0 = n === 0 ? p[1] - 30 : p[1] - 6;
@@ -2863,7 +2871,7 @@
       '<p style="margin:8px 0 0"><b>Winning:</b> conquer every rival, or be first to land a spaceship on Alpha Centauri: once anyone builds the Apollo Program, nations with Space Flight build Structurals, Components and Modules and launch from the Nations screen. Otherwise the highest score in 2000 AD wins.</p>' +
       '<p style="margin:8px 0 0"><b>Happiness:</b> each city has a few content citizens (4 on Normal, fewer as your empire grows); the rest are unhappy. When unhappy citizens outnumber happy ones the city falls into civil disorder and produces nothing. Temples, Amphitheatres and Cathedrals calm citizens, up to two garrisoned units each calm one, luxuries (set in the top bar, 2 per citizen) make citizens happy, and entertainers trade a worked tile for 2 luxuries.</p></div>' +
       '<p style="color:var(--mute);font-size:13px;margin-top:14px">Artwork: the Amplio2 tileset and nation flags from <a href="https://www.freeciv.org/" style="color:var(--acc2)">Freeciv</a>, by Hogne H\u00e5skjold, Peter Arbor, CapTVK, Eleazar and many other artists (full list in art/CREDITS.txt); the Earth maps come from Freeciv\u2019s scenarios by Daniel Gudlat and Daniel Markstedt, used under the GNU General Public License v2. Chronicle of Nations is likewise free software under the GNU GPL, version 2 or later.</p>' +
-      '<p style="color:var(--mute);font-size:13px;margin-top:6px">Saves live in this browser only. World ' + E.S.w + '×' + E.S.h + ' · ' + esc(MAP_NAME[E.S.mapType] || E.S.mapType) + ' · difficulty ' + esc(E.diff().name) + '.</p>';
+      '<p style="color:var(--mute);font-size:13px;margin-top:6px">Saves live in this browser only. World ' + (E.S.topo === 'band' ? 'globe, ' + E.S.w + ' tiles round × ' + E.S.h + ' rows' : E.S.w + '×' + E.S.h) + ' · ' + esc(MAP_NAME[E.S.mapType] || E.S.mapType) + ' · difficulty ' + esc(E.diff().name) + '.</p>';
     showModal('Menu', h);
     $('mSave').onclick = function () { autosave(); toast('Game saved.'); closeModal(); };
     $('mPedia').onclick = function () { closeModal(); setTimeout(openPedia, 80); };
@@ -2965,7 +2973,7 @@
     random: 'One of the generated kinds above, chosen at random (not Earth). You find out which when the game begins.'
   };
   var opt = { civ: Math.floor(Math.random() * R.CIVS.length), rivals: 4, size: 'standard', difficulty: 'prince', mapType: 'continents' };
-  var adv = { era: 0, turns: 400, barbs: 'normal', huts: 'normal', nw: 'normal', events: 'normal', cs: 'auto', aggr: 'normal', sea: 'normal', temp: 'normal', rain: 'normal', age: 'normal', space: true, culture: true, diplo: true, score: true, spy: true, succession: true, borders: true, startDist: 'normal' };
+  var adv = { era: 0, turns: 400, barbs: 'normal', huts: 'normal', nw: 'normal', events: 'normal', cs: 'auto', aggr: 'normal', sea: 'normal', temp: 'normal', rain: 'normal', age: 'normal', space: true, culture: true, diplo: true, score: true, spy: true, succession: true, borders: true, startDist: 'normal', shape: 'globe' };
   function csSuggested() { var big = opt.size === 'large' || opt.size === 'huge' || opt.size === 'gigantic'; return opt.mapType === 'earth' ? R.CS.earthCount[big ? 'large' : 'small'] : R.CS.count[opt.size] || 6; }
   function renderCS() {
     var sug = csSuggested(), n = adv.cs === 'auto' ? sug : adv.cs;
@@ -2994,6 +3002,7 @@
     advSeg('aRain', ['arid', 'normal', 'wet'], 'rain', ['Arid', 'Normal', 'Wet']);
     advSeg('aAge', ['young', 'normal', 'old'], 'age', ['Young (rugged)', 'Normal', 'Old (flat)']);
     advSeg('aStart', ['close', 'normal', 'far', 'isolated'], 'startDist', ['Close', 'Normal', 'Far', 'Isolated']);
+    advSeg('aShape', ['globe', 'flat'], 'shape', ['Globe (wraps east\u2013west)', 'Flat']);
     $('aVic').innerHTML = [['space', 'Space race'], ['culture', 'Culture'], ['diplo', 'United Nations'], ['score', 'Score at the end of time']].map(function (q) { return '<label><input type="checkbox" data-vic="' + q[0] + '"' + (adv[q[0]] ? ' checked' : '') + '> ' + q[1] + '</label>'; }).join('');
     $('aVic').querySelectorAll('[data-vic]').forEach(function (cb) { cb.onchange = function () { adv[cb.dataset.vic] = cb.checked; }; });
     $('aRules').innerHTML = [['spy', 'Espionage missions', 'Station spies in rival cities for long missions'], ['succession', 'Leader succession', 'Leaders die and heirs take over'], ['borders', 'Closed borders', 'Units cannot enter the land of a nation at peace without an open-borders agreement']].map(function (q) { return '<label title="' + q[2] + '"><input type="checkbox" data-rule="' + q[0] + '"' + (adv[q[0]] !== false ? ' checked' : '') + '> ' + q[1] + '</label>'; }).join('');
