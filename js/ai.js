@@ -238,7 +238,7 @@ var AI = (function () {
     var us = S().units, cx = c.x, cy = c.y, cid = c.civ;
     for (var i = 0; i < us.length; i++) {
       var u = us[i];
-      if (u.civ === cid || Math.abs(u.x - cx) > r || Math.abs(u.y - cy) > r) continue;
+      if (u.civ === cid || Engine.dist(u.x, u.y, cx, cy) > r) continue;
       if (Engine.atWar(cid, u.civ) && Engine.isMil(u)) return true;
     }
     return false;
@@ -249,9 +249,9 @@ var AI = (function () {
     var s = S(), key = s.turn + ':' + s.cities.length + ':' + s.nid;
     if (key !== nearKey || !nearGrid || nearGrid.length !== s.w * s.h) {
       nearKey = key; nearGrid = new Uint8Array(s.w * s.h);
-      s.cities.forEach(function (c) { for (var dy = -3; dy <= 3; dy++) for (var dx = -3; dx <= 3; dx++) { var X = c.x + dx, Y = c.y + dy; if (X >= 0 && Y >= 0 && X < s.w && Y < s.h) nearGrid[Y * s.w + X] = 1; } });
+      s.cities.forEach(function (c) { for (var dy = -3; dy <= 3; dy++) for (var dx = -3; dx <= 3; dx++) { var X = c.x + dx, Y = c.y + dy; if (Engine.inb(X, Y)) nearGrid[Engine.idx(X, Y)] = 1; } });
     }
-    return nearGrid[y * s.w + x] === 1;
+    return nearGrid[Engine.idx(x, y)] === 1;
   }
 
   /* ---------- expansion ---------- */
@@ -500,7 +500,7 @@ var AI = (function () {
   function huntCamp(u, comp) {
     var s = S(), camp = null, cd = 9;
     (s.camps || []).forEach(function (i) {
-      var cx = i % s.w, cy = (i / s.w) | 0; if (compOf(cx, cy) !== comp) return;
+      var cx = Engine.xOf(i), cy = Engine.yOf(i); if (compOf(cx, cy) !== comp) return;
       var d = Engine.dist(u.x, u.y, cx, cy); if (d >= cd) return;
       var hunters = s.units.filter(function (o) { return o !== u && o.civ === u.civ && o.ct === i; }).length;
       if (hunters >= 2) return;
@@ -552,7 +552,7 @@ var AI = (function () {
       Engine.citiesOf(cid).forEach(function (c) {
         if (compOf(c.x, c.y) !== comp || Engine.dist(c.x, c.y, u.x, u.y) > 14) return;
         var need = Engine.cityYield(c).surplus < 4;
-        var tiles = c.worked.map(function (i) { return [i % S().w, (i / S().w) | 0, 1]; });
+        var tiles = c.worked.map(function (i) { return [Engine.xOf(i), Engine.yOf(i), 1]; });
         Engine.RAD.forEach(function (d) {
           var X = c.x + d[0], Y = c.y + d[1]; if (!Engine.inb(X, Y)) return;
           var tt = Engine.tile(X, Y), sv = Engine.spSeen(tt, cid);
@@ -1484,7 +1484,7 @@ var AI = (function () {
     if (!s.digs) return;
     var best = null, bd = 1e9;
     Object.keys(s.digs).forEach(function (k) {
-      var i = +k, x = i % s.w, y = (i / s.w) | 0, own = Engine.tileOwner(x, y);
+      var i = +k, x = Engine.xOf(i), y = Engine.yOf(i), own = Engine.tileOwner(x, y);
       if (own >= 0 && own !== cv.id && (Engine.atWar(own, cv.id) || Engine.att(own, cv.id) < 20)) return;
       if (Engine.unitsAt(x, y).some(function (o) { return o.civ !== cv.id; })) return;
       var d = Engine.dist(u.x, u.y, x, y) + (own === cv.id ? 0 : 4); if (d < bd) { bd = d; best = [x, y]; }
@@ -1549,7 +1549,7 @@ var AI = (function () {
       // some raiders go after the caravans on a trade route instead of a city
       if (u.rt == null) u.rt = Math.random() < 0.25 ? Engine.nearRouteTile(u, 7) : -1;
       if (u.rt >= 0) {
-        var rx = u.rt % s.w, ry = (u.rt / s.w) | 0;
+        var rx = Engine.xOf(u.rt), ry = Engine.yOf(u.rt);
         if (u.x === rx && u.y === ry) { u.rtT = (u.rtT || 0) + 1; if (u.rtT <= 5) { u.fort = 1; return; } u.rt = -1; }
         else { u.path = Engine.findPath(u, rx, ry, 2000); if (u.path) { Engine.followPath(u); return; } u.rt = -1; }
       }

@@ -54,16 +54,44 @@ var Engine = (function () {
     S.story.push({ t: S.turn, type: e.type, text: txt, x: e.x, y: e.y, k: e.kind || (e.win != null ? (e.win ? 'win' : 'loss') : e.free ? 'free' : mine ? 'me' : 'them') });
     if (S.story.length > 400) S.story.shift();
   }
-  function idx(x, y) { return y * S.w + x; }
-  function inb(x, y) { return x >= 0 && y >= 0 && x < S.w && y < S.h; }
-  function tile(x, y) { return S.tiles[y * S.w + x]; }
-  function dist(x1, y1, x2, y2) { return Math.max(Math.abs(x1 - x2), Math.abs(y1 - y2)); }
+  /* ---------- topology ----------
+     Old worlds are a flat square of w x h tiles (drawn as a diamond). Globe worlds ("band") wrap east to west:
+     the tiles lie in S.h rows (r = x + y, north to south) of S.w columns each, and (x, y) is the same place as
+     (x + S.w, y - S.w). Units and cities keep canonical coordinates (canon); any other form is fine to look up. */
+  var TP = { band: false, w: 1, h: 1 };
+  function setTopo(w, h, band) { TP.band = !!band; TP.w = w; TP.h = h; }
+  function idx(x, y) {
+    if (!TP.band) return y * TP.w + x;
+    var r = x + y, c = ((x - y - (r & 1)) / 2) % TP.w; if (c < 0) c += TP.w;
+    return r * TP.w + c;
+  }
+  function inb(x, y) { if (!TP.band) return x >= 0 && y >= 0 && x < TP.w && y < TP.h; var r = x + y; return r >= 0 && r < TP.h; }
+  function xOf(i) { if (!TP.band) return i % TP.w; var r = (i / TP.w) | 0; return (r + 2 * (i % TP.w) + (r & 1)) / 2; }
+  function yOf(i) { if (!TP.band) return (i / TP.w) | 0; var r = (i / TP.w) | 0; return (r - 2 * (i % TP.w) - (r & 1)) / 2; }
+  function canon(x, y) { var i = idx(x, y); return [xOf(i), yOf(i)]; }
+  function tile(x, y) { return S.tiles[idx(x, y)]; }
+  function dist(x1, y1, x2, y2) {
+    var dx = x1 - x2, dy = y1 - y2;
+    if (TP.band) { var k = Math.round((dy - dx) / (2 * TP.w)); dx += k * TP.w; dy -= k * TP.w; }
+    return Math.max(Math.abs(dx), Math.abs(dy));
+  }
+  /* latitude from -1 (north) to 1 (south), and how far east a tile lies (0 to 1) */
+  function latOf(x, y) { return TP.band ? (x + y) / Math.max(1, TP.h - 1) * 2 - 1 : y / Math.max(1, TP.h - 1) * 2 - 1; }
+  function eastOf(x, y) { if (!TP.band) return x / Math.max(1, TP.w - 1); var i = idx(x, y), r = (i / TP.w) | 0; return ((i % TP.w) + (r & 1) * 0.5) / TP.w; }
+  /* the rows at the very top and bottom of a globe are polar ice */
+  function isPole(x, y) { if (!TP.band) return false; var r = x + y; return r <= 0 || r >= TP.h - 1; }
+  /* keep every unit, city and landmark in canonical coordinates on a globe */
+  function canonAll() {
+    if (!TP.band || !S) return;
+    [S.units, S.cities, S.nws || []].forEach(function (l) { l.forEach(function (o) { var i = idx(o.x, o.y), X = xOf(i), Y = yOf(i); if (X !== o.x || Y !== o.y) { o.x = X; o.y = Y; } }); });
+  }
+  function randomTile() { var i = Math.floor(Math.random() * TP.w * TP.h); return [xOf(i), yOf(i)]; }
   function civ(id) { return S.civs[id]; }
   function isWater(x, y) { return T[tile(x, y).t].water; }
   function reindex() { cmap = {}; S.cities.forEach(function (c) { cmap[c.id] = c; }); }
   function cityById(id) { return cmap[id] || null; }
-  function cityAt(x, y) { var t = tile(x, y); var c = t.own >= 0 ? cmap[t.own] : null; return c && c.x === x && c.y === y ? c : null; }
-  function unitsAt(x, y) { var r = []; for (var i = 0; i < S.units.length; i++) { var u = S.units[i]; if (u.x === x && u.y === y) r.push(u); } return r; }
+  function cityAt(x, y) { var t = tile(x, y); var c = t.own >= 0 ? cmap[t.own] : null; if (!c) return null; if (TP.band) return idx(c.x, c.y) === idx(x, y) ? c : null; return c.x === x && c.y === y ? c : null; }
+  function unitsAt(x, y) { if (TP.band) { var i0 = idx(x, y); x = xOf(i0); y = yOf(i0); } var r = []; for (var i = 0; i < S.units.length; i++) { var u = S.units[i]; if (u.x === x && u.y === y) r.push(u); } return r; }
   function citiesOf(cid) { return S.cities.filter(function (c) { return c.civ === cid; }); }
   function unitsOf(cid) { return S.units.filter(function (u) { return u.civ === cid; }); }
   function tileOwner(x, y) { var o = tile(x, y).own; if (o < 0) return -1; var c = cmap[o]; return c ? c.civ : -1; }
@@ -508,7 +536,7 @@ var Engine = (function () {
     if (!c.d) return o;
     for (var k in c.d) {
       var i = c.d[k], y = DST[k].y; if (!y) continue;
-      o[y] += districtValue(c, k, i % S.w, (i / S.w) | 0);
+      o[y] += districtValue(c, k, xOf(i), yOf(i));
     }
     return o;
   }
@@ -610,8 +638,8 @@ var Engine = (function () {
   var CL = R.CLIMATE;
   var LOWLAND = { grass: 1, plains: 1, desert: 1, tundra: 1, swamp: 1, jungle: 1 };
   function markLowlands() {
-    for (var y = 0; y < S.h; y++) for (var x = 0; x < S.w; x++) {
-      var t = tile(x, y); if (!LOWLAND[t.t] || t.nw || t.low) continue;
+    for (var li = 0; li < S.tiles.length; li++) {
+      var x = xOf(li), y = yOf(li), t = S.tiles[li]; if (!LOWLAND[t.t] || t.nw || t.low || t.pole) continue;
       var coast = DIR8.some(function (d) { var X = x + d[0], Y = y + d[1]; return inb(X, Y) && T[tile(X, Y).t].water; });
       if (coast && Math.random() < CL.lowland) t.low = 1 + Math.floor(Math.random() * 3);
     }
@@ -639,7 +667,7 @@ var Engine = (function () {
     var lost = {}, flooded = 0;
     for (var i = 0; i < S.tiles.length; i++) {
       var t = S.tiles[i]; if (!t.low || t.low > L) continue;
-      var x = i % S.w, y = (i / S.w) | 0, c0 = cityAt(x, y);
+      var x = xOf(i), y = yOf(i), c0 = cityAt(x, y);
       if (protectedBy(x, y)) continue;
       if (c0) {                                        // a city centre is not drowned, but its people flee
         if (!c0.flooded) { c0.flooded = L; var n = Math.max(1, Math.floor(c0.size / 4)); if (c0.size > 1) c0.size = Math.max(1, c0.size - n); (lost[c0.civ] = lost[c0.civ] || []).push(c0.name + ' (−' + n + ' pop)'); assign(c0); }
@@ -652,7 +680,7 @@ var Engine = (function () {
       unitsAt(x, y).forEach(function (u) {
         if (isShip(u) || isAir(u)) return;
         var dry = DIR8.map(function (d) { return [x + d[0], y + d[1]]; }).filter(function (p) { return inb(p[0], p[1]) && !isWater(p[0], p[1]) && !unitsAt(p[0], p[1]).some(function (v) { return v.civ !== u.civ; }); })[0];
-        if (dry) { u.x = dry[0]; u.y = dry[1]; } else removeUnit(u);
+        if (dry) { dry = canon(dry[0], dry[1]); u.x = dry[0]; u.y = dry[1]; } else removeUnit(u);
       });
       if (t.own >= 0 && cityById(t.own)) assign(cityById(t.own));
     }
@@ -707,7 +735,7 @@ var Engine = (function () {
     function cost(i) {
       var t = S.tiles[i];
       if (T[t.t].water) return t.deep ? 1.6 : 1.2;
-      if (cityAt(i % W, (i / W) | 0)) return 0.4;
+      if (cityAt(xOf(i), yOf(i))) return 0.4;
       if (t.rail || t.road) return 0.5;
       return t.t === 'mountains' ? 3 : (t.t === 'hills' || t.t === 'forest' || t.t === 'jungle' || t.t === 'swamp') ? 1.6 : 1;
     }
@@ -717,10 +745,10 @@ var Engine = (function () {
       if (heap.length) { heap[0] = last; var k = 0; for (;;) { var l = 2 * k + 1, r = l + 1, m = k; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === k) break; var tmp = heap[k]; heap[k] = heap[m]; heap[m] = tmp; k = m; } }
       pops++;
       var d = top[0], i = top[1]; if (d > dist0[i]) continue; if (i === goal) break;
-      var x = i % W, y = (i / W) | 0, wi = T[S.tiles[i].t].water;
+      var x = xOf(i), y = yOf(i), wi = T[S.tiles[i].t].water;
       for (var q = 0; q < 8; q++) {
         var X = x + DIR8[q][0], Y = y + DIR8[q][1]; if (!inb(X, Y)) continue;
-        var j = Y * W + X, wj = T[S.tiles[j].t].water;
+        var j = idx(X, Y), wj = T[S.tiles[j].t].water;
         var nd = d + cost(j) + (wi !== wj ? 1.5 : 0);           // loading and unloading at the shore
         if (nd < dist0[j]) { dist0[j] = nd; prev[j] = i; var h = heap, n = h.length; h.push([nd, j]); while (n > 0) { var p0 = (n - 1) >> 1; if (h[p0][0] <= h[n][0]) break; var t0 = h[p0]; h[p0] = h[n]; h[n] = t0; n = p0; } }
       }
@@ -752,7 +780,7 @@ var Engine = (function () {
   function nearRouteTile(u, r) {
     var m = routeTiles(), best = -1, bd = r + 1;
     for (var k in m) {
-      var i = +k, x = i % S.w, y = (i / S.w) | 0, d = dist(x, y, u.x, u.y);
+      var i = +k, x = xOf(i), y = yOf(i), d = dist(x, y, u.x, u.y);
       if (d >= bd || isWater(x, y) || cityAt(x, y)) continue;
       if (!m[k].some(function (rt) { return atWar(u.civ, rt.a.civ) || atWar(u.civ, rt.b.civ); })) continue;
       best = i; bd = d;
@@ -786,7 +814,7 @@ var Engine = (function () {
       if ((S.turn + rt.a.id) % TRR.roadEvery === 0) {
         for (var n = 0; n < rt.path.length; n++) {
           var i = rt.path[n], t = S.tiles[i];
-          if (T[t.t].water || t.road || cityAt(i % S.w, (i / S.w) | 0)) continue;
+          if (T[t.t].water || t.road || cityAt(xOf(i), yOf(i))) continue;
           var ow = t.own >= 0 && cityById(t.own) ? cityById(t.own).civ : -1;
           if (ow >= 0 && (atWar(ow, rt.a.civ) || atWar(ow, rt.b.civ))) continue;
           t.road = 1; break;
@@ -1542,7 +1570,9 @@ var Engine = (function () {
      plus layered noise, with a different recipe per kind and random variety in every recipe. */
   var MAP_KINDS = ['continents', 'pangaea', 'smallcont', 'archipelago', 'terra', 'inland', 'highlands', 'fractal'];
   function genMap(w, h, seed, type) {
-    var r = mulberry(seed);
+    var r = mulberry(seed), band = TP.band;
+    // a globe: rows run north to south, columns wrap; noise is sampled in move units (U across, V down)
+    function rim(x, y) { if (band) { var rw = x + y; return rw < 1 || rw >= h - 1; } return x < 1 || y < 1 || x >= w - 1 || y >= h - 1; }
     var scale = w / 58, centers = null, seaFrac = 0.56, ring = null, edge = false, rough = 0, startBox = null, channel = 0;
     function rr(a, b) { return a + r() * (b - a); }
     function lobes(c, n, sz) {     // bumps around a blob's rim so no landmass is a plain ellipse
@@ -1613,36 +1643,44 @@ var Engine = (function () {
       seaFrac = 0.56;
     }
     function layer(cell) {
-      var gw = Math.ceil(w / cell) + 2, gh = Math.ceil(h / cell) + 2, g = [];
+      var per = band ? Math.max(2, Math.round(w / cell)) : 0, cw = band ? w / per : cell;
+      var gw = band ? per : Math.ceil(w / cell) + 2, gh = Math.ceil((band ? h / 2 : h) / cell) + 2, g = [];
       for (var i = 0; i < gw * gh; i++) g.push(r());
       return function (x, y) {
-        var fx = x / cell, fy = y / cell, ix = Math.floor(fx), iy = Math.floor(fy), tx = fx - ix, ty = fy - iy;
-        var sx = tx * tx * (3 - 2 * tx), sy = ty * ty * (3 - 2 * ty);
-        var a = g[iy * gw + ix], b = g[iy * gw + ix + 1], c = g[(iy + 1) * gw + ix], d = g[(iy + 1) * gw + ix + 1];
+        var fx = x / cw, fy = y / cell, ix = Math.floor(fx), iy = Math.floor(fy), tx = fx - ix, ty = fy - iy;
+        var sx = tx * tx * (3 - 2 * tx), sy = ty * ty * (3 - 2 * ty), ix1 = ix + 1;
+        if (band) { ix = ((ix % per) + per) % per; ix1 = (ix + 1) % per; }
+        var a = g[iy * gw + ix], b = g[iy * gw + ix1], c = g[(iy + 1) * gw + ix], d = g[(iy + 1) * gw + ix1];
         return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy;
       };
     }
     var n1 = layer(9 * Math.max(1, scale * 0.85)), n2 = layer(4.5 * Math.max(1, scale * 0.7)), n3 = layer(2.2), m1 = layer(7 * Math.max(1, scale * 0.8)), m2 = layer(3);
     // how ragged the coasts are differs from map to map
     var wA = edge ? 0.6 : rr(0.45, 0.6), wB = edge ? 0.3 : rr(0.25, 0.38), wC = 1 - wA - wB, fall = edge ? 0 : rr(0.7, 0.9);
-    var N = w * h, elev = new Float32Array(N), moist = new Float32Array(N), lat = new Float32Array(N);
-    for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) {
-      var nx = x / (w - 1) * 2 - 1, ny = y / (h - 1) * 2 - 1;
+    var N = w * h, elev = new Float32Array(N), moist = new Float32Array(N), lat = new Float32Array(N), UU = new Float32Array(N), VV = new Float32Array(N);
+    for (var i0 = 0; i0 < N; i0++) {
+      var x, y, nx, ny;
+      if (band) { var rw0 = (i0 / w) | 0; x = (i0 % w) + (rw0 & 1) * 0.5; y = rw0 / 2; nx = x / w * 2 - 1; ny = rw0 / (h - 1) * 2 - 1; }
+      else { x = i0 % w; y = (i0 / w) | 0; nx = x / (w - 1) * 2 - 1; ny = y / (h - 1) * 2 - 1; }
+      UU[i0] = x; VV[i0] = y;
       var d2 = 9, gA = -1, dA = 9, dB = 9;
       if (centers) for (var cc = 0; cc < centers.length; cc++) {
-        var C = centers[cc], qx = nx - C[0], qy = ny - C[1], ca = Math.cos(C[4] || 0), sa = Math.sin(C[4] || 0);
+        var C = centers[cc], qx = nx - C[0], qy = ny - C[1];
+        if (band) qx -= 2 * Math.round(qx / 2);
+        var ca = Math.cos(C[4] || 0), sa = Math.sin(C[4] || 0);
         var ax = (qx * ca + qy * sa) / C[2], ay = (-qx * sa + qy * ca) / C[3], dd2 = (ax * ax + ay * ay) * 0.5, gid = C[5] == null ? cc : C[5];
         d2 = Math.min(d2, dd2);
         // nearest and second-nearest separate landmass: a channel of sea is cut along the line between them
         if (dd2 < dA) { if (gid !== gA) dB = dA; dA = dd2; gA = gid; } else if (gid !== gA && dd2 < dB) dB = dd2;
       }
-      if (ring) { var rd = Math.sqrt(Math.pow((nx - ring[0]) / 0.95, 2) + Math.pow((ny - ring[1]) / 0.85, 2)); d2 = Math.min(d2, Math.pow((rd - ring[2]) / ring[3], 2) * 0.5); }
-      if (edge) { var ex = Math.max(0, Math.abs(nx) - 0.8) / 0.2, ey = Math.max(0, Math.abs(ny) - 0.75) / 0.25; d2 = (ex * ex + ey * ey) * 0.8; }
-      var i = y * w + x;
+      var rgx = nx - (ring ? ring[0] : 0); if (band) rgx -= 2 * Math.round(rgx / 2);
+      if (ring) { var rd = Math.sqrt(Math.pow(rgx / 0.95, 2) + Math.pow((ny - ring[1]) / 0.85, 2)); d2 = Math.min(d2, Math.pow((rd - ring[2]) / ring[3], 2) * 0.5); }
+      if (edge) { var ex = band ? 0 : Math.max(0, Math.abs(nx) - 0.8) / 0.2, ey = Math.max(0, Math.abs(ny) - 0.75) / 0.25; d2 = (ex * ex + ey * ey) * 0.8; }
+      var i = i0;
       elev[i] = n1(x, y) * wA + n2(x, y) * wB + n3(x, y) * wC - d2 * fall;
-      if (ring) { var rin = Math.sqrt(Math.pow((nx - ring[0]) / 0.95, 2) + Math.pow((ny - ring[1]) / 0.85, 2)); if (rin < ring[2] - ring[3] * 0.5) elev[i] -= (ring[2] - ring[3] * 0.5 - rin) * 1.2;
+      if (ring) { var rin = Math.sqrt(Math.pow(rgx / 0.95, 2) + Math.pow((ny - ring[1]) / 0.85, 2)); if (rin < ring[2] - ring[3] * 0.5) elev[i] -= (ring[2] - ring[3] * 0.5 - rin) * 1.2;
         // one or two straits to the outer ocean
-        var ang0 = Math.atan2((ny - ring[1]) / 0.85, (nx - ring[0]) / 0.95);
+        var ang0 = Math.atan2((ny - ring[1]) / 0.85, rgx / 0.95);
         [ring[4], ring[5]].forEach(function (sa0) { if (sa0 == null) return; var da = Math.abs(((ang0 - sa0 + Math.PI * 3) % (Math.PI * 2)) - Math.PI); if (da < 0.13) elev[i] -= Math.min(1, (0.13 - da) / 0.07) * 0.9; }); }
       if (channel && dB < 9) { var gap = Math.sqrt(dB) - Math.sqrt(dA); if (gap < channel) elev[i] -= (channel - gap) / channel * 0.45; }
       moist[i] = m1(x, y) * 0.7 + m2(x, y) * 0.3;
@@ -1654,7 +1692,7 @@ var Engine = (function () {
     for (i = 0; i < N; i++) if (elev[i] > sea) land.push(i);
     // high ground: elevation plus ridge lines, so mountains run in chains rather than lumps
     var rdg = layer(3.5), hiE = new Float32Array(N);
-    land.slice().sort(function (a, b) { return elev[a] - elev[b]; }).forEach(function (ii, k) { hiE[ii] = (k / land.length) * 0.55 + Math.pow(1 - Math.abs(rdg(ii % w, (ii / w) | 0) * 2 - 1), 2) * 0.45; });
+    land.slice().sort(function (a, b) { return elev[a] - elev[b]; }).forEach(function (ii, k) { hiE[ii] = (k / land.length) * 0.55 + Math.pow(1 - Math.abs(rdg(UU[ii], VV[ii]) * 2 - 1), 2) * 0.45; });
     var byE = land.slice().sort(function (a, b) { return hiE[b] - hiE[a]; });
     var byM = land.slice().sort(function (a, b) { return moist[a] - moist[b]; });
     var terr = new Array(N).fill('ocean'), mrank = new Float32Array(N);
@@ -1681,14 +1719,14 @@ var Engine = (function () {
     // lakes: small pockets of water in low ground well inland (many more in the Highlands)
     var nl = Math.round(land.length / (rough ? rr(70, 110) : rr(180, 420)));
     for (var li = 0, ltries = 0; li < nl && ltries < nl * 30; ltries++) {
-      var l0 = land[Math.floor(r() * land.length)], lx = l0 % w, ly = (l0 / w) | 0, inner = true;
-      for (var dy3 = -2; dy3 <= 2 && inner; dy3++) for (var dx3 = -2; dx3 <= 2; dx3++) { var X3 = lx + dx3, Y3 = ly + dy3; if (X3 < 0 || Y3 < 0 || X3 >= w || Y3 >= h || terr[Y3 * w + X3] === 'ocean') { inner = false; break; } }
+      var l0 = land[Math.floor(r() * land.length)], lx = xOf(l0), ly = yOf(l0), inner = true;
+      for (var dy3 = -2; dy3 <= 2 && inner; dy3++) for (var dx3 = -2; dx3 <= 2; dx3++) { var X3 = lx + dx3, Y3 = ly + dy3; if (!inb(X3, Y3) || terr[idx(X3, Y3)] === 'ocean') { inner = false; break; } }
       if (!inner || terr[l0] === 'mountains' || terr[l0] === 'glacier') continue;
       var lake = [l0], want = 2 + Math.floor(r() * 5);
       while (lake.length < want) {
-        var lc = lake[Math.floor(r() * lake.length)], lnx = lc % w + DIR8[Math.floor(r() * 4) * 2][0], lny = ((lc / w) | 0) + DIR8[Math.floor(r() * 4) * 2][1];
-        if (lnx < 1 || lny < 1 || lnx >= w - 1 || lny >= h - 1) break;
-        var lj = lny * w + lnx; if (lake.indexOf(lj) < 0 && terr[lj] !== 'mountains') lake.push(lj); else if (r() < 0.3) break;
+        var lc = lake[Math.floor(r() * lake.length)], lnx = xOf(lc) + DIR8[Math.floor(r() * 4) * 2][0], lny = yOf(lc) + DIR8[Math.floor(r() * 4) * 2][1];
+        if (rim(lnx, lny)) break;
+        var lj = idx(lnx, lny); if (lake.indexOf(lj) < 0 && terr[lj] !== 'mountains') lake.push(lj); else if (r() < 0.3) break;
       }
       lake.forEach(function (j) { terr[j] = 'ocean'; });
       li++;
@@ -1698,19 +1736,19 @@ var Engine = (function () {
       var s0 = byE[Math.floor(r() * byE.length * 0.4)];
       if (river[s0]) continue;
       var touch = false;
-      for (var t4 = 0; t4 < 4; t4++) { var tx4 = s0 % w + D4[t4][0], ty4 = ((s0 / w) | 0) + D4[t4][1]; if (tx4 >= 0 && ty4 >= 0 && tx4 < w && ty4 < h && river[ty4 * w + tx4]) touch = true; }
+      for (var t4 = 0; t4 < 4; t4++) { var tx4 = xOf(s0) + D4[t4][0], ty4 = yOf(s0) + D4[t4][1]; if (inb(tx4, ty4) && river[idx(tx4, ty4)]) touch = true; }
       if (touch) continue;
       var path = [s0], cur = s0, ok = false;
       for (var st = 0; st < 70; st++) {
-        var cx0 = cur % w, cy0 = (cur / w) | 0, best = -1, be = 1e9, end = false;
+        var cx0 = xOf(cur), cy0 = yOf(cur), best = -1, be = 1e9, end = false;
         for (var d4 = 0; d4 < 4; d4++) {
           var X4 = cx0 + D4[d4][0], Y4 = cy0 + D4[d4][1];
-          if (X4 < 0 || Y4 < 0 || X4 >= w || Y4 >= h) continue;
-          var j4 = Y4 * w + X4;
+          if (!inb(X4, Y4) || rim(X4, Y4)) continue;
+          var j4 = idx(X4, Y4);
           if (terr[j4] === 'ocean' || river[j4]) { end = true; break; }
           if (path.indexOf(j4) >= 0) continue;
           var hugs = false;     // don't run alongside our own earlier course
-          for (var k4 = 0; k4 < 4 && !hugs; k4++) { var hx4 = X4 + D4[k4][0], hy4 = Y4 + D4[k4][1], hj = hy4 * w + hx4; if (hj !== cur && hx4 >= 0 && hy4 >= 0 && hx4 < w && hy4 < h && path.indexOf(hj) >= 0) hugs = true; }
+          for (var k4 = 0; k4 < 4 && !hugs; k4++) { var hx4 = X4 + D4[k4][0], hy4 = Y4 + D4[k4][1]; if (!inb(hx4, hy4)) continue; var hj = idx(hx4, hy4); if (hj !== cur && path.indexOf(hj) >= 0) hugs = true; }
           if (hugs) continue;
           var e4 = elev[j4] + r() * 0.01; if (e4 < be) { be = e4; best = j4; }
         }
@@ -1720,43 +1758,68 @@ var Engine = (function () {
       }
       if (ok && path.length >= 3) { path.forEach(function (j) { river[j] = 1; }); rv++; }
     }
-    var tiles = [];
+    var tiles = [], rot = band ? Math.floor(r() * w) : 0;
     for (i = 0; i < N; i++) { var tl = { t: terr[i], sp: null, own: -1, v: Math.floor(r() * 4), c: -1 }; if (river[i]) tl.river = 1; tiles.push(tl); }
+    if (rot) {     // turn the globe so the old map edge falls anywhere, often across a continent
+      var turned = new Array(N);
+      for (i = 0; i < N; i++) { var rw1 = (i / w) | 0; turned[rw1 * w + ((i % w) + rot) % w] = tiles[i]; }
+      tiles = turned;
+    }
+    if (band) polarIce(tiles, w, h);
     markDeep(tiles, w, h);
     placeResources(tiles, w, h, r);
-    var g = components(tiles, w, h, tiles.filter(function (t) { return t.t !== 'ocean'; }).length, r);
-    g.startBox = startBox;
+    var g = components(tiles, w, h, tiles.filter(function (t) { return t.t !== 'ocean' && !t.pole; }).length, r);
+    g.startBox = startBox; g.rot = rot / w;
     return g;
   }
   /* the real Earth (from Freeciv's scenario maps); resources are scattered fresh each game */
   var ECODE = { o: 'ocean', g: 'grass', p: 'plains', d: 'desert', t: 'tundra', f: 'forest', h: 'hills', m: 'mountains', j: 'jungle', s: 'swamp', i: 'glacier' };
   function earthMap(em, seed) {
-    var r = mulberry(seed), w = em.w, h = em.h, tiles = [], land = 0;
-    for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) {
-      var t = { t: ECODE[em.rows[y][x]], sp: null, own: -1, v: Math.floor(r() * 4), c: -1 };
-      if (em.river[y * w + x] === '1' && t.t !== 'ocean') t.river = 1;
-      if (t.t !== 'ocean') land++;
+    var r = mulberry(seed), tiles = [], land = 0, w = TP.w, h = TP.h;
+    for (var i = 0; i < w * h; i++) {
+      var q = earthCell(em, i), t = { t: ECODE[em.rows[q[1]][q[0]]], sp: null, own: -1, v: Math.floor(r() * 4), c: -1 };
+      if (em.river[q[1] * em.w + q[0]] === '1' && t.t !== 'ocean') t.river = 1;
       tiles.push(t);
     }
+    if (TP.band) polarIce(tiles, w, h);
+    tiles.forEach(function (t) { if (t.t !== 'ocean' && !t.pole) land++; });
     markDeep(tiles, w, h);
     placeResources(tiles, w, h, r);
     return components(tiles, w, h, land, r);
   }
+  /* globe Earth: the real map (columns are longitude, rows latitude) sampled onto the wrapping rows */
+  function earthDims(em) { var P = Math.round(em.w * 0.56); return [P, P * 2]; }    // true proportions: as far round as from pole to pole
+  function earthCell(em, i) {
+    if (!TP.band) return [i % em.w, (i / em.w) | 0];
+    var r0 = (i / TP.w) | 0, c0 = i % TP.w, lon = (c0 + (r0 & 1) * 0.5 + 0.25) / TP.w, lat = (r0 + 0.5) / TP.h;
+    return [Math.min(em.w - 1, Math.floor(lon * em.w)), Math.min(em.h - 1, Math.floor(lat * em.h))];
+  }
+  /* a place given on the real map ([column, row]) as globe coordinates */
+  function earthPos(em, p) {
+    if (!TP.band) return p;
+    var r0 = Math.max(1, Math.min(TP.h - 2, Math.round((p[1] + 0.5) / em.h * TP.h - 0.5))), c0 = Math.round((p[0] + 0.5) / em.w * TP.w - 0.25 - (r0 & 1) * 0.5);
+    c0 = ((c0 % TP.w) + TP.w) % TP.w;
+    var i = r0 * TP.w + c0; return [xOf(i), yOf(i)];
+  }
+  /* the top and bottom rows of a globe are solid polar ice that nothing can cross */
+  function polarIce(tiles, w, h) {
+    for (var i = 0; i < w * h; i++) { var r0 = (i / w) | 0; if (r0 === 0 || r0 === h - 1) { tiles[i].t = 'glacier'; tiles[i].pole = 1; delete tiles[i].river; } }
+  }
   function components(tiles, w, h, landCount, r) {
     var N = w * h, i;
-    // land components
+    // land components (polar ice does not join the continents)
     var comp = 0, sizes = [];
     for (i = 0; i < N; i++) {
-      if (tiles[i].t === 'ocean' || tiles[i].c >= 0) continue;
+      if (tiles[i].t === 'ocean' || tiles[i].pole || tiles[i].c >= 0) continue;
       var stack = [i], n = 0; tiles[i].c = comp;
       while (stack.length) {
         var k2 = stack.pop(); n++;
-        var kx = k2 % w, ky = (k2 / w) | 0;
+        var kx = xOf(k2), ky = yOf(k2);
         for (var dd = 0; dd < 8; dd++) {
           var X2 = kx + DIR8[dd][0], Y2 = ky + DIR8[dd][1];
-          if (X2 < 0 || Y2 < 0 || X2 >= w || Y2 >= h) continue;
-          var j = Y2 * w + X2;
-          if (tiles[j].t !== 'ocean' && tiles[j].c < 0) { tiles[j].c = comp; stack.push(j); }
+          if (!inb(X2, Y2)) continue;
+          var j = idx(X2, Y2);
+          if (tiles[j].t !== 'ocean' && !tiles[j].pole && tiles[j].c < 0) { tiles[j].c = comp; stack.push(j); }
         }
       }
       sizes.push(n); comp++;
@@ -1767,10 +1830,10 @@ var Engine = (function () {
 
   /* ocean more than 2 tiles from land is deep: early galleys must keep to the coast */
   function markDeep(tiles, w, h) {
-    for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) {
-      var t = tiles[y * w + x]; if (t.t !== 'ocean') { delete t.deep; continue; }
+    for (var i = 0; i < w * h; i++) {
+      var x = xOf(i), y = yOf(i), t = tiles[i]; if (t.t !== 'ocean') { delete t.deep; continue; }
       var land = false;
-      for (var dy = -2; dy <= 2 && !land; dy++) for (var dx = -2; dx <= 2; dx++) { var X = x + dx, Y = y + dy; if (X >= 0 && Y >= 0 && X < w && Y < h && tiles[Y * w + X].t !== 'ocean') { land = true; break; } }
+      for (var dy = -2; dy <= 2 && !land; dy++) for (var dx = -2; dx <= 2; dx++) { var X = x + dx, Y = y + dy; if (inb(X, Y) && tiles[idx(X, Y)].t !== 'ocean' && !tiles[idx(X, Y)].pole) { land = true; break; } }
       if (land) delete t.deep; else t.deep = 1;
     }
   }
@@ -1778,11 +1841,12 @@ var Engine = (function () {
   function placeResources(tiles, w, h, r) {
     for (var i = 0; i < tiles.length; i++) {
       var tt = tiles[i]; tt.sp = null;
-      var x0 = i % w, y0 = (i / w) | 0;
+      var x0 = xOf(i), y0 = yOf(i);
+      if (tt.pole) continue;
       if (tt.t === 'ocean') {
         if (tt.deep) continue;
         var nearLand = false;
-        for (var d = 0; d < 8; d++) { var X = x0 + DIR8[d][0], Y = y0 + DIR8[d][1]; if (X >= 0 && Y >= 0 && X < w && Y < h && tiles[Y * w + X].t !== 'ocean') nearLand = true; }
+        for (var d = 0; d < 8; d++) { var X = x0 + DIR8[d][0], Y = y0 + DIR8[d][1]; if (inb(X, Y) && tiles[idx(X, Y)].t !== 'ocean' && !tiles[idx(X, Y)].pole) nearLand = true; }
         // shallow water by the coast: fish, whales, crabs, pearls, coral; now and then oil under the sea bed
         if (nearLand) { var q = r(); if (q < 0.065) tt.sp = 'fish'; else if (q < 0.09) tt.sp = 'whales'; else if (q < 0.11) tt.sp = 'crabs'; else if (q < 0.122) tt.sp = 'pearls'; else if (q < 0.132) tt.sp = 'coral'; else if (q < 0.138) tt.sp = 'oil'; }
         else if (r() < 0.012) tt.sp = 'oil';
@@ -1919,7 +1983,11 @@ var Engine = (function () {
     // "random" picks one of the generated kinds (not Earth)
     if (o.mapType === 'random') o.mapType = MAP_KINDS[Math.floor(Math.random() * MAP_KINDS.length)];
     var g, earth = o.mapType === 'earth' && typeof EARTH !== 'undefined' ? EARTH[earthSize(o.size)] : null;
-    if (earth) { g = earthMap(earth, seed); wh = [earth.w, earth.h]; }
+    var globe = adv.globe !== false && adv.shape !== 'flat';
+    if (globe) { var nT = wh[0] * wh[1], bp = Math.round(Math.sqrt(nT / 1.25)); wh = [bp, Math.round(nT / bp)]; }
+    if (earth) wh = globe ? earthDims(earth) : [earth.w, earth.h];
+    setTopo(wh[0], wh[1], globe);
+    if (earth) { g = earthMap(earth, seed); }
     else for (var attempt = 0; attempt < 6; attempt++) {
       g = genMap(wh[0], wh[1], seed + attempt * 7919, o.mapType);
       var big = g.sizes.filter(function (n) { return n >= g.landCount * 0.15; }).length;
@@ -1930,7 +1998,7 @@ var Engine = (function () {
           wonders: {}, log: [], over: null, seed: seed, diff: OLD_DIFF[o.difficulty] || o.difficulty || 'prince', mapType: o.mapType || 'pangaea', size: o.size || 'standard', hist: [],
           maxTurns: adv.turns || R.MAX_TURNS, barbs: adv.barbs || 'normal', aggr: adv.aggr || 'normal', era: adv.era || 0,
           vic: { space: adv.space !== false, culture: adv.culture !== false, diplo: adv.diplo !== false, score: adv.score !== false },
-          opts: { spy: adv.spy !== false, succession: adv.succession !== false, borders: adv.borders !== false }, startDist: adv.startDist || 'normal', ob: {} };
+          topo: globe ? 'band' : undefined, opts: { spy: adv.spy !== false, succession: adv.succession !== false, borders: adv.borders !== false }, startDist: adv.startDist || 'normal', ob: {} };
     reindex();
     // choose civs
     var pool = R.CIVS.map(function (c, i) { return i; }).filter(function (i) { return i !== o.civ; });
@@ -1941,7 +2009,7 @@ var Engine = (function () {
       var want = (o.rivals || 3) + 1, all = o.allAI ? pool : [o.civ].concat(pool); picks = [];
       all.forEach(function (ci) {
         var st = earth.starts[R.CIVS[ci].name]; if (!st || picks.length >= want) return;
-        if (picks.every(function (pi) { var q = earth.starts[R.CIVS[pi].name]; return dist(q[0], q[1], st[0], st[1]) >= 4; })) picks.push(ci);
+        if (picks.every(function (pi) { var q = earth.starts[R.CIVS[pi].name]; return Math.max(Math.abs(q[0] - st[0]), Math.abs(q[1] - st[1])) >= 4; })) picks.push(ci);
       });
     }
     picks.forEach(function (ci, n) {
@@ -1954,14 +2022,20 @@ var Engine = (function () {
     S.civs.forEach(rollPersonality);
     // starting positions on the main continent (or the real homelands on Earth)
     var cands = [], starts = [];
-    if (earth) starts = S.civs.map(function (cv) { var q = earth.starts[cv.name]; return { x: q[0], y: q[1] }; });
+    if (earth) starts = S.civs.map(function (cv) {
+      var q = earthPos(earth, earth.starts[cv.name]), best = null, bd = 99;
+      for (var dy = -3; dy <= 3; dy++) for (var dx = -3; dx <= 3; dx++) { var X = q[0] + dx, Y = q[1] + dy; if (!inb(X, Y)) continue; var t = tile(X, Y); if (T[t.t].water || t.pole || t.t === 'mountains' || t.t === 'glacier') continue; var d = Math.max(Math.abs(dx), Math.abs(dy)); if (d < bd) { bd = d; best = canon(X, Y); } }
+      if (!best) best = canon(q[0], q[1]);
+      return { x: best[0], y: best[1] };
+    });
     else {
     // island worlds start nations on smaller lands; elsewhere only on a sizeable landmass
     var minStart = { archipelago: 18, fractal: 25, smallcont: 30 }[S.mapType] || Math.max(40, g.landCount * 0.12);
-    for (var y = 2; y < S.h - 2; y++) for (var x = 2; x < S.w - 2; x++) {
+    for (var si = 0; si < S.tiles.length; si++) {
+      var x = xOf(si), y = yOf(si); if (TP.band ? Math.abs(latOf(x, y)) > 0.8 : (x < 2 || y < 2 || x >= S.w - 2 || y >= S.h - 2)) continue;
       var t = tile(x, y);
       if (g.sizes[t.c] < minStart || (t.t !== 'grass' && t.t !== 'plains')) continue;
-      if (g.startBox && (x / S.w < g.startBox[0] || x / S.w > g.startBox[1])) continue;
+      if (g.startBox) { var e0 = (eastOf(x, y) - (g.rot || 0) + 1) % 1; if (e0 < g.startBox[0] || e0 > g.startBox[1]) continue; }
       var sc = siteScore(x, y);
       if (sc > 0) cands.push({ x: x, y: y, s: sc });
     }
@@ -2009,8 +2083,8 @@ var Engine = (function () {
     placeAncientDigs(Math.random);
     avoid = avoid.concat(S.nws);
     while (nv > 0 && tries++ < 3000) {
-      var vx = Math.floor(Math.random() * S.w), vy = Math.floor(Math.random() * S.h), vt = tile(vx, vy);
-      if (T[vt.t].water || vt.t === 'mountains' || vt.hut || vt.nw || vt.own >= 0) continue;
+      var rt0 = randomTile(), vx = rt0[0], vy = rt0[1], vt = tile(vx, vy);
+      if (T[vt.t].water || vt.pole || vt.t === 'mountains' || vt.hut || vt.nw || vt.own >= 0) continue;
       if (avoid.some(function (st) { return dist(st.x, st.y, vx, vy) < 4; })) continue;
       var close = false;
       for (var d8 = 0; d8 < 8; d8++) { var hx = vx + DIR8[d8][0], hy = vy + DIR8[d8][1]; if (inb(hx, hy) && tile(hx, hy).hut) close = true; }
@@ -2020,7 +2094,7 @@ var Engine = (function () {
     // the first barbarian camps, well away from everyone's starting land
     var nc = Math.round(campCap() * 0.6);
     for (tries = 0; nc > 0 && tries < 4000; tries++) {
-      var cx = Math.floor(Math.random() * S.w), cy = Math.floor(Math.random() * S.h);
+      var rt1 = randomTile(), cx = rt1[0], cy = rt1[1];
       if (!campSpotOK(cx, cy, 5) || g.sizes[tile(cx, cy).c] < 12) continue;
       if (starts.some(function (st) { return dist(st.x, st.y, cx, cy) < 8; }) || csSpots.some(function (st) { return dist(st.x, st.y, cx, cy) < 5; })) continue;
       addCamp(cx, cy); nc--;
@@ -2048,6 +2122,7 @@ var Engine = (function () {
   }
   function load(str) {
     var s = JSON.parse(str);
+    setTopo(s.w, s.h, s.topo === 'band');
     if (s.tp) {
       var tp = s.tp; s.tiles = [];
       for (var ti = 0; ti < tp.t.length; ti++) { var tl = { t: TDEC[tp.t[ti]], v: +tp.v[ti], c: tp.c[ti], own: tp.o[ti], sp: null }; var ex = tp.x[ti]; if (ex) for (var ek in ex) tl[ek] = ex[ek]; s.tiles.push(tl); }
@@ -2067,6 +2142,7 @@ var Engine = (function () {
     S.camps = (S.camps || []).filter(function (i) { return S.tiles[i] && S.tiles[i].camp; });
     if (!S.landN) S.landN = S.tiles.filter(function (t) { return !T[t.t].water; }).length;
     S.civs.forEach(function (cv) { if (cv.cs) { cv.inf = cv.inf || {}; cv.tier = cv.tier || {}; if (cv.csAlly == null) cv.csAlly = -1; } });
+    canonAll();
     if (S.opts && S.opts.borders === undefined) S.opts.borders = false;
     if (!S.opts) S.opts = { borders: false };
     S.ob = S.ob || {};
@@ -2100,7 +2176,7 @@ var Engine = (function () {
       if (gv.penalty) { if (f > 2) f--; if (p > 2) p--; if (tr > 2) tr--; }
     }
     if (t.nw) { var nw = R.NATURAL[t.nw]; f += nw.f || 0; p += nw.p || 0; tr += nw.t || 0; }
-    if (S.nws && S.nws.length) { var na = nwAdjAt(y * S.w + x); if (na) { f += na.f; p += na.p; tr += na.t; } }
+    if (S.nws && S.nws.length) { var na = nwAdjAt(idx(x, y)); if (na) { f += na.f; p += na.p; tr += na.t; } }
     if (t.pol) { f = Math.floor(f / 2); p = Math.floor(p / 2); tr = Math.floor(tr / 2); }
     return { f: f, p: p, t: tr };
   }
@@ -2126,13 +2202,13 @@ var Engine = (function () {
       var best = -1, bs = -1e9, fw = food < 1 ? 5 : food < 3 ? 2.6 : 1.4;
       for (var q = 0; q < cand.length; q++) {
         var i = cand[q]; if (used[i]) continue;
-        var yy = tileYield(i % S.w, (i / S.w) | 0, c);
+        var yy = tileYield(xOf(i), yOf(i), c);
         var s = yy.f * fw + yy.p * 1.6 + yy.t * 1.1;
         if (s > bs) { bs = s; best = i; }
       }
       if (best < 0) break;
       used[best] = 1; worked.push(best);
-      food += tileYield(best % S.w, (best / S.w) | 0, c).f;
+      food += tileYield(xOf(best), yOf(best), c).f;
     }
     c.worked = worked;
   }
@@ -2140,7 +2216,7 @@ var Engine = (function () {
     var f = 0, p = 0, t = 0, cv = civ(c.civ);
     var y0 = tileYield(c.x, c.y, c); f += y0.f; p += y0.p; t += y0.t;
     for (var k = 0; k < c.worked.length; k++) {
-      var i = c.worked[k], yy = tileYield(i % S.w, (i / S.w) | 0, c);
+      var i = c.worked[k], yy = tileYield(xOf(i), yOf(i), c);
       f += yy.f; p += yy.p; t += yy.t;
     }
     var specialists = c.size - c.worked.length;      // entertainers: 2 luxuries each
@@ -2300,6 +2376,7 @@ var Engine = (function () {
     if (U[u.type].kind !== 'settler') return 'Only Settlers can found cities.';
     var t = tile(u.x, u.y);
     if (T[t.t].water) return 'Cannot build on water.';
+    if (t.pole) return 'Nothing can be built on the polar ice.';
     if (t.camp) return 'Clear the barbarian camp first.';
     if (t.nw) return 'No city can be built on ' + R.NATURAL[t.nw].name + '.';
     for (var i = 0; i < S.cities.length; i++) if (dist(S.cities[i].x, S.cities[i].y, u.x, u.y) < 3) return 'Too close to another city.';
@@ -2683,6 +2760,7 @@ var Engine = (function () {
 
   /* ---------- units ---------- */
   function addUnit(cid, type, x, y) {
+    if (TP.band) { var cq = canon(x, y); x = cq[0]; y = cq[1]; }
     var u = { id: S.nid++, civ: cid, type: type, x: x, y: y, hp: 10, mv: U[type].m * 3, fort: 0, vet: 0, path: null, moved: 0, on: 0, job: null };
     if (U[type].fuel) u.fl = U[type].fuel;
     S.units.push(u); u.mv = fullMv(u); return u;
@@ -2804,6 +2882,7 @@ var Engine = (function () {
   /* One step to an adjacent tile. Returns {moved}|{combat..}|{captured}|{needWar:civ}|{err} */
   function step(u, x, y) {
     if (!inb(x, y) || dist(u.x, u.y, x, y) !== 1) return { err: 'Too far.' };
+    if (TP.band) { var cq = canon(x, y); x = cq[0]; y = cq[1]; if (isPole(x, y) && !isAir(u)) return { err: 'The polar ice cannot be crossed.' }; }
     if (u.mv <= 0) return { err: 'No moves left this turn.' };
     var wat = isWater(x, y), here = unitsAt(x, y), city = cityAt(x, y), foe = -1;
     for (var i = 0; i < here.length; i++) if (here[i].civ !== u.civ) { foe = here[i].civ; break; }
@@ -2985,7 +3064,7 @@ var Engine = (function () {
     if (!seaRaid) return;
     var human = S.civs.filter(function (c) { return c.human; })[0], hv = human ? visibility(human.id).vis : null;
     for (var tries = 0; tries < 120; tries++) {
-      var x = Math.floor(Math.random() * S.w), y = Math.floor(Math.random() * S.h);
+      var rt2 = randomTile(), x = rt2[0], y = rt2[1];
       if (hv && hv[idx(x, y)]) continue;
       var t = tile(x, y), near = null, nd = 99;
       S.cities.forEach(function (c) { var d = dist(c.x, c.y, x, y); if (d < nd) { nd = d; near = c; } });
@@ -3116,7 +3195,8 @@ var Engine = (function () {
   /* ---------- natural wonders ---------- */
   function nwFits(k, x, y) {
     var N = R.NATURAL[k], t = tile(x, y);
-    if (t.hut || t.camp || t.nw || t.river && N.kind === 'water' || cityAt(x, y) || unitsAt(x, y).length) return false;
+    if (t.pole || t.hut || t.camp || t.nw || t.river && N.kind === 'water' || cityAt(x, y) || unitsAt(x, y).length) return false;
+    if (N.kind === 'water' && DIR8.some(function (d) { return inb(x + d[0], y + d[1]) && tile(x + d[0], y + d[1]).pole; })) return false;
     if (N.kind === 'water') return T[t.t].water && !t.deep && DIR8.some(function (d) { var X = x + d[0], Y = y + d[1]; return inb(X, Y) && !T[tile(X, Y).t].water; });
     return !T[t.t].water && N.terrain.indexOf(t.t) >= 0;
   }
@@ -3135,16 +3215,16 @@ var Engine = (function () {
       if (S.nws.length >= n) return;
       var N = R.NATURAL[k], best = null, bd = 99;
       if (earthKey) {          // its real place, or the nearest tile of the right kind
-        var p = N.earth[earthKey];
+        var p = earthPos(EARTH[earthKey], N.earth[earthKey]);
         for (var dy = -2; dy <= 2; dy++) for (var dx = -2; dx <= 2; dx++) {
           var X = p[0] + dx, Y = p[1] + dy; if (!inb(X, Y)) continue;
           var t = tile(X, Y), ok = N.kind === 'water' ? nwFits(k, X, Y) : !T[t.t].water && !t.hut && !t.camp && !t.nw && !cityAt(X, Y) && !unitsAt(X, Y).length;
           var d = Math.max(Math.abs(dx), Math.abs(dy)) - (N.terrain.indexOf(t.t) >= 0 ? 0.5 : 0);
-          if (ok && d < bd && far(X, Y, 3)) { bd = d; best = [X, Y]; }
+          if (ok && d < bd && far(X, Y, 3)) { bd = d; best = canon(X, Y); }
         }
       } else {
         for (var tries = 0; tries < 600 && !best; tries++) {
-          var x = Math.floor(Math.random() * S.w), y = 1 + Math.floor(Math.random() * (S.h - 2));
+          var rt3 = randomTile(), x = rt3[0], y = rt3[1]; if (Math.abs(latOf(x, y)) > 0.93) continue;
           if (nwFits(k, x, y) && far(x, y, 4)) best = [x, y];
         }
       }
@@ -3216,7 +3296,7 @@ var Engine = (function () {
     S.camps = (S.camps || []).filter(function (i) { return S.tiles[i].camp; });
     var start = R.BARB.raidStart[lvl] || 40;
     S.camps.forEach(function (i) {
-      var x = i % S.w, y = (i / S.w) | 0, t = S.tiles[i], here = unitsAt(x, y), era = barbEra(x, y), defT = CAMP_DEF[era];
+      var x = xOf(i), y = yOf(i), t = S.tiles[i], here = unitsAt(x, y), era = barbEra(x, y), defT = CAMP_DEF[era];
       var def = here.filter(function (u) { return u.civ === S.barb && u.camp; })[0];
       if (def && U[defT].d > U[def.type].d && Math.random() < 0.03) def.type = defT;    // camps slowly re-arm as their neighbours advance
       if (S.turn < (t.cn || 0)) return;
@@ -3247,7 +3327,7 @@ var Engine = (function () {
       var watched = null;
       S.civs.forEach(function (cv) { if (cv.human && cv.alive) { var v = visibility(cv.id).vis; if (!watched) watched = v; else for (var q = 0; q < v.length; q++) watched[q] |= v[q]; } });
       for (var tries = 0; tries < 300; tries++) {
-        var cx = Math.floor(Math.random() * S.w), cy = Math.floor(Math.random() * S.h);
+        var rt1 = randomTile(), cx = rt1[0], cy = rt1[1];
         if (watched && watched[idx(cx, cy)]) continue;
         if (!campSpotOK(cx, cy, 5)) continue;
         if (S.units.some(function (u) { return !isBarb(u.civ) && dist(u.x, u.y, cx, cy) <= 2; })) continue;
@@ -3392,7 +3472,7 @@ var Engine = (function () {
     var met = S.civs.filter(function (o) { return isNation(o) && o.alive && o.met[cs.id] && !atWar(o.id, cs.id); });
     if (!met.length) return;
     var opts = [];
-    (S.camps || []).forEach(function (i) { var x = i % S.w, y = (i / S.w) | 0; if (dist(x, y, c.x, c.y) <= 10) { opts.push({ k: 'camp', x: x, y: y }); opts.push({ k: 'camp', x: x, y: y }); } });
+    (S.camps || []).forEach(function (i) { var x = xOf(i), y = yOf(i); if (dist(x, y, c.x, c.y) <= 10) { opts.push({ k: 'camp', x: x, y: y }); opts.push({ k: 'camp', x: x, y: y }); } });
     if (met.some(function (o) { return o.techs.trade; })) opts.push({ k: 'route' });
     var ws = Object.keys(B).filter(function (w) { return B[w].wonder && S.wonders[w] == null && met.some(function (o) { return knows(o, B[w].tech); }); });
     if (ws.length) opts.push({ k: 'wonder', w: ws[Math.floor(Math.random() * ws.length)] });
@@ -3455,7 +3535,7 @@ var Engine = (function () {
     S.units.slice().forEach(function (u) {
       if (u.x !== c.x || u.y !== c.y || u.civ !== by) return;
       if (u.on || isShip(u)) { removeUnit(u); return; }
-      if (spot) { u.x = spot[0]; u.y = spot[1]; u.path = null; u.fort = 0; } else removeUnit(u);
+      if (spot) { spot = canon(spot[0], spot[1]); u.x = spot[0]; u.y = spot[1]; u.path = null; u.fort = 0; } else removeUnit(u);
     });
     c.civ = cs.id; delete c.csOf; c.b.palace = 1; c.riot = 0; c.queue = []; c.rally = null; c.shields = 0;
     cs.alive = true; cs.war[by] = 0; civ(by).war[cs.id] = 0; cs.help = null; cs.q = null;
@@ -3619,12 +3699,12 @@ var Engine = (function () {
       var gap = earthKey === 'small' ? 3 : 4;
       all.forEach(function (ti) {
         if (out.length >= n) return;
-        var p = R.CITY_STATES[ti].earth[earthKey], best = null, bd = 99;
+        var p = earthPos(EARTH[earthKey], R.CITY_STATES[ti].earth[earthKey]), best = null, bd = 99;
         for (var dy = -2; dy <= 2; dy++) for (var dx = -2; dx <= 2; dx++) {
           var X = p[0] + dx, Y = p[1] + dy; if (!inb(X, Y)) continue;
           var tt = tile(X, Y); if (T[tt.t].water || tt.t === 'glacier' || tt.own >= 0) continue;
           var d = Math.max(Math.abs(dx), Math.abs(dy)) + (tt.t === 'mountains' ? 1.5 : 0);
-          if (d < bd && !used(X, Y, gap, gap)) { bd = d; best = [X, Y]; }
+          if (d < bd && !used(X, Y, gap, gap)) { bd = d; best = canon(X, Y); }
         }
         if (best) { makeCityState(R.CITY_STATES[ti], ti, best[0], best[1]); out.push({ x: best[0], y: best[1] }); }
       });
@@ -3635,8 +3715,9 @@ var Engine = (function () {
     var types = Object.keys(byType); for (i = types.length - 1; i > 0; i--) { j = Math.floor(Math.random() * (i + 1)); tmp = types[i]; types[i] = types[j]; types[j] = tmp; }
     var order = []; for (var r0 = 0; order.length < all.length; r0++) types.forEach(function (ty) { if (byType[ty][r0] != null) order.push(byType[ty][r0]); });
     var cands = [];
-    for (var y = 1; y < S.h - 1; y++) for (var x = 1; x < S.w - 1; x++) {
-      var tl = tile(x, y); if (T[tl.t].water || tl.t === 'mountains' || tl.t === 'glacier' || tl.hut || g.sizes[tl.c] < 10) continue;
+    for (var ci0 = 0; ci0 < S.tiles.length; ci0++) {
+      var x = xOf(ci0), y = yOf(ci0); if (TP.band ? Math.abs(latOf(x, y)) > 0.85 : (x < 1 || y < 1 || x >= S.w - 1 || y >= S.h - 1)) continue;
+      var tl = S.tiles[ci0]; if (T[tl.t].water || tl.t === 'mountains' || tl.t === 'glacier' || tl.hut || g.sizes[tl.c] < 10) continue;
       var sc = siteScore(x, y); if (sc > 8) cands.push({ x: x, y: y, s: sc, coast: coastal({ x: x, y: y }) });
     }
     var scale = Math.sqrt(S.w * S.h / (58 * 38));
@@ -3692,11 +3773,12 @@ var Engine = (function () {
       var cur = pop()[1];
       if (cur === goal) break;
       if (closed[cur]) continue; closed[cur] = 1;
-      var cx = cur % W, cy = (cur / W) | 0;
+      var cx = xOf(cur), cy = yOf(cur);
       for (var d = 0; d < 8; d++) {
         var nx = cx + DIR8[d][0], ny = cy + DIR8[d][1];
-        if (nx < 0 || ny < 0 || nx >= W || ny >= S.h) continue;
-        var n = ny * W + nx;
+        if (!inb(nx, ny)) continue;
+        var n = idx(nx, ny);
+        if (TP.band) { nx = xOf(n); ny = yOf(n); if (!air && isPole(nx, ny)) continue; }
         if (closed[n]) continue;
         var wn = T[S.tiles[n].t].water;
         if (air) { /* anywhere */ }
@@ -3710,7 +3792,7 @@ var Engine = (function () {
     }
     if (from[goal] < 0) return null;
     var path = [], k = goal;
-    while (k !== start) { path.push([k % W, (k / W) | 0]); k = from[k]; }
+    while (k !== start) { path.push([xOf(k), yOf(k)]); k = from[k]; }
     return path.reverse();
   }
   /* Follow u.path as far as moves allow. Returns last step result. */
@@ -3830,12 +3912,12 @@ var Engine = (function () {
   function updateContacts() {
     // which civs stand on each tile (bitmask), then which pairs come within 3 tiles of each other
     var N = S.w * S.h, mask = new Int32Array(N), pts = [], near = {};
-    function put(cid, x, y) { if (S.civs[cid].barb || cid > 30) return; var i0 = y * S.w + x; if (!mask[i0]) pts.push(i0); mask[i0] |= 1 << cid; }
+    function put(cid, x, y) { if (S.civs[cid].barb || cid > 30) return; var i0 = idx(x, y); if (!mask[i0]) pts.push(i0); mask[i0] |= 1 << cid; }
     S.units.forEach(function (u) { put(u.civ, u.x, u.y); });
     S.cities.forEach(function (c) { put(c.civ, c.x, c.y); });
     pts.forEach(function (i0) {
-      var x0 = i0 % S.w, y0 = (i0 / S.w) | 0, m0 = mask[i0], acc = 0;
-      for (var dy = -3; dy <= 3; dy++) for (var dx = -3; dx <= 3; dx++) { var X = x0 + dx, Y = y0 + dy; if (X >= 0 && Y >= 0 && X < S.w && Y < S.h) acc |= mask[Y * S.w + X]; }
+      var x0 = xOf(i0), y0 = yOf(i0), m0 = mask[i0], acc = 0;
+      for (var dy = -3; dy <= 3; dy++) for (var dx = -3; dx <= 3; dx++) { var X = x0 + dx, Y = y0 + dy; if (inb(X, Y)) acc |= mask[idx(X, Y)]; }
       for (var a0 = 0; a0 < 31; a0++) if (m0 & (1 << a0)) for (var b0 = 0; b0 < 31; b0++) if (b0 !== a0 && (acc & (1 << b0))) near[a0 < b0 ? a0 + ',' + b0 : b0 + ',' + a0] = 1;
     });
     for (var a = 0; a < S.civs.length; a++) for (var b = a + 1; b < S.civs.length; b++) {
@@ -4050,7 +4132,7 @@ var Engine = (function () {
   function placeAncientDigs(r) {
     var land = []; for (var i = 0; i < S.tiles.length; i++) if (S.tiles[i].t !== 'ocean' && S.tiles[i].t !== 'glacier') land.push(i);
     var n = Math.round(land.length / 100 * DG.ancient);
-    for (var k = 0; k < n; k++) { var j = land[Math.floor(r() * land.length)]; addDig(j % S.w, (j / S.w) | 0, 'ancient'); }
+    for (var k = 0; k < n; k++) { var j = land[Math.floor(r() * land.length)]; addDig(xOf(j), yOf(j), 'ancient'); }
   }
   function digAt(x, y) { return S.digs && S.digs[idx(x, y)] || null; }
   function canSeeDigs(cid) { return knows(civ(cid), 'archaeology'); }
@@ -4260,7 +4342,7 @@ var Engine = (function () {
     var cand = S.cities.filter(function (c) {
       if (!isNation(civ(c.civ))) return false;
       if (k === 'volcano') return DIR8.some(function (d) { var X = c.x + d[0] * 2, Y = c.y + d[1] * 2; return inb(X, Y) && tile(X, Y).t === 'mountains'; }) || DIR8.some(function (d) { var X = c.x + d[0], Y = c.y + d[1]; return inb(X, Y) && tile(X, Y).t === 'mountains'; });
-      if (k === 'hurricane') return coastal(c) && Math.abs(c.y / S.h * 2 - 1) < 0.45;
+      if (k === 'hurricane') return coastal(c) && Math.abs(latOf(c.x, c.y)) < 0.45;
       return coastal(c);
     });
     if (!cand.length) return;
@@ -4495,7 +4577,7 @@ var Engine = (function () {
         if (!inb(X, Y) || seen[key] || isWater(X, Y)) continue;
         seen[key] = 1;
         var c = cityAt(X, Y);
-        if (closedTo(u, X, Y) < 0 && !(c && c.civ !== u.civ) && !unitsAt(X, Y).some(function (v) { return v.civ !== u.civ; })) { u.x = X; u.y = Y; u.path = null; u.fort = 0; return true; }
+        if (closedTo(u, X, Y) < 0 && !(c && c.civ !== u.civ) && !unitsAt(X, Y).some(function (v) { return v.civ !== u.civ; }) && !isPole(X, Y)) { var cq = canon(X, Y); u.x = cq[0]; u.y = cq[1]; u.path = null; u.fort = 0; return true; }
         q.push([X, Y]);
       }
     }
@@ -4604,7 +4686,7 @@ var Engine = (function () {
     var sea = isShip(u), W = S.w, start = idx(u.x, u.y), seen = new Uint8Array(S.w * S.h), q = [start], k = 0, best = null, bv = -1e9;
     seen[start] = 1;
     while (k < q.length && k < 2500) {
-      var cur = q[k++], cx = cur % W, cy = (cur / W) | 0, dd = dist(cx, cy, u.x, u.y);
+      var cur = q[k++], cx = xOf(cur), cy = yOf(cur), dd = dist(cx, cy, u.x, u.y);
       if (cur !== start) {
         var unk = 0;
         for (var ry = -1; ry <= 1; ry++) for (var rx = -1; rx <= 1; rx++) { var X = cx + rx, Y = cy + ry; if (inb(X, Y) && !ex[idx(X, Y)]) unk++; }
@@ -4613,7 +4695,7 @@ var Engine = (function () {
       }
       for (var d = 0; d < 8; d++) {
         var nx = cx + DIR8[d][0], ny = cy + DIR8[d][1]; if (!inb(nx, ny)) continue;
-        var n = idx(nx, ny); if (seen[n]) continue; seen[n] = 1;
+        var n = idx(nx, ny); if (seen[n]) continue; seen[n] = 1; nx = xOf(n); ny = yOf(n); if (isPole(nx, ny)) continue;
         if (!ex[n]) continue;                               // only walk through what we have seen
         var wn = isWater(nx, ny);
         if (sea ? !wn || (U[u.type].coast && S.tiles[n].deep) : wn) continue;
@@ -5086,7 +5168,7 @@ var Engine = (function () {
     congressTick();
     wonderRace();
     monoTick(); vassalTick(); migrationTick();
-    spyTick(); dealTick(); corpTick(); cataTick(); civilWarTick(); successionTick(); newsTick(); obTick();
+    spyTick(); dealTick(); corpTick(); cataTick(); civilWarTick(); successionTick(); newsTick(); obTick(); canonAll();
     checkOver();
   }
   /* ---------- history: scores for the graph, map snapshots for the replay ---------- */
@@ -5099,7 +5181,7 @@ var Engine = (function () {
       if (T[t.t].water) { out += '.'; continue; }
       var o = t.own >= 0 && cmap[t.own] ? cmap[t.own] : null;
       if (!o) { out += '-'; continue; }
-      out += snapCh(o.civ, o.x === i % S.w && o.y === ((i / S.w) | 0));
+      out += snapCh(o.civ, o.x === xOf(i) && o.y === (yOf(i)));
     }
     // run-length encode
     var rle = '', k = 0;
@@ -5171,10 +5253,10 @@ var Engine = (function () {
 
   function visibility(cid) {
     var v = new Uint8Array(S.w * S.h);
-    function mark(x, y, r) { for (var dy = -r; dy <= r; dy++) for (var dx = -r; dx <= r; dx++) { var X = x + dx, Y = y + dy; if (inb(X, Y)) v[Y * S.w + X] = 1; } }
+    function mark(x, y, r) { for (var dy = -r; dy <= r; dy++) for (var dx = -r; dx <= r; dx++) { var X = x + dx, Y = y + dy; if (inb(X, Y)) v[idx(X, Y)] = 1; } }
     var extra = fx(cid).sight || 0;
     S.units.forEach(function (u) { if (u.civ === cid) { var t = tile(u.x, u.y).t; mark(u.x, u.y, (U[u.type].sight || (isAir(u) || t === 'hills' || t === 'mountains' ? 2 : 1)) + extra); } });
-    S.cities.forEach(function (c) { if (c.civ === cid) { RAD.forEach(function (d) { var X = c.x + d[0], Y = c.y + d[1]; if (inb(X, Y)) v[Y * S.w + X] = 1; }); mark(c.x, c.y, 2); } });
+    S.cities.forEach(function (c) { if (c.civ === cid) { RAD.forEach(function (d) { var X = c.x + d[0], Y = c.y + d[1]; if (inb(X, Y)) v[idx(X, Y)] = 1; }); mark(c.x, c.y, 2); } });
     var cv = civ(cid), added = 0;
     if (cv.explored) for (var i = 0; i < v.length; i++) if (v[i] && !cv.explored[i]) { cv.explored[i] = 1; added++; }
     if (isNation(cv)) (S.nws || []).forEach(function (w) { if (v[idx(w.x, w.y)] && !(cv.nwSeen || {})[w.k]) nwFound(cid, w); });
@@ -5223,7 +5305,7 @@ var Engine = (function () {
     nwOfCity: nwOfCity, mainRel: mainRel, tradeLinks: tradeLinks, wonderCount: wonderCount, shipCount: shipCount,
     att: att, adjAtt: adjAtt, allied: allied, makeAlliance: makeAlliance, breakAlliance: breakAlliance,
     giveTech: giveTech, giveGold: giveGold, techsOnlyA: techsOnlyA, techValue: techValue,
-    citySites: citySites, unitsAtRisk: unitsAtRisk, bordersOpen: bordersOpen, closedTo: closedTo, hasOB: hasOB, obLeft: obLeft, signOB: signOB, endOB: endOB, unitClass: unitClass, rangeOf: rangeOf, canRanged: canRanged, rangedAttack: rangedAttack, rangedOdds: rangedOdds, combatPreview: combatPreview, exploreStep: exploreStep, exploreTarget: exploreTarget, expel: expel,
+    xOf: xOf, yOf: yOf, canon: canon, latOf: latOf, eastOf: eastOf, isPole: isPole, topo: function () { return TP; }, citySites: citySites, unitsAtRisk: unitsAtRisk, bordersOpen: bordersOpen, closedTo: closedTo, hasOB: hasOB, obLeft: obLeft, signOB: signOB, endOB: endOB, unitClass: unitClass, rangeOf: rangeOf, canRanged: canRanged, rangedAttack: rangedAttack, rangedOdds: rangedOdds, combatPreview: combatPreview, exploreStep: exploreStep, exploreTarget: exploreTarget, expel: expel,
     isBarb: isBarb, govOf: govOf, canGov: canGov, revolution: revolution, wakeSentries: wakeSentries, nextInQueue: nextInQueue,
     canRoute: canRoute, establishRoute: establishRoute, helpWonder: helpWonder, routeValue: routeValue, routeTrade: routeTrade,
     techCost: techCost, researchOptions: researchOptions, setResearch: setResearch, canResearch: canResearch, unlocks: unlocks,
