@@ -1,0 +1,151 @@
+  /* ---------- diplomacy ---------- */
+  function sharedEnemy(a, b) {
+    var A = S().civs[a], Bc = S().civs[b];
+    for (var k in A.war) if (A.war[k] && Bc.war[k] && S().civs[k].alive) return +k;
+    return null;
+  }
+  /* will cv, losing a war against other, surrender as its vassal? */
+  function considerSurrender(cv, other) {
+    if (Engine.surrenderBlock(other, cv.id)) return false;
+    return Math.random() < 0.55 + (5 - fl(cv, 'war')) * 0.06;
+  }
+  function considerPeace(cv, other) {
+    var mst = Engine.masterOf(cv.id); if (mst != null && mst !== other && Engine.atWar(mst, other)) return false;   // a vassal makes peace only with its master
+    var since = Engine.S.turn - (cv.war[other] || Engine.S.turn);
+    var ratio = Engine.militaryPower(cv.id) / Math.max(1, Engine.militaryPower(other));
+    var a = Engine.att(cv.id, other);
+    var grudge = Engine.grievances(cv.id, other) >= 40 ? 0.12 : 0;
+    return since >= 5 && (ratio < 1 || Math.random() < 0.3 + Math.max(0, a + 60) / 300 + (5 - fl(cv, 'war')) * 0.03 - grudge);
+  }
+  /* deals offered to an AI. offer/ask: { tech, gold } from the proposer's point of view */
+  /* what access to a resource is worth to nation cid */
+  function resValue(r, cid) {
+    var sp = RULES.SPECIALS[r], cv = S().civs[cid];
+    if (sp.kind === 'luxury') return 45;
+    var use = 0;
+    for (var k in U) if (U[k].res === r && Engine.knows(cv, U[k].tech)) use++;
+    for (k in B) if (B[k].res === r && Engine.knows(cv, B[k].tech)) use += 2;
+    return use ? 50 + use * 12 : 15;
+  }
+  function considerTrade(cv, other, offer, ask) {
+    if (Engine.atWar(cv.id, other)) return false;
+    if (Engine.embargoed(cv.id, other) && (offer.tech || offer.res || ask.tech || ask.res)) return false;
+    var a = Engine.att(cv.id, other);
+    if ((ask.tech || ask.res) && a < -30) return false;
+    var gain = (offer.tech ? Engine.techValue(offer.tech) : 0) + (offer.gold || 0) + (offer.res ? resValue(offer.res, cv.id) : 0) + (offer.gpt || 0) * R.DEALS.turns * 0.8;
+    var cost = (ask.tech ? Engine.techValue(ask.tech) : 0) + (ask.gold || 0) + (ask.res ? resValue(ask.res, other) * 0.5 : 0) + (ask.gpt || 0) * R.DEALS.turns;
+    if (ask.gpt && cv.lastNet != null && cv.lastNet < ask.gpt) return false;          // cannot afford it every turn
+    if (!cost) return true;
+    var need = a >= 40 ? 0.75 : a >= 10 ? 0.9 : a >= -20 ? 1.0 : 1.35;
+    return gain >= cost * need;
+  }
+  function considerResearchDeal(cv, other) {
+    if (Engine.atWar(cv.id, other)) return false;
+    return Engine.att(cv.id, other) >= 5 && cv.gold >= Engine.researchCost(cv.id) + 30 && fl(cv, 'science') >= 4;
+  }
+  /* open borders: friends say yes; the wary and the warlike keep their gates shut */
+  function considerOpenBorders(cv, other) {
+    if (Engine.atWar(cv.id, other)) return false;
+    var a = Engine.att(cv.id, other);
+    return a >= 10 - (fl(cv, 'trade') || 5) * 2 + (cv.aggr || 0.5) * 10;
+  }
+  function considerAlliance(cv, other) {
+    if (Engine.atWar(cv.id, other) || Engine.allied(cv.id, other)) return false;
+    var a = Engine.att(cv.id, other);
+    var need = 60 - (fl(cv, 'loyal') - 5) * 4;
+    if ((cv.betray || {})[other] != null) return false;
+    return sharedEnemy(cv.id, other) != null ? a >= 10 : a >= need;
+  }
+  function considerTribute(cv, other, amount) {
+    var ratio = Engine.militaryPower(cv.id) / Math.max(1, Engine.militaryPower(other));
+    Engine.grieve(cv.id, other, R.GRIEVANCE.tribute, 'demanded tribute', true);
+    if (ratio < 0.6 && cv.gold >= amount) { Engine.adjAtt(cv.id, other, -25); return true; }
+    Engine.adjAtt(cv.id, other, -15);
+    if (ratio > 1.2 && Math.random() < cv.aggr * 0.6) Engine.declareWar(cv.id, other);
+    return false;
+  }
+  function tributeRefused(cv, other) {
+    Engine.adjAtt(cv.id, other, -20);
+    if (Math.random() < 0.35 + cv.aggr * 0.4) Engine.declareWar(cv.id, other);
+  }
+  function pickResSwap(a, b) {
+    var give = Engine.resOnlyA(a, b), get = Engine.resOnlyA(b, a);
+    if (!give.length || !get.length) return null;
+    give.sort(function (x, y) { return resValue(x, b) - resValue(y, b); });
+    get.sort(function (x, y) { return resValue(y, a) - resValue(x, a); });
+    return { give: give[0], get: get[0] };
+  }
+  function pickSwap(a, b) {
+    var give = Engine.techsOnlyA(a, b), get = Engine.techsOnlyA(b, a);
+    if (!give.length || !get.length) return null;
+    give.sort(function (x, y) { return Engine.techValue(x) - Engine.techValue(y); });
+    get.sort(function (x, y) { return Engine.techValue(y) - Engine.techValue(x); });
+    return { give: give[0], get: get[0] };
+  }
+  function ask(cv, kind, gap) { cv.askAt = cv.askAt || {}; if ((cv.askAt[kind] || -99) > S().turn - gap) return false; cv.askAt[kind] = S().turn; return true; }
+  function diplomacy(cv) {
+    var s = S();
+    if (s.turn < 30) return;
+    var myP = Engine.militaryPower(cv.id), myWars = wars(cv);
+    s.pending = s.pending || [];
+    s.civs.forEach(function (o) {
+      if (o.id === cv.id || !o.alive || !cv.met[o.id] || o.barb || o.cs) return;
+      var ratio = myP / Math.max(1, Engine.militaryPower(o.id));
+      // attitude drifts toward how things stand between us
+      var shared = sharedEnemy(cv.id, o.id) != null;
+      var goal = (Engine.allied(cv.id, o.id) ? 60 : cv.war[o.id] ? -60 : 0) + (shared ? 20 : 0);
+      var cur = Engine.mem(cv.id, o.id); if (cur !== goal) Engine.adjAtt(cv.id, o.id, cur < goal ? Math.min(2, goal - cur) : -Math.min(2, cur - goal));
+      var a = Engine.att(cv.id, o.id);
+      if (!cv.war[o.id]) {
+        if (o.human) {
+          if (s.turn > 50 && ratio > 1.8 && a < 10 && o.gold >= 30 && Math.random() < 0.01 + cv.aggr * 0.02 && ask(cv, 'tribute', 30)) {
+            s.pending.push({ from: cv.id, kind: 'tribute', amount: Math.max(30, Math.min(300, Math.round(o.gold * 0.4))) });
+            Engine.grieve(o.id, cv.id, R.GRIEVANCE.tribute, 'demanded tribute', true);
+          }
+          else if (a >= -10 && Math.random() < 0.03 && ask(cv, 'trade', 25)) { var sw = pickSwap(cv.id, o.id); if (sw) s.pending.push({ from: cv.id, kind: 'trade', give: sw.give, get: sw.get }); }
+          else if (a >= -10 && Math.random() < 0.04 && ask(cv, 'restrade', 20)) { var rsw = pickResSwap(cv.id, o.id); if (rsw) s.pending.push({ from: cv.id, kind: 'restrade', give: rsw.give, get: rsw.get }); }
+          else if (shared && a >= 12 && !Engine.allied(cv.id, o.id) && Math.random() < 0.05 && ask(cv, 'alliance', 30)) s.pending.push({ from: cv.id, kind: 'alliance', vs: sharedEnemy(cv.id, o.id) });
+          else if (Engine.opt('borders') && !Engine.bordersOpen(cv.id, o.id) && a >= 15 && Math.random() < 0.03 && ask(cv, 'borders', 30)) s.pending.push({ from: cv.id, kind: 'borders' });
+        } else if (cv.id < o.id && !Engine.embargoed(cv.id, o.id)) {
+          if (Engine.opt('borders') && !Engine.bordersOpen(cv.id, o.id) && a >= 0 && Engine.att(o.id, cv.id) >= 0 && Math.random() < 0.08) Engine.signOB(cv.id, o.id);
+          if (a >= 20 && Engine.att(o.id, cv.id) >= 20 && Math.random() < 0.03) { var sw2 = pickSwap(cv.id, o.id); if (sw2) { Engine.giveTech(cv.id, o.id, sw2.give); Engine.giveTech(o.id, cv.id, sw2.get); } }
+          if (a >= 0 && Engine.att(o.id, cv.id) >= 0 && Math.random() < 0.12) { var rs = pickResSwap(cv.id, o.id); if (rs) { Engine.giveRes(cv.id, o.id, rs.give); Engine.giveRes(o.id, cv.id, rs.get); } }
+          if (shared && a >= 15 && Engine.att(o.id, cv.id) >= 15 && !Engine.allied(cv.id, o.id) && Math.random() < 0.04) Engine.makeAlliance(cv.id, o.id);
+        }
+      }
+      if (cv.war[o.id]) {
+        var len = s.turn - cv.war[o.id];
+        var invading = (cv.inv && Engine.cityById(cv.inv.t) && Engine.cityById(cv.inv.t).civ === o.id) ||
+                       (o.inv && Engine.cityById(o.inv.t) && Engine.cityById(o.inv.t).civ === cv.id);
+        if (invading && ratio > 0.5) return;
+        // a crushing win: demand the loser's surrender
+        if (ratio > 2.5 && Engine.masterOf(cv.id) == null && !Engine.surrenderBlock(cv.id, o.id)) {
+          if (o.human) { if (ask(cv, 'surrender', 25)) s.pending.push({ from: cv.id, kind: 'surrender' }); }
+          else if (Math.random() < 0.2 && considerSurrender(o, cv.id)) { Engine.makeVassal(o.id, cv.id); return; }
+        }
+        var mst0 = Engine.masterOf(cv.id); if (mst0 != null && mst0 !== o.id && Engine.atWar(mst0, o.id)) return;
+        if (len > (o.human ? 10 : 16) && (ratio < 0.8 || Math.random() < 0.05)) {
+          if (o.human) {
+            if ((cv.lastAsk || 0) < s.turn - 12) { cv.lastAsk = s.turn; s.pending = s.pending || []; s.pending.push({ from: cv.id, kind: 'peace' }); }
+          } else if (Math.random() < 0.5) Engine.makePeace(cv.id, o.id);
+        }
+        return;
+      }
+      if (cv.peaceAt && cv.peaceAt[o.id] && s.turn - cv.peaceAt[o.id] < 20) return;
+      if (Engine.allied(cv.id, o.id)) return;
+      if (Engine.masterOf(cv.id) != null || o.master === cv.id || Engine.masterOf(o.id) === Engine.masterOf(cv.id) && o.master != null) return;   // vassals start no wars; nobody attacks their own vassals
+      if (o.human && s.turn < 45) return;
+      if (myWars.length && ratio < 2) return;
+      var near = 99;
+      Engine.citiesOf(cv.id).forEach(function (a) { Engine.citiesOf(o.id).forEach(function (b) { near = Math.min(near, Engine.dist(a.x, a.y, b.x, b.y)); }); });
+      var diffMul = Engine.diff().war;
+      var attMul = a > 40 ? 0.15 : a > 15 ? 0.5 : a < -30 ? 1.6 : 1;
+      if (Engine.justified(cv.id, o.id)) attMul *= 2;              // they have wronged us
+      if (Engine.fx(o.id).deter && !Engine.fx(cv.id).deter) attMul *= 0.67;   // nuclear deterrence
+      if (Engine.allied(o.id, cv.id) || (cv.betray || {})[o.id] == null && fl(cv, 'loyal') >= 8 && a > 0) attMul *= 0.5;
+      var aggrMul = { peaceful: 0.4, normal: 1, aggressive: 1.8 }[s.aggr || 'normal'] || 1;
+      if (ratio > (fl(cv, 'war') <= 3 ? 2 : 1.3) && near < 26 && Math.random() < (0.004 + cv.aggr * 0.045) * diffMul * attMul * aggrMul) Engine.declareWar(cv.id, o.id);
+      else if (Engine.emergencyVs(cv.id, o.id) && ratio > 0.7 && near < 30 && Math.random() < 0.08) Engine.declareWar(cv.id, o.id);
+    });
+  }
+

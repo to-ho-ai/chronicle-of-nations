@@ -1,0 +1,149 @@
+  /* ---------- start screen ---------- */
+  var MAP_ORDER = ['continents', 'pangaea', 'smallcont', 'archipelago', 'terra', 'inland', 'highlands', 'fractal', 'earth', 'random'];
+  var MAP_NAME = { continents: 'Continents', pangaea: 'One landmass', smallcont: 'Small continents', archipelago: 'Archipelago', terra: 'Old & New World', inland: 'Inland sea', highlands: 'Highlands', fractal: 'Fractal', earth: 'Earth', random: 'Random' };
+  var MAP_DESC = {
+    continents: 'Two to four large continents (more on big maps), each with its own shape, plus scattered islands. Nations share continents.',
+    pangaea: 'One great lobed landmass with a few islands offshore. Everyone can walk to everyone.',
+    smallcont: 'Five to nine mid-sized lands. Most nations get a land of their own; boats matter early.',
+    archipelago: 'A scatter of islands large and small. Nations start on islands of their own and must take to the sea.',
+    terra: 'Every nation starts in the Old World. Across the deep ocean lies an empty New World waiting for whoever can cross it first.',
+    inland: 'A ring of land around a great inland sea, with a strait or two to the outer ocean.',
+    highlands: 'One rugged landmass of hills, mountain chains and many lakes: good for production and defence, hard going for armies.',
+    fractal: 'No plan at all: coasts, bays, peninsulas and islands straight from the noise. Anything can happen.',
+    random: 'One of the generated kinds above, chosen at random (not Earth). You find out which when the game begins.'
+  };
+  var opt = { civ: Math.floor(Math.random() * R.CIVS.length), rivals: 4, size: 'standard', difficulty: 'prince', mapType: 'continents' };
+  var adv = { era: 0, turns: 400, barbs: 'normal', huts: 'normal', nw: 'normal', events: 'normal', cs: 'auto', aggr: 'normal', sea: 'normal', temp: 'normal', rain: 'normal', age: 'normal', space: true, culture: true, diplo: true, score: true, spy: true, succession: true, borders: true, startDist: 'normal', shape: 'globe' };
+  function csSuggested() { var big = opt.size === 'large' || opt.size === 'huge' || opt.size === 'gigantic'; return opt.mapType === 'earth' ? R.CS.earthCount[big ? 'large' : 'small'] : R.CS.count[opt.size] || 6; }
+  function renderCS() {
+    var sug = csSuggested(), n = adv.cs === 'auto' ? sug : adv.cs;
+    $('aCS').value = n;
+    $('aCSv').innerHTML = (n ? n + ' city-state' + (n > 1 ? 's' : '') : 'None') + (adv.cs === 'auto' ? ' <small>(suggested)</small>' : '');
+    $('aCSauto').hidden = adv.cs === 'auto' || n === sug;
+  }
+  $('aCS').oninput = function () { adv.cs = +this.value; renderCS(); };
+  $('aCSauto').onclick = function () { adv.cs = 'auto'; renderCS(); };
+  function advSeg(id, vals, key, labels) {
+    var el = $(id);
+    el.innerHTML = vals.map(function (v, i) { return '<button data-v="' + v + '"' + (adv[key] === v ? ' class="on"' : '') + '>' + (labels ? labels[i] : v) + '</button>'; }).join('');
+    el.onclick = function (e) { var b = e.target.closest('button'); if (!b) return; adv[key] = isNaN(+b.dataset.v) ? b.dataset.v : +b.dataset.v; renderAdv(); };
+  }
+  function renderAdv() {
+    advSeg('aEra', [0, 1, 2, 3], 'era', ['Ancient', 'Classical', 'Medieval', 'Renaissance']);
+    advSeg('aTurns', [250, 400, 550], 'turns', ['Quick (250)', 'Standard (400)', 'Epic (550)']);
+    advSeg('aBarbs', ['none', 'rare', 'normal', 'raging'], 'barbs', ['None', 'Rare', 'Normal', 'Raging']);
+    advSeg('aHuts', ['none', 'few', 'normal', 'many'], 'huts', ['None', 'Few', 'Normal', 'Many']);
+    advSeg('aNW', ['none', 'few', 'normal', 'many'], 'nw', ['None', 'Few', 'Normal', 'Many']);
+    advSeg('aEv', ['off', 'few', 'normal', 'many'], 'events', ['Off', 'Few', 'Normal', 'Many']);
+    renderCS();
+    advSeg('aAggr', ['peaceful', 'normal', 'aggressive'], 'aggr', ['Peaceful', 'Normal', 'Aggressive']);
+    advSeg('aSea', ['low', 'normal', 'high'], 'sea', ['Low', 'Normal', 'High']);
+    advSeg('aTemp', ['cold', 'normal', 'hot'], 'temp', ['Cold', 'Temperate', 'Hot']);
+    advSeg('aRain', ['arid', 'normal', 'wet'], 'rain', ['Arid', 'Normal', 'Wet']);
+    advSeg('aAge', ['young', 'normal', 'old'], 'age', ['Young (rugged)', 'Normal', 'Old (flat)']);
+    advSeg('aStart', ['close', 'normal', 'far', 'isolated'], 'startDist', ['Close', 'Normal', 'Far', 'Isolated']);
+    advSeg('aShape', ['globe', 'flat'], 'shape', ['Globe (wraps east\u2013west)', 'Flat']);
+    $('aVic').innerHTML = [['space', 'Space race'], ['culture', 'Culture'], ['diplo', 'United Nations'], ['score', 'Score at the end of time']].map(function (q) { return '<label><input type="checkbox" data-vic="' + q[0] + '"' + (adv[q[0]] ? ' checked' : '') + '> ' + q[1] + '</label>'; }).join('');
+    $('aVic').querySelectorAll('[data-vic]').forEach(function (cb) { cb.onchange = function () { adv[cb.dataset.vic] = cb.checked; }; });
+    $('aRules').innerHTML = [['spy', 'Espionage missions', 'Station spies in rival cities for long missions'], ['succession', 'Leader succession', 'Leaders die and heirs take over'], ['borders', 'Closed borders', 'Units cannot enter the land of a nation at peace without an open-borders agreement']].map(function (q) { return '<label title="' + q[2] + '"><input type="checkbox" data-rule="' + q[0] + '"' + (adv[q[0]] !== false ? ' checked' : '') + '> ' + q[1] + '</label>'; }).join('');
+    $('aRules').querySelectorAll('[data-rule]').forEach(function (cb) { cb.onchange = function () { adv[cb.dataset.rule] = cb.checked; }; });
+    var notes = [];
+    if (adv.era) notes.push('Every nation starts with the earlier eras\u2019 technologies, ' + (adv.era + 1) + ' settlers, workers, defenders and gold, in ' + E.yearOf(Math.round([1, 70, 135, 195][adv.era] * adv.turns / 400) || 1) + '.');
+    if (opt.mapType === 'earth' && (adv.sea !== 'normal' || adv.temp !== 'normal' || adv.rain !== 'normal' || adv.age !== 'normal')) notes.push('Sea level, climate, rainfall and world age do not change the Earth map.');
+    if (adv.turns !== 400) notes.push('Research pace is scaled to the game length.');
+    if (adv.startDist !== 'normal') notes.push({ close: 'Rivals start near you: expect early neighbours.', far: 'Rivals start as far from you as the map allows.', isolated: 'You start on a land of your own where the map has room; otherwise as far away as possible.' }[adv.startDist] + (opt.mapType === 'earth' ? ' (Not on the Earth map: nations start in their homelands.)' : ''));
+    $('advnote').textContent = notes.join(' ');
+  }
+  function seg(id, vals, key, labels) {
+    var el = $(id);
+    el.innerHTML = vals.map(function (v, i) { return '<button data-v="' + v + '" class="' + (opt[key] == v ? 'on' : '') + '">' + (labels ? labels[i] : v) + '</button>'; }).join('');
+    el.onclick = function (e) { var b = e.target.closest('button'); if (!b) return; opt[key] = isNaN(+b.dataset.v) ? b.dataset.v : +b.dataset.v; if (key === 'size' || key === 'mapType') renderStart(); else seg(id, vals, key, labels); };
+  }
+  function renderStart() {
+    renderAdv();
+    $('civpick').innerHTML = R.CIVS.map(function (c, i) { return '<button class="civ' + (opt.civ === i ? ' on' : '') + '" data-civ="' + i + '"><i style="background:' + c.color + '"></i><span><b>' + esc(c.name) + '</b><small>' + esc(c.leader) + '</small></span></button>'; }).join('');
+    var pc = R.CIVS[opt.civ];
+    $('civinfo').innerHTML = '<b>' + esc(pc.ability.name) + '</b>: ' + esc(pc.ability.desc) + '<br><span style="color:var(--mute)">Unique unit</span> <b>' + esc(U[pc.uu].name) + '</b> (replaces ' + esc(U[U[pc.uu].replaces].name) + ') \u00b7 <span style="color:var(--mute)">Unique building</span> <b>' + esc(B[pc.ub].name) + '</b> (replaces ' + esc(B[B[pc.ub].replaces].name) + ')';
+    var maxR = { small: 4, standard: 6, large: 9, huge: 12, gigantic: 15 }[opt.size];
+    var bigEarth = opt.size === 'large' || opt.size === 'huge' || opt.size === 'gigantic';
+    if (opt.mapType === 'earth') maxR = bigEarth ? 15 : 9;
+    $('earthnote').textContent = opt.mapType === 'earth' ? 'The real world, ' + (bigEarth ? '160×90' : '80×50') + ' tiles (map size ' + (bigEarth ? 'Large or bigger' : 'Standard or smaller') + '). Every nation starts in its historical homeland, and city-states sit in their real places; nations crowded too close together sit this one out.' : MAP_DESC[opt.mapType] || '';
+    if (opt.rivals > maxR) opt.rivals = maxR;
+    seg('segR', [2, 3, 4, 5, 6, 7, 9, 11, 13, 15].filter(function (n) { return n <= maxR; }), 'rivals');
+    seg('segS', ['small', 'standard', 'large', 'huge', 'gigantic'], 'size', ['Small', 'Standard', 'Large', 'Huge', 'Gigantic']);
+    var DF = R.DIFFICULTY;
+    seg('segD', DF.order, 'difficulty', DF.order.map(function (k) { return DF[k].name; }));
+    $('diffnote').textContent = (DF[opt.difficulty] || DF.prince).desc;
+    seg('segM', MAP_ORDER, 'mapType', MAP_ORDER.map(function (k) { return MAP_NAME[k]; }));
+    var has = false; try { has = !!localStorage.getItem(SAVE); } catch (e) { }
+    $('cont').hidden = !has;
+  }
+  try { $('tutOn').checked = !localStorage.getItem('con.played'); } catch (e) { $('tutOn').checked = true; }
+  $('civpick').onclick = function (e) { var b = e.target.closest('[data-civ]'); if (!b) return; opt.civ = +b.dataset.civ; renderStart(); };
+  function enterGame() {
+    started = true; overShown = false; queue = []; modalQueue = [];
+    $('start').hidden = true; $('top').hidden = false; $('panel').hidden = false; $('right').hidden = false;
+    $('toasts').innerHTML = '';
+    var u = E.unitsOf(me)[0], c = E.citiesOf(me)[0];
+    view.z = Render.art.ready && Render.art.on ? 1.5 : 1.15;
+    if (c) centerOn(c.x, c.y, true); else if (u) centerOn(u.x, u.y, true);
+    updateVis(); renderTop(); renderPanel(); advIdx = 0; advHidden = false; renderAdvisor();
+  }
+  $('begin').onclick = function () {
+    if (window.Sound) Sound.init();
+    me = 0; sel = null;
+    var sd = parseInt(($('aSeed').value || '').replace(/[^0-9]/g, ''), 10);
+    E.newGame({ civ: opt.civ, rivals: opt.rivals, size: opt.size, difficulty: opt.difficulty, mapType: opt.mapType, seed: sd || undefined, adv: adv });
+    E.S.tutOn = !!($('tutOn') && $('tutOn').checked); if (E.S.tutOn) E.S.tutF = { startTurn: E.S.turn };
+    try { localStorage.setItem('con.played', '1'); } catch (e) { }
+    enterGame();
+    var cvm = myCiv();
+    toast('The ' + cvm.name + ' begin their story in ' + E.yearOf(E.S.turn) + '. Choose a site and found your ' + (E.S.era ? 'first cities' : 'first city') + '.', 'good');
+    startHumanTurn();
+  };
+  function loadSaved() {
+    if (window.Sound) Sound.init();
+    var d;
+    try { d = JSON.parse(localStorage.getItem(SAVE)); } catch (err) { d = null; }
+    if (!d) { toast('Could not load the saved game.', 'alert'); return; }
+    unpack(d.data).then(function (txt) {
+      E.load(txt); me = d.me; sel = null;
+      enterGame(); startHumanTurn(); toast('Welcome back. It is ' + E.yearOf(E.S.turn) + '.', 'good');
+    }).catch(function (err) { console.error(err); toast('Could not load the saved game.', 'alert'); });
+  }
+  $('cont').onclick = loadSaved;
+  $('hallBtn').onclick = function () { openHall(); };
+  /* the Hall of Fame and achievements, from the start screen or the menu */
+  function openHall(t) {
+    function render(t0) {
+      $('mbody').innerHTML = '<div class="tabs"><button class="tab' + (t0 !== 'ach' ? ' on' : '') + '" data-ht="hof">Hall of Fame</button><button class="tab' + (t0 === 'ach' ? ' on' : '') + '" data-ht="ach">Achievements</button></div>' +
+        (t0 === 'ach' ? Legacy.achHtml() : Legacy.hofHtml()) + '<p style="font-size:12.5px;color:var(--mute);margin:10px 0 0">Kept in this browser only.</p><div class="go"><button class="btn primary" data-close>Close</button></div>';
+      $('mbody').querySelectorAll('[data-ht]').forEach(function (b) { b.onclick = function () { render(b.dataset.ht); }; });
+    }
+    showModal('Hall of Fame', ''); render(t || 'hof');
+  }
+  document.addEventListener('click', function (e) { if (window.Sound && e.target.closest && e.target.closest('.btn, .tab, .chip, .opt[data-pr], .opt[data-ded]')) Sound.play('click'); }, true);
+  function backToStart() {
+    started = false; sel = null; $('top').hidden = true; $('panel').hidden = true; $('right').hidden = true; $('toasts').innerHTML = '';
+    demoWorld(); renderStart(); $('start').hidden = false;
+  }
+  function demoWorld() {
+    E.newGame({ civ: 0, rivals: 3, size: 'small', allAI: true });
+    for (var i = 0; i < 70; i++) E.endTurn();
+    var cs = E.S.cities.slice().sort(function (a, b) { return b.size - a.size; });
+    view.z = 1.25;
+    if (cs[0]) centerOn(cs[0].x - 3, cs[0].y, true);
+    dirty = true;
+  }
+
+  window.addEventListener('resize', function () { resize(); clampCam(); if (started) renderTop(); });
+  var ART = 'chronicle-art-style';
+  try { if (localStorage.getItem(ART) === 'drawn') Render.setArt(false); } catch (e) { }
+  Render.loadArt(function (ok) { dirty = miniDirty = true; if (ok && started && view.z < 1.3) zoomAt(1.5 / view.z); if (sel) renderPanel(); });
+  window.ChronicleUI = { select: function (u) { select(u); }, view: view, screenOf: function (x, y) { var w = Render.worldOf(x, y); return [(w[0] - view.cx) * view.z + view.W / 2, (w[1] - view.cy) * view.z + view.H / 2]; } };
+  window.__chronicleAutosave = function () { return autosave(); };
+  resize();
+  try { demoWorld(); } catch (err) { console.error(err); }
+  renderStart();
+  requestAnimationFrame(frame);
+})();

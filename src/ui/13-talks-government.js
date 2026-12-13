@@ -1,0 +1,246 @@
+  /* ---------- talking to another leader ---------- */
+  function openTalk(o) {
+    if (o.cs) { openCS(o); return; }
+    var msg = '';
+    function techOpts(list) { return '<option value="">Nothing</option>' + list.map(function (t) { return '<option value="' + t + '">' + esc(E.TECH[t].name) + '</option>'; }).join(''); }
+    function resOpts(list) { return '<option value="">No resource</option>' + list.map(function (r) { return '<option value="' + r + '">' + esc(R.SPECIALS[r].name) + ' (' + R.SPECIALS[r].kind + ')</option>'; }).join(''); }
+    function gptOpts(lbl) { return '<option value="0">' + lbl + ': nothing</option>' + R.DEALS.gpt.map(function (g) { return '<option value="' + g + '">' + lbl + ' ' + g + '/turn</option>'; }).join(''); }
+    function goldOpts(max) { return [0, 25, 50, 100, 200, 400].filter(function (g) { return g <= max; }).map(function (g) { return '<option value="' + g + '">' + g + ' gold</option>'; }).join(''); }
+    function render() {
+      var c = myCiv(), war = E.atWar(me, o.id), ally = E.allied(me, o.id);
+      var mine = E.techsOnlyA(me, o.id), theirs = E.techsOnlyA(o.id, me);
+      var rMine = E.resOnlyA(me, o.id), rTheirs = E.resOnlyA(o.id, me);
+      var h = '<div class="talkhead"><canvas id="tPortrait" width="96" height="96"></canvas><div><div class="row" style="font-size:16px"><span>' + esc(o.leader) + ' of the ' + esc(o.name) + ' \u00b7 ' + esc(E.govOf(o).name) + '</span><span>' + mood2(E.att(o.id, me)) + '</span></div>' +
+        '<p class="greet">\u201c' + esc(greeting(o)) + '\u201d</p></div></div>';
+      var vas = o.master === me, mymaster = c.master === o.id;
+      h += '<p style="color:var(--mute);margin:4px 0 0;font-size:14px">' + (war ? 'You are at war.' : vas ? 'They are your vassal: they pay you ' + E.tributeOf(o.id) + ' gold a turn and fight your wars.' : mymaster ? 'You are their vassal: you pay them ' + E.tributeOf(me) + ' gold a turn and fight their wars.' : ally ? 'You are allies: each will be asked to join the other\u2019s wars.' : 'You are at peace.') + (E.masterOf(o.id) != null && !vas ? ' They are vassals of the ' + esc(E.civ(o.master).name) + '.' : '') + ' They have ' + o.gold + ' gold and know ' + theirs.length + ' technolog' + (theirs.length === 1 ? 'y' : 'ies') + ' you lack.</p>';
+      if (msg) h += '<p style="font-size:15.5px;margin:10px 0 0;padding:8px 12px;border-radius:10px;background:#222a26;border:1px solid var(--line)">' + msg + '</p>';
+      h += opinionHtml(o);
+      if (E.embargoed(me, o.id)) h += '<p style="margin:8px 0 0;font-size:14px;color:#f0b050">A World Congress embargo is in force: no technologies or resources can change hands with them.</p>';
+      if (!war) {
+        h += '<div class="lbl">Exchange</div><div class="talk"><label>You give <select id="tGiveT">' + techOpts(mine) + '</select> <select id="tGiveR">' + resOpts(rMine) + '</select> <select id="tGiveG">' + goldOpts(c.gold) + '</select></label>' +
+          '<label>You ask for <select id="tGetT">' + techOpts(theirs) + '</select> <select id="tGetR">' + resOpts(rTheirs) + '</select> <select id="tGetG">' + goldOpts(o.gold) + '</select></label>' +
+          '<label>Gold every turn <select id="tGiveP">' + gptOpts('you pay') + '</select> <select id="tGetP">' + gptOpts('they pay') + '</select></label>' +
+          '<div style="font-size:12.5px;color:var(--mute)">Resources are shared for ' + R.RES_TRADE_TURNS + ' turns; the giver keeps theirs. Gold every turn runs for ' + R.DEALS.turns + ' turns.</div>' +
+          '<div class="go" style="margin-top:6px"><button class="btn primary" id="tProp">Propose exchange</button><button class="btn" id="tGift" title="Give what is in the first line and ask nothing back">Give as a gift</button></div></div>';
+        h += '<div class="lbl">Relations</div><div class="go" style="margin-top:0">' +
+          (vas ? '<button class="btn" id="tRelease" title="Set them free; they will remember it kindly">Release from vassalage</button>' : mymaster ? '<button class="btn" id="tIndep" title="Stop paying tribute. They may go to war to keep you.">Declare independence</button>' :
+          (ally ? '<button class="btn" id="tUnally">End alliance</button>' : '<button class="btn" id="tAlly">Propose alliance</button>') +
+          '<button class="btn" id="tTrib">Demand tribute</button><button class="btn" id="tWar">Declare war</button>') + '</div>';
+        if (E.opt('borders') && !o.cs) {
+          var obOpen = E.hasOB(me, o.id), obFree = !obOpen && E.bordersOpen(me, o.id);
+          h += '<div class="lbl">Borders</div><div class="row" style="font-size:14.5px;align-items:center;margin-top:0"><span>' + (obOpen ? 'Open borders: ' + E.obLeft(me, o.id) + ' turns left. Your units may cross each other\u2019s land.' : obFree ? 'Your units may cross each other\u2019s land (' + (ally ? 'allies' : 'vassal ties') + ').' : 'Closed: neither side\u2019s units may enter the other\u2019s land (except diplomats, explorers, caravans, missionaries and Great People).') + '</span>' +
+            (obOpen ? '<button class="btn" id="tOBx" style="min-height:32px" title="Close the borders now. Their units leave your land, and they will not be pleased.">Close borders</button>' : obFree ? '' : '<button class="btn" id="tOB" style="min-height:32px">Propose open borders (' + R.OB.turns + ' turns)</button>') + '</div>';
+        }
+        var rc = Math.max(E.researchCost(me), E.researchCost(o.id)), myDeals = E.dealsOf(me).filter(function (d) { return d.a === o.id || d.b === o.id; });
+        h += '<div class="lbl">Agreements</div><div class="go" style="margin-top:0"><button class="btn" id="tRes"' + (c.gold < rc || myDeals.some(function (d) { return d.k === 'research'; }) ? ' disabled' : '') + ' title="Each side pays ' + rc + ' gold; in ' + R.DEALS.research.turns + ' turns each learns a technology">Research agreement (' + rc + ' gold each)</button></div>' +
+          (myDeals.length ? '<div style="font-size:14px;margin-top:6px">' + myDeals.map(function (d) {
+            var txt = d.k === 'research' ? 'Research agreement: both learn a technology in ' + (d.until - E.S.turn) + ' turns' : (d.a === me ? 'You pay them ' : 'They pay you ') + d.amt + ' gold a turn for ' + (d.until - E.S.turn) + ' more turns';
+            return '<div class="row"><span>' + txt + '</span><button class="btn" data-cancel="' + d.id + '" style="min-height:30px" title="Ending a deal early angers them">Cancel</button></div>';
+          }).join('') + '</div>' : '');
+      } else {
+        var sb = E.surrenderBlock(me, o.id);
+        h += '<div class="go"><button class="btn primary" id="tPeace">Propose peace</button><button class="btn" id="tSurr"' + (sb ? ' disabled title="' + esc(sb) + '"' : ' title="They become your vassal: tribute every turn, and they fight your wars"') + '>Demand surrender</button></div>' +
+          (sb ? '<p style="font-size:13px;color:var(--mute);margin:6px 0 0">Surrender: ' + esc(sb) + '</p>' : '');
+      }
+      $('mtitle').textContent = 'Talks with the ' + o.name; $('mbody').innerHTML = h;
+      var pc = $('tPortrait'); if (pc) { pc.width = 192; pc.height = 192; pc.getContext('2d').drawImage(Render.audience(o.name, o.color, E.eraOf(o), leaderMood(o), 96, 96), 0, 0, 192, 192); }
+      function val(id) { var e = $(id); return e ? e.value : ''; }
+      if ($('tProp')) $('tProp').onclick = function () {
+        var give = { tech: val('tGiveT'), res: val('tGiveR'), gold: +val('tGiveG') || 0, gpt: +val('tGiveP') || 0 }, get = { tech: val('tGetT'), res: val('tGetR'), gold: +val('tGetG') || 0, gpt: +val('tGetP') || 0 };
+        if (!give.tech && !give.gold && !give.res && !give.gpt && !get.tech && !get.gold && !get.res && !get.gpt) { msg = 'Choose something to give or ask for.'; render(); return; }
+        if (E.embargoed(me, o.id) && (give.tech || give.res || get.tech || get.res)) { msg = 'The embargo forbids trading technologies or resources with them. Gold is still allowed.'; render(); return; }
+        if (AI.considerTrade(o, me, give, get)) {
+          if (give.tech) E.giveTech(me, o.id, give.tech); if (get.tech) E.giveTech(o.id, me, get.tech);
+          if (give.res) E.giveRes(me, o.id, give.res); if (get.res) E.giveRes(o.id, me, get.res);
+          E.giveGold(me, o.id, give.gold); E.giveGold(o.id, me, get.gold);
+          if (give.gpt) E.addDeal({ a: me, b: o.id, k: 'gpt', amt: give.gpt, until: E.S.turn + R.DEALS.turns });
+          if (get.gpt) E.addDeal({ a: o.id, b: me, k: 'gpt', amt: get.gpt, until: E.S.turn + R.DEALS.turns });
+          E.adjAtt(o.id, me, 5); msg = esc(o.leader) + ' agrees.' + (get.tech ? ' Your scholars learn ' + esc(E.TECH[get.tech].name) + '.' : '');
+          renderTop();
+        } else msg = esc(o.leader) + ' declines. Offer more, or ask for less.';
+        render();
+      };
+      if ($('tGift')) $('tGift').onclick = function () {
+        var t = val('tGiveT'), g = +val('tGiveG') || 0, rg = val('tGiveR');
+        if (!t && !g && !rg) { msg = 'Pick a technology, resource or gold to give in the first line.'; render(); return; }
+        if ((t || rg) && E.embargoed(me, o.id)) { msg = 'The embargo forbids giving them technologies or resources.'; render(); return; }
+        if (t) { E.giveTech(me, o.id, t); E.adjAtt(o.id, me, 15); }
+        if (rg) { E.giveRes(me, o.id, rg); E.adjAtt(o.id, me, 10); }
+        if (g) { E.giveGold(me, o.id, g); E.adjAtt(o.id, me, Math.min(25, Math.round(g / 5))); }
+        msg = esc(o.leader) + ' gratefully accepts your gift.'; renderTop(); render();
+      };
+      if ($('tOB')) $('tOB').onclick = function () {
+        if (!AI.considerOpenBorders(o, me)) { msg = esc(o.leader) + ' will not open the borders: \u201cWe do not trust your soldiers on our land.\u201d Better relations, or a gift, may change that.'; render(); return; }
+        E.signOB(me, o.id); flushEvents(); E.adjAtt(o.id, me, 2); msg = 'Open borders are agreed for ' + R.OB.turns + ' turns.'; render();
+      };
+      if ($('tOBx')) $('tOBx').onclick = function () { E.endOB(me, o.id); E.adjAtt(o.id, me, -8); msg = 'You have closed your borders to the ' + esc(o.name) + '.'; render(); };
+      if ($('tRes')) $('tRes').onclick = function () {
+        if (!AI.considerResearchDeal(o, me)) { msg = esc(o.leader) + ' is not interested in a research agreement now.'; render(); return; }
+        var r = E.startResearchDeal(me, o.id); msg = r.err ? esc(r.err) : 'A research agreement is signed: each side paid ' + r.cost + ' gold, and in ' + R.DEALS.research.turns + ' turns your scholars will share a discovery.'; renderTop(); render();
+      };
+      $('mbody').querySelectorAll('[data-cancel]').forEach(function (b) { b.onclick = function () { E.cancelDeal(+b.dataset.cancel, me); flushEvents(); msg = 'The deal is cancelled. ' + esc(o.leader) + ' is not pleased.'; render(); }; });
+      if ($('tAlly')) $('tAlly').onclick = function () {
+        if (AI.considerAlliance(o, me)) { E.makeAlliance(me, o.id); flushEvents(); msg = 'An alliance is sealed.'; }
+        else msg = esc(o.leader) + ' is not ready for an alliance. Shared enemies and gifts help.';
+        render();
+      };
+      if ($('tUnally')) $('tUnally').onclick = function () { E.breakAlliance(me, o.id); flushEvents(); msg = 'The alliance is over.'; render(); };
+      if ($('tTrib')) $('tTrib').onclick = function () {
+        var amt = Math.max(20, Math.round(o.gold * 0.4));
+        if (o.gold >= 20 && AI.considerTribute(o, me, amt)) { E.giveGold(o.id, me, amt); msg = esc(o.leader) + ' pays ' + amt + ' gold to avoid war.'; renderTop(); }
+        else msg = esc(o.leader) + ' refuses' + (E.atWar(me, o.id) ? ' and declares war!' : '.');
+        flushEvents(); render();
+      };
+      if ($('tWar')) $('tWar').onclick = function () { E.declareWar(me, o.id); flushEvents(); msg = 'War is declared.'; render(); };
+      if ($('tSurr')) $('tSurr').onclick = function () {
+        if (AI.considerSurrender(o, me)) { E.makeVassal(o.id, me); flushEvents(); msg = esc(o.leader) + ' lays down arms. The ' + esc(o.name) + ' are now your vassals.'; renderTop(); }
+        else msg = esc(o.leader) + ' refuses to surrender. Press them harder.';
+        render();
+      };
+      if ($('tRelease')) $('tRelease').onclick = function () { E.freeVassal(o.id, 'released'); flushEvents(); msg = 'The ' + esc(o.name) + ' are free.'; render(); };
+      if ($('tIndep')) $('tIndep').onclick = function () { E.freeVassal(me, 'revolt'); flushEvents(); msg = E.atWar(me, o.id) ? 'You are free, but the ' + esc(o.name) + ' march to bring you back!' : 'You are free of the ' + esc(o.name) + '.'; render(); renderTop(); };
+      if ($('tPeace')) $('tPeace').onclick = function () {
+        if (AI.considerPeace(o, me)) { E.makePeace(me, o.id); flushEvents(); msg = 'Peace is agreed.'; }
+        else msg = esc(o.leader) + ' refuses. The ' + esc(o.name) + ' will fight on.';
+        render();
+      };
+    }
+    showModal('Talks', ''); render();
+  }
+  /* how a leader looks at you: angry at war or when hostile, sad as your vassal, glad when friendly */
+  function leaderMood(o) {
+    var a = E.att(o.id, me);
+    if (E.atWar(me, o.id) || a <= -30) return 'angry';
+    if (o.master === me) return 'sad';
+    if (a >= 30 || E.allied(me, o.id)) return 'happy';
+    return 'neutral';
+  }
+  /* lines in keeping with a leader's strongest trait, for when nothing more pressing is on their mind */
+  var TRAIT_LINES = {
+    war: ['Our generals ask why your envoy is not a soldier.', 'Speak plainly. We respect strength, not flattery.', 'You come unarmed. Bold, or foolish?'],
+    expand: ['Our settlers are already looking past your borders. Talk quickly.', 'There is so much land, and so few who know how to use it.', 'Every year our map grows. How is yours?'],
+    wonder: ['Have you seen what our masons are raising? The world will remember it.', 'We build for eternity. What do the {you} build?', 'Our architects could teach yours a thing or two.'],
+    science: ['Our scholars have been expecting you. They have questions.', 'Knowledge shared is knowledge doubled. What have you learned?', 'We measure the stars. What do the {you} measure?'],
+    faith: ['The gods smiled on this meeting. Let us not disappoint them.', 'Peace be with you, envoy of the {you}.', 'Our priests have prayed for your arrival.'],
+    trade: ['Every meeting is a market. What are you selling?', 'Gold opens every door in {land}.', 'Our merchants are eager to know your prices.'],
+    navy: ['Our captains have seen your coasts. Fine harbours.', 'The sea joins us more than any road.', 'Our fleets carry news faster than your horses.'],
+    loyal: ['A promise made in {land} is a promise kept.', 'We value old friends above new riches.', 'Speak honestly with us and you will find us honest in return.']
+  };
+  function greeting(o) {
+    var a = E.att(o.id, me), war = E.atWar(me, o.id), ally = E.allied(me, o.id), you = myCiv().name;
+    var n = (o.id * 7 + E.S.turn) % 3;
+    if (o.master === me) return ['The ' + o.name + ' are at your service, as we swore.', 'Your tribute has been sent. What more do you ask?', 'We serve. For now.'][n];
+    if (myCiv().master === o.id) return ['Our loyal vassals! Your tribute is welcome.', 'Remember who protects the ' + you + '.', 'You serve us well. See that it continues.'][n];
+    var gl = (o.grLog || []).filter(function (g) { return g.by === me; }).slice(-1)[0];
+    if (!war && gl && E.grievances(o.id, me) >= 20 && n === 0) return 'We have not forgotten that you ' + gl.x + '.';
+    if (!war && a > -30 && a < 30 && !ally && n !== 2) {
+      var P = E.persOf(o), top = R.FLAVORS.slice().sort(function (x, y) { return P[y] - P[x]; })[0];
+      if (TRAIT_LINES[top] && P[top] >= 7) return TRAIT_LINES[top][n].replace('{you}', you).replace('{land}', o.land);
+    }
+    if (war) return ['The ' + o.name + ' will not forget what the ' + you + ' have done.', 'Have you come to beg for peace?', 'Speak quickly. Our armies are on the march.'][n];
+    if (ally) return ['Welcome, ally. Together ' + o.land + ' and your people stand firm.', 'Our friendship is the envy of the world.', 'What does our ally need?'][n];
+    if (a >= 30) return ['Greetings, friend of ' + o.land + '. What brings you to us?', 'The ' + o.name + ' are always glad to see the ' + you + '.', 'Welcome. Let us talk as friends.'][n];
+    if (a <= -30) return ['What do the ' + you + ' want now?', 'We are watching you closely.', 'Our patience with the ' + you + ' wears thin.'][n];
+    return ['Greetings from ' + o.land + '.', 'We receive the envoys of the ' + you + '.', 'Speak. The court of the ' + o.name + ' is listening.'][n];
+  }
+  /* proposals that rivals bring to you */
+  function proposal(o, p) {
+    var h, act0;
+    if (p.kind === 'congress') return congressModal();
+    if (p.kind === 'emergency') return emergencyModal(p.em);
+    if (p.kind === 'heir') { return heirModal(p); }
+    if (p.kind === 'surrender') {
+      if (!E.atWar(me, o.id) || E.surrenderBlock(o.id, me)) return runModalQueue();
+      h = '<p style="font-size:17px;margin-top:0">' + esc(o.leader) + ' of the ' + esc(o.name) + ' demands your surrender: \u201cLay down your arms and serve us, and your cities will be spared.\u201d</p>' +
+          '<p style="font-size:14.5px;color:var(--mute)">As their vassal the war ends, you pay them ' + (R.VASSAL.base + R.VASSAL.perCity * E.citiesOf(me).length) + ' gold a turn (at most a quarter of your treasury), and you join their wars. You can declare independence later, from the Nations screen.</p>' +
+          '<div class="go"><button class="btn" id="pYes">Surrender</button><button class="btn primary" id="pNo">Fight on</button></div>';
+      act0 = function (yes) { if (yes) E.makeVassal(me, o.id); else E.adjAtt(o.id, me, -5); };
+    } else if (p.kind === 'tribute') {
+      if (E.atWar(me, o.id)) return runModalQueue();
+      h = '<p style="font-size:17px;margin-top:0">' + esc(o.leader) + ' of the ' + esc(o.name) + ' demands ' + p.amount + ' gold in tribute, \u201cor we will take it ourselves.\u201d You have ' + myCiv().gold + ' gold.</p>' +
+          '<div class="go"><button class="btn primary" id="pYes"' + (myCiv().gold < p.amount ? ' disabled' : '') + '>Pay ' + p.amount + ' gold</button><button class="btn" id="pNo">Refuse</button></div>';
+      act0 = function (yes) { if (yes) { E.giveGold(me, o.id, p.amount); E.adjAtt(o.id, me, 10); } else AI.tributeRefused(o, me); };
+    } else if (p.kind === 'trade') {
+      if (E.atWar(me, o.id) || !E.civ(o.id).techs[p.give] || E.civ(me).techs[p.give] || !myCiv().techs[p.get]) return runModalQueue();
+      h = '<p style="font-size:17px;margin-top:0">' + esc(o.leader) + ' of the ' + esc(o.name) + ' offers to teach you <b>' + esc(E.TECH[p.give].name) + '</b> in exchange for <b>' + esc(E.TECH[p.get].name) + '</b>.</p>' +
+          '<div class="go"><button class="btn primary" id="pYes">Accept</button><button class="btn" id="pNo">Decline</button></div>';
+      act0 = function (yes) { if (yes) { E.giveTech(o.id, me, p.give); E.giveTech(me, o.id, p.get); E.adjAtt(o.id, me, 8); } else E.adjAtt(o.id, me, -3); };
+    } else if (p.kind === 'restrade') {
+      if (E.atWar(me, o.id) || E.resOnlyA(o.id, me).indexOf(p.give) < 0 || E.resOnlyA(me, o.id).indexOf(p.get) < 0) return runModalQueue();
+      h = '<p style="font-size:17px;margin-top:0">' + esc(o.leader) + ' of the ' + esc(o.name) + ' offers to share <b>' + esc(R.SPECIALS[p.give].name) + '</b> with you for ' + R.RES_TRADE_TURNS + ' turns in exchange for your <b>' + esc(R.SPECIALS[p.get].name) + '</b>.</p>' +
+          '<div class="go"><button class="btn primary" id="pYes">Accept</button><button class="btn" id="pNo">Decline</button></div>';
+      act0 = function (yes) { if (yes) { E.giveRes(o.id, me, p.give); E.giveRes(me, o.id, p.get); E.adjAtt(o.id, me, 6); } else E.adjAtt(o.id, me, -2); };
+    } else if (p.kind === 'borders') {
+      if (E.atWar(me, o.id) || E.bordersOpen(me, o.id)) return runModalQueue();
+      h = '<p style="font-size:17px;margin-top:0">' + esc(o.leader) + ' of the ' + esc(o.name) + ' proposes to open the borders between your peoples for ' + R.OB.turns + ' turns, so that the units of each may cross the other\u2019s land.</p>' +
+          '<div class="go"><button class="btn primary" id="pYes">Open the borders</button><button class="btn" id="pNo">Keep them closed</button></div>';
+      act0 = function (yes) { if (yes) { E.signOB(me, o.id); E.adjAtt(o.id, me, 4); } else E.adjAtt(o.id, me, -2); };
+    } else if (p.kind === 'alliance') {
+      var foe = E.civ(p.vs);
+      if (E.atWar(me, o.id) || E.allied(me, o.id)) return runModalQueue();
+      h = '<p style="font-size:17px;margin-top:0">' + esc(o.leader) + ' of the ' + esc(o.name) + ' proposes an alliance against the ' + esc(foe ? foe.name : 'common enemy') + '. Allies come to each other\u2019s defence.</p>' +
+          '<div class="go"><button class="btn primary" id="pYes">Form alliance</button><button class="btn" id="pNo">Decline</button></div>';
+      act0 = function (yes) { if (yes) E.makeAlliance(me, o.id); else E.adjAtt(o.id, me, -5); };
+    } else if (p.kind === 'unvote') {
+      if (!E.S.unVote) return runModalQueue();
+      var ca = E.civ(p.cands[0]), cb = E.civ(p.cands[1]);
+      h = '<p style="font-size:17px;margin-top:0">The United Nations meets to elect a World Leader. The candidates are the <b>' + esc(ca.name) + '</b> (who built the UN) and the <b>' + esc(cb.name) + '</b> (the most populous rival). Every nation votes with the weight of its population, and each city-state votes as its ally does; whoever wins two thirds of the world\u2019s people wins the game.</p>' +
+        '<div class="go"><button class="btn" id="vA">Vote for the ' + esc(ca.name) + '</button><button class="btn" id="vB">Vote for the ' + esc(cb.name) + '</button><button class="btn primary" id="vX">Abstain</button></div>';
+      showModal('The United Nations', h);
+      [['vA', p.cands[0]], ['vB', p.cands[1]], ['vX', -1]].forEach(function (q) { $(q[0]).onclick = function () { closeModal(); E.finishVote(q[1]); flushEvents(); renderTop(); if (E.S.over) setTimeout(showGameOver, 300); }; });
+      return;
+    } else return runModalQueue();
+    showModal('An envoy from the ' + o.name, h);
+    $('pYes').onclick = function () { act0(true); closeModal(); flushEvents(); renderTop(); };
+    $('pNo').onclick = function () { act0(false); closeModal(); flushEvents(); };
+  }
+  /* ---------- government ---------- */
+  function openGov() {
+    polDraft = null;
+    var c = myCiv();
+    var h = '<p style="margin-top:0;font-size:15.5px">' + (c.gov === 'anarchy' ? 'Your people are in anarchy for ' + c.anarchy + ' more turn' + (c.anarchy > 1 ? 's' : '') + ', then ' + esc(R.GOVS[c.nextGov].name) + ' begins.' : 'You rule under <b>' + esc(E.govOf(c).name) + '</b>. Changing government brings ' + R.REVOLUTION_TURNS + ' turns of anarchy: no science, no taxes.') + '</p><div class="opts" style="grid-template-columns:repeat(auto-fill,minmax(260px,1fr))">';
+    ['despotism', 'monarchy', 'republic', 'democracy'].forEach(function (g) {
+      var G = R.GOVS[g], ok = E.canGov(c, g), cur = c.gov === g || (c.gov === 'anarchy' && c.nextGov === g);
+      h += '<div class="opt' + (cur ? ' on' : '') + '" style="flex-direction:column;align-items:stretch;gap:6px"><span><b style="font-size:16px">' + G.name + '</b><small>' + esc(G.desc) + '</small><small>Max rate ' + G.rate + '% \u00b7 ' + G.free + ' free unit' + (G.free > 1 ? 's' : '') + ' per city' + (G.martial ? ' \u00b7 martial law ' + G.martial : '') + (G.weary ? ' \u00b7 war weariness' : '') + '</small></span>' +
+        (cur ? '<span style="color:var(--gold);font-weight:700;font-size:13.5px">' + (c.gov === 'anarchy' ? 'Coming' : 'Current') + '</span>' : ok && c.gov !== 'anarchy' ? '<button class="btn" data-gov="' + g + '">Start revolution</button>' : '<span style="color:var(--mute);font-size:13px">' + (G.tech ? 'Needs ' + esc(E.TECH[G.tech].name) : '') + '</span>') + '</div>';
+    });
+    h += '</div><div id="polBox"></div>';
+    showModal('Government and policies', h);
+    $('mbody').querySelectorAll('[data-gov]').forEach(function (b) { b.onclick = function () { E.revolution(c, b.dataset.gov); flushEvents(); closeModal(); renderTop(); }; });
+    renderPolicies();
+  }
+  /* policy cards: click a card to put it in a free slot or take it out, then adopt the set */
+  var polDraft = null;
+  function renderPolicies(msg) {
+    var c = myCiv(), sl = E.polSlots(c), can = E.polCanChange(c), avail = E.polAvailable(c);
+    if (!polDraft) { polDraft = {}; Object.keys(R.POLICY_KINDS).forEach(function (k) { polDraft[k] = ((c.pol || {})[k] || []).slice(); }); }
+    var changed = Object.keys(R.POLICY_KINDS).some(function (k) { return polDraft[k].join() !== ((c.pol || {})[k] || []).join(); });
+    var h = '<div class="lbl">Policies</div><p style="font-size:14.5px;margin:0 0 8px">' + (c.gov === 'anarchy' ? 'No policies can be in force during anarchy.' :
+      'Your government has ' + Object.keys(R.POLICY_KINDS).map(function (k) { return sl[k] + ' ' + R.POLICY_KINDS[k].toLowerCase(); }).join(', ') + ' slots. ' +
+      (can ? (c.polFree ? '<b style="color:var(--gold)">Your new government may choose its policies now.</b>' : 'You can rearrange them now; after that, not for ' + R.POLICY_EVERY + ' turns.') : 'You can rearrange them again in ' + E.polWait(c) + ' turn' + (E.polWait(c) === 1 ? '' : 's') + '.')) + '</p>';
+    if (msg) h += '<p style="font-size:14.5px;margin:0 0 8px;padding:6px 10px;border-radius:9px;background:#222a26;border:1px solid var(--line)">' + msg + '</p>';
+    Object.keys(R.POLICY_KINDS).forEach(function (k) {
+      var cards = Object.keys(R.POLICIES).filter(function (id) { return R.POLICIES[id].slot === k; });
+      h += '<div style="font-weight:700;margin:10px 0 4px">' + R.POLICY_KINDS[k] + ' <span style="color:var(--mute);font-weight:500">\u00b7 ' + polDraft[k].length + ' of ' + sl[k] + ' slot' + (sl[k] === 1 ? '' : 's') + ' used</span></div><div class="opts" style="grid-template-columns:repeat(auto-fill,minmax(210px,1fr))">';
+      cards.forEach(function (id) {
+        var P = R.POLICIES[id], have = avail.indexOf(id) >= 0, on = polDraft[k].indexOf(id) >= 0;
+        var clickable = have && can && c.gov !== 'anarchy' && (on || polDraft[k].length < sl[k]);
+        h += '<div class="opt' + (on ? ' on' : '') + '" ' + (clickable ? 'data-pol="' + id + '" style="cursor:pointer"' : 'style="opacity:' + (have ? '.75' : '.4') + '"') + '><span><b>' + esc(P.name) + '</b><small>' + esc(P.desc) + '</small>' + (have ? '' : '<small>Needs ' + esc(E.TECH[P.tech].name) + '</small>') + '</span></div>';
+      });
+      h += '</div>';
+    });
+    if (can && c.gov !== 'anarchy') h += '<div class="go"><button class="btn primary" id="polAdopt"' + (changed ? '' : ' disabled') + '>Adopt these policies</button>' + (changed ? '<button class="btn" id="polReset">Undo changes</button>' : '') + '</div>';
+    $('polBox').innerHTML = h;
+    $('polBox').querySelectorAll('[data-pol]').forEach(function (b) { b.onclick = function () {
+      var id = b.dataset.pol, k = R.POLICIES[id].slot, i = polDraft[k].indexOf(id);
+      if (i >= 0) polDraft[k].splice(i, 1); else polDraft[k].push(id);
+      renderPolicies();
+    }; });
+    if ($('polAdopt')) $('polAdopt').onclick = function () {
+      var r = E.setPolicies(me, polDraft); polDraft = null;
+      renderPolicies(r.err ? esc(r.err) : 'The new policies are in force.'); renderTop(); dirty = true;
+    };
+    if ($('polReset')) $('polReset').onclick = function () { polDraft = null; renderPolicies(); };
+  }
+

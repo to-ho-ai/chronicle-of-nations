@@ -1,0 +1,193 @@
+  /* ---------- canvas & camera ---------- */
+  function resize() {
+    view.dpr = Math.min(2, window.devicePixelRatio || 1); view.W = innerWidth; view.H = innerHeight;
+    cv.width = Math.round(view.W * view.dpr); cv.height = Math.round(view.H * view.dpr);
+    cv.style.width = view.W + 'px'; cv.style.height = view.H + 'px'; dirty = miniDirty = true;
+  }
+  function clampCam() {
+    var S = E.S; if (!S) return;
+    if (S.topo === 'band') {       // a globe: endless east and west, ice at top and bottom
+      view.z = Math.max(view.z, minZoom());
+      view.cy = Math.max(Math.min(S.h * 8, view.H / 2 / view.z - 40), Math.min(Math.max(S.h * 8, S.h * 16 - view.H / 2 / view.z + 40), view.cy));
+      return;
+    }
+    view.cx = Math.max(-S.h * 32, Math.min(S.w * 32, view.cx));
+    view.cy = Math.max(0, Math.min((S.w + S.h) * 16, view.cy));
+  }
+  /* on a globe the view may not be wider than the world, or the far side would show twice */
+  function prefOn(k) { try { return localStorage.getItem(k) !== 'off'; } catch (e) { return true; } }
+  Render.setWaterAnim(prefOn('con.water')); Render.setDayNight(prefOn('con.daynight'));
+  function minZoom() { var S = E.S; return S && S.topo === 'band' ? Math.max(0.45, view.W / (S.w * 64 - 160)) : 0.45; }
+  function centerOn(x, y, instant) {
+    var w = Render.worldOf(x, y);
+    if (instant) { view.cx = w[0]; view.cy = w[1]; camT = null; } else camT = [w[0], w[1]];
+    dirty = miniDirty = true;
+  }
+  function onScreen(x, y) {
+    var w = Render.worldOf(x, y), sx = (w[0] - view.cx) * view.z + view.W / 2, sy = (w[1] - view.cy) * view.z + view.H / 2;
+    return sx > 80 && sx < view.W - 80 && sy > 140 && sy < view.H - 200;
+  }
+  function zoomAt(f, sx, sy) {
+    var z0 = view.z, z1 = Math.max(minZoom(), Math.min(3, z0 * f));
+    if (sx == null) { sx = view.W / 2; sy = view.H / 2; }
+    var wx = (sx - view.W / 2) / z0 + view.cx, wy = (sy - view.H / 2) / z0 + view.cy;
+    view.z = z1; view.cx = wx - (sx - view.W / 2) / z1; view.cy = wy - (sy - view.H / 2) / z1;
+    camT = null; clampCam(); dirty = miniDirty = true;
+  }
+  function turnsFor(c) {
+    if (!c.build || c.build === 'wealth') return '';
+    var p = E.cityYield(c).p, rem = E.itemCost(c.build, c.civ, c) - c.shields;
+    if (rem <= 0) return 'next turn';
+    return p > 0 ? Math.ceil(rem / p) + 't' : '—';
+  }
+  function drawState() {
+    if (sel) Render.waitSince = waitPulse;
+    return { me: started ? me : -1, explored: started ? myCiv().explored : null, vis: started ? vis : null, sel: sel, hover: hover,
+             path: pathPrev, pathAttack: pathAttack, showBuild: started, turnsFor: turnsFor, unrest: started ? unrest : null, sites: distPick, overlay: started ? overlayData() : null, multi: multi };
+  }
+  var drawCost = 16;     // how long a frame takes here; slow machines get fewer ambient frames
+  function frame(now) {
+    if (camT) {
+      view.cx += (camT[0] - view.cx) * 0.2; view.cy += (camT[1] - view.cy) * 0.2;
+      if (Math.abs(camT[0] - view.cx) < 0.6 && Math.abs(camT[1] - view.cy) < 0.6) { view.cx = camT[0]; view.cy = camT[1]; camT = null; }
+      dirty = miniDirty = true;
+    }
+    if (!started && E.S) { view.cx += 0.12; view.cy += 0.04; dirty = true; if (view.cx > E.S.w * 32 * 0.8) view.cx = -E.S.h * 16; }
+    var want = dirty || Render.busy() || (sel && now - lastDraw > 40) || (started && Render.ambient() && now - lastDraw > Math.max(110, drawCost * 6));
+    if (E.S && want) { Render.draw(ctx, view, drawState()); dirty = false; drawCost = drawCost * 0.8 + (performance.now() - now) * 0.2; lastDraw = now; }
+    if (E.S && started && miniDirty) { Render.drawMini(mini, view, { explored: myCiv().explored, vis: vis }); miniDirty = false; }
+    requestAnimationFrame(frame);
+  }
+
+  /* ---------- events from the engine ---------- */
+  E.on(function (e) { evCount++; if (started) queue.push(e); });
+  function relevant(e) {
+    var cvm = myCiv();
+    if (e.civ === me || e.other === me) return true;
+    if (e.type === 'wonder' || e.type === 'elim' || e.type === 'warming') return true;
+    if (e.type === 'flip' && (cvm.met[e.civ] || cvm.met[e.other])) return true;
+    if (e.type === 'space' && !e.quiet) return true;
+    if ((e.type === 'war' || e.type === 'peace' || e.type === 'captured' || e.type === 'razed') && (cvm.met[e.civ] || cvm.met[e.other])) return true;
+    return false;
+  }
+  /* the sound an event makes for the player, if any */
+  var SOUND_OF = { city: 'city', tech: 'tech', great: 'great', age: 'age', built: 'build', golden: 'great', disaster: 'disaster', flood: 'disaster', storm: 'disaster',
+                   loyalty: 'alert', revolt: 'alert', plunder: 'alert', emergency: 'alert', famine: 'alert', pollution: 'alert', dominance: 'great', religion: 'great', pantheonfound: 'peace', csally: 'peace', route: 'coin' };
+  function eventSound(e) {
+    if (!window.Sound) return;
+    var t = e.type, mine = e.civ === me || e.other === me;
+    if (t === 'climate' || t === 'warming') return Sound.play('disaster');
+    if (t === 'war') { if (mine) Sound.play('war'); return; }
+    if (t === 'peace') { if (mine) Sound.play('peace'); return; }
+    if (t === 'captured') { if (e.civ === me) Sound.play('win'); else if (e.other === me) Sound.play('alert'); return; }
+    if (t === 'competition') { if (e.done && e.civ === me) Sound.play('win'); return; }
+    if (e.civ !== me || (e.quiet && t !== 'tech' && t !== 'built')) return;
+    if (SOUND_OF[t]) Sound.play(SOUND_OF[t]);
+  }
+  function flushEvents() {
+    var q = queue; queue = [];
+    q.forEach(function (e) {
+      eventSound(e);
+      var mine = e.civ === me || e.other === me, seen = vis && e.x != null && vis[idx(e.x, e.y)];
+      if (e.type === 'combat') {
+        if (seen) { Render.clash(e.fx != null ? e.fx : e.x, e.fy != null ? e.fy : e.y, e.x, e.y, { win: e.win, aLoss: e.aLoss, dLoss: e.dLoss, aId: e.aId, aLives: e.win }); setTimeout(function () { Render.boom(e.x, e.y); }, 260); }
+        if (mine && e.civ !== me) toast(e.text, e.win ? 'alert' : 'good', e);
+        return;
+      }
+      if (e.type === 'over') return;
+      if (wonderEvent(e, q)) return;
+      if (csEvent(e)) return;
+      if (e.quiet && !(e.type === 'tech' && e.civ === me)) return;
+      if (e.type === 'built' && e.civ === me) { toast(e.text, '', e); return; }
+      if (e.type === 'city' && e.civ !== me) return;
+      if (e.type === 'city' && !myCiv().research && E.citiesOf(me).length === 1) modalQueue.push(function () { openResearch(true); });
+      if (e.type === 'unrest' && e.civ === me && !myCiv().seenRiot) {
+        myCiv().seenRiot = 1; var rc = E.cityById(e.city);
+        modalQueue.push(function () { showModal('Civil disorder', '<p style="font-size:17px;margin-top:0">The people of ' + esc(rc ? rc.name : 'a city') + ' are rioting. While a city is in disorder it produces no shields, science or gold, and it stops growing.</p><p style="font-size:15.5px">A city riots when its unhappy citizens outnumber its happy ones. Larger cities and larger empires have more unhappy citizens. To restore order:</p><ul style="font-size:15.5px;line-height:1.6"><li>Build a <b>Temple</b> (Ceremonial Burial), later an <b>Amphitheatre</b> or <b>Cathedral</b>.</li><li>Station up to two military units in the city: each calms one citizen.</li><li>Raise the <b>Luxury</b> rate in the top bar.</li><li>Turn workers into <b>entertainers</b> in the city screen, or tick <b>Keep order automatically</b> there.</li></ul><div class="go"><button class="btn primary" id="rOpen">Open ' + esc(rc ? rc.name : 'city') + '</button><button class="btn" data-close>Close</button></div>');
+          if ($('rOpen')) $('rOpen').onclick = function () { closeModal(); if (rc && E.cityById(rc.id)) openCity(rc); }; });
+      }
+      if (e.type === 'contact' && (e.civ === me || e.other === me)) {
+        var nb = E.civ(e.civ === me ? e.other : e.civ);
+        modalQueue.push(function () { firstContact(nb); });
+        turnNews.push('You made contact with ' + esc(E.nm(nb)) + '.');
+        return;
+      }
+      if (e.type === 'war' && e.other === me) turnNews.push('<b style="color:#ff8a70">The ' + esc(E.civ(e.civ).name) + ' declared war on you.</b>');
+      if ((e.type === 'captured' || e.type === 'razed' || e.type === 'sacked') && e.other === me) turnNews.push('<b style="color:#ff8a70">' + esc(e.text) + '</b>');
+      if (e.type === 'peace' && (e.civ === me || e.other === me)) turnNews.push(esc(e.text));
+      if (e.type === 'hut' && e.civ === me) { toast(e.text, 'good', e); return; }
+      if (legacyEvent(e)) return;
+      if (e.type === 'gov' && e.civ === me) { toast(e.text + (myCiv().polFree ? ' Choose your policies in the Government screen.' : ''), 'good', e); return; }
+      if ((e.type === 'landing' || e.type === 'fleet') && e.other === me) { toast(e.text, 'alert', e); centerOn(e.x, e.y); return; }
+      if (e.type === 'war' && e.other === me) {
+        var foe = E.civ(e.civ);
+        var cry = e.cry;
+        modalQueue.push(function () { showModal('War!', '<div class="talkhead"><canvas id="warPortrait" width="192" height="192" style="width:96px;height:96px"></canvas><div><p style="font-size:17px;margin:0">' + esc(foe.leader) + ' of the ' + esc(foe.name) + ' has declared war on you. Guard your cities.</p>' + (cry ? '<p class="greet">\u201c' + esc(cry) + '\u201d</p>' : '') + '</div></div><div class="go"><button class="btn primary" data-close>To arms</button></div>'); var wp = $('warPortrait'); if (wp) wp.getContext('2d').drawImage(Render.audience(foe.name, foe.color, E.eraOf(foe), 'angry', 96, 96), 0, 0, 192, 192); });
+      }
+      if (!relevant(e)) return;
+      var kind = '';
+      if (e.type === 'tech' || e.type === 'wonder' && e.civ === me) kind = 'good';
+      if ((e.type === 'captured' || e.type === 'razed') && e.other === me) kind = 'alert';
+      if ((e.type === 'captured') && e.civ === me) kind = 'good';
+      if (e.type === 'war' || e.type === 'famine' || e.type === 'elim' || e.type === 'unrest') kind = 'alert';
+      if (e.type === 'order' || e.type === 'hut' || e.type === 'route' || e.type === 'gov') kind = 'good';
+      if (e.type === 'barbs' || e.type === 'sacked') kind = 'alert';
+      toast(e.text, kind, e);
+    });
+  }
+  /* vassals, monopolies, migration and artifacts: toasts for what touches you, the turn report for the rest */
+  function worldEvent(e) {
+    if (e.type === 'spy') {
+      if (e.civ === me) { toast(e.text, e.ok ? 'good' : 'alert', e); turnNews.push(esc(e.text)); }
+      else if (e.other === me) { var m0 = e.victim ? e.text : e.caught ? 'Our counter-agents caught a spy of the ' + E.civ(e.civ).name + ' in ' + (E.cityById(e.city) || {}).name + '.' : null; if (m0) { toast(m0, e.caught ? 'good' : 'alert', e); turnNews.push('<b>' + esc(m0) + '</b>'); } }
+      return true;
+    }
+    if (e.type === 'cwarn') { if (e.civ === me) { toast('\u26a0 ' + e.text, 'alert', e); turnNews.push('<b style="color:#f0b050">\u26a0 ' + esc(e.text) + '</b>'); if (window.Sound) Sound.play('alert'); } return true; }
+    if (e.type === 'disaster' && e.k) { if (e.civ === me) { toast(e.text, 'alert', e); turnNews.push('<b style="color:#ff8a70">' + esc(e.text) + '</b>'); } else if (myCiv().met[e.civ]) turnNews.push(esc(e.text)); return true; }
+    if (e.type === 'civilwar') {
+      if (e.civ === me) modalQueue.push(function () { showModal('Civil war!', '<p style="font-size:17px;margin-top:0">' + esc(e.text) + '</p><p style="color:var(--mute)">They are at war with you. Retake the cities, or make peace from the Nations screen.</p><div class="go"><button class="btn primary" data-close>To arms</button></div>'); });
+      else if (myCiv().met[e.civ]) { toast(e.text, 'alert', e); turnNews.push('<b>' + esc(e.text) + '</b>'); }
+      return true;
+    }
+    if (e.type === 'succession') { if (e.civ !== me && myCiv().met[e.civ]) { toast(e.text, '', e); turnNews.push(esc(e.text)); } return true; }
+    if (e.type === 'corp' || e.type === 'corpbranch') {
+      if (e.civ === me || e.other === me) { if (e.type === 'corp' || e.other === me && e.civ !== me) toast(e.text, 'good', e); turnNews.push(esc(e.text)); }
+      else if (e.type === 'corp' && myCiv().met[e.civ]) turnNews.push(esc(e.text));
+      return true;
+    }
+    if (e.type === 'deal') { if (e.civ === me || e.other === me) { toast(e.text, 'alert', e); turnNews.push(esc(e.text)); } return true; }
+    if (e.type === 'news') { modalQueue.push(function () { openNews(E.S.news.length - 1, true); }); return true; }
+    return false;
+  }
+  function legacyEvent(e) {
+    if (worldEvent(e)) return true;
+    if (e.type === 'vassal') {
+      var mineV = e.civ === me || e.other === me;
+      if (mineV) { toast(e.text, e.civ === me && !e.free ? 'alert' : 'good', e); if (e.other === me && !e.free) modalQueue.push(function () { vassalModal(E.civ(e.civ)); }); }
+      if (mineV || myCiv().met[e.civ] || myCiv().met[e.other]) turnNews.push((mineV ? '<b style="color:var(--gold)">' : '') + esc(e.text) + (mineV ? '</b>' : ''));
+      return true;
+    }
+    if (e.type === 'monopoly') {
+      if (e.civ === me) { toast(e.you || e.text, e.lost ? 'alert' : 'good', e); turnNews.push('<b>' + esc(e.you || e.text) + '</b>'); }
+      else if (myCiv().met[e.civ]) turnNews.push(esc(e.text));
+      return true;
+    }
+    if (e.type === 'migration') {
+      if (e.civ === me && e.other === me) turnNews.push(esc(e.text));
+      else if (e.civ === me) { toast(e.text + ' Make your cities happier to keep your people.', 'alert', e); turnNews.push('<b style="color:#f0b050">' + esc(e.text) + '</b>'); }
+      else if (e.other === me) { toast('Newcomers arrived: ' + e.text, 'good', e); turnNews.push(esc('Newcomers arrived: ' + e.text)); }
+      return true;
+    }
+    if (e.type === 'artifact') {
+      if (e.civ === me) { toast(e.you || e.text, 'good', e); if (window.Sound) Sound.play('tech'); }
+      else if (myCiv().met[e.civ]) turnNews.push(esc(e.text));
+      return true;
+    }
+    return false;
+  }
+  function vassalModal(o) {
+    showModal('A nation surrenders', '<div class="talkhead"><canvas id="vPortrait" width="192" height="192" style="width:96px;height:96px"></canvas><div><p style="font-size:17px;margin:0">' + esc(o.leader) + ' of the ' + esc(o.name) + ' lays down arms and swears to serve you.</p>' +
+      '<p style="font-size:14.5px;color:var(--mute);margin:8px 0 0">As your vassal they pay you ' + E.tributeOf(o.id) + ' gold a turn (more as they grow), fight at your side in every war, and start no wars of their own. If their army grows close to yours they may break free. You can release them from the Nations screen.</p></div></div>' +
+      '<div class="go"><button class="btn primary" data-close>Very well</button></div>');
+    var pc = $('vPortrait'); if (pc) pc.getContext('2d').drawImage(Render.portrait(o.name, o.color, 96, 'sad'), 0, 0, 192, 192);
+  }

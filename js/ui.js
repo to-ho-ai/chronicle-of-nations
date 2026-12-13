@@ -1,5 +1,7 @@
 /* Chronicle of Nations — ui.js
-   Input, camera, panels and screens. Talks to Engine for rules and Render for pictures. */
+   Input, camera, panels and screens. Talks to Engine for rules and Render for pictures.
+   Built from the parts in src/ui/ by tools/build.js: edit those, then run  node tools/build.js
+*/
 (function () {
   'use strict';
   var E = Engine, R = RULES, U = R.UNITS, B = R.BUILDINGS;

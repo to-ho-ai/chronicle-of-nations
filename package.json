@@ -1,0 +1,11 @@
+{
+  "name": "chronicle-of-nations",
+  "private": true,
+  "description": "A turn-based historical strategy game in the browser.",
+  "scripts": {
+    "build": "node tools/build.js",
+    "check": "node tools/build.js --check",
+    "test": "node tools/build.js --check && node tests/run.js",
+    "serve": "python3 -m http.server 8000"
+  }
+}

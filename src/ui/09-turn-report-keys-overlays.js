@@ -1,0 +1,102 @@
+  /* ---------- first contact and the turn report ---------- */
+  var turnNews = [];
+  function firstContact(o) {
+    if (o.cs) {
+      var ty = R.CS.TYPES[o.cs.type];
+      showModal('A city-state', '<div class="talkhead"><canvas id="fcPortrait" width="192" height="192"></canvas><div>' +
+        '<p style="font-size:17px;margin:0">You have found <b>' + esc(o.name) + '</b>, an independent ' + esc(ty.name.toLowerCase()) + ' city-state.</p>' +
+        '<p class="greet">\u201c' + esc(csGreeting(o)) + '\u201d</p></div></div>' +
+        '<p style="font-size:14.5px;margin:12px 0 0">' + esc(ty.desc) + ' <b style="color:var(--gold)">Ally bonus:</b> ' + esc(R.CITY_STATES[o.cs.t].bonus) + '</p>' +
+        '<p style="font-size:14px;color:var(--mute)">City-states never expand. Win their favour with gifts of gold or units, by completing their quests and by protecting them. Reach ' + R.CS.friend + ' influence to become a friend, and ' + R.CS.ally + ' (more than any rival) to become their ally: the ally also gets their resources and their United Nations vote.</p>' +
+        '<div class="go"><button class="btn primary" id="fcTalk">Visit ' + esc(o.name) + '</button><button class="btn" data-close>Close</button></div>');
+      $('fcPortrait').getContext('2d').drawImage(Render.csEmblem(o.cs.type, o.color, 96), 0, 0, 192, 192);
+      $('fcTalk').onclick = function () { closeModal(); openCS(o); };
+      return;
+    }
+    var t = R.CIVS[o.ci] || {};
+    var h = '<div class="talkhead"><canvas id="fcPortrait" width="192" height="192"></canvas><div>' +
+      '<p style="font-size:17px;margin:0">You have met the <b>' + esc(o.name) + '</b> of ' + esc(o.land) + ', led by ' + esc(o.leader) + '.</p>' +
+      '<p class="greet">\u201c' + esc(greeting(o)) + '\u201d</p></div></div>' +
+      (t.ability ? '<p style="font-size:14.5px;margin:12px 0 0"><b>' + esc(t.ability.name) + ':</b> ' + esc(t.ability.desc) + ' Their unique unit is the ' + esc(U[t.uu].name) + ' and their unique building the ' + esc(R.BUILDINGS[t.ub].name) + '.</p>' : '') +
+      '<p style="font-size:14px;color:var(--mute)">Their cities and units are shown in <span class="sw" style="background:' + o.color + '"></span>this colour. You can talk to them from the Nations screen.</p>' +
+      '<div class="go"><button class="btn primary" id="fcTalk">Talk to the ' + esc(o.name) + '</button><button class="btn" data-close>Close</button></div>';
+    showModal('First contact', h);
+    $('fcPortrait').getContext('2d').drawImage(Render.audience(o.name, o.color, E.eraOf(o), leaderMood(o), 96, 96), 0, 0, 192, 192);
+    $('fcTalk').onclick = function () { closeModal(); openTalk(o); };
+  }
+  /* a summary at the start of each turn of anything that needs attention */
+  function turnReport() {
+    var cs = E.citiesOf(me), rows = [], done = [], grew = [], danger = [];
+    cs.forEach(function (c) {
+      var y = E.cityYield(c), h = E.happiness(c, y);
+      if (c.riot) rows.push([c, '#c8432b', 'In disorder for ' + c.riot + (c.riot > 1 ? ' turns' : ' turn') + ': producing nothing. ' + h.unhappy + ' unhappy, ' + h.happy + ' happy.']);
+      else if (h.disorder) rows.push([c, '#c98a1e', 'Will riot next turn: ' + h.unhappy + ' unhappy, ' + h.happy + ' happy.']);
+      if (y.surplus < 0 && c.food + y.surplus * 3 < 0) rows.push([c, '#c98a1e', 'Starving: ' + y.surplus + ' food a turn' + (c.food + y.surplus < 0 ? ', will shrink next turn.' : '.')]);
+      var pol = 0; E.RAD.forEach(function (d) { var X = c.x + d[0], Y = c.y + d[1]; if (E.inb(X, Y) && E.tile(X, Y).pol) pol++; });
+      if (pol >= 2) rows.push([c, '#a08a5a', pol + ' polluted tiles nearby: send Workers to clean them (P).']);
+      if (sizesBefore && sizesBefore[c.id] != null && c.size > sizesBefore[c.id]) grew.push([c, 'grew to size ' + c.size]);
+      else if (sizesBefore && sizesBefore[c.id] != null && c.size < sizesBefore[c.id]) grew.push([c, 'shrank to size ' + c.size]);
+      var foes = E.S.units.filter(function (v) { return E.atWar(me, v.civ) && E.isMil(v) && !v.on && vis && vis[idx(v.x, v.y)] && E.dist(v.x, v.y, c.x, c.y) <= 3; });
+      if (foes.length) danger.push([c, foes.length + ' enemy unit' + (foes.length > 1 ? 's' : '') + ' within 3 tiles' + (E.unitsAt(c.x, c.y).some(function (v) { return v.civ === me && E.isMil(v); }) ? '' : ' — no defender!')]);
+    });
+    E.S.log.forEach(function (e) {
+      if (e.turn !== E.S.turn - 1 && e.turn !== E.S.turn) return;
+      if ((e.type === 'built' || (e.type === 'wonder' && e.civ === me)) && e.civ === me && e.city && E.cityById(e.city)) done.push([E.cityById(e.city), e.text.replace(E.cityById(e.city).name + ' ', '')]);
+    });
+    sizesBefore = null;
+    var news = turnNews; turnNews = [];
+    if (!rows.length && !news.length && !done.length && !danger.length && !grew.length) return;
+    var all = [], h = '';
+    function sect(title, list, col) {
+      if (!list.length) return;
+      h += '<div class="lbl">' + title + '</div>';
+      list.forEach(function (r) { all.push(r[0]); h += '<div class="row trow" data-rc="' + (all.length - 1) + '" style="font-size:14.5px;align-items:center;cursor:pointer;padding:2px 4px;border-radius:7px"><span>' + (col ? '<span class="sw" style="background:' + (r[2] || col) + '"></span>' : '') + '<b>' + esc(r[0].name) + '</b> — ' + esc(r[1]) + '</span><span style="color:var(--mute);font-size:12.5px">open ›</span></div>'; });
+    }
+    sect('Under threat', danger, '#e0573a');
+    sect('Cities that need attention', rows.map(function (r) { return [r[0], r[2], r[1]]; }), '#c98a1e');
+    sect('Finished', done, '#7ed36b');
+    sect('Growth', grew, '#6fb0d8');
+    if (news.length) h += '<div class="lbl">Since your last turn</div>' + news.map(function (n) { return '<div style="font-size:15px;margin:3px 0">' + n + '</div>'; }).join('');
+    if (rows.length) h += '<p style="font-size:13px;color:var(--mute);margin-top:8px">Tips: raise the Luxury rate in the top bar, build Temples, station troops (under Despotism or Monarchy), or tick “Keep order automatically” in the city.</p>';
+    h += '<div class="go"><button class="btn primary" data-close>Continue</button></div>';
+    showModal('Report for ' + E.yearOf(E.S.turn), '<style>.trow:hover{background:#26302b}</style>' + h);
+    $('mbody').querySelectorAll('[data-rc]').forEach(function (b) { b.onclick = function () { var c = all[+b.dataset.rc]; closeModal(); if (E.cityById(c.id)) { centerOn(c.x, c.y); openCity(c); } }; });
+  }
+
+  /* ---------- keys sheet ---------- */
+  function openKeys() {
+    var K = [
+      ['Units', [['Q W E A D Z X C / number pad', 'Move the selected unit'], ['Click / right-click', 'Move, attack or march to a tile'], ['Shift-click', 'Add units to a group; then click a destination'], ['K', 'Move every unit on the tile together'], ['G', 'Go to'], ['Space', 'Skip this turn'], ['N or Tab', 'Next unit'], ['H', 'Centre on the unit'], ['F', 'Fortify / wake'], ['Shift F', 'Heal until fully healed'], ['S', 'Sentry'], ['Shift S', 'Guard: fortify, wake when enemies come'], ['Shift E', 'Explore automatically'], ['B', 'Found a city'], ['L', 'Board / leave a ship'], ['Shift U', 'Upgrade'], ['Ctrl Z', 'Undo the last move']]],
+      ['Workers', [['R', 'Road / railroad'], ['I', 'Farm'], ['M', 'Mine'], ['O', 'Clear forest'], ['J', 'Transform terrain'], ['Y', 'Fortress'], ['P', 'Clean pollution'], ['U', 'Work automatically']]],
+      ['Map overlays', [['1', 'Tile yields'], ['2', 'Resources'], ['3', 'Borders (political map)'], ['4', 'Units at risk'], ['5', 'Good city sites'], ['0 or Esc', 'Overlay off']]],
+      ['Screens', [['T', 'Research'], ['V', 'Government'], ['Shift C', 'Cities'], ['Shift D', 'Nations'], ['Shift R', 'Reports'], ['Shift L', 'Chronicle log'], ['Shift N', 'Next city with nothing to build'], ['F1', 'Civilopedia'], ['?', 'This sheet'], ['Enter', 'End turn'], ['Arrows / + / −', 'Pan and zoom']]]
+    ];
+    showModal('Keyboard shortcuts', '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:4px 22px">' + K.map(function (g) {
+      return '<div><div class="lbl">' + g[0] + '</div>' + g[1].map(function (r) { return '<div class="row" style="font-size:14px;padding:2px 0"><span>' + esc(r[1]) + '</span><kbd style="font:700 12px monospace;background:#202824;border:1px solid var(--line);border-radius:6px;padding:1px 6px;white-space:nowrap">' + esc(r[0]) + '</kbd></div>'; }).join('') + '</div>';
+    }).join('') + '</div>');
+  }
+
+  /* ---------- map overlays ---------- */
+  var OV_NAMES = { yields: 'Tile yields', res: 'Resources', borders: 'Borders', risk: 'Units at risk', sites: 'City sites' };
+  function setOverlay(m) {
+    overlay = overlay === m ? null : m; ovCache = null;
+    var bar = $('lenses'); if (bar) bar.querySelectorAll('[data-lens]').forEach(function (b) { b.classList.toggle('on', b.dataset.lens === overlay); });
+    if (overlay) toast(OV_NAMES[overlay] + ' overlay on' + (overlay === 'sites' ? ': the best places for new cities near your settlers and cities, with their scores.' : '') + ' (0 or Esc to turn it off).');
+    dirty = true;
+  }
+  function overlayData() {
+    var autoSites = !overlay && sel && U[sel.type].kind === 'settler' && sel.civ === me;
+    if (!overlay && !autoSites) return null;
+    if (autoSites) {
+      var key = 'auto:' + sel.id + ':' + sel.x + ',' + sel.y;
+      if (!(ovCache && ovCache.sel === key && ovCache.t === E.S.turn && ovCache.ev === evCount)) ovCache = { m: null, t: E.S.turn, ev: evCount, sel: key, d: { mode: 'sites', sites: E.citySites(me, sel) } };
+      return ovCache.d;
+    }
+    if (ovCache && ovCache.m === overlay && ovCache.t === E.S.turn && ovCache.ev === evCount && ovCache.sel === (sel && sel.id + ':' + sel.x + ',' + sel.y)) return ovCache.d;
+    var d = { mode: overlay };
+    if (overlay === 'sites') d.sites = E.citySites(me, sel && U[sel.type].kind === 'settler' ? sel : null);
+    if (overlay === 'risk') d.risk = E.unitsAtRisk(me, vis);
+    ovCache = { m: overlay, t: E.S.turn, ev: evCount, sel: sel && sel.id + ':' + sel.x + ',' + sel.y, d: d };
+    return d;
+  }
+
