@@ -34,6 +34,8 @@
     view.cy = Math.max(0, Math.min((S.w + S.h) * 16, view.cy));
   }
   /* on a globe the view may not be wider than the world, or the far side would show twice */
+  function prefOn(k) { try { return localStorage.getItem(k) !== 'off'; } catch (e) { return true; } }
+  Render.setWaterAnim(prefOn('con.water')); Render.setDayNight(prefOn('con.daynight'));
   function minZoom() { var S = E.S; return S && S.topo === 'band' ? Math.max(0.45, view.W / (S.w * 64 - 160)) : 0.45; }
   function centerOn(x, y, instant) {
     var w = Render.worldOf(x, y);
@@ -62,6 +64,7 @@
     return { me: started ? me : -1, explored: started ? myCiv().explored : null, vis: started ? vis : null, sel: sel, hover: hover,
              path: pathPrev, pathAttack: pathAttack, showBuild: started, turnsFor: turnsFor, unrest: started ? unrest : null, sites: distPick, overlay: started ? overlayData() : null, multi: multi };
   }
+  var drawCost = 16;     // how long a frame takes here; slow machines get fewer ambient frames
   function frame(now) {
     if (camT) {
       view.cx += (camT[0] - view.cx) * 0.2; view.cy += (camT[1] - view.cy) * 0.2;
@@ -69,8 +72,8 @@
       dirty = miniDirty = true;
     }
     if (!started && E.S) { view.cx += 0.12; view.cy += 0.04; dirty = true; if (view.cx > E.S.w * 32 * 0.8) view.cx = -E.S.h * 16; }
-    var want = dirty || Render.busy() || (sel && now - lastDraw > 40);
-    if (E.S && want) { Render.draw(ctx, view, drawState()); dirty = false; lastDraw = now; }
+    var want = dirty || Render.busy() || (sel && now - lastDraw > 40) || (started && Render.ambient() && now - lastDraw > Math.max(110, drawCost * 6));
+    if (E.S && want) { Render.draw(ctx, view, drawState()); dirty = false; drawCost = drawCost * 0.8 + (performance.now() - now) * 0.2; lastDraw = now; }
     if (E.S && started && miniDirty) { Render.drawMini(mini, view, { explored: myCiv().explored, vis: vis }); miniDirty = false; }
     requestAnimationFrame(frame);
   }
@@ -1039,6 +1042,9 @@
   function renderTop() {
     var c = myCiv(), S = E.S, ec = econ();
     if (window.Sound) { Sound.setCulture((R.CIVS[c.ci] || {}).style); Sound.setEra(E.eraOf(c)); }
+    var eraNow = E.eraOf(c), look = eraNow < 2 ? 'ancient' : eraNow < 4 ? 'medieval' : eraNow < 5 ? 'industrial' : 'modern';    // the screens take on the look of the age
+    if (document.body.dataset.era !== look) document.body.dataset.era = look;
+    if (!document.body.style.getPropertyValue('--parch') && Render.parchmentURL) document.body.style.setProperty('--parch', 'url(' + Render.parchmentURL() + ')');
     $('crest').style.background = c.color; $('crest').style.color = Render.lum(c.color) > 0.62 ? '#1d1a16' : '#fff';
     $('crest').textContent = c.name[0];
     $('civname').textContent = c.name; $('leader').textContent = c.leader;
@@ -1721,6 +1727,7 @@
       techtree: ['The tech tree', 'Research \u2192 Open the tech tree shows every technology, with lines to what it needs. Pick one to see the road to it and how long it should take, then make it your research goal: when a discovery is made, your scholars go on to the next step toward the goal on their own.'],
       halloffame: ['Hall of Fame and achievements', 'Every game you finish is recorded in the Hall of Fame (start screen or Menu), with its result, difficulty, world and score. ' + Legacy.LIST.length + ' achievements can be earned along the way. At the end of a game you can also read your nation\u2019s story: a timeline of its cities, wars, wonders, ages and eras. They are kept in this browser.'],
       espionage: ['Espionage', '(An optional rule, set before the game.) Move a Diplomat or Spy next to a foreign city and choose Station as an agent. From Nations \u2192 Espionage, give each agent a mission: ' + Object.keys(R.SPY.MISSIONS).map(function (k) { var M = R.SPY.MISSIONS[k]; return M.name + (M.turns ? ' (' + M.turns + ' turns)' : '') + ': ' + M.desc; }).join(' ') + ' Agents rank up with each success. A Diplomat or Spy stationed in your own city is a counter-agent: it makes enemy missions in your cities within ' + R.SPY.counterRange + ' tiles less likely to succeed. Caught agents cause a diplomatic incident.'],
+      globe: ['A round world', 'New worlds are globes: go far enough east or west and you come back round to where you started, by land or by sea. The top and bottom rows are polar ice that no unit can cross or build on. A flat world (with edges on every side) can still be chosen under Advanced settings, and games saved before globes keep their flat map. The minimap shows the whole globe; the box on it is your view.'],
       borders: ['Open borders', 'With the optional rule on, units of a nation at peace with you may not enter your land, nor yours theirs, without an open-borders agreement. Propose one in Talks; it lasts ' + R.OB.turns + ' turns and rivals may offer one too. Allies and vassals are always open. Diplomats, Spies, Explorers, Caravans, Missionaries, Archaeologists and Great People may always pass, and ships may sail any coast. When an agreement ends, units still inside are walked home. Water tiles are never closed.'],
       ranged: ['Ranged combat and unit classes', 'Units are melee, ranged, siege, mounted, armour, naval, naval ranged or air (shown on the unit card). Ranged units (' + Object.keys(R.RANGED.units).filter(function (k) { return U[k]; }).map(function (k) { return U[k].name + (R.RANGED.units[k] > 1 ? ' (range 2)' : ''); }).join(', ') + ') shoot instead of charging: the target takes damage but the shooter takes none, and it stays where it is. A volley is ' + R.RANGED.rounds + ' rounds at ' + Math.round(R.RANGED.mul * 100) + '% of attack strength; each round won costs the target 1 health. Hover over an enemy to see the odds, the expected damage and every modifier before you attack.'],
       cborders: ['How borders grow', 'A new city claims the tiles it can work. After that its borders grow one tile at a time as it gathers culture: each new tile costs ' + R.CULTURE.tileBase + ' culture plus ' + R.CULTURE.tileGrow + ' for every tile already added, and the city picks the best tile next to its land (resources and natural wonders first). Each new culture level adds ' + R.CULTURE.levelTiles + ' tiles at once and lets the borders reach further (up to ' + R.CULTURE.radius.slice(-1)[0] + ' tiles at Legendary).'],
@@ -2847,6 +2854,8 @@
       '<div class="lbl">Sound</div><div class="audrow"><label><input type="checkbox" id="auM"' + (Sound.prefs.music ? ' checked' : '') + '> Music</label><input type="range" id="auMv" min="0" max="1" step="0.05" value="' + Sound.prefs.mv + '" aria-label="Music volume">' +
       '<label><input type="checkbox" id="auS"' + (Sound.prefs.sfx ? ' checked' : '') + '> Sound effects</label><input type="range" id="auSv" min="0" max="1" step="0.05" value="' + Sound.prefs.sv + '" aria-label="Effects volume"></div>' +
       '<label style="display:flex;gap:8px;align-items:center;font-size:14.5px;margin:0 0 10px"><input type="checkbox" id="mSeasons"' + (seasonsOn() ? ' checked' : '') + '> Seasons and weather on the map</label>' +
+      '<label style="display:flex;gap:8px;align-items:center;font-size:14.5px;margin:0 0 10px"><input type="checkbox" id="mWater"' + (prefOn('con.water') ? ' checked' : '') + '> Moving water, surf and idle units (turn off if the map feels slow)</label>' +
+      '<label style="display:flex;gap:8px;align-items:center;font-size:14.5px;margin:0 0 10px"><input type="checkbox" id="mDay"' + (prefOn('con.daynight') ? ' checked' : '') + '> Day and night (a gentle dusk and night every few turns, with lamps in the cities)</label>' +
       '<div class="lbl">Wonder announcements</div><div class="seg" id="wfxSeg" style="margin-bottom:10px">' + [['all', 'Every wonder'], ['mine', 'Mine and lost races'], ['off', 'Short notes only']].map(function (o) { return '<button data-v="' + o[0] + '"' + (wfxMode() === o[0] ? ' class="on"' : '') + '>' + o[1] + '</button>'; }).join('') + '</div>' +
       '<div class="go" style="margin:0 0 10px"><button class="btn" id="mAdv">Advisors and tutorial</button><button class="btn" id="mPedia">Open the Civilopedia (F1)</button><button class="btn" id="mReports">Reports and world replay</button><button class="btn" id="mHall">Hall of Fame</button></div>' +
       '<div class="lbl">How to play</div><div style="font-size:14.5px;line-height:1.6">' +
@@ -2878,6 +2887,8 @@
     $('mAdv').onclick = function () { closeModal(); setTimeout(openAdvisors, 80); };
     $('mHall').onclick = function () { closeModal(); setTimeout(function () { openHall(); }, 80); };
     $('auM').onchange = function () { Sound.init(); Sound.set('music', this.checked); };
+    $('mDay').onchange = function () { try { localStorage.setItem('con.daynight', this.checked ? 'on' : 'off'); } catch (e) { } Render.setDayNight(this.checked); dirty = true; };
+    $('mWater').onchange = function () { try { localStorage.setItem('con.water', this.checked ? 'on' : 'off'); } catch (e) { } Render.setWaterAnim(this.checked); dirty = true; };
     $('mSeasons').onchange = function () { try { localStorage.setItem('con.seasons', this.checked ? 'on' : 'off'); } catch (e) { } Render.setSeasons(this.checked); dirty = true; renderTop(); };
     $('wfxSeg').onclick = function (ev) { var b = ev.target.closest('button'); if (!b) return; try { localStorage.setItem(WFX_KEY, b.dataset.v); } catch (e) { } this.querySelectorAll('button').forEach(function (x) { x.classList.toggle('on', x === b); }); };
     $('auS').onchange = function () { Sound.init(); Sound.set('sfx', this.checked); Sound.play('click'); };
