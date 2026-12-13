@@ -401,10 +401,25 @@ var AI = (function () {
     return false;
   }
 
+  /* archers, siege and gunships shoot first: no retaliation */
+  function tryRangedShot(u) {
+    var r = Engine.rangeOf(u), best = null, bv = 0;
+    if (!r || u.mv <= 0) return false;
+    for (var dy = -r; dy <= r; dy++) for (var dx = -r; dx <= r; dx++) {
+      var x = u.x + dx, y = u.y + dy;
+      if ((!dx && !dy) || !Engine.canRanged(u, x, y)) continue;
+      var o = Engine.rangedOdds(u, x, y), v = o.kill * 3 + o.dmg / Math.max(1, o.d.hp) + (Engine.cityAt(x, y) ? 0.5 : 0);
+      if (v > bv) { bv = v; best = [x, y]; }
+    }
+    if (!best || bv < 0.3) return false;
+    Engine.rangedAttack(u, best[0], best[1]);
+    return true;
+  }
   function milTurn(u, cv, again) {
     var s = S();
     if (u.inv && invUnitTurn(u, cv)) return;
     if (u.on) { disembark(u); return; }
+    if (Engine.rangeOf(u) && tryRangedShot(u)) return;
     var comp = compOf(u.x, u.y);
     // garrison duty
     if (u.g) {
@@ -1089,6 +1104,12 @@ var AI = (function () {
     if (Engine.atWar(cv.id, other)) return false;
     return Engine.att(cv.id, other) >= 5 && cv.gold >= Engine.researchCost(cv.id) + 30 && fl(cv, 'science') >= 4;
   }
+  /* open borders: friends say yes; the wary and the warlike keep their gates shut */
+  function considerOpenBorders(cv, other) {
+    if (Engine.atWar(cv.id, other)) return false;
+    var a = Engine.att(cv.id, other);
+    return a >= 10 - (fl(cv, 'trade') || 5) * 2 + (cv.aggr || 0.5) * 10;
+  }
   function considerAlliance(cv, other) {
     if (Engine.atWar(cv.id, other) || Engine.allied(cv.id, other)) return false;
     var a = Engine.att(cv.id, other);
@@ -1145,7 +1166,9 @@ var AI = (function () {
           else if (a >= -10 && Math.random() < 0.03 && ask(cv, 'trade', 25)) { var sw = pickSwap(cv.id, o.id); if (sw) s.pending.push({ from: cv.id, kind: 'trade', give: sw.give, get: sw.get }); }
           else if (a >= -10 && Math.random() < 0.04 && ask(cv, 'restrade', 20)) { var rsw = pickResSwap(cv.id, o.id); if (rsw) s.pending.push({ from: cv.id, kind: 'restrade', give: rsw.give, get: rsw.get }); }
           else if (shared && a >= 12 && !Engine.allied(cv.id, o.id) && Math.random() < 0.05 && ask(cv, 'alliance', 30)) s.pending.push({ from: cv.id, kind: 'alliance', vs: sharedEnemy(cv.id, o.id) });
+          else if (Engine.opt('borders') && !Engine.bordersOpen(cv.id, o.id) && a >= 15 && Math.random() < 0.03 && ask(cv, 'borders', 30)) s.pending.push({ from: cv.id, kind: 'borders' });
         } else if (cv.id < o.id && !Engine.embargoed(cv.id, o.id)) {
+          if (Engine.opt('borders') && !Engine.bordersOpen(cv.id, o.id) && a >= 0 && Engine.att(o.id, cv.id) >= 0 && Math.random() < 0.08) Engine.signOB(cv.id, o.id);
           if (a >= 20 && Engine.att(o.id, cv.id) >= 20 && Math.random() < 0.03) { var sw2 = pickSwap(cv.id, o.id); if (sw2) { Engine.giveTech(cv.id, o.id, sw2.give); Engine.giveTech(o.id, cv.id, sw2.get); } }
           if (a >= 0 && Engine.att(o.id, cv.id) >= 0 && Math.random() < 0.12) { var rs = pickResSwap(cv.id, o.id); if (rs) { Engine.giveRes(cv.id, o.id, rs.give); Engine.giveRes(o.id, cv.id, rs.get); } }
           if (shared && a >= 15 && Engine.att(o.id, cv.id) >= 15 && !Engine.allied(cv.id, o.id) && Math.random() < 0.04) Engine.makeAlliance(cv.id, o.id);
@@ -1682,6 +1705,6 @@ var AI = (function () {
     }
   }
 
-  return { joinEmergency: joinEmergency, governors: governors, choosePromotions: choosePromotions, chooseDedications: chooseDedications, congressVote: congressVote, choosePantheon: choosePantheon, polScore: polScore, takeTurn: takeTurn, barbTurn: barbTurn, csTurn: csTurn, csPeace: csPeace, csBuild: csBuild, considerTrade: considerTrade, resValue: resValue, pickResSwap: pickResSwap, considerAlliance: considerAlliance,
+  return { considerOpenBorders: considerOpenBorders, joinEmergency: joinEmergency, governors: governors, choosePromotions: choosePromotions, chooseDedications: chooseDedications, congressVote: congressVote, choosePantheon: choosePantheon, polScore: polScore, takeTurn: takeTurn, barbTurn: barbTurn, csTurn: csTurn, csPeace: csPeace, csBuild: csBuild, considerTrade: considerTrade, resValue: resValue, pickResSwap: pickResSwap, considerAlliance: considerAlliance,
     considerTribute: considerTribute, tributeRefused: tributeRefused, pickSwap: pickSwap, GOV_RANK: GOV_RANK, workerTurn: workerTurn, chooseBuild: chooseBuild, chooseTech: chooseTech, considerSurrender: considerSurrender, considerResearchDeal: considerResearchDeal, considerPeace: considerPeace, bestUnit: bestUnit };
 })();

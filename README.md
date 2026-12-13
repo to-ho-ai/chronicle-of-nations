@@ -36,6 +36,9 @@ The game is designed for PC (mouse and keyboard). Press **F1** in game for the C
 - **World news:** a newspaper in each era's style reports the events you know of.
 - **Presentation:** a drawn panorama of each city, battle animations, seasons and weather on the map, and music shaped by your culture.
 - **Sea resources:** fish, whales, crabs, pearls, coral and offshore oil; sea resources count as soon as they lie inside your borders.
+- **Unit classes and ranged combat:** units are melee, ranged, siege, mounted, armour, naval, naval ranged or air. Archers, siege engines, artillery and gunships shoot from a distance (artillery, howitzers, cruisers and battleships two tiles) and take no damage back.
+- **Open borders** (optional rule): units cannot enter the land of a nation at peace without an open-borders agreement, agreed in Talks for 30 turns (allies and vassals are open; diplomats, explorers, caravans, missionaries and Great People may always pass). Units left inside closed borders are sent home.
+- **Conveniences:** a detailed odds preview (win chance, expected damage, every modifier), heal until healed, guard, auto-explore by land and sea, multi-unit selection with Shift-click, undo for a move that revealed nothing, repeat builds, map overlays (yields, resources, political borders, units at risk, good city sites), suggested city sites whenever a settler is selected, a warning before ending a turn with idle cities, a clickable turn report (finished, grown, threatened), rotating autosaves of the last five turns, and a key sheet on **?**.
 - **Hall of Fame:** finished games and 25 achievements are kept in your browser, and each game ends with your nation's story as a timeline.
 - **Maps:**
   - Generated worlds from Small to Gigantic (128×82) with up to 16 nations: Continents, One landmass, Small continents, Archipelago, Old & New World, Inland sea, Highlands, Fractal or Random. Every world varies its shapes, mountain chains, lakes and rivers.
@@ -43,7 +46,7 @@ The game is designed for PC (mouse and keyboard). Press **F1** in game for the C
 - **Terrain and resources:** rivers, jungle, swamp, glacier and deep ocean. Strategic resources gate units, luxuries make citizens content, and nations can trade them.
 - **Workers:** roads, railroads, farms, mines, fortresses and airbases. Engineers can transform terrain.
 - **Cities:** happiness and civil disorder, governments, trade routes and caravans, and pollution with global warming.
-- **Culture:** expanding borders, Great People and celebrations.
+- **Culture:** borders that grow outward a tile at a time as culture builds up, Great People and celebrations.
 - **Loyalty and governors:** big foreign cities nearby pull your border cities away; a city whose loyalty reaches 0 rebels and joins its neighbour. Seven governors (Steward, Treasurer, Marshal, Scholar, Cleric, Architect, Envoy), each with three promotions, earned from technologies and golden ages.
 - **Diplomacy:** treaties, alliances, technology and resource trades, tribute, and diplomats and spies.
 - **Leaders:** each has a temperament (warlike, devout, scholarly, seafaring and so on) that shapes what they build, research and fight for, a historical agenda and a hidden one. Leaders remember grievances (wars declared, cities taken, broken alliances, spying, settling too close), and so do the nations who watched; a war on someone who has wronged you is justified. Talk to a leader to see exactly why they feel as they do.
@@ -54,7 +57,7 @@ The game is designed for PC (mouse and keyboard). Press **F1** in game for the C
 - **Ages:** historic moments earn era score; when the world enters a new era each nation goes into a Golden, Dark, Normal or Heroic Age, with dedications and Dark Age policies to choose.
 - **Policy cards:** 25 military, economic and civic cards to slot into your government, unlocked by technology.
 - **Random events:** earthquakes, floods, plague, gold rushes, bumper harvests, comets and more, plus choices such as rebels demanding tribute.
-- **Opponents:** barbarians raiding from camps you can find and clear, tribal villages, and AI sea invasions with escorted fleets.
+- **Opponents:** barbarians raiding from camps you can find and clear, tribal villages (with 16 kinds of reward, from gold and maps to new citizens, relics, rumours of distant lands and the occasional curse), and AI sea invasions with escorted fleets.
 - **Great Works and tourism:** Great Writers, Artists and Musicians create named works for slots in libraries, cathedrals, amphitheatres, Theater Squares and wonders. Works, wonders and natural wonders bring tourism, which wins visitors in every nation you are at peace with; dominate them all for a culture victory.
 - **Trade routes on the map:** routes follow a visible path, pave roads as caravans pass, carry technology between nations, and can be raided by enemies and barbarians.
 - **Climate:** industry emits carbon; the world climbs through seven climate stages with droughts, rising seas that drown coastal lowlands, and more storms, floods and wildfires. Flood Barriers protect cities; the World Congress can pass a Climate Accord.
@@ -64,7 +67,7 @@ The game is designed for PC (mouse and keyboard). Press **F1** in game for the C
 - **Advisors and tutorial:** domestic, military, science and foreign advisors point out problems and chances each turn, with a button that takes you there; a 12-step tutorial guides a first game.
 - **Difficulty:** seven levels, from Settler to Deity. Prince is even; below it rivals produce, research, grow and expand more slowly and fight less, above it they get the advantages.
 - **Reports:** demographics, score history, wonders, top cities, a chronicle of events and an animated world replay (it keeps the fog of war until the game ends).
-- **Advanced setup:** starting era, game length, barbarians, villages, natural wonders, random events, number of city-states, AI temperament, sea level, climate, rainfall, world age, victory conditions and map seed.
+- **Advanced setup:** starting era, game length, barbarians, villages, natural wonders, random events, number of city-states, AI temperament, sea level, climate, rainfall, world age, start distance (close, normal, far or isolated), optional rules, victory conditions and map seed.
 
 ## Code layout
 

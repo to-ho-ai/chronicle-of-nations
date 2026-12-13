@@ -8,7 +8,7 @@
   var view = { cx: 0, cy: 0, z: 1.1, W: 0, H: 0, dpr: 1 }, camT = null;
   var me = 0, started = false, sel = null, hover = null, info = null, vis = null;
   var dirty = true, miniDirty = true, lastDraw = 0, inputLock = false, gotoMode = false;
-  var group = false, rallyFor = null, distPick = null;
+  var group = false, rallyFor = null, distPick = null, overlay = null, multi = [], undoSnap = null, evCount = 0, sizesBefore = null, ovCache = null;
   var skipped = {}, pathPrev = null, pathAttack = false, pendingTap = null, nextTimer = 0;
   var queue = [], modalQueue = [], modalOpen = false, modalOnClose = null, overShown = false;
   var SAVE = 'chronicle-of-nations-save-v1';
@@ -53,7 +53,7 @@
   function drawState() {
     if (sel) Render.waitSince = waitPulse;
     return { me: started ? me : -1, explored: started ? myCiv().explored : null, vis: started ? vis : null, sel: sel, hover: hover,
-             path: pathPrev, pathAttack: pathAttack, showBuild: started, turnsFor: turnsFor, unrest: started ? unrest : null, sites: distPick };
+             path: pathPrev, pathAttack: pathAttack, showBuild: started, turnsFor: turnsFor, unrest: started ? unrest : null, sites: distPick, overlay: started ? overlayData() : null, multi: multi };
   }
   function frame(now) {
     if (camT) {
@@ -69,7 +69,7 @@
   }
 
   /* ---------- events from the engine ---------- */
-  E.on(function (e) { if (started) queue.push(e); });
+  E.on(function (e) { evCount++; if (started) queue.push(e); });
   function relevant(e) {
     var cvm = myCiv();
     if (e.civ === me || e.other === me) return true;
@@ -533,7 +533,7 @@
   }
 
   /* ---------- selection & turn flow ---------- */
-  function needsOrders(u) { return u.civ === me && u.mv > 0 && !u.fort && !u.job && !u.on && !u.auto && !u.sentry && !(u.path && u.path.length) && !skipped[u.id]; }
+  function needsOrders(u) { return u.civ === me && u.mv > 0 && !u.fort && !u.job && !u.on && !u.auto && !u.sentry && !u.explore && !(u.path && u.path.length) && !skipped[u.id]; }
   function fmtMv(m) { var w = Math.floor(m / 3), f = m % 3; return (w || !f ? w : '') + (f === 1 ? '\u2153' : f === 2 ? '\u2154' : ''); }
   function select(u) {
     if (u !== sel) group = false;
@@ -568,7 +568,9 @@
     if (window.Sound) Sound.play('turn');
     E.unitsOf(me).slice().forEach(function (u) { if (u.auto && E.unitById(u.id)) { try { AI.workerTurn(u); } catch (e) { console.error(e); } } });
     E.unitsOf(me).slice().forEach(function (u) { if (!u.auto && u.path && u.path.length && E.unitById(u.id)) E.followPath(u); });
-    E.wakeSentries(me).forEach(function (u) { toast(U[u.type].name + ' on sentry duty spotted enemies nearby.', 'alert', { x: u.x, y: u.y }); });
+    E.unitsOf(me).slice().forEach(function (u) { if (u.explore && E.unitById(u.id)) { if (E.S.units.some(function (v) { return E.atWar(me, v.civ) && E.isMil(v) && E.dist(v.x, v.y, u.x, u.y) <= 2; })) { u.explore = 0; toast(U[u.type].name + ' stopped exploring: enemies nearby.', 'alert', { x: u.x, y: u.y }); } else E.exploreStep(u); } });
+    E.wakeSentries(me).forEach(function (u) { toast(U[u.type].name + ' on watch spotted enemies nearby.', 'alert', { x: u.x, y: u.y }); });
+    undoSnap = null; multi = []; ovCache = null;
     updateVis(); flushEvents();
     var mc = myCiv(); mc.campSeen = mc.campSeen || {};
     (E.S.camps || []).forEach(function (i) {
@@ -600,8 +602,21 @@
     if (S.over) { showGameOver(); return; }
     nextUnit(); runModalQueue();
   }
-  function endTurn() {
+  function idleCities() { return E.citiesOf(me).filter(function (c) { return c.pick || !c.build || (!U[c.build] && c.build !== 'wealth' && !E.canBuild(c, c.build) && !(B[c.build] && B[c.build].space)); }); }
+  function endTurn(force) {
     if (inputLock || !E.S || E.S.over || modalOpen) return;
+    var idle = idleCities(), warn = true; try { warn = localStorage.getItem('con.idlewarn') !== 'off'; } catch (e) { }
+    if (idle.length && force !== true && warn) {
+      showModal('Cities waiting for orders', '<p style="font-size:16px;margin-top:0">' + (idle.length === 1 ? esc(idle[0].name) + ' has' : idle.length + ' cities have') + ' nothing chosen to build:</p>' +
+        idle.map(function (c, i) { return '<div class="row" style="font-size:15px;align-items:center"><span><b>' + esc(c.name) + '</b> (size ' + c.size + ')</span><button class="btn" data-idle="' + i + '" style="min-height:32px">Choose</button></div>'; }).join('') +
+        '<label style="display:flex;gap:8px;align-items:center;font-size:13.5px;color:var(--mute);margin-top:10px"><input type="checkbox" id="idleOff"> Don\u2019t warn me about this again</label>' +
+        '<div class="go"><button class="btn" id="idleGo">End turn anyway</button><button class="btn primary" data-close>Back</button></div>');
+      $('mbody').querySelectorAll('[data-idle]').forEach(function (b) { b.onclick = function () { var c = idle[+b.dataset.idle]; closeModal(); centerOn(c.x, c.y); openCity(c); }; });
+      $('idleOff').onchange = function () { try { localStorage.setItem('con.idlewarn', this.checked ? 'off' : 'on'); } catch (e) { } };
+      $('idleGo').onclick = function () { closeModal(); setTimeout(function () { endTurn(true); }, 60); };
+      return;
+    }
+    sizesBefore = {}; E.citiesOf(me).forEach(function (c) { sizesBefore[c.id] = c.size; });
     inputLock = true; select(null); $('busy').hidden = false; $('endturn').classList.remove('pulse');
     setTimeout(function () {
       try { E.endTurn(); } catch (err) { console.error(err); }
@@ -626,9 +641,36 @@
     return new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();
   }
   var saving = null;
+  var AUTO_N = 5, quotaWarned = false;
+  function autoMeta(k) { try { return JSON.parse(localStorage.getItem(SAVE + '-ameta-' + k) || 'null'); } catch (e) { return null; } }
+  /* store, and if the browser is full drop the oldest autosaves until it fits */
+  function storeSafe(key, val) {
+    for (var tries = 0; tries <= AUTO_N; tries++) {
+      try { localStorage.setItem(key, val); return true; } catch (e) {
+        var old = null, ot = 1e9;
+        for (var k = 0; k < AUTO_N; k++) { var m = autoMeta(k); if (m && SAVE + '-auto-' + k !== key && m.at < ot) { ot = m.at; old = k; } }
+        if (old == null) break;
+        try { localStorage.removeItem(SAVE + '-auto-' + old); localStorage.removeItem(SAVE + '-ameta-' + old); } catch (e2) { }
+      }
+    }
+    if (!quotaWarned) { quotaWarned = true; toast('Browser storage is full: the game could not be saved. Export your save from the Menu to keep it.', 'alert'); }
+    return false;
+  }
   function autosave() {
-    var data = E.save(), who = me;
-    saving = pack(data).then(function (z) { try { localStorage.setItem(SAVE, JSON.stringify({ me: who, data: z })); } catch (e) { } saving = null; });
+    var data = E.save(), who = me, turn = E.S.turn;
+    saving = pack(data).then(function (z) {
+      storeSafe(SAVE, JSON.stringify({ me: who, data: z }));
+      var last = -1, lt = -1;
+      for (var k = 0; k < AUTO_N; k++) { var m = autoMeta(k); if (m && m.at > lt) { lt = m.at; last = k; } }
+      var lm = last >= 0 ? autoMeta(last) : null;
+      if (!lm || lm.turn !== turn || lm.seed !== E.S.seed) {
+        var slot = 0, ot = 1e18;
+        for (k = 0; k < AUTO_N; k++) { var m2 = autoMeta(k); if (!m2) { slot = k; ot = -1; break; } if (m2.at < ot) { ot = m2.at; slot = k; } }
+        var meta = JSON.stringify({ civ: myCiv().name, year: E.yearOf(turn), turn: turn, at: Date.now(), seed: E.S.seed });
+        if (storeSafe(SAVE + '-auto-' + slot, JSON.stringify({ me: who, data: z }))) storeSafe(SAVE + '-ameta-' + slot, meta);
+      }
+      saving = null;
+    });
     return saving;
   }
 
@@ -637,9 +679,43 @@
     if (!group) return [];
     return E.unitsAt(u.x, u.y).filter(function (v) { return v !== u && v.civ === me && !v.on && E.isShip(v) === E.isShip(u) && v.mv > 0 && !v.job; });
   }
+  function snapshot(u) {
+    var ex = myCiv().explored, n = 0; for (var i = 0; i < ex.length; i++) n += ex[i] ? 1 : 0;
+    return { id: u.id, x: u.x, y: u.y, mv: u.mv, fort: u.fort, sentry: u.sentry, moved: u.moved, job: u.job, on: u.on, heal: u.heal, guard: u.guard, explored: n, ev: evCount, turn: E.S.turn };
+  }
+  function canUndo() {
+    var s0 = undoSnap; if (!s0 || s0.turn !== E.S.turn || inputLock) return false;
+    var u = E.unitById(s0.id); if (!u || u.on || s0.on || evCount !== s0.ev || (u.x === s0.x && u.y === s0.y)) return false;
+    var ex = myCiv().explored, n = 0; for (var i = 0; i < ex.length; i++) n += ex[i] ? 1 : 0;
+    if (n !== s0.explored) return false;
+    if (E.unitsAt(s0.x, s0.y).some(function (v) { return v.civ !== me; })) return false;
+    return true;
+  }
+  function undoMove() {
+    if (!canUndo()) { toast(undoSnap ? 'That move cannot be undone: it revealed new land, or something happened.' : 'Nothing to undo.', 'alert'); undoSnap = null; renderPanel(); return; }
+    var s0 = undoSnap, u = E.unitById(s0.id);
+    u.x = s0.x; u.y = s0.y; u.mv = s0.mv; u.fort = s0.fort; u.sentry = s0.sentry; u.moved = s0.moved; u.job = s0.job; u.heal = s0.heal; u.guard = s0.guard; u.path = null;
+    undoSnap = null; select(u); updateVis(); renderPanel(); dirty = true; toast('Move undone.');
+  }
+  function moveMulti(tx, ty) {
+    var sent = 0, failed = 0;
+    multi.forEach(function (id) {
+      var v = E.unitById(id); if (!v || v.civ !== me) return;
+      if (v.x === tx && v.y === ty) return;
+      var p = E.findPath(v, tx, ty, 4000);
+      if (!p) { failed++; return; }
+      v.path = p; v.fort = 0; v.sentry = 0; v.heal = 0; v.guard = 0; v.explore = 0; E.followPath(v); sent++;
+    });
+    toast(sent + ' unit' + (sent === 1 ? '' : 's') + ' on the march' + (failed ? '; ' + failed + ' found no route' : '') + '.');
+    multi = []; afterAction();
+  }
   function moveSel(tx, ty) {
-    if (!sel || inputLock || !E.inb(tx, ty)) return;
+    if (inputLock || !E.inb(tx, ty)) return;
+    if (multi.length > 1) { moveMulti(tx, ty); return; }
+    if (!sel) return;
     var u = sel, crew = mates(u);
+    if (E.rangeOf(u) && E.canRanged(u, tx, ty)) { doRanged(u, tx, ty); return; }
+    if (!crew.length) undoSnap = snapshot(u);
     if (crew.length) {
       var gp = E.dist(u.x, u.y, tx, ty) === 1 ? [[tx, ty]] : E.findPath(u, tx, ty);
       if (!gp) { toast('No route for the group.', 'alert'); return; }
@@ -648,10 +724,22 @@
     }
     if (E.dist(u.x, u.y, tx, ty) === 1) { doStep(u, tx, ty); return; }
     var p = E.findPath(u, tx, ty);
+    if (!p && E.closedTo(u, tx, ty) >= 0) { toast('The ' + E.civ(E.closedTo(u, tx, ty)).name + ' keep their borders closed. Agree open borders with them in Talks first.', 'alert'); return; }
     if (!p) { toast(E.isShip(u) ? 'No sea route there. Ships can only enter water and your own coastal cities.' : 'No land route to that spot.', 'alert'); return; }
     u.path = p; runPath(u);
   }
   function doStep(u, x, y) { var fx = u.x, fy = u.y; tutFlag('moved'); handle(u, E.step(u, x, y), fx, fy, x, y); }
+  function doRanged(u, x, y) {
+    var r = E.rangedAttack(u, x, y); undoSnap = null;
+    if (r.err) { toast(r.err, 'alert'); return; }
+    Render.clash(u.x, u.y, x, y, { win: true, aLoss: 0, dLoss: r.dLoss, aId: u.id, aLives: true, ranged: true });
+    setTimeout(function () { Render.boom(x, y); dirty = true; }, 260);
+    if (window.Sound) { Sound.play('attack'); if (r.killed) Sound.play('win'); if (r.promoted) setTimeout(function () { Sound.play('promote'); }, 700); }
+    Render.floatText(x, y, r.killed ? 'Destroyed' : '\u2212' + r.dLoss + ' hp', r.killed ? '#a8e88a' : '#ffd34d');
+    if (r.ransom) toast('Victory brings ' + r.ransom + ' gold.', 'good');
+    queue = queue.filter(function (e) { return e.type !== 'combat'; });
+    afterAction();
+  }
   function handle(u, r, fx, fy, x, y) {
     if (r.needWar != null) {
       var foe = E.civ(r.needWar);
@@ -721,12 +809,14 @@
     if (!sel || !E.inb(x, y) || (sel.x === x && sel.y === y) || !myCiv().explored[idx(x, y)]) { hideTip(); return null; }
     var enemy = E.enemyOn(me, x, y), c = E.cityAt(x, y), foeCity = c && c.civ !== me;
     var tip = '';
+    if (multi.length > 1) { pathPrev = E.findPath(sel, x, y, 3000); dirty = true; return 'Send ' + multi.length + ' selected units here'; }
+    if (E.rangeOf(sel) && vis && vis[idx(x, y)] && E.canRanged(sel, x, y)) { pathPrev = [[x, y]]; pathAttack = true; dirty = true; return oddsText(sel, x, y); }
     if (E.dist(sel.x, sel.y, x, y) === 1) pathPrev = [[x, y]];
     else pathPrev = E.findPath(sel, x, y, 3000);
-    if (!pathPrev) { return 'No route'; }
+    if (!pathPrev) { var shut = E.closedTo(sel, x, y); return shut >= 0 ? 'Borders closed: the ' + E.civ(shut).name + ' have not agreed open borders' : 'No route'; }
     if ((enemy || foeCity) && pathPrev.length) {
       pathAttack = true;
-      if (enemy && U[sel.type].a) tip = 'Attack: ' + Math.round(E.odds(sel, x, y) * 100) + '% chance to win';
+      if (enemy && U[sel.type].a) tip = pathPrev.length === 1 ? oddsText(sel, x, y) : 'Attack: ' + Math.round(E.odds(sel, x, y) * 100) + '% chance to win';
       else if (foeCity && U[sel.type].a) tip = (E.civ(c.civ).cs ? 'Capture the city-state of ' : 'Capture ') + c.name;
       else tip = 'Cannot attack';
       if (pathPrev.length > 1) tip += ' · ' + pathTurns(pathPrev) + ' turns away';
@@ -736,6 +826,15 @@
       if (E.campAt(x, y)) tip = (E.isMil(sel) ? 'Destroy the barbarian camp' : 'Only military units can clear a camp') + ' \u00b7 ' + tip;
     }
     dirty = true; return tip;
+  }
+  function oddsText(u, x, y) {
+    var pv = E.combatPreview(u, x, y); if (!pv) return 'Attack';
+    var f1 = function (v) { return v.toFixed(1); };
+    var t = pv.ranged ? 'Ranged attack on ' + pv.def + ': about ' + f1(pv.dmg) + ' damage, ' + Math.round(pv.kill * 100) + '% to destroy, no damage back'
+      : 'Attack ' + pv.def + ': ' + Math.round(pv.win * 100) + '% to win \u00b7 deal ~' + f1(pv.dmg) + ', take ~' + f1(pv.taken);
+    t += ' \u00b7 strength ' + f1(pv.A) + ' vs ' + f1(pv.D);
+    if (pv.mods.length) t += ' \u00b7 ' + pv.mods.map(function (m) { return m[0] + (m[1] ? ' ' + m[1] : ''); }).join(', ');
+    return t;
   }
   function pathTurns(p) {
     var full = E.fullMv(sel), mv = sel.mv, turns = 1, px = sel.x, py = sel.y, sea = E.isShip(sel);
@@ -786,6 +885,10 @@
       if (!hover || hover[0] !== t[0] || hover[1] !== t[1]) {
         hover = t; dirty = true;
         var tip = sel ? preview(t[0], t[1]) : null, who = whoTip(t[0], t[1]);
+        var od = overlayData(), site = od && od.sites && od.sites.filter(function (q) { return q.x === t[0] && q.y === t[1]; })[0];
+        if (site) tip = 'City site, rated ' + site.rank + '/10' + (site.why.length ? ': ' + site.why.join(', ') : '') + (tip ? ' \u00b7 ' + tip : '');
+        var rk = od && od.risk && od.risk.units.filter(function (q) { return q.x === t[0] && q.y === t[1]; })[0];
+        if (rk) tip = 'At risk: an enemy in reach would win ' + Math.round(rk.p * 100) + '% of the time' + (tip ? ' \u00b7 ' + tip : '');
         tip = tip && who ? who + ' \u00b7 ' + tip : tip || who;
         if (tip) showTip(tip, e.clientX, e.clientY); else hideTip();
         renderTileInfo(t);
@@ -830,6 +933,15 @@
     }
     var c = E.cityAt(x, y), mine = E.unitsAt(x, y).filter(function (u) { return u.civ === me; });
     info = [x, y];
+    if (ev && (ev.shiftKey || ev.ctrlKey || ev.metaKey) && mine.length) {
+      var add = mine.filter(function (v) { return !v.on && !E.isAir(v); });
+      if (sel && multi.indexOf(sel.id) < 0 && sel.civ === me) multi.push(sel.id);
+      add.forEach(function (v) { var k = multi.indexOf(v.id); if (k < 0) multi.push(v.id); else if (add.length === 1) multi.splice(k, 1); });
+      if (!sel || !E.unitById(sel.id) || multi.indexOf(sel.id) < 0) sel = multi.length ? E.unitById(multi[0]) : null;
+      renderPanel(); dirty = true; return;
+    }
+    if (multi.length > 1 && !mine.length) { moveSel(x, y); return; }
+    if (multi.length && !(ev && ev.shiftKey)) multi = [];
     if (sel && (sel.x !== x || sel.y !== y)) {
       var far = E.dist(sel.x, sel.y, x, y) > 1;
       var cantEnter = E.isShip(sel) ? (!E.isWater(x, y) && !(c && c.civ === me)) : (E.isWater(x, y) && !E.shipWithRoom(me, x, y));
@@ -861,10 +973,21 @@
     if (e.target.tagName === 'INPUT') return;
     var k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     var dir = DIRK[e.code] || (e.code.indexOf('Numpad') < 0 && DIRK[k]);
-    if (dir && sel && !e.metaKey && !e.ctrlKey) { e.preventDefault(); moveSel(sel.x + dir[0], sel.y + dir[1]); return; }
+    if (dir && sel && !e.metaKey && !e.ctrlKey && !e.shiftKey) { e.preventDefault(); moveSel(sel.x + dir[0], sel.y + dir[1]); return; }
     var pan = 90 / view.z;
     if (k === 'ArrowUp') { view.cy -= pan; } else if (k === 'ArrowDown') { view.cy += pan; }
     else if (k === 'ArrowLeft') { view.cx -= pan; } else if (k === 'ArrowRight') { view.cx += pan; }
+    else if ((k === 'z' || k === 'Z') && (e.ctrlKey || e.metaKey)) { e.preventDefault(); undoMove(); }
+    else if (k === '?' || (k === '/' && e.shiftKey)) { e.preventDefault(); openKeys(); }
+    else if (e.shiftKey && k === 'f') act('heal');
+    else if (e.shiftKey && k === 's') act('guard');
+    else if (e.shiftKey && k === 'e') act('explore');
+    else if (e.shiftKey && k === 'c') openCities();
+    else if (e.shiftKey && k === 'd') openNations();
+    else if (e.shiftKey && k === 'r') openReports('demo');
+    else if (e.shiftKey && k === 'l') openLog();
+    else if (e.shiftKey && k === 'n') { var ic = idleCities()[0]; if (ic) { centerOn(ic.x, ic.y); openCity(ic); } else toast('Every city has something to build.'); }
+    else if (/^[0-5]$/.test(k) && !e.ctrlKey && !e.metaKey) setOverlay(k === '0' ? null : ['yields', 'res', 'borders', 'risk', 'sites'][+k - 1]);
     else if (k === 'b') act('found'); else if (k === 'f') act(sel && sel.fort ? 'wake' : 'fort');
     else if (k === 'r' && sel && U[sel.type].kind === 'worker') act(E.tile(sel.x, sel.y).road && !E.canImprove(sel, 'rail') ? 'rail' : 'road');
     else if (k === 'i') act('farm'); else if (k === 'm') act('mine'); else if (k === 'u' && !e.shiftKey) act('auto');
@@ -877,7 +1000,7 @@
     else if (k === ' ') { e.preventDefault(); act('skip'); }
     else if (k === 'n' || k === 'Tab') { e.preventDefault(); skipped = sel ? (skipped[sel.id] = 1, skipped) : skipped; nextUnit(); }
     else if (k === 'Enter') endTurn();
-    else if (k === 'Escape') select(null);
+    else if (k === 'Escape') { if (multi.length) { multi = []; renderPanel(); } else if (overlay) setOverlay(null); else select(null); }
     else if (k === 'g') act('goto');
     else if (k === 't' || k === 'r') openResearch();
     else if (k === 'h' && sel) centerOn(sel.x, sel.y);
@@ -953,6 +1076,7 @@
   $('bReligion').onclick = function () { openReligion(); }; $('faithbox').onclick = function () { openReligion(); };
   $('bCities').onclick = openCities; $('bNations').onclick = openNations; $('bLog').onclick = openLog; $('bMenu').onclick = openMenu; $('bReports').onclick = function () { openReports('demo'); };
   $('endturn').onclick = endTurn;
+  if ($('lenses')) $('lenses').onclick = function (e) { var b = e.target.closest('[data-lens]'); if (!b) return; if (b.dataset.lens === 'keys') openKeys(); else setOverlay(b.dataset.lens); };
 
   /* ---------- districts ---------- */
   var DYN = { sci: ['science', 'y-s'], gold: ['gold', 'y-t'], prod: ['shields', 'y-p'], faith: ['faith', ''], cul: ['culture', ''] };
@@ -1150,12 +1274,14 @@
     var h = '';
     if (u) {
       var ut = U[u.type], here = E.unitsAt(u.x, u.y).filter(function (v) { return v.civ === me; });
-      var status = u.sentry ? 'On sentry duty' : u.auto ? 'Working automatically' : u.job ? 'Building ' + R.IMPROVE[u.job].name.toLowerCase() + ' \u00b7 ' + E.jobLeft(u) + ' turn' + (E.jobLeft(u) > 1 ? 's' : '') + ' left' :
+      var status = u.heal ? 'Healing until full strength' : u.guard ? 'On guard (wakes if enemies come)' : u.explore ? 'Exploring automatically' : u.sentry ? 'On sentry duty' : u.auto ? 'Working automatically' : u.job ? 'Building ' + R.IMPROVE[u.job].name.toLowerCase() + ' \u00b7 ' + E.jobLeft(u) + ' turn' + (E.jobLeft(u) > 1 ? 's' : '') + ' left' :
         u.on ? 'Aboard ship' : u.fort ? 'Fortified' : u.path ? 'On the march' : u.mv > 0 ? fmtMv(u.mv) + ' of ' + ut.m + ' moves left' : 'No moves left';
       if (E.isShip(u) && ut.cap) status += ' \u00b7 cargo ' + E.cargoOf(u).filter(function (v) { return !E.isAir(v); }).length + '/' + ut.cap;
       if (ut.aircap) status += ' \u00b7 aircraft ' + E.cargoOf(u).filter(E.isAir).length + '/' + ut.aircap;
       if (ut.fuel) status += ' \u00b7 ' + (E.canRefuel(u) ? 'refuelled' : '<b style="color:' + (u.fl <= 1 ? '#ff8a70' : 'var(--gold)') + '">must land ' + (u.fl <= 1 ? 'this turn' : 'within ' + u.fl + ' turns') + '</b>');
-      h += '<div class="ucard"><canvas id="ucv" width="128" height="128"></canvas><div><h3>' + esc(ut.name) + (u.vet ? ' <span style="color:#ffd34d">★</span>' : '') + '</h3>' +
+      var ucl = E.unitClass(u.type), rng = E.rangeOf(u);
+      if (multi.length > 1) h += '<div style="font-size:14px;margin-bottom:8px;padding:6px 9px;border-radius:9px;background:#28322d;border:1px solid var(--gold)"><b>' + multi.length + ' units selected.</b> Click or right-click a destination to send them all. Shift-click units to add or remove; Esc clears.</div>';
+      h += '<div class="ucard"><canvas id="ucv" width="128" height="128"></canvas><div><h3>' + esc(ut.name) + (u.vet ? ' <span style="color:#ffd34d">★</span>' : '') + (ucl !== 'civilian' ? ' <span style="font:600 12px var(--sans,sans-serif);color:var(--mute);text-transform:capitalize">' + ucl + (rng ? ', range ' + rng : '') + '</span>' : '') + '</h3>' +
         '<p>Attack ' + ut.a + ' · Defence ' + ut.d + ' · Moves ' + ut.m + (ut.civ ? ' · <span style="color:var(--gold)">unique</span>' : '') + '</p><p>Health ' + u.hp + '/10 · ' + status + '</p>' + xpLine(u) + '</div></div>';
       h += '<div class="acts">';
       if (E.promoPending(u)) h += '<button class="btn primary" data-act="promote" title="This unit has earned a promotion">Promote \u2191</button>';
@@ -1196,6 +1322,11 @@
       var sameTile = E.unitsAt(u.x, u.y).filter(function (v) { return v.civ === me && !v.on && E.isShip(v) === E.isShip(u); });
       if (sameTile.length > 1) h += '<button class="btn' + (group ? ' primary' : '') + '" data-act="group" title="Move every unit on this tile together">' + (group ? 'Moving as group' : 'Group move') + '<kbd>K</kbd></button>';
       h += u.sentry ? '<button class="btn" data-act="wake">Wake</button>' : '<button class="btn" data-act="sentry" title="Wait until an enemy comes near">Sentry<kbd>S</kbd></button>';
+      if (u.hp < 10 && !u.heal) h += '<button class="btn" data-act="heal" title="Rest (fortified if it can) until fully healed, then wait for orders">Heal<kbd>\u21e7F</kbd></button>';
+      if (ut.a > 0 && ut.kind !== 'air' && !u.guard) h += '<button class="btn" data-act="guard" title="Fortify, and wake up when enemies come near">Guard<kbd>\u21e7S</kbd></button>';
+      if ((ut.kind === 'explorer' || (ut.a > 0 && ut.kind !== 'air' && ut.kind !== 'siege')) && !u.explore) h += '<button class="btn" data-act="explore" title="Explore unseen land (or sea) on its own, turn after turn">Explore<kbd>\u21e7E</kbd></button>';
+      if (u.explore || u.heal || u.guard) h += '<button class="btn primary" data-act="wake">Wake</button>';
+      if (canUndo() && undoSnap.id === u.id) h += '<button class="btn" data-act="undo" title="Take back the last move (only if it revealed nothing and nothing happened)">Undo move<kbd>Ctrl Z</kbd></button>';
       if (ut.a > 0 && ut.kind !== 'air') h += u.fort ? '<button class="btn" data-act="wake">Wake<kbd>F</kbd></button>' : '<button class="btn" data-act="fort">Fortify<kbd>F</kbd></button>';
       h += '<button class="btn" data-act="skip">Skip<kbd>Space</kbd></button><button class="btn" data-act="goto">Go to<kbd>G</kbd></button><button class="btn" data-act="disband">Disband</button></div>';
       if (ut.kind === 'settler' && E.canFound(u)) h += '<div id="tileinfo" style="margin-top:6px">' + esc(E.canFound(u)) + '</div>';
@@ -1259,7 +1390,11 @@
       return;
     }
     if (a === 'fort') { u.fort = 1; u.path = null; afterAction(); return; }
-    if (a === 'wake') { u.fort = 0; u.sentry = 0; renderPanel(); return; }
+    if (a === 'wake') { u.fort = 0; u.sentry = 0; u.heal = 0; u.guard = 0; u.explore = 0; renderPanel(); return; }
+    if (a === 'heal') { if (u.hp >= 10) { toast('This unit is already at full strength.'); return; } u.heal = 1; u.fort = 1; u.sentry = 0; u.path = null; u.explore = 0; afterAction(); return; }
+    if (a === 'guard') { if (!U[u.type].a) return; u.guard = 1; u.fort = 1; u.sentry = 0; u.path = null; u.explore = 0; afterAction(); return; }
+    if (a === 'explore') { u.explore = 1; u.fort = 0; u.sentry = 0; u.heal = 0; u.guard = 0; E.exploreStep(u); updateVis(); if (!u.explore) toast('Nothing left to explore that this unit can reach.'); afterAction(); return; }
+    if (a === 'undo') { undoMove(); return; }
     if (a === 'skip') { skipped[u.id] = 1; nextUnit(); return; }
     if (R.IMPROVE[a]) { var j = E.startJob(u, a); if (j.err) { toast(j.err, 'alert'); return; } afterAction(); return; }
     if (a.indexOf('preach:') === 0) {
@@ -1282,7 +1417,7 @@
     if (a === 'auto') { if (U[u.type].kind !== 'worker') return; u.auto = 1; u.job = null; AI.workerTurn(u); afterAction(); return; }
     if (a === 'stopauto') { u.auto = 0; u.wt = null; renderPanel(); return; }
     if (a === 'stopjob') { u.job = null; renderPanel(); return; }
-    if (a === 'sentry') { u.sentry = 1; u.fort = 0; u.path = null; afterAction(); return; }
+    if (a === 'sentry') { u.sentry = 1; u.fort = 0; u.heal = 0; u.guard = 0; u.explore = 0; u.path = null; afterAction(); return; }
     if (a === 'group') { group = !group; renderPanel(); return; }
     if (a === 'route') { var rr = E.establishRoute(u, E.cityAt(u.x, u.y)); if (rr.err) { toast(rr.err, 'alert'); return; } sel = null; afterAction(); return; }
     if (a === 'wonder') { var hw = E.helpWonder(u, E.cityAt(u.x, u.y)); if (hw.err) { toast(hw.err, 'alert'); return; } sel = null; afterAction(); return; }
@@ -1578,6 +1713,11 @@
       techtree: ['The tech tree', 'Research \u2192 Open the tech tree shows every technology, with lines to what it needs. Pick one to see the road to it and how long it should take, then make it your research goal: when a discovery is made, your scholars go on to the next step toward the goal on their own.'],
       halloffame: ['Hall of Fame and achievements', 'Every game you finish is recorded in the Hall of Fame (start screen or Menu), with its result, difficulty, world and score. ' + Legacy.LIST.length + ' achievements can be earned along the way. At the end of a game you can also read your nation\u2019s story: a timeline of its cities, wars, wonders, ages and eras. They are kept in this browser.'],
       espionage: ['Espionage', '(An optional rule, set before the game.) Move a Diplomat or Spy next to a foreign city and choose Station as an agent. From Nations \u2192 Espionage, give each agent a mission: ' + Object.keys(R.SPY.MISSIONS).map(function (k) { var M = R.SPY.MISSIONS[k]; return M.name + (M.turns ? ' (' + M.turns + ' turns)' : '') + ': ' + M.desc; }).join(' ') + ' Agents rank up with each success. A Diplomat or Spy stationed in your own city is a counter-agent: it makes enemy missions in your cities within ' + R.SPY.counterRange + ' tiles less likely to succeed. Caught agents cause a diplomatic incident.'],
+      borders: ['Open borders', 'With the optional rule on, units of a nation at peace with you may not enter your land, nor yours theirs, without an open-borders agreement. Propose one in Talks; it lasts ' + R.OB.turns + ' turns and rivals may offer one too. Allies and vassals are always open. Diplomats, Spies, Explorers, Caravans, Missionaries, Archaeologists and Great People may always pass, and ships may sail any coast. When an agreement ends, units still inside are walked home. Water tiles are never closed.'],
+      ranged: ['Ranged combat and unit classes', 'Units are melee, ranged, siege, mounted, armour, naval, naval ranged or air (shown on the unit card). Ranged units (' + Object.keys(R.RANGED.units).filter(function (k) { return U[k]; }).map(function (k) { return U[k].name + (R.RANGED.units[k] > 1 ? ' (range 2)' : ''); }).join(', ') + ') shoot instead of charging: the target takes damage but the shooter takes none, and it stays where it is. A volley is ' + R.RANGED.rounds + ' rounds at ' + Math.round(R.RANGED.mul * 100) + '% of attack strength; each round won costs the target 1 health. Hover over an enemy to see the odds, the expected damage and every modifier before you attack.'],
+      cborders: ['How borders grow', 'A new city claims the tiles it can work. After that its borders grow one tile at a time as it gathers culture: each new tile costs ' + R.CULTURE.tileBase + ' culture plus ' + R.CULTURE.tileGrow + ' for every tile already added, and the city picks the best tile next to its land (resources and natural wonders first). Each new culture level adds ' + R.CULTURE.levelTiles + ' tiles at once and lets the borders reach further (up to ' + R.CULTURE.radius.slice(-1)[0] + ' tiles at Legendary).'],
+      conveniences: ['Orders and conveniences', 'Heal (Shift F) rests a unit until it is fully healed, then wakes it. Guard (Shift S) fortifies and wakes when enemies come near. Explore (Shift E) sends a unit (or ship) to unseen places on its own. Shift-click units to select several, then click a destination to send them all. Ctrl Z undoes a move that revealed nothing new and started nothing. In a city, Repeat keeps building the same unit. Keys 1 to 5 switch map overlays: yields, resources, borders, units at risk and city sites; a selected Settler always shows the best sites nearby. Press ? for every key. The game autosaves every turn and keeps the last five turns (Menu \u2192 Recent autosaves).'],
+      villages: ['Tribal villages', 'Walk any unit into a village to see what its people offer: gold, a technology, a band of warriors, settlers or workers, new citizens for your nearest city, faith, culture or an ancient relic, training for a soldier, rest and healing, maps of the land, rumours that reveal a distant natural wonder, city-state or capital, goodwill with a city-state, a cursed treasure (gold, but your unit falls ill), or, far from home, a barbarian ambush. Rewards grow with the era; on easier levels ambushes are rarer.'],
       deals: ['Deals over time', 'In Talks you can trade gold every turn (for ' + R.DEALS.turns + ' turns) as part of an exchange, and sign a research agreement: each side pays gold now, and after ' + R.DEALS.research.turns + ' turns each learns a technology. Ending a deal early angers the other side; war ends all deals between two nations.'],
       corporations: ['Corporations', 'With The Corporation, found a corporation in a city on a luxury or strategic resource you hold (' + R.CORP.cost + ' gold; one per resource in the world, up to ' + R.CORP.max + ' per nation). Every ' + R.CORP.every + ' turns it opens a branch in another city within ' + R.CORP.range + ' tiles: yours first, then nations at peace with you. You earn ' + R.CORP.own + ' gold per branch at home and ' + R.CORP.abroad + ' per branch abroad; a city with a branch gets +' + R.CORP.host + ' trade. War closes branches.'],
       catastrophes: ['Great disasters', 'Volcanic eruptions, hurricanes and tsunamis are announced one turn ahead, so you can move units out of harm\u2019s way. ' + ['volcano', 'hurricane', 'tsunami'].map(function (k) { return R.CATASTROPHES[k].name + ': ' + R.CATASTROPHES[k].desc; }).join(' ') + ' How often they come follows the random-events setting.'],
@@ -1718,7 +1858,7 @@
   }
   /* a summary at the start of each turn of anything that needs attention */
   function turnReport() {
-    var cs = E.citiesOf(me), rows = [];
+    var cs = E.citiesOf(me), rows = [], done = [], grew = [], danger = [];
     cs.forEach(function (c) {
       var y = E.cityYield(c), h = E.happiness(c, y);
       if (c.riot) rows.push([c, '#c8432b', 'In disorder for ' + c.riot + (c.riot > 1 ? ' turns' : ' turn') + ': producing nothing. ' + h.unhappy + ' unhappy, ' + h.happy + ' happy.']);
@@ -1726,19 +1866,70 @@
       if (y.surplus < 0 && c.food + y.surplus * 3 < 0) rows.push([c, '#c98a1e', 'Starving: ' + y.surplus + ' food a turn' + (c.food + y.surplus < 0 ? ', will shrink next turn.' : '.')]);
       var pol = 0; E.RAD.forEach(function (d) { var X = c.x + d[0], Y = c.y + d[1]; if (E.inb(X, Y) && E.tile(X, Y).pol) pol++; });
       if (pol >= 2) rows.push([c, '#a08a5a', pol + ' polluted tiles nearby: send Workers to clean them (P).']);
+      if (sizesBefore && sizesBefore[c.id] != null && c.size > sizesBefore[c.id]) grew.push([c, 'grew to size ' + c.size]);
+      else if (sizesBefore && sizesBefore[c.id] != null && c.size < sizesBefore[c.id]) grew.push([c, 'shrank to size ' + c.size]);
+      var foes = E.S.units.filter(function (v) { return E.atWar(me, v.civ) && E.isMil(v) && !v.on && vis && vis[idx(v.x, v.y)] && E.dist(v.x, v.y, c.x, c.y) <= 3; });
+      if (foes.length) danger.push([c, foes.length + ' enemy unit' + (foes.length > 1 ? 's' : '') + ' within 3 tiles' + (E.unitsAt(c.x, c.y).some(function (v) { return v.civ === me && E.isMil(v); }) ? '' : ' — no defender!')]);
     });
+    E.S.log.forEach(function (e) {
+      if (e.turn !== E.S.turn - 1 && e.turn !== E.S.turn) return;
+      if ((e.type === 'built' || (e.type === 'wonder' && e.civ === me)) && e.civ === me && e.city && E.cityById(e.city)) done.push([E.cityById(e.city), e.text.replace(E.cityById(e.city).name + ' ', '')]);
+    });
+    sizesBefore = null;
     var news = turnNews; turnNews = [];
-    if (!rows.length && !news.length) return;
-    var h = '';
-    if (news.length) h += '<div class="lbl">Since your last turn</div>' + news.map(function (n) { return '<div style="font-size:15px;margin:3px 0">' + n + '</div>'; }).join('');
-    if (rows.length) {
-      h += '<div class="lbl">Cities that need attention</div>';
-      rows.forEach(function (r, i) { h += '<div class="row" style="font-size:14.5px;align-items:center"><span><span class="sw" style="background:' + r[1] + '"></span><b>' + esc(r[0].name) + '</b> \u2014 ' + esc(r[2]) + '</span><button class="btn" data-rc="' + i + '">Open</button></div>'; });
-      h += '<p style="font-size:13px;color:var(--mute);margin-top:8px">Tips: raise the Luxury rate in the top bar, build Temples, station troops (under Despotism or Monarchy), or tick \u201cKeep order automatically\u201d in the city.</p>';
+    if (!rows.length && !news.length && !done.length && !danger.length && !grew.length) return;
+    var all = [], h = '';
+    function sect(title, list, col) {
+      if (!list.length) return;
+      h += '<div class="lbl">' + title + '</div>';
+      list.forEach(function (r) { all.push(r[0]); h += '<div class="row trow" data-rc="' + (all.length - 1) + '" style="font-size:14.5px;align-items:center;cursor:pointer;padding:2px 4px;border-radius:7px"><span>' + (col ? '<span class="sw" style="background:' + (r[2] || col) + '"></span>' : '') + '<b>' + esc(r[0].name) + '</b> — ' + esc(r[1]) + '</span><span style="color:var(--mute);font-size:12.5px">open ›</span></div>'; });
     }
+    sect('Under threat', danger, '#e0573a');
+    sect('Cities that need attention', rows.map(function (r) { return [r[0], r[2], r[1]]; }), '#c98a1e');
+    sect('Finished', done, '#7ed36b');
+    sect('Growth', grew, '#6fb0d8');
+    if (news.length) h += '<div class="lbl">Since your last turn</div>' + news.map(function (n) { return '<div style="font-size:15px;margin:3px 0">' + n + '</div>'; }).join('');
+    if (rows.length) h += '<p style="font-size:13px;color:var(--mute);margin-top:8px">Tips: raise the Luxury rate in the top bar, build Temples, station troops (under Despotism or Monarchy), or tick “Keep order automatically” in the city.</p>';
     h += '<div class="go"><button class="btn primary" data-close>Continue</button></div>';
-    showModal('Report for ' + E.yearOf(E.S.turn), h);
-    $('mbody').querySelectorAll('[data-rc]').forEach(function (b) { b.onclick = function () { var c = rows[+b.dataset.rc][0]; closeModal(); if (E.cityById(c.id)) { centerOn(c.x, c.y); openCity(c); } }; });
+    showModal('Report for ' + E.yearOf(E.S.turn), '<style>.trow:hover{background:#26302b}</style>' + h);
+    $('mbody').querySelectorAll('[data-rc]').forEach(function (b) { b.onclick = function () { var c = all[+b.dataset.rc]; closeModal(); if (E.cityById(c.id)) { centerOn(c.x, c.y); openCity(c); } }; });
+  }
+
+  /* ---------- keys sheet ---------- */
+  function openKeys() {
+    var K = [
+      ['Units', [['Q W E A D Z X C / number pad', 'Move the selected unit'], ['Click / right-click', 'Move, attack or march to a tile'], ['Shift-click', 'Add units to a group; then click a destination'], ['K', 'Move every unit on the tile together'], ['G', 'Go to'], ['Space', 'Skip this turn'], ['N or Tab', 'Next unit'], ['H', 'Centre on the unit'], ['F', 'Fortify / wake'], ['Shift F', 'Heal until fully healed'], ['S', 'Sentry'], ['Shift S', 'Guard: fortify, wake when enemies come'], ['Shift E', 'Explore automatically'], ['B', 'Found a city'], ['L', 'Board / leave a ship'], ['Shift U', 'Upgrade'], ['Ctrl Z', 'Undo the last move']]],
+      ['Workers', [['R', 'Road / railroad'], ['I', 'Farm'], ['M', 'Mine'], ['O', 'Clear forest'], ['J', 'Transform terrain'], ['Y', 'Fortress'], ['P', 'Clean pollution'], ['U', 'Work automatically']]],
+      ['Map overlays', [['1', 'Tile yields'], ['2', 'Resources'], ['3', 'Borders (political map)'], ['4', 'Units at risk'], ['5', 'Good city sites'], ['0 or Esc', 'Overlay off']]],
+      ['Screens', [['T', 'Research'], ['V', 'Government'], ['Shift C', 'Cities'], ['Shift D', 'Nations'], ['Shift R', 'Reports'], ['Shift L', 'Chronicle log'], ['Shift N', 'Next city with nothing to build'], ['F1', 'Civilopedia'], ['?', 'This sheet'], ['Enter', 'End turn'], ['Arrows / + / −', 'Pan and zoom']]]
+    ];
+    showModal('Keyboard shortcuts', '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:4px 22px">' + K.map(function (g) {
+      return '<div><div class="lbl">' + g[0] + '</div>' + g[1].map(function (r) { return '<div class="row" style="font-size:14px;padding:2px 0"><span>' + esc(r[1]) + '</span><kbd style="font:700 12px monospace;background:#202824;border:1px solid var(--line);border-radius:6px;padding:1px 6px;white-space:nowrap">' + esc(r[0]) + '</kbd></div>'; }).join('') + '</div>';
+    }).join('') + '</div>');
+  }
+
+  /* ---------- map overlays ---------- */
+  var OV_NAMES = { yields: 'Tile yields', res: 'Resources', borders: 'Borders', risk: 'Units at risk', sites: 'City sites' };
+  function setOverlay(m) {
+    overlay = overlay === m ? null : m; ovCache = null;
+    var bar = $('lenses'); if (bar) bar.querySelectorAll('[data-lens]').forEach(function (b) { b.classList.toggle('on', b.dataset.lens === overlay); });
+    if (overlay) toast(OV_NAMES[overlay] + ' overlay on' + (overlay === 'sites' ? ': the best places for new cities near your settlers and cities, with their scores.' : '') + ' (0 or Esc to turn it off).');
+    dirty = true;
+  }
+  function overlayData() {
+    var autoSites = !overlay && sel && U[sel.type].kind === 'settler' && sel.civ === me;
+    if (!overlay && !autoSites) return null;
+    if (autoSites) {
+      var key = 'auto:' + sel.id + ':' + sel.x + ',' + sel.y;
+      if (!(ovCache && ovCache.sel === key && ovCache.t === E.S.turn && ovCache.ev === evCount)) ovCache = { m: null, t: E.S.turn, ev: evCount, sel: key, d: { mode: 'sites', sites: E.citySites(me, sel) } };
+      return ovCache.d;
+    }
+    if (ovCache && ovCache.m === overlay && ovCache.t === E.S.turn && ovCache.ev === evCount && ovCache.sel === (sel && sel.id + ':' + sel.x + ',' + sel.y)) return ovCache.d;
+    var d = { mode: overlay };
+    if (overlay === 'sites') d.sites = E.citySites(me, sel && U[sel.type].kind === 'settler' ? sel : null);
+    if (overlay === 'risk') d.risk = E.unitsAtRisk(me, vis);
+    ovCache = { m: overlay, t: E.S.turn, ev: evCount, sel: sel && sel.id + ':' + sel.x + ',' + sel.y, d: d };
+    return d;
   }
 
   /* ---------- modal plumbing ---------- */
@@ -1800,6 +1991,7 @@
       if (pc > 0) h += '<div class="row" style="font-size:13px"><span style="color:#d9a45a">Pollution risk</span><span class="num" style="color:#d9a45a">' + pc + '% a turn</span></div>';
       c.queue = (c.queue || []).filter(function (q) { return E.canBuild(c, q) || U[q]; });
       h += '<div class="lbl">Queue</div><div class="tags">' + (c.queue.length ? c.queue.map(function (q, qi) { return '<button class="chip" data-unq="' + qi + '" title="Remove">' + (qi + 1) + '. ' + esc(E.itemName(q)) + ' \u00d7</button>'; }).join('') : '<span style="color:var(--mute);font-size:13.5px">Empty. Use + on an item to queue it after the current build.</span>') + '</div>';
+      if (U[c.build]) h += '<label style="display:flex;gap:8px;align-items:center;font-size:14px;margin-top:6px;cursor:pointer"><input type="checkbox" id="cRepeat"' + (c.repeat ? ' checked' : '') + '> Repeat: keep building ' + esc(U[c.build].name) + ' (and the queue) over and over</label>';
       h += '<div class="row" style="margin-top:8px;font-size:14px"><span>Rally point: ' + (c.rally ? '<b>set</b>' : 'none') + '</span><span style="display:flex;gap:6px"><button class="btn" id="cRally" style="min-height:32px">' + (c.rally ? 'Move' : 'Set') + ' rally point</button>' + (c.rally ? '<button class="btn" id="cRallyX" style="min-height:32px">Clear</button>' : '') + '</span></div>';
       h += districtRows(c) + worksRow(c);
       var routes = (c.routes || []).map(function (id) { var o = E.cityById(id); return o ? esc(o.name) + (E.plundered(c, o) ? ' <b style="color:#ff8a70">(raided)</b>' : ' (+' + E.routeValue(c, o) + ')') : null; }).filter(Boolean);
@@ -1847,6 +2039,7 @@
       $('mbody').querySelectorAll('[data-unq]').forEach(function (b) { b.onclick = function () { c.queue.splice(+b.dataset.unq, 1); render(); }; });
       $('cRally').onclick = function () { rallyFor = c.id; closeModal(); toast('Click a land tile to set the rally point for ' + c.name + '.'); };
       if ($('cRallyX')) $('cRallyX').onclick = function () { c.rally = null; render(); };
+      if ($('cRepeat')) $('cRepeat').onchange = function () { c.repeat = this.checked ? 1 : 0; };
       $('mbody').querySelectorAll('[data-sel]').forEach(function (b) { b.onclick = function () { closeModal(); select(E.unitById(+b.dataset.sel)); }; });
       $('entUp').onclick = function () { c.autoOrder = 0; c.ent = Math.min(c.size, (c.ent || 0) + 1); E.assign(c); render(); };
       $('entDn').onclick = function () { c.autoOrder = 0; c.ent = Math.max(0, (c.ent || 0) - 1); E.assign(c); render(); };
@@ -2403,6 +2596,11 @@
           (vas ? '<button class="btn" id="tRelease" title="Set them free; they will remember it kindly">Release from vassalage</button>' : mymaster ? '<button class="btn" id="tIndep" title="Stop paying tribute. They may go to war to keep you.">Declare independence</button>' :
           (ally ? '<button class="btn" id="tUnally">End alliance</button>' : '<button class="btn" id="tAlly">Propose alliance</button>') +
           '<button class="btn" id="tTrib">Demand tribute</button><button class="btn" id="tWar">Declare war</button>') + '</div>';
+        if (E.opt('borders') && !o.cs) {
+          var obOpen = E.hasOB(me, o.id), obFree = !obOpen && E.bordersOpen(me, o.id);
+          h += '<div class="lbl">Borders</div><div class="row" style="font-size:14.5px;align-items:center;margin-top:0"><span>' + (obOpen ? 'Open borders: ' + E.obLeft(me, o.id) + ' turns left. Your units may cross each other\u2019s land.' : obFree ? 'Your units may cross each other\u2019s land (' + (ally ? 'allies' : 'vassal ties') + ').' : 'Closed: neither side\u2019s units may enter the other\u2019s land (except diplomats, explorers, caravans, missionaries and Great People).') + '</span>' +
+            (obOpen ? '<button class="btn" id="tOBx" style="min-height:32px" title="Close the borders now. Their units leave your land, and they will not be pleased.">Close borders</button>' : obFree ? '' : '<button class="btn" id="tOB" style="min-height:32px">Propose open borders (' + R.OB.turns + ' turns)</button>') + '</div>';
+        }
         var rc = Math.max(E.researchCost(me), E.researchCost(o.id)), myDeals = E.dealsOf(me).filter(function (d) { return d.a === o.id || d.b === o.id; });
         h += '<div class="lbl">Agreements</div><div class="go" style="margin-top:0"><button class="btn" id="tRes"' + (c.gold < rc || myDeals.some(function (d) { return d.k === 'research'; }) ? ' disabled' : '') + ' title="Each side pays ' + rc + ' gold; in ' + R.DEALS.research.turns + ' turns each learns a technology">Research agreement (' + rc + ' gold each)</button></div>' +
           (myDeals.length ? '<div style="font-size:14px;margin-top:6px">' + myDeals.map(function (d) {
@@ -2441,6 +2639,11 @@
         if (g) { E.giveGold(me, o.id, g); E.adjAtt(o.id, me, Math.min(25, Math.round(g / 5))); }
         msg = esc(o.leader) + ' gratefully accepts your gift.'; renderTop(); render();
       };
+      if ($('tOB')) $('tOB').onclick = function () {
+        if (!AI.considerOpenBorders(o, me)) { msg = esc(o.leader) + ' will not open the borders: \u201cWe do not trust your soldiers on our land.\u201d Better relations, or a gift, may change that.'; render(); return; }
+        E.signOB(me, o.id); flushEvents(); E.adjAtt(o.id, me, 2); msg = 'Open borders are agreed for ' + R.OB.turns + ' turns.'; render();
+      };
+      if ($('tOBx')) $('tOBx').onclick = function () { E.endOB(me, o.id); E.adjAtt(o.id, me, -8); msg = 'You have closed your borders to the ' + esc(o.name) + '.'; render(); };
       if ($('tRes')) $('tRes').onclick = function () {
         if (!AI.considerResearchDeal(o, me)) { msg = esc(o.leader) + ' is not interested in a research agreement now.'; render(); return; }
         var r = E.startResearchDeal(me, o.id); msg = r.err ? esc(r.err) : 'A research agreement is signed: each side paid ' + r.cost + ' gold, and in ' + R.DEALS.research.turns + ' turns your scholars will share a discovery.'; renderTop(); render();
@@ -2537,6 +2740,11 @@
       h = '<p style="font-size:17px;margin-top:0">' + esc(o.leader) + ' of the ' + esc(o.name) + ' offers to share <b>' + esc(R.SPECIALS[p.give].name) + '</b> with you for ' + R.RES_TRADE_TURNS + ' turns in exchange for your <b>' + esc(R.SPECIALS[p.get].name) + '</b>.</p>' +
           '<div class="go"><button class="btn primary" id="pYes">Accept</button><button class="btn" id="pNo">Decline</button></div>';
       act0 = function (yes) { if (yes) { E.giveRes(o.id, me, p.give); E.giveRes(me, o.id, p.get); E.adjAtt(o.id, me, 6); } else E.adjAtt(o.id, me, -2); };
+    } else if (p.kind === 'borders') {
+      if (E.atWar(me, o.id) || E.bordersOpen(me, o.id)) return runModalQueue();
+      h = '<p style="font-size:17px;margin-top:0">' + esc(o.leader) + ' of the ' + esc(o.name) + ' proposes to open the borders between your peoples for ' + R.OB.turns + ' turns, so that the units of each may cross the other\u2019s land.</p>' +
+          '<div class="go"><button class="btn primary" id="pYes">Open the borders</button><button class="btn" id="pNo">Keep them closed</button></div>';
+      act0 = function (yes) { if (yes) { E.signOB(me, o.id); E.adjAtt(o.id, me, 4); } else E.adjAtt(o.id, me, -2); };
     } else if (p.kind === 'alliance') {
       var foe = E.civ(p.vs);
       if (E.atWar(me, o.id) || E.allied(me, o.id)) return runModalQueue();
@@ -2612,6 +2820,13 @@
     showModal('Chronicle', h);
     $('mbody').querySelectorAll('[data-log]').forEach(function (r) { r.onclick = function () { var e = items[+r.dataset.log]; if (e.x != null) { closeModal(); centerOn(e.x, e.y); } }; });
   }
+  function autoList() {
+    var l = [];
+    for (var k = 0; k < AUTO_N; k++) { var m = autoMeta(k); if (m) l.push([k, m]); }
+    if (!l.length) return '';
+    l.sort(function (a, b) { return b[1].at - a[1].at; });
+    return '<div class="lbl">Recent autosaves</div>' + l.map(function (q) { return '<div class="row" style="padding:5px 0;border-bottom:1px solid var(--line)"><span>' + esc(q[1].civ) + ', ' + esc(q[1].year) + ' (turn ' + q[1].turn + ')</span><button class="btn" data-aload="' + q[0] + '" style="min-height:30px">Load</button></div>'; }).join('');
+  }
   function openMenu() {
     var slots = [1, 2, 3].map(function (n) {
       var meta = null; try { meta = JSON.parse(localStorage.getItem(SAVE + '-meta-' + n) || 'null'); } catch (e) { }
@@ -2620,7 +2835,7 @@
     var artOn = Render.art.on;
     var h = '<div class="row" style="margin-bottom:10px;font-size:15px"><span>Graphics: <b>' + (artOn ? 'Freeciv Amplio2 artwork' : 'Hand-drawn') + '</b></span><button class="btn" id="mArt">' + (artOn ? 'Use hand-drawn art' : 'Use Freeciv artwork') + '</button></div>' +
       '<div class="go" style="margin-top:0"><button class="btn" id="mSave">Quick save</button><button class="btn" id="mLoad">Load autosave</button><button class="btn" id="mExport">Export save</button><button class="btn" id="mImport">Import save</button><button class="btn primary" id="mNew">New game</button></div>' +
-      '<div class="lbl">Save slots</div>' + slots + '<div id="mIO"></div>' +
+      '<div class="lbl">Save slots</div>' + slots + autoList() + '<div id="mIO"></div>' +
       '<div class="lbl">Sound</div><div class="audrow"><label><input type="checkbox" id="auM"' + (Sound.prefs.music ? ' checked' : '') + '> Music</label><input type="range" id="auMv" min="0" max="1" step="0.05" value="' + Sound.prefs.mv + '" aria-label="Music volume">' +
       '<label><input type="checkbox" id="auS"' + (Sound.prefs.sfx ? ' checked' : '') + '> Sound effects</label><input type="range" id="auSv" min="0" max="1" step="0.05" value="' + Sound.prefs.sv + '" aria-label="Effects volume"></div>' +
       '<label style="display:flex;gap:8px;align-items:center;font-size:14.5px;margin:0 0 10px"><input type="checkbox" id="mSeasons"' + (seasonsOn() ? ' checked' : '') + '> Seasons and weather on the map</label>' +
@@ -2629,7 +2844,7 @@
       '<div class="lbl">How to play</div><div style="font-size:14.5px;line-height:1.6">' +
       '<p style="margin:0 0 8px">Found cities with Settlers on grassland or plains near food. Cities grow, work the land around them (food, shields, trade), and build units, buildings and wonders. Trade becomes science and gold; set the split in the top bar.</p>' +
       '<p style="margin:0 0 8px"><b>Map:</b> drag to pan, scroll to zoom, click the minimap to jump. <b>Units:</b> click a unit, then click a neighbouring tile to move or attack, or a distant tile to march there. Right-click sends the selected unit. Hovering shows routes and battle odds.</p>' +
-      '<p style="margin:0 0 8px"><b>Keys:</b> Q W E A D Z X C or the number pad move the selected unit; B found city; F fortify; Space skip; N next unit; G go to; T research; H centre; Enter end turn; arrow keys pan; + and \u2212 zoom. Workers: R road or railroad, I farm, M mine, O clear forest, J transform, Y fortress, P clean pollution, U automate. Shift+U upgrade. L boards or leaves a ship in port. S sentry; K group move (all units on the tile move together); V government. Shift-click a build option to queue it.</p>' +
+      '<p style="margin:0 0 8px"><b>Keys</b> (press <b>?</b> in game for the full list)<b>:</b> Q W E A D Z X C or the number pad move the selected unit; B found city; F fortify; Space skip; N next unit; G go to; T research; H centre; Enter end turn; arrow keys pan; + and \u2212 zoom. Workers: R road or railroad, I farm, M mine, O clear forest, J transform, Y fortress, P clean pollution, U automate. Shift+U upgrade. L boards or leaves a ship in port. S sentry; K group move (all units on the tile move together); V government. Shift-click a build option to queue it.</p>' +
       '<p style="margin:0 0 8px"><b>Governments</b> (V): Despotism cuts tiles producing more than 2; Monarchy removes that and keeps strong martial law; Republic and Democracy add +1 trade on tiles with trade but make citizens unhappy for every military unit outside your borders. Changing government costs ' + R.REVOLUTION_TURNS + ' turns of anarchy.</p>' +
       '<p style="margin:0 0 8px"><b>Diplomacy:</b> in Nations, Talk to a leader to trade technologies and gold, give gifts, form or end alliances and demand tribute. Attitude reflects how they feel about you. <b>Caravans</b> (Trade) open a lasting trade route between cities at least ' + R.TRADE.minDist + ' tiles apart (more for foreign or overseas cities) or add their shields to a wonder. <b>Tribal villages</b> may give gold, technology, units or maps, or hide barbarians. <b>Barbarians</b> raid from camps on land, and by sea, and sack cities they reach. March a military unit into a camp (after defeating its guard) to destroy it for gold.</p>' +
       '<p style="margin:0 0 8px"><b>Ages:</b> historic moments (wonders, discoveries, firsts, great people, conquests) earn era score. When the world enters a new era, a high score brings a <b>Golden Age</b> and a low one a <b>Dark Age</b>. Click the age beside the turn counter to see your score and pick a dedication.</p>' +
@@ -2672,8 +2887,7 @@
       var n = b.dataset.save;
       var meta = JSON.stringify({ civ: myCiv().name, year: E.yearOf(E.S.turn), turn: E.S.turn });
       pack(E.save()).then(function (z) {
-        try { localStorage.setItem(SAVE + '-slot-' + n, z); localStorage.setItem(SAVE + '-meta-' + n, meta); toast('Saved to slot ' + n + '.', 'good'); }
-        catch (e) { toast('This browser refused to store the save (storage may be full).', 'alert'); }
+        if (storeSafe(SAVE + '-slot-' + n, z) && storeSafe(SAVE + '-meta-' + n, meta)) toast('Saved to slot ' + n + '.', 'good');
       });
       closeModal(); }; });
     $('mbody').querySelectorAll('[data-load]').forEach(function (b) { b.onclick = function () {
@@ -2681,6 +2895,11 @@
       unpack(localStorage.getItem(SAVE + '-slot-' + slot)).then(function (txt) {
         E.load(txt); me = E.S.civs.filter(function (c) { return c.human; })[0].id; sel = null; closeModal(); enterGame(); startHumanTurn(); toast('Loaded slot ' + slot + '.', 'good');
       }).catch(function (e) { console.error(e); toast('Could not load that slot.', 'alert'); }); }; });
+    $('mbody').querySelectorAll('[data-aload]').forEach(function (b) { b.onclick = function () {
+      var raw = null; try { raw = JSON.parse(localStorage.getItem(SAVE + '-auto-' + b.dataset.aload)); } catch (e) { }
+      if (!raw) { toast('That autosave is gone.', 'alert'); return; }
+      unpack(raw.data).then(function (txt) { E.load(txt); me = E.S.civs.filter(function (c) { return c.human; })[0].id; sel = null; closeModal(); enterGame(); startHumanTurn(); toast('Loaded the autosave from turn ' + E.S.turn + '.', 'good'); })
+        .catch(function (e) { console.error(e); toast('Could not load that autosave.', 'alert'); }); }; });
     $('mExport').onclick = function () { pack(E.save()).then(showExport); };
     function showExport(txt) {
       $('mIO').innerHTML = '<div class="lbl">Your save (' + Math.round(txt.length / 1024) + ' KB)</div><textarea id="ioText" readonly style="width:100%;height:120px;background:#0f1412;color:var(--ink);border:1px solid var(--line);border-radius:8px;font:12px monospace"></textarea><div class="go" style="margin-top:6px"><button class="btn primary" id="ioCopy">Copy to clipboard</button></div>';
@@ -2746,7 +2965,7 @@
     random: 'One of the generated kinds above, chosen at random (not Earth). You find out which when the game begins.'
   };
   var opt = { civ: Math.floor(Math.random() * R.CIVS.length), rivals: 4, size: 'standard', difficulty: 'prince', mapType: 'continents' };
-  var adv = { era: 0, turns: 400, barbs: 'normal', huts: 'normal', nw: 'normal', events: 'normal', cs: 'auto', aggr: 'normal', sea: 'normal', temp: 'normal', rain: 'normal', age: 'normal', space: true, culture: true, diplo: true, score: true, spy: true, succession: true };
+  var adv = { era: 0, turns: 400, barbs: 'normal', huts: 'normal', nw: 'normal', events: 'normal', cs: 'auto', aggr: 'normal', sea: 'normal', temp: 'normal', rain: 'normal', age: 'normal', space: true, culture: true, diplo: true, score: true, spy: true, succession: true, borders: true, startDist: 'normal' };
   function csSuggested() { var big = opt.size === 'large' || opt.size === 'huge' || opt.size === 'gigantic'; return opt.mapType === 'earth' ? R.CS.earthCount[big ? 'large' : 'small'] : R.CS.count[opt.size] || 6; }
   function renderCS() {
     var sug = csSuggested(), n = adv.cs === 'auto' ? sug : adv.cs;
@@ -2774,14 +2993,16 @@
     advSeg('aTemp', ['cold', 'normal', 'hot'], 'temp', ['Cold', 'Temperate', 'Hot']);
     advSeg('aRain', ['arid', 'normal', 'wet'], 'rain', ['Arid', 'Normal', 'Wet']);
     advSeg('aAge', ['young', 'normal', 'old'], 'age', ['Young (rugged)', 'Normal', 'Old (flat)']);
+    advSeg('aStart', ['close', 'normal', 'far', 'isolated'], 'startDist', ['Close', 'Normal', 'Far', 'Isolated']);
     $('aVic').innerHTML = [['space', 'Space race'], ['culture', 'Culture'], ['diplo', 'United Nations'], ['score', 'Score at the end of time']].map(function (q) { return '<label><input type="checkbox" data-vic="' + q[0] + '"' + (adv[q[0]] ? ' checked' : '') + '> ' + q[1] + '</label>'; }).join('');
     $('aVic').querySelectorAll('[data-vic]').forEach(function (cb) { cb.onchange = function () { adv[cb.dataset.vic] = cb.checked; }; });
-    $('aRules').innerHTML = [['spy', 'Espionage missions', 'Station spies in rival cities for long missions'], ['succession', 'Leader succession', 'Leaders die and heirs take over']].map(function (q) { return '<label title="' + q[2] + '"><input type="checkbox" data-rule="' + q[0] + '"' + (adv[q[0]] !== false ? ' checked' : '') + '> ' + q[1] + '</label>'; }).join('');
+    $('aRules').innerHTML = [['spy', 'Espionage missions', 'Station spies in rival cities for long missions'], ['succession', 'Leader succession', 'Leaders die and heirs take over'], ['borders', 'Closed borders', 'Units cannot enter the land of a nation at peace without an open-borders agreement']].map(function (q) { return '<label title="' + q[2] + '"><input type="checkbox" data-rule="' + q[0] + '"' + (adv[q[0]] !== false ? ' checked' : '') + '> ' + q[1] + '</label>'; }).join('');
     $('aRules').querySelectorAll('[data-rule]').forEach(function (cb) { cb.onchange = function () { adv[cb.dataset.rule] = cb.checked; }; });
     var notes = [];
     if (adv.era) notes.push('Every nation starts with the earlier eras\u2019 technologies, ' + (adv.era + 1) + ' settlers, workers, defenders and gold, in ' + E.yearOf(Math.round([1, 70, 135, 195][adv.era] * adv.turns / 400) || 1) + '.');
     if (opt.mapType === 'earth' && (adv.sea !== 'normal' || adv.temp !== 'normal' || adv.rain !== 'normal' || adv.age !== 'normal')) notes.push('Sea level, climate, rainfall and world age do not change the Earth map.');
     if (adv.turns !== 400) notes.push('Research pace is scaled to the game length.');
+    if (adv.startDist !== 'normal') notes.push({ close: 'Rivals start near you: expect early neighbours.', far: 'Rivals start as far from you as the map allows.', isolated: 'You start on a land of your own where the map has room; otherwise as far away as possible.' }[adv.startDist] + (opt.mapType === 'earth' ? ' (Not on the Earth map: nations start in their homelands.)' : ''));
     $('advnote').textContent = notes.join(' ');
   }
   function seg(id, vals, key, labels) {

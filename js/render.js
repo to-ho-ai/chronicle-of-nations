@@ -1169,6 +1169,11 @@ var Render = (function () {
   /* a fight: the attacker lunges at the defender, blades clash, sparks fly, and each side's losses float up */
   function clash(fx0, fy0, x, y, o) {
     o = o || {}; var t0 = performance.now();
+    if (o.ranged) {
+      effects.push({ k: 'volley', x: x, y: y, fx: fx0, fy: fy0, t0: t0, dur: 700 });
+      if (o.dLoss) effects.push({ k: 'text', x: x, y: y, text: '\u2212' + o.dLoss, col: '#ff7a5a', t0: t0 + 450, dur: 1200 });
+      return;
+    }
     effects.push({ k: 'clash', x: x, y: y, fx: fx0, fy: fy0, t0: t0, dur: 900, win: o.win });
     if (o.aId != null && o.aLives) anims[o.aId] = { lunge: true, fx: fx0, fy: fy0, tx: x, ty: y, t0: t0, dur: 520 };
     if (o.dLoss) effects.push({ k: 'text', x: x, y: y, text: '\u2212' + o.dLoss, col: '#ff7a5a', t0: t0 + 250, dur: 1200 });
@@ -1193,6 +1198,63 @@ var Render = (function () {
     return [Math.round((a + b) / 2), Math.round((b - a) / 2)];
   }
 
+  /* map overlays: yields, resources, political borders, danger, city sites */
+  function drawOverlay(ctx, st, list, exp, vis) {
+    var E = Engine, S = E.S, o = st.overlay, m = o.mode;
+    ctx.textAlign = 'center';
+    if (m === 'yields' || m === 'res' || m === 'borders') {
+      for (var k = 0; k < list.length; k++) {
+        var i = list[k]; if (exp && !exp[i]) continue;
+        var x = i % S.w, y = (i / S.w) | 0, t = S.tiles[i], p = worldOf(x, y);
+        if (m === 'yields') {
+          if (E.cityAt(x, y)) continue;
+          var yy = E.tileYield(x, y), parts = [[yy.f, '#8fe07a'], [yy.p, '#f0a050'], [yy.t, '#ffd34d']];
+          ctx.fillStyle = 'rgba(10,14,12,.62)'; ctx.beginPath(); ctx.ellipse(p[0], p[1], 6 + parts.length * 5, 7, 0, 0, 7); ctx.fill();
+          ctx.font = '700 10px sans-serif';
+          parts.forEach(function (q, n) { ctx.globalAlpha = q[0] ? 1 : 0.35; ctx.fillStyle = q[1]; ctx.fillText(q[0], p[0] + (n - 1) * 10, p[1] + 3.5); }); ctx.globalAlpha = 1;
+        } else if (m === 'res') {
+          if (!t.sp) { ctx.fillStyle = 'rgba(8,10,12,.5)'; dia(ctx, p[0], p[1], 64, 32); ctx.fill(); continue; }
+          var SP = RULES.SPECIALS[t.sp], kc = SP && SP.kind === 'luxury' ? '#e0a0ff' : SP && SP.kind === 'strategic' ? '#ff9a5a' : '#9be07a';
+          ctx.strokeStyle = kc; ctx.lineWidth = 2; dia(ctx, p[0], p[1], 58, 29); ctx.stroke();
+          ctx.font = '700 9.5px sans-serif'; ctx.fillStyle = 'rgba(10,14,12,.75)'; var tw = ctx.measureText(SP ? SP.name : t.sp).width + 8; ctx.fillRect(p[0] - tw / 2, p[1] + 6, tw, 12);
+          ctx.fillStyle = kc; ctx.fillText(SP ? SP.name : t.sp, p[0], p[1] + 15);
+        } else {
+          var ow = E.tileOwner(x, y);
+          if (ow < 0) continue;
+          ctx.globalAlpha = 0.42; ctx.fillStyle = S.civs[ow].color || '#888'; dia(ctx, p[0], p[1], 64, 32); ctx.fill(); ctx.globalAlpha = 1;
+        }
+      }
+      if (m === 'borders') {
+        var done = {};
+        S.cities.forEach(function (c) {
+          if (exp && !exp[c.y * S.w + c.x]) return;
+          var cv = S.civs[c.civ]; if (done[cv.id]) return;
+          var cap = E.citiesOf(cv.id).filter(function (q) { return q.b.palace; })[0] || c; done[cv.id] = 1;
+          if (exp && !exp[cap.y * S.w + cap.x]) cap = c;
+          var pw = worldOf(cap.x, cap.y), lbl = cv.name + (st.me >= 0 && cv.id !== st.me && !cv.cs && !cv.barb ? (E.atWar(st.me, cv.id) ? ' \u00b7 at war' : E.allied(st.me, cv.id) ? ' \u00b7 ally' : E.bordersOpen(st.me, cv.id) ? ' \u00b7 open borders' : ' \u00b7 borders closed') : '');
+          ctx.font = '700 12px sans-serif'; var lw = ctx.measureText(lbl).width + 12;
+          ctx.fillStyle = 'rgba(10,14,12,.8)'; ctx.fillRect(pw[0] - lw / 2, pw[1] + 22, lw, 17); ctx.fillStyle = '#fff'; ctx.fillText(lbl, pw[0], pw[1] + 34.5);
+        });
+      }
+    }
+    if (m === 'risk' && o.risk) {
+      o.risk.threats.forEach(function (q) { var w = worldOf(q.x, q.y); ctx.strokeStyle = 'rgba(255,90,60,.9)'; ctx.lineWidth = 2; ctx.setLineDash([5, 4]); ctx.beginPath(); ctx.ellipse(w[0], w[1], q.reach * 32, q.reach * 16, 0, 0, 7); ctx.stroke(); ctx.setLineDash([]); });
+      o.risk.units.forEach(function (q) {
+        var w = worldOf(q.x, q.y), col = q.p > 0.6 ? '#ff4a3a' : q.p > 0.35 ? '#ff9a3c' : '#ffd34d';
+        ctx.fillStyle = col; ctx.globalAlpha = 0.35; dia(ctx, w[0], w[1], 64, 32); ctx.fill(); ctx.globalAlpha = 1;
+        ctx.fillStyle = 'rgba(10,14,12,.85)'; ctx.fillRect(w[0] - 17, w[1] + 8, 34, 14); ctx.fillStyle = col; ctx.font = '700 11px sans-serif'; ctx.fillText(Math.round(q.p * 100) + '%', w[0], w[1] + 19);
+      });
+    }
+    if (m === 'sites' && o.sites) {
+      o.sites.forEach(function (q, n) {
+        var w = worldOf(q.x, q.y), best = n === 0;
+        ctx.fillStyle = best ? 'rgba(120,230,120,.38)' : 'rgba(120,230,120,.2)'; dia(ctx, w[0], w[1], 64, 32); ctx.fill();
+        ctx.strokeStyle = best ? '#9cf08a' : '#6fc06a'; ctx.lineWidth = best ? 2.4 : 1.5; dia(ctx, w[0], w[1], 64, 32); ctx.stroke();
+        ctx.fillStyle = 'rgba(10,14,12,.85)'; circ(ctx, w[0], w[1], 10); ctx.fill();
+        ctx.fillStyle = '#c8ffb8'; ctx.font = '700 11px sans-serif'; ctx.fillText(q.rank, w[0], w[1] + 4);
+      });
+    }
+  }
   function draw(ctx, view, st) {
     var E = Engine, S = E.S, W = view.W, H = view.H, z = view.z, dpr = view.dpr;
     var me = st.me, exp = st.explored, vis = st.vis, now = performance.now();
@@ -1327,6 +1389,8 @@ var Render = (function () {
         ctx.fillStyle = '#fff'; ctx.font = '700 12px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(SD.y ? '+' + q0[2] : SD.glyph, w0[0], w0[1] + 4);
       });
     }
+    if (st.overlay) drawOverlay(ctx, st, list, exp, vis);
+    if (st.multi && st.multi.length > 1) st.multi.forEach(function (id) { var mu = E.unitById(id); if (!mu) return; var mw = worldOf(mu.x, mu.y); ctx.strokeStyle = '#ffd34d'; ctx.lineWidth = 2; ctx.setLineDash([4, 3]); dia(ctx, mw[0], mw[1], 54, 27); ctx.stroke(); ctx.setLineDash([]); });
     if (st.path) {
       st.path.forEach(function (pt, n) {
         var w = worldOf(pt[0], pt[1]);
@@ -1471,7 +1535,16 @@ var Render = (function () {
     effects = effects.filter(function (fx) {
       var f = (now - fx.t0) / fx.dur; if (f >= 1) return false; if (f < 0) return true;
       var p = worldOf(fx.x, fx.y);
-      if (fx.k === 'clash') {
+      if (fx.k === 'volley') {     // arrows or shells arcing from the shooter to the target
+        var v0 = worldOf(fx.fx, fx.fy), dd0 = Math.hypot(p[0] - v0[0], p[1] - v0[1]);
+        for (var ar = 0; ar < 5; ar++) {
+          var fa = (f - ar * 0.06) / 0.62; if (fa < 0 || fa > 1) continue;
+          var ax = v0[0] + (p[0] - v0[0]) * fa + (ar - 2) * 3, ay = v0[1] - 14 + (p[1] - v0[1]) * fa - Math.sin(fa * Math.PI) * (18 + dd0 * 0.35) + (ar % 2) * 2;
+          ctx.fillStyle = '#fff1c2'; circ(ctx, ax, ay, 1.8); ctx.fill();
+          ctx.strokeStyle = 'rgba(255,241,194,.45)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(ax - (p[0] - v0[0]) * 0.05, ay + 3); ctx.stroke();
+        }
+        if (f > 0.62) { ctx.globalAlpha = Math.max(0, 1 - (f - 0.62) / 0.38); ctx.fillStyle = '#ffd36a'; for (var sp2 = 0; sp2 < 7; sp2++) { var a3 = sp2 / 7 * 6.283, r3 = 4 + (f - 0.62) * 40; circ(ctx, p[0] + Math.cos(a3) * r3, p[1] - 10 + Math.sin(a3) * r3 * 0.6, 1.3); ctx.fill(); } ctx.globalAlpha = 1; }
+      } else if (fx.k === 'clash') {
         var q0 = worldOf(fx.fx, fx.fy), mx = q0[0] + (p[0] - q0[0]) * 0.72, my = q0[1] + (p[1] - q0[1]) * 0.72 - 14, hit = Math.max(0, Math.min(1, (f - 0.18) / 0.3));
         if (f < 0.4) { ctx.globalAlpha = 0.5 * (1 - f / 0.4); ctx.strokeStyle = '#fff3c4'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(q0[0], q0[1] - 14); ctx.lineTo(mx, my); ctx.stroke(); }
         if (hit > 0 && f < 0.75) {

@@ -57,7 +57,16 @@ var RULES = {
   /* Culture: each city collects culture every turn from its buildings and wonders. As it passes each level the city's
      borders reach further (radius in tiles). Strong culture can win over a neighbour's unhappy city. */
   CULTURE: { levels: [0, 20, 120, 500, 1800, 6000], names: ['Poor', 'Fledgling', 'Developing', 'Refined', 'Influential', 'Legendary'],
-             radius: [2, 2, 3, 4, 5, 6], wonder: 3, palace: 2, flipChance: 0.04, legendaryCities: 3 },
+             radius: [2, 2, 2, 3, 4, 5], wonder: 3, palace: 2, flipChance: 0.04, legendaryCities: 3,
+             /* borders grow one tile at a time: each new tile costs tileBase + tileGrow x tiles already added; a new level adds levelTiles at once */
+             tileBase: 12, tileGrow: 6, levelTiles: 2 },
+  /* Open borders: units of a nation at peace may not enter your land unless you have agreed open borders (or are allies,
+     or one is the other's vassal). Diplomats, explorers, caravans, missionaries, archaeologists and Great People may pass.
+     Optional rule (Advanced setup). */
+  OB: { turns: 30 },
+  /* Ranged units strike without taking damage back. Their attack is mul x attack strength, over a number of rounds;
+     each round won takes 1 hit point. The number is the reach in tiles. */
+  RANGED: { rounds: 4, mul: 0.85, units: { archer: 1, slinger: 1, bowman: 1, camelarcher: 1, catapult: 1, cannon: 1, artillery: 2, howitzer: 2, frigate: 1, shipline: 1, cruiser: 2, battleship: 2 } },
   /* Great People: culture and wonders earn Great People points; each new Great Person costs more. */
   GREAT: { base: 120, growth: 1.45 },
   /* Experience and promotions. Units earn experience (XP) in battle: a win in attack brings `win` (+`upset` more when
