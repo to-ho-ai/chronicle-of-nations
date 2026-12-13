@@ -1,0 +1,179 @@
+  /* ---------- new game / load / save ---------- */
+  function newGame(o) {
+    var sizes = { small: [44, 30], standard: [58, 38], large: [72, 46], huge: [96, 62], gigantic: [128, 82] };
+    var wh = sizes[o.size] || sizes.standard;
+    var seed = o.seed || Math.floor(Math.random() * 1e9);
+    var adv = o.adv || {};
+    GEN.sea = { low: -0.08, normal: 0, high: 0.07 }[adv.sea || 'normal'] || 0;
+    GEN.rain = { arid: -0.14, normal: 0, wet: 0.14 }[adv.rain || 'normal'] || 0;
+    GEN.temp = { cold: -0.1, normal: 0, hot: 0.1 }[adv.temp || 'normal'] || 0;
+    GEN.age = adv.age || 'normal';
+    // "random" picks one of the generated kinds (not Earth)
+    if (o.mapType === 'random') o.mapType = MAP_KINDS[Math.floor(Math.random() * MAP_KINDS.length)];
+    var g, earth = o.mapType === 'earth' && typeof EARTH !== 'undefined' ? EARTH[earthSize(o.size)] : null;
+    var globe = adv.globe !== false && adv.shape !== 'flat';
+    if (globe) { var nT = wh[0] * wh[1], bp = Math.round(Math.sqrt(nT / 1.25)); wh = [bp, Math.round(nT / bp)]; }
+    if (earth) wh = globe ? earthDims(earth) : [earth.w, earth.h];
+    setTopo(wh[0], wh[1], globe);
+    if (earth) { g = earthMap(earth, seed); }
+    else for (var attempt = 0; attempt < 6; attempt++) {
+      g = genMap(wh[0], wh[1], seed + attempt * 7919, o.mapType);
+      var big = g.sizes.filter(function (n) { return n >= g.landCount * 0.15; }).length;
+      var mt = o.mapType;
+      if (mt === 'continents' || mt === 'terra' ? big >= 2 : mt === 'smallcont' || mt === 'archipelago' || mt === 'fractal' ? g.sizes.filter(function (n) { return n >= 20; }).length >= (o.rivals || 3) + 1 : g.sizes[g.main] > g.landCount * 0.6) break;
+    }
+    S = { v: 1, w: wh[0], h: wh[1], turn: 1, tiles: g.tiles, civs: [], units: [], cities: [], nid: 1,
+          wonders: {}, log: [], over: null, seed: seed, diff: OLD_DIFF[o.difficulty] || o.difficulty || 'prince', mapType: o.mapType || 'pangaea', size: o.size || 'standard', hist: [],
+          maxTurns: adv.turns || R.MAX_TURNS, barbs: adv.barbs || 'normal', aggr: adv.aggr || 'normal', era: adv.era || 0,
+          vic: { space: adv.space !== false, culture: adv.culture !== false, diplo: adv.diplo !== false, score: adv.score !== false },
+          topo: globe ? 'band' : undefined, opts: { spy: adv.spy !== false, succession: adv.succession !== false, borders: adv.borders !== false }, startDist: adv.startDist || 'normal', ob: {} };
+    reindex();
+    // choose civs
+    var pool = R.CIVS.map(function (c, i) { return i; }).filter(function (i) { return i !== o.civ; });
+    for (var i = pool.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var tmp = pool[i]; pool[i] = pool[j]; pool[j] = tmp; }
+    var picks = [o.civ].concat(pool.slice(0, o.rivals || 3));
+    if (o.allAI) picks = pool.slice(0, (o.rivals || 3) + 1);
+    if (earth) {   // only nations whose homelands are not crowded together
+      var want = (o.rivals || 3) + 1, all = o.allAI ? pool : [o.civ].concat(pool); picks = [];
+      all.forEach(function (ci) {
+        var st = earth.starts[R.CIVS[ci].name]; if (!st || picks.length >= want) return;
+        if (picks.every(function (pi) { var q = earth.starts[R.CIVS[pi].name]; return Math.max(Math.abs(q[0] - st[0]), Math.abs(q[1] - st[1])) >= 4; })) picks.push(ci);
+      });
+    }
+    picks.forEach(function (ci, n) {
+      var tpl = R.CIVS[ci];
+      S.civs.push({ id: n, ci: ci, name: tpl.name, land: tpl.land, leader: tpl.leader, color: tpl.color,
+        human: !o.allAI && n === 0, gold: 30, beakers: 0, research: null, techs: {}, sci: 60, alive: true,
+        explored: (!o.allAI && n === 0) ? new Array(S.w * S.h).fill(0) : null, lux: 0,
+        war: {}, met: {}, att: {}, ally: {}, gov: 'despotism', nameIdx: 0, aggr: 0.25 + Math.random() * 0.6, lastNet: 0, lastSci: 0 });
+    });
+    S.civs.forEach(rollPersonality);
+    // starting positions on the main continent (or the real homelands on Earth)
+    var cands = [], starts = [];
+    if (earth) starts = S.civs.map(function (cv) {
+      var q = earthPos(earth, earth.starts[cv.name]), best = null, bd = 99;
+      for (var dy = -3; dy <= 3; dy++) for (var dx = -3; dx <= 3; dx++) { var X = q[0] + dx, Y = q[1] + dy; if (!inb(X, Y)) continue; var t = tile(X, Y); if (T[t.t].water || t.pole || t.t === 'mountains' || t.t === 'glacier') continue; var d = Math.max(Math.abs(dx), Math.abs(dy)); if (d < bd) { bd = d; best = canon(X, Y); } }
+      if (!best) best = canon(q[0], q[1]);
+      return { x: best[0], y: best[1] };
+    });
+    else {
+    // island worlds start nations on smaller lands; elsewhere only on a sizeable landmass
+    var minStart = { archipelago: 18, fractal: 25, smallcont: 30 }[S.mapType] || Math.max(40, g.landCount * 0.12);
+    for (var si = 0; si < S.tiles.length; si++) {
+      var x = xOf(si), y = yOf(si); if (TP.band ? Math.abs(latOf(x, y)) > 0.8 : (x < 2 || y < 2 || x >= S.w - 2 || y >= S.h - 2)) continue;
+      var t = tile(x, y);
+      if (g.sizes[t.c] < minStart || (t.t !== 'grass' && t.t !== 'plains')) continue;
+      if (g.startBox) { var e0 = (eastOf(x, y) - (g.rot || 0) + 1) % 1; if (e0 < g.startBox[0] || e0 > g.startBox[1]) continue; }
+      var sc = siteScore(x, y);
+      if (sc > 0) cands.push({ x: x, y: y, s: sc });
+    }
+    cands.sort(function (a, b) { return b.s - a.s; });
+    var top = cands.slice(0, Math.max(30, Math.floor(cands.length * 0.45)));
+    var n = S.civs.length;
+    for (var sp = Math.floor(Math.sqrt(top.length / n) * 2.2) + 4; sp >= 3 && starts.length < n; sp--) {
+      starts = [];
+      for (var k = 0; k < top.length && starts.length < n; k++) {
+        var c = top[k];
+        if (starts.every(function (s) { return dist(s.x, s.y, c.x, c.y) >= sp; })) starts.push(c);
+      }
+    }
+    while (starts.length < n) starts.push(cands[Math.floor(Math.random() * cands.length)]);
+    if (!o.allAI) starts = spreadStarts(starts, top, cands, S.startDist);
+    }
+    S.civs.forEach(function (cv, i) {
+      var s = starts[i];
+      ensureStartRes(s.x, s.y);
+      addUnit(cv.id, 'settlers', s.x, s.y);
+      addUnit(cv.id, 'warrior', s.x, s.y);
+      var ex = cv.human ? D().youStart : D().start, ei;
+      for (ei = 0; ei < ex[0]; ei++) addUnit(cv.id, 'settlers', s.x, s.y);
+      for (ei = 0; ei < ex[1]; ei++) addUnit(cv.id, 'warrior', s.x, s.y);
+      cv.start = [s.x, s.y];
+      if (cv.explored) for (var ry = -3; ry <= 3; ry++) for (var rx = -3; rx <= 3; rx++) if (inb(s.x + rx, s.y + ry) && Math.abs(rx) + Math.abs(ry) <= 5) cv.explored[idx(s.x + rx, s.y + ry)] = 1;
+    });
+    S.civs.forEach(function (cv) {
+      var f = fx(cv.id);
+      if (f.freeTech) { var o = researchOptions(cv); if (o.length) cv.techs[o[Math.floor(Math.random() * o.length)]] = 1; }
+      if (f.charm) S.civs.forEach(function (o) { if (o !== cv) { o.att = o.att || {}; o.att[cv.id] = f.charm; } });
+    });
+    S.civs.forEach(function (cv) { if (!cv.human) cv.research = AI.chooseTech(cv); });
+    S.barb = S.civs.length; S.civs.push(barbCiv(S.barb));
+    S.landN = g.landCount; S.camps = [];
+    var nv = Math.floor(g.landCount / R.BARB.villages * ({ none: 0, few: 0.5, normal: 1, many: 1.8 }[adv.huts || 'normal'])), tries = 0;
+    if (S.era) advancedStart(S.era);
+    S.events = adv.events || 'normal';
+    var nStates = adv.cs != null && adv.cs !== 'auto' ? +adv.cs : earth ? R.CS.earthCount[earthSize(o.size)] : R.CS.count[o.size] || R.CS.count.standard;
+    var csSpots = placeCityStates(nStates, earth ? earthSize(o.size) : null, starts, g);
+    var avoid = starts.concat(csSpots);
+    S.nws = []; S.nwFirst = {}; S.rels = []; S.panTaken = {};
+    S.age = null; ageInit(); S.civs.forEach(function (cv) { if (isNation(cv)) cv.maxEra = eraOf(cv); });
+    if (adv.nw !== 'none') placeNaturalWonders(earth ? earthSize(o.size) : null, o.size, avoid, adv.nw);
+    placeAncientDigs(Math.random);
+    avoid = avoid.concat(S.nws);
+    while (nv > 0 && tries++ < 3000) {
+      var rt0 = randomTile(), vx = rt0[0], vy = rt0[1], vt = tile(vx, vy);
+      if (T[vt.t].water || vt.pole || vt.t === 'mountains' || vt.hut || vt.nw || vt.own >= 0) continue;
+      if (avoid.some(function (st) { return dist(st.x, st.y, vx, vy) < 4; })) continue;
+      var close = false;
+      for (var d8 = 0; d8 < 8; d8++) { var hx = vx + DIR8[d8][0], hy = vy + DIR8[d8][1]; if (inb(hx, hy) && tile(hx, hy).hut) close = true; }
+      if (close) continue;
+      vt.hut = 1; nv--;
+    }
+    // the first barbarian camps, well away from everyone's starting land
+    var nc = Math.round(campCap() * 0.6);
+    for (tries = 0; nc > 0 && tries < 4000; tries++) {
+      var rt1 = randomTile(), cx = rt1[0], cy = rt1[1];
+      if (!campSpotOK(cx, cy, 5) || g.sizes[tile(cx, cy).c] < 12) continue;
+      if (starts.some(function (st) { return dist(st.x, st.y, cx, cy) < 8; }) || csSpots.some(function (st) { return dist(st.x, st.y, cx, cy) < 5; })) continue;
+      addCamp(cx, cy); nc--;
+    }
+    updateContacts();
+    monoTick();
+    return S;
+  }
+
+  var TCODE = { ocean: 'o', grass: 'g', plains: 'p', desert: 'd', tundra: 't', forest: 'f', hills: 'h', mountains: 'm', jungle: 'j', swamp: 's', glacier: 'i' }, TDEC = {};
+  for (var tk in TCODE) TDEC[TCODE[tk]] = tk;
+  function save() {
+    var tiles = S.tiles, copy;
+    S.tiles = null; copy = JSON.parse(JSON.stringify(S)); S.tiles = tiles;
+    var tp = { t: '', v: '', c: [], o: [], x: {} };
+    tiles.forEach(function (t, i) {
+      tp.t += TCODE[t.t]; tp.v += t.v; tp.c.push(t.c); tp.o.push(t.own);
+      var extra = null;
+      for (var k in t) if (k !== 't' && k !== 'v' && k !== 'c' && k !== 'own' && k !== 'deep' && t[k] != null && t[k] !== 0) (extra = extra || {})[k] = t[k];
+      if (extra) tp.x[i] = extra;
+    });
+    copy.tp = tp;
+    copy.civs.forEach(function (cv) { if (cv.explored) cv.explored = cv.explored.join(''); });
+    return JSON.stringify(copy);
+  }
+  function load(str) {
+    var s = JSON.parse(str);
+    setTopo(s.w, s.h, s.topo === 'band');
+    if (s.tp) {
+      var tp = s.tp; s.tiles = [];
+      for (var ti = 0; ti < tp.t.length; ti++) { var tl = { t: TDEC[tp.t[ti]], v: +tp.v[ti], c: tp.c[ti], own: tp.o[ti], sp: null }; var ex = tp.x[ti]; if (ex) for (var ek in ex) tl[ek] = ex[ek]; s.tiles.push(tl); }
+      delete s.tp;
+    }
+    if (s.tiles && !s.tiles.some(function (t) { return t.deep; })) markDeep(s.tiles, s.w, s.h);
+    s.civs.forEach(function (cv) {
+      if (typeof cv.explored === 'string') cv.explored = cv.explored.split('').map(Number);
+      cv.att = cv.att || {}; cv.ally = cv.ally || {}; cv.gov = cv.gov || 'despotism';
+    });
+    S = s;
+    if (S.barb == null) { S.barb = S.civs.length; S.civs.push(barbCiv(S.barb)); }
+    S.nws = S.nws || []; S.nwFirst = S.nwFirst || {}; S.rels = S.rels || []; S.panTaken = S.panTaken || {};
+    S.civs.forEach(function (cv) { if (isNation(cv)) { if (!cv.pers) rollPersonality(cv); if (cv.maxEra == null) cv.maxEra = eraOf(cv); } });
+    S.cities.forEach(function (c) { if (c.loy == null) c.loy = 100; });
+    ageInit();
+    S.camps = (S.camps || []).filter(function (i) { return S.tiles[i] && S.tiles[i].camp; });
+    if (!S.landN) S.landN = S.tiles.filter(function (t) { return !T[t.t].water; }).length;
+    S.civs.forEach(function (cv) { if (cv.cs) { cv.inf = cv.inf || {}; cv.tier = cv.tier || {}; if (cv.csAlly == null) cv.csAlly = -1; } });
+    canonAll();
+    if (S.opts && S.opts.borders === undefined) S.opts.borders = false;
+    if (!S.opts) S.opts = { borders: false };
+    S.ob = S.ob || {};
+    reindex(); return S;
+  }
+

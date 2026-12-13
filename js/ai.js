@@ -1,5 +1,7 @@
 /* Chronicle of Nations — ai.js
-   Computer opponents: expansion, production, research, war and peace. Uses Engine only. */
+   Computer opponents: expansion, production, research, war and peace. Uses Engine only.
+   Built from the parts in src/ai/ by tools/build.js: edit those, then run  node tools/build.js
+*/
 var AI = (function () {
   'use strict';
   var R = RULES, U = R.UNITS, B = R.BUILDINGS;
