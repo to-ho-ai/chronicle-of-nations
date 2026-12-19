@@ -156,3 +156,89 @@
     };
     if ($('modOff')) $('modOff').onclick = function () { try { localStorage.removeItem('con.mod'); } catch (e) { } $('modNote').innerHTML = 'Removed. <button class="btn" id="modReload">Reload now</button>'; $('modReload').onclick = function () { location.reload(); }; };
   }
+
+  /* ---------- first visits: a short note the first time each screen opens ---------- */
+  var EXPLAIN = {
+    city: 'This is one of your cities. Food grows it, shields build what is in the queue, and trade becomes science, gold and luxuries. Citizens work the tiles around it: click a tile on the map picture to move a worker there. Shift-click items to line them up in the queue, and use , and . to move between cities.',
+    Research: 'Choose what your scholars study next. The turns shown depend on your science, which comes from trade (set the science rate in the top bar). The Tech tree shows every discovery and what it leads to.',
+    'Tech tree': 'Every technology and what it unlocks. Click one to research towards it: the steps on the way are chosen for you.',
+    Nations: 'Every nation you have met: how they feel about you and why, your treaties, and their strength. Talk to a leader to trade, make alliances or ask for peace.',
+    Talks: 'Offer and ask for technology, resources and gold. "What would they accept?" finds a deal they will take. Leaders remember how you treat them: the history at the bottom shows what happened between you.',
+    'Government and policies': 'Your government sets how far you can push science, how happy your people are at war and how much each city can grow. Policy cards in the slots give extra bonuses; you can rearrange them every few turns.',
+    Religion: 'Faith comes from temples and holy places. With enough you can adopt a pantheon, and a Great Prophet can found a religion that spreads from city to city and brings you faith and culture.',
+    Reports: 'How you compare with the world. The Victory tab shows how close every nation is to winning and what you still need.',
+    Cities: 'All your cities at a glance. Click one to open it, or tick several and set what they build together.',
+    'The World Congress': 'The nations vote on resolutions that change the rules for everyone. Your votes come from your people and the city-states that are your allies.'
+  };
+  function explainHtml(key) {
+    var seen = {}; try { seen = JSON.parse(localStorage.getItem('con.explained') || '{}'); } catch (e) { }
+    if (!EXPLAIN[key] || seen[key] || prefGet('hints', 'on') !== 'on') return '';
+    return '<div class="explain" style="display:flex;gap:12px;align-items:flex-start;background:rgba(120,140,220,.12);border:1px solid rgba(160,170,255,.35);border-radius:10px;padding:9px 12px;margin:0 0 12px;font-size:14.5px"><span style="color:#c8b6ff;font-weight:800">i</span><span style="flex:1">' + esc(EXPLAIN[key]) + '</span><button class="btn" data-explain-ok="' + esc(key) + '" style="min-height:28px;padding:0 10px">Got it</button></div>';
+  }
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('[data-explain-ok]'); if (!b) return;
+    var seen = {}; try { seen = JSON.parse(localStorage.getItem('con.explained') || '{}'); } catch (er) { }
+    seen[b.dataset.explainOk] = 1; try { localStorage.setItem('con.explained', JSON.stringify(seen)); } catch (er) { }
+    var box = b.closest('.explain'); if (box) box.remove();
+  });
+
+  /* ---------- history graphs and the end-of-game statistics ---------- */
+  var METRICS = [['s', 'Score'], ['p', 'Population'], ['r', 'Technologies'], ['m', 'Military'], ['c', 'Culture'], ['n', 'Cities'], ['g', 'Gold']];
+  var histMetric = 's';
+  function metricBar(id) {
+    return '<div class="seg" id="' + id + '" style="margin:0 0 8px">' + METRICS.map(function (m) { return '<button data-hm="' + m[0] + '"' + (m[0] === histMetric ? ' class="on"' : '') + '>' + m[1] + '</button>'; }).join('') + '</div>';
+  }
+  function bindMetricBar(id, redraw) {
+    $(id).querySelectorAll('[data-hm]').forEach(function (b) { b.onclick = function () { histMetric = b.dataset.hm; $(id).querySelectorAll('[data-hm]').forEach(function (q) { q.classList.toggle('on', q === b); }); redraw(); }; });
+  }
+  /* draws one measure for every nation (those met, or all once the game is over) */
+  function drawHistory(cv0, legend, key) {
+    var S = E.S, c = myCiv(), x = cv0.getContext('2d'), hist = (S.hist || []).filter(function (h) { return h[key]; }), W = cv0.width, H = cv0.height, pad = [86, 30, 30, 50];
+    x.clearRect(0, 0, W, H); x.font = '22px Alegreya Sans, sans-serif'; x.fillStyle = '#9aa59c';
+    if (hist.length < 2) { x.fillText(key === 's' || key === 'p' ? 'Come back in a few turns: the graph fills in as history unfolds.' : 'This measure is recorded from this version on: come back in a few turns.', 60, H / 2); legend.innerHTML = ''; return; }
+    var show = S.civs.filter(function (k) { return E.isNation(k) && (k.id === me || c.met[k.id] || S.over); });
+    var maxV = 1; hist.forEach(function (hh) { show.forEach(function (k) { maxV = Math.max(maxV, hh[key][k.id] || 0); }); });
+    var t0 = hist[0].t, t1 = hist[hist.length - 1].t;
+    function px(t) { return pad[0] + (t - t0) / Math.max(1, t1 - t0) * (W - pad[0] - pad[1]); }
+    function py(v) { return H - pad[3] - v / maxV * (H - pad[2] - pad[3]); }
+    x.strokeStyle = 'rgba(255,255,255,.08)'; x.lineWidth = 1;
+    for (var g = 0; g <= 4; g++) { var gy = py(maxV * g / 4); x.beginPath(); x.moveTo(pad[0], gy); x.lineTo(W - pad[1], gy); x.stroke(); x.fillText(Math.round(maxV * g / 4).toLocaleString(), 8, gy + 7); }
+    [t0, Math.round((t0 + t1) / 2), t1].forEach(function (tt) { x.fillText(E.yearOf(tt), px(tt) - 40, H - 12); });
+    show.forEach(function (k) {
+      x.strokeStyle = k.color; x.lineWidth = k.id === me ? 5 : 2.5; x.globalAlpha = k.id === me ? 1 : 0.85; x.beginPath();
+      hist.forEach(function (hh, i) { var v = hh[key][k.id] || 0; if (i) x.lineTo(px(hh.t), py(v)); else x.moveTo(px(hh.t), py(v)); });
+      x.stroke(); x.globalAlpha = 1;
+    });
+    var last = hist[hist.length - 1];
+    legend.innerHTML = show.slice().sort(function (a, b) { return (last[key][b.id] || 0) - (last[key][a.id] || 0); }).map(function (k) { return '<span style="margin-right:14px;white-space:nowrap"><span class="sw" style="background:' + k.color + '"></span>' + esc(k.name) + (k.id === me ? ' (you)' : '') + ' <b class="num">' + (last[key][k.id] || 0).toLocaleString() + '</b></span>'; }).join('');
+  }
+  /* the turning points of your game, read from the recorded history */
+  function momentsHtml() {
+    var S = E.S, hist = (S.hist || []).filter(function (h) { return h.r; }), n = hist.length;
+    if (n < 6) return '<p style="color:var(--mute)">Not enough history was recorded in this game to pick out its turning points.</p>';
+    function rank(h, key) { var v = h[key][me] || 0; return 1 + S.civs.filter(function (k) { return E.isNation(k) && k.id !== me && (h[key][k.id] || 0) > v; }).length; }
+    var span = Math.max(3, Math.round(n / 12)), bestUp = null, worstDown = null;
+    for (var i = span; i < n; i++) {
+      var a = hist[i - span], b = hist[i], ds = (b.s[me] || 0) - (a.s[me] || 0), dn = (b.n[me] || 0) - (a.n[me] || 0), dm = (b.m[me] || 0) - (a.m[me] || 0);
+      if (!bestUp || ds > bestUp.d) bestUp = { d: ds, a: a, b: b };
+      var loss = -dn * 30 - Math.min(0, dm) / 4;
+      if (!worstDown || loss > worstDown.d) worstDown = { d: loss, a: a, b: b, dn: dn, dm: dm };
+    }
+    var topTurns = hist.filter(function (h) { return rank(h, 's') === 1; }).length * 2;
+    var peakR = Math.min.apply(null, hist.map(function (h) { return rank(h, 's'); }));
+    var firstTech = hist.filter(function (h) { return rank(h, 'r') === 1; })[0];
+    var bigM = hist.reduce(function (m, h) { return Math.max(m, h.m[me] || 0); }, 0), bigMh = hist.filter(function (h) { return (h.m[me] || 0) === bigM; })[0];
+    var li = [];
+    li.push('<b>Best stretch:</b> from ' + E.yearOf(bestUp.a.t) + ' to ' + E.yearOf(bestUp.b.t) + ' your score rose by ' + bestUp.d + ' (rank ' + rank(bestUp.a, 's') + ' \u2192 ' + rank(bestUp.b, 's') + ').');
+    if (worstDown && worstDown.d > 0) li.push('<b>Hardest stretch:</b> from ' + E.yearOf(worstDown.a.t) + ' to ' + E.yearOf(worstDown.b.t) + (worstDown.dn < 0 ? ' you lost ' + (-worstDown.dn) + ' cit' + (worstDown.dn === -1 ? 'y' : 'ies') : '') + (worstDown.dn < 0 && worstDown.dm < 0 ? ' and ' : worstDown.dm < 0 ? ' ' : '') + (worstDown.dm < 0 ? 'your military fell by ' + Math.round(-worstDown.dm / Math.max(1, worstDown.a.m[me]) * 100) + '%' : '') + '.');
+    else li.push('<b>Hardest stretch:</b> there was none to speak of: you never lost a city or a large part of your army.');
+    li.push(topTurns ? '<b>World leader</b> on score for about ' + topTurns + ' turns.' : '<b>Highest score rank:</b> ' + peakR + ' of ' + S.civs.filter(function (k) { return E.isNation(k); }).length + '.');
+    if (firstTech) li.push('<b>First led the world in science</b> in ' + E.yearOf(firstTech.t) + '.');
+    if (bigMh && bigM) li.push('<b>Army at its strongest</b> in ' + E.yearOf(bigMh.t) + ' (strength ' + bigM.toLocaleString() + ').');
+    return '<ul style="font-size:15px;line-height:1.7;margin:4px 0 10px">' + li.map(function (q) { return '<li>' + q + '</li>'; }).join('') + '</ul>';
+  }
+  function statsHtml() {
+    return '<div class="lbl">Turning points</div>' + momentsHtml() + '<div class="lbl">How the nations grew</div>' + metricBar('goMetric') +
+      '<canvas id="goGraph" width="1640" height="700" style="width:100%;max-width:820px;height:auto;aspect-ratio:1640/700;background:#151b19;border-radius:10px"></canvas><div id="goLegend" style="font-size:13.5px;margin-top:8px"></div>';
+  }
+  function bindStats() { var redraw = function () { drawHistory($('goGraph'), $('goLegend'), histMetric); }; bindMetricBar('goMetric', redraw); redraw(); }

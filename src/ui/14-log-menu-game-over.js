@@ -154,8 +154,9 @@
       return '<tr><td><span class="sw" style="background:' + k.color + '"></span>' + esc(k.name) + (k.id === me ? ' (you)' : '') + (k.alive ? '' : ' — destroyed') + '</td><td class="r num">' + E.score(k.id) + '</td></tr>';
     }).join('');
     var fin = Legacy.finish(), fresh = fin.fresh;
-    var tabs = [['sum', 'Result'], ['story', 'Your story'], ['ach', 'Achievements' + (fresh.length ? ' (+' + fresh.length + ')' : '')], ['hof', 'Hall of Fame']];
+    var tabs = [['sum', 'Result'], ['stats', 'Statistics'], ['story', 'Your story'], ['ach', 'Achievements' + (fresh.length ? ' (+' + fresh.length + ')' : '')], ['hof', 'Hall of Fame']];
     function body(t) {
+      if (t === 'stats') return statsHtml();
       if (t === 'story') return '<p style="margin:0 0 8px;color:var(--mute)">The ' + esc(c.name) + ' from their first city to the end.</p>' + Legacy.storyHtml(E);
       if (t === 'ach') return (fresh.length ? '<p style="margin:0 0 8px"><b style="color:var(--gold)">New this game:</b> ' + fresh.map(function (a) { return esc(a.name); }).join(', ') + '</p>' : '') + Legacy.achHtml(fresh);
       if (t === 'hof') return Legacy.hofHtml(true);
@@ -165,6 +166,7 @@
       $('mbody').innerHTML = '<div class="tabs">' + tabs.map(function (q) { return '<button class="tab' + (q[0] === t ? ' on' : '') + '" data-gt="' + q[0] + '">' + q[1] + '</button>'; }).join('') + '</div>' + body(t) +
         '<div class="go"><button class="btn primary" id="goNew">New game</button><button class="btn" id="goReplay">Watch the world\u2019s history</button><button class="btn" data-close>Look at the map</button></div>';
       $('mbody').querySelectorAll('[data-gt]').forEach(function (b) { b.onclick = function () { render(b.dataset.gt); }; });
+      if (t === 'stats') bindStats();
       $('goReplay').onclick = function () { openReports('replay'); };
       $('goNew').onclick = function () { closeModal(); backToStart(); };
     }

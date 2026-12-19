@@ -52,6 +52,7 @@
     var rally = Engine.cityById(w.rally);
     if (!rally || rally.civ !== cv.id) { var p0 = pickTargetCity(cv, w.t); if (!p0) { endPlan(cv); return; } w.rally = p0.rally.id; rally = p0.rally; }
     var tc = Engine.cityById(w.city);
+    if (tc && tc.civ === cv.id) cv.goalMet = { civ: w.t, turn: s.turn };          // we took the city we came for
     if (!tc || tc.civ !== w.t) {
       // took it (or someone else did): aim at the next one while the army is still strong
       var p = pickTargetCity(cv, w.t);
@@ -76,6 +77,8 @@
       if (!w.warned && o.human && armySize(army) >= Math.ceil(w.want * 0.5) && Engine.citiesOf(o.id).some(function (c) { return Engine.dist(c.x, c.y, rally.x, rally.y) <= 10; })) {
         w.warned = 1;
         Engine.emit({ type: 'muster', civ: o.id, other: cv.id, quiet: false, x: rally.x, y: rally.y, text: 'Scouts report the ' + cv.name + ' gathering an army at ' + rally.name + ', near our border.' });
+        // sometimes the leader says it outright, and could be bought off
+        if (Math.random() < 0.45) { s.pending = s.pending || []; s.pending.push({ from: cv.id, kind: 'warning', amount: Math.max(40, Math.round(cv.gold * 0.3 + 30)) }); }
       }
       if (ready) {
         if (!Engine.atWar(cv.id, w.t)) { if (!mayDeclare(cv, w.t)) { endPlan(cv); return; } Engine.declareWar(cv.id, w.t); }

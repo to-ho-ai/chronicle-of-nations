@@ -64,7 +64,7 @@
           techGivesHtml(sel, me) +
           (!c.techs[sel] ? '<div class="go" style="margin:6px 0 0"><button class="btn primary" id="tgGo">' + (c.goal === sel ? 'This is your goal' : 'Make this my research goal') + '</button>' + (c.goal ? '<button class="btn" id="tgClear">Clear goal</button>' : '') + '</div>' : '');
       } else info = '<span style="color:var(--mute)">Pick a technology to see the road to it. Setting a goal makes your scholars research toward it, one step after another.</span>';
-      $('mbody').innerHTML = '<div class="tinfo">' + info + '</div>' +
+      $('mbody').innerHTML = explainHtml('Tech tree') + '<div class="tinfo">' + info + '</div>' +
         '<div class="go" style="margin:6px 0"><button class="btn" id="tzOut">−</button><button class="btn" id="tzIn">+</button><span style="align-self:center;font-size:13px;color:var(--mute)">Green: known · blue: available now · gold: in progress · gold outline: the road to your pick. The coloured edge shows the era.</span></div>' +
         '<div id="tview" class="tview"><div id="tcan" style="position:relative;width:' + W + 'px;height:' + H + 'px;zoom:' + treeZoom + '">' + svg + nodes + '</div></div>';
       var tv = $('tview'); tv.style.height = Math.min(H * treeZoom + 20, window.innerHeight - 260) + 'px';
@@ -108,7 +108,7 @@
         }).join('') + '</div>';
       });
       h += '<div style="font-size:12.5px;color:var(--mute)">Green: known · blue: available · gold: in progress. Space Flight lets you join the space race once anyone builds the Apollo Program; the first spaceship to reach Alpha Centauri wins.</div>';
-      $('mbody').innerHTML = h;
+      $('mbody').innerHTML = explainHtml('Research') + h;
       $('mbody').querySelectorAll('[data-tech]').forEach(function (b) { b.onclick = function () { E.setResearch(c, b.dataset.tech); if (c.goal && E.techPath(c, c.goal).indexOf(b.dataset.tech) < 0) c.goal = null; renderTop(); if (prompt) closeModal(); else render(); }; });
       $('rTree').onclick = function () { openTechTree(); };
       if ($('rGoalX')) $('rGoalX').onclick = function () { c.goal = null; render(); };

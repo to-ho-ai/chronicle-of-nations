@@ -45,11 +45,13 @@
           }).join('') + '</div>' : '');
       } else {
         var sb = E.surrenderBlock(me, o.id);
-        h += '<div class="go"><button class="btn primary" id="tPeace">Propose peace</button><button class="btn" id="tSurr"' + (sb ? ' disabled title="' + esc(sb) + '"' : ' title="They become your vassal: tribute every turn, and they fight your wars"') + '>Demand surrender</button></div>' +
+        var myTerms = E.peaceTerms(me, o.id);
+        h += '<p style="font-size:13.5px;color:var(--mute);margin:6px 0 0">War weariness: yours ' + Math.round(E.weary(me, o.id)) + ', theirs ' + Math.round(E.weary(o.id, me)) + '. ' + (myTerms ? 'You are winning: you can demand ' + esc(E.termText(myTerms).replace(/^giving up /, '')) + '.' : E.peaceTerms(o.id, me) ? 'They are winning and will want terms.' : 'Neither side is clearly winning.') + '</p>';
+        h += '<div class="go">' + (myTerms ? '<button class="btn primary" id="tTerms">Demand peace on your terms</button>' : '') + '<button class="btn' + (myTerms ? '' : ' primary') + '" id="tPeace">Propose peace</button><button class="btn" id="tSurr"' + (sb ? ' disabled title="' + esc(sb) + '"' : ' title="They become your vassal: tribute every turn, and they fight your wars"') + '>Demand surrender</button></div>' +
           (sb ? '<p style="font-size:13px;color:var(--mute);margin:6px 0 0">Surrender: ' + esc(sb) + '</p>' : '');
       }
       h += '<details style="margin-top:12px"' + (histOpen ? ' open' : '') + ' id="tHistD"><summary style="cursor:pointer;font-weight:700">History between you</summary>' + historyHtml(o) + '</details>';
-      $('mtitle').textContent = 'Talks with the ' + o.name; $('mbody').innerHTML = h;
+      $('mtitle').textContent = 'Talks with the ' + o.name; $('mbody').innerHTML = explainHtml('Talks') + h;
       if ($('tHistD')) $('tHistD').ontoggle = function () { histOpen = this.open; };
       var pc = $('tPortrait'); if (pc) { pc.width = 288; pc.height = 288; Render.liveLeader(pc, o.name, o.color, E.eraOf(o), E.atWar(me, o.id) ? 'war' : leaderMood(o), { talk: firstDraw ? 2000 : msg ? 1300 : 0 }); firstDraw = false; }
       function val(id) { var e = $(id); return e ? e.value : ''; }
@@ -118,7 +120,15 @@
       };
       if ($('tRelease')) $('tRelease').onclick = function () { E.freeVassal(o.id, 'released'); flushEvents(); msg = 'The ' + esc(o.name) + ' are free.'; render(); };
       if ($('tIndep')) $('tIndep').onclick = function () { E.freeVassal(me, 'revolt'); flushEvents(); msg = E.atWar(me, o.id) ? 'You are free, but the ' + esc(o.name) + ' march to bring you back!' : 'You are free of the ' + esc(o.name) + '.'; render(); renderTop(); };
+      if ($('tTerms')) $('tTerms').onclick = function () {
+        var t = E.peaceTerms(me, o.id); if (!t) { msg = 'You are not winning clearly enough to set terms.'; render(); return; }
+        if (AI.considerTerms(o, me, t)) { E.acceptTerms(me, o.id, t); flushEvents(); msg = esc(o.leader) + ' accepts your terms: ' + esc(E.termText(t)) + '. The war is over.'; }
+        else { msg = esc(o.leader) + ' refuses: \u201cWe are not beaten yet.\u201d'; E.adjAtt(o.id, me, -2); }
+        renderTop(); render();
+      };
       if ($('tPeace')) $('tPeace').onclick = function () {
+        var their = E.peaceTerms(o.id, me);
+        if (their) { msg = esc(o.leader) + ' will make peace only on terms: you give ' + esc(E.termText(their).replace(/^giving up /, '')) + '. <button class="btn" id="tTakeTerms">Accept their terms</button>'; render(); $('tTakeTerms').onclick = function () { E.acceptTerms(o.id, me, their); flushEvents(); msg = 'Peace is made, on their terms.'; renderTop(); render(); }; return; }
         if (AI.considerPeace(o, me)) { E.makePeace(me, o.id); flushEvents(); msg = 'Peace is agreed.'; }
         else msg = esc(o.leader) + ' refuses. The ' + esc(o.name) + ' will fight on.';
         render();
@@ -164,7 +174,7 @@
   }
   /* proposals that rivals bring to you */
   function proposal(o, p) {
-    var h, act0;
+    var h, act0, mood0 = null;
     if (p.kind === 'congress') return congressModal();
     if (p.kind === 'emergency') return emergencyModal(p.em);
     if (p.kind === 'heir') { return heirModal(p); }
@@ -174,6 +184,57 @@
           '<p style="font-size:14.5px;color:var(--mute)">As their vassal the war ends, you pay them ' + (R.VASSAL.base + R.VASSAL.perCity * E.citiesOf(me).length) + ' gold a turn (at most a quarter of your treasury), and you join their wars. You can declare independence later, from the Nations screen.</p>' +
           '<div class="go"><button class="btn" id="pYes">Surrender</button><button class="btn primary" id="pNo">Fight on</button></div>';
       act0 = function (yes) { if (yes) E.makeVassal(me, o.id); else E.adjAtt(o.id, me, -5); };
+    } else if (p.kind === 'peaceterms' || p.kind === 'peaceoffer') {
+      // peace with terms: they are winning and set terms (peaceterms), or losing and offer them (peaceoffer)
+      if (!E.atWar(me, o.id)) return runModalQueue();
+      var t = p.terms, theyWin = p.kind === 'peaceterms', cc = t.cede ? E.cityById(t.cede) : null;
+      if (t.cede && (!cc || cc.civ !== (theyWin ? me : o.id))) return runModalQueue();
+      h = '<p class="greet" style="font-size:17px;margin-top:0">' + (theyWin ? '\u201cYou have lost this war. Accept our terms, and we will leave you in peace.\u201d' : '\u201cWe have bled enough. Let there be peace, and we will pay for it.\u201d') + '</p>' +
+        '<p style="font-size:16px">' + (theyWin ? 'You would give them ' : 'They would give you ') + esc(E.termText(t).replace(/^giving up /, '')) + '.</p>' +
+        '<p style="font-size:13.5px;color:var(--mute)">Your war weariness: ' + Math.round(E.weary(me, o.id)) + '; theirs: ' + Math.round(E.weary(o.id, me)) + '.</p>' +
+        '<div class="go"><button class="btn primary" id="pYes">' + (theyWin ? 'Accept their terms' : 'Accept') + '</button><button class="btn" id="pNo">' + (theyWin ? 'Fight on' : 'Refuse') + '</button></div>';
+      act0 = function (yes) { if (yes) { if (theyWin) E.acceptTerms(o.id, me, t); else E.acceptTerms(me, o.id, t); } else E.adjAtt(o.id, me, -3); };
+    } else if (p.kind === 'settlecomplaint') {
+      var sc0 = E.cityById(p.city); if (!sc0 || sc0.civ !== me || E.atWar(me, o.id)) return runModalQueue();
+      h = '<p class="greet" style="font-size:17px;margin-top:0">\u201cYou have built ' + esc(sc0.name) + ' in the shadow of our cities. This land was ours to settle.\u201d</p>' +
+        '<p style="font-size:14.5px;color:var(--mute)">If you promise to keep your distance, founding another city within 6 tiles of theirs in the next 40 turns will anger them far more.</p>' +
+        '<div class="go"><button class="btn primary" id="pYes">We will keep our distance</button><button class="btn" id="pNo">We settle where we please</button></div>';
+      act0 = function (yes) { if (yes) { o.promise = o.promise || {}; o.promise.settle = { until: E.S.turn + 40 }; E.adjAtt(o.id, me, 6); E.histAdd(me, o.id, 'You promised the ' + o.name + ' to keep your new cities away from theirs.', 'deal'); } else { E.adjAtt(o.id, me, -10); E.grieve(o.id, me, 6, 'settled close to us and would not back down'); } };
+      mood0 = 'angry';
+    } else if (p.kind === 'troopscomplaint') {
+      if (E.atWar(me, o.id)) return runModalQueue();
+      h = '<p class="greet" style="font-size:17px;margin-top:0">\u201c' + p.n + ' of your regiments stand at our border. Is this how a neighbour behaves?\u201d</p>' +
+        '<p style="font-size:14.5px;color:var(--mute)">If you promise to pull back, keep fewer than 3 military units within 3 tiles of their cities in 5 turns\u2019 time.</p>' +
+        '<div class="go"><button class="btn primary" id="pYes">We will pull back</button><button class="btn" id="pNo">Our troops go where we send them</button></div>';
+      act0 = function (yes) { if (yes) { o.promise = o.promise || {}; o.promise.troops = { until: E.S.turn + 5 }; E.adjAtt(o.id, me, 5); } else { E.adjAtt(o.id, me, -12); E.grieve(o.id, me, 8, 'massed troops on our border'); } };
+      mood0 = 'angry';
+    } else if (p.kind === 'gift') {
+      if (E.atWar(me, o.id) || o.gold < p.amount) return runModalQueue();
+      h = '<p class="greet" style="font-size:17px;margin-top:0">\u201cFriends should not only meet in hard times. Accept this, with our good wishes.\u201d</p><p style="font-size:16px">' + p.amount + ' gold.</p>' +
+        '<div class="go"><button class="btn primary" id="pYes">Accept with thanks</button><button class="btn" id="pNo">Politely decline</button></div>';
+      act0 = function (yes) { if (yes) { E.giveGold(o.id, me, p.amount); E.adjAtt(o.id, me, 4); } };
+      mood0 = 'happy';
+    } else if (p.kind === 'joinwar') {
+      var vs = E.civ(p.vs); if (!vs || !vs.alive || !E.atWar(o.id, p.vs) || E.atWar(me, p.vs) || E.atWar(me, o.id)) return runModalQueue();
+      h = '<p class="greet" style="font-size:17px;margin-top:0">\u201cThe ' + esc(vs.name) + ' threaten us both. Stand with us, and we will pay for your trouble.\u201d</p><p style="font-size:16px">They offer ' + Math.min(p.amount, o.gold) + ' gold if you declare war on the ' + esc(vs.name) + '.</p>' +
+        '<div class="go"><button class="btn" id="pYes">Declare war on the ' + esc(vs.name) + '</button><button class="btn primary" id="pNo">Stay out of it</button></div>';
+      act0 = function (yes) { if (yes) setTimeout(function () { confirmWar(p.vs, function () { E.giveGold(o.id, me, Math.min(p.amount, o.gold)); E.adjAtt(o.id, me, 15); renderTop(); }); }, 80); else E.adjAtt(o.id, me, -3); };
+    } else if (p.kind === 'helpplea') {
+      var vs2 = E.civ(p.vs); if (!vs2 || !E.atWar(o.id, p.vs) || E.atWar(me, o.id)) return runModalQueue();
+      h = '<p class="greet" style="font-size:17px;margin-top:0">\u201cThe ' + esc(vs2.name) + ' are overrunning us. We beg you: help us pay for our defence.\u201d</p><p style="font-size:16px">They ask for ' + p.amount + ' gold. You have ' + myCiv().gold + '.</p>' +
+        '<div class="go"><button class="btn primary" id="pYes"' + (myCiv().gold < p.amount ? ' disabled' : '') + '>Send ' + p.amount + ' gold</button><button class="btn" id="pNo">We cannot</button></div>';
+      act0 = function (yes) { if (yes) { E.giveGold(me, o.id, p.amount); E.adjAtt(o.id, me, 14); E.histAdd(me, o.id, 'You sent the ' + o.name + ' ' + p.amount + ' gold in their war with the ' + vs2.name + '.', 'deal'); } else E.adjAtt(o.id, me, -2); };
+      mood0 = 'sad';
+    } else if (p.kind === 'warning') {
+      if (E.atWar(me, o.id) || !o.wp) return runModalQueue();
+      h = '<p class="greet" style="font-size:17px;margin-top:0">\u201cWe know what you have done to us. Our patience is at an end, and our soldiers are ready. Perhaps a gift could still change our minds.\u201d</p>' +
+        '<p style="font-size:14.5px;color:var(--mute)">' + p.amount + ' gold might buy peace for now; it might not. You have ' + myCiv().gold + ' gold.</p>' +
+        '<div class="go"><button class="btn" id="pYes"' + (myCiv().gold < p.amount ? ' disabled' : '') + '>Send ' + p.amount + ' gold</button><button class="btn primary" id="pNo">We are not afraid</button></div>';
+      act0 = function (yes) {
+        if (yes) { E.giveGold(me, o.id, p.amount); E.adjAtt(o.id, me, 12); var off = Math.random() < 0.6 && AI.cancelPlan(o); setTimeout(function () { toast(off ? o.leader + ' accepts your gift, and their army stands down.' : o.leader + ' takes your gold, but their army stays where it is.', off ? 'good' : 'alert'); }, 100); }
+        else E.adjAtt(o.id, me, -4);
+      };
+      mood0 = 'war';
     } else if (p.kind === 'tribute') {
       if (E.atWar(me, o.id)) return runModalQueue();
       h = '<p style="font-size:17px;margin-top:0">' + esc(o.leader) + ' of the ' + esc(o.name) + ' demands ' + p.amount + ' gold in tribute, \u201cor we will take it ourselves.\u201d You have ' + myCiv().gold + ' gold.</p>' +
@@ -209,7 +270,9 @@
       [['vA', p.cands[0]], ['vB', p.cands[1]], ['vX', -1]].forEach(function (q) { $(q[0]).onclick = function () { closeModal(); E.finishVote(q[1]); flushEvents(); renderTop(); if (E.S.over) setTimeout(showGameOver, 300); }; });
       return;
     } else return runModalQueue();
-    showModal('An envoy from the ' + o.name, h);
+    // the leader appears, speaking their message
+    showModal('An envoy from the ' + o.name, '<div class="talkhead"><canvas id="envPortrait" width="288" height="288"></canvas><div><b style="font-size:16px">' + esc(o.leader) + '</b> <span style="color:var(--mute)">of the ' + esc(o.name) + '</span>' + h + '</div></div>');
+    Render.liveLeader($('envPortrait'), o.name, o.color, E.eraOf(o), mood0 || (E.atWar(me, o.id) ? 'war' : leaderMood(o)), { talk: 2200 });
     $('pYes').onclick = function () { act0(true); closeModal(); flushEvents(); renderTop(); };
     $('pNo').onclick = function () { act0(false); closeModal(); flushEvents(); };
   }

@@ -196,12 +196,12 @@
     if (blitz) u.bz = S.turn;
     var res = { combat: true, x: x, y: y, from: from, aType: u.type, dType: d.type, aCiv: u.civ, dCiv: d.civ, aId: u.id, dId: d.id };
     if (dh <= 0) {
-      removeUnit(d); u.hp = ah; res.win = true;
+      removeUnit(d); u.hp = ah; res.win = true; addWeary(d.civ, u.civ, WP.unit);
       if (isBarb(d.civ) && !isBarb(u.civ)) { civ(u.civ).gold += 10; res.ransom = 10; }
       var pl = fx(u.civ).plunder; if (pl && !isBarb(u.civ)) { civ(u.civ).gold += pl; res.ransom = (res.ransom || 0) + pl; }
       if (gainXp(u, R.XP.win + (pw < 0.5 ? R.XP.upset : 0), d.civ)) res.promoted = true;
     } else {
-      d.hp = dh; removeUnit(u); res.win = false;
+      d.hp = dh; removeUnit(u); res.win = false; addWeary(u.civ, d.civ, WP.unit);
       if (gainXp(d, R.XP.defend, u.civ)) res.dPromoted = true;
     }
     res.hpLeft = res.win ? ah : dh; res.aLoss = ah0 - Math.max(0, ah); res.dLoss = dh0 - Math.max(0, dh);

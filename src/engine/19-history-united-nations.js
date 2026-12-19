@@ -22,7 +22,12 @@
   function unRLE(r, len) { var out = '', num = ''; for (var i = 0; i < r.length; i++) { var c = r[i]; if (c >= '0' && c <= '9') num += c; else { out += c.repeat(num ? +num : 1); num = ''; } } return out; }
   function recordHistory() {
     S.hist = S.hist || []; S.snaps = S.snaps || [];
-    if (S.turn % 2 === 0) S.hist.push({ t: S.turn, s: S.civs.map(function (c) { return !isNation(c) || !c.alive ? 0 : score(c.id); }), p: S.civs.map(function (c) { return isNation(c) ? popOf(c.id) : 0; }) });
+    if (S.turn % 2 === 0) {
+      var live = function (f) { return S.civs.map(function (c) { return !isNation(c) || !c.alive ? 0 : f(c); }); };
+      S.hist.push({ t: S.turn, s: live(function (c) { return score(c.id); }), p: S.civs.map(function (c) { return isNation(c) ? popOf(c.id) : 0; }),
+        r: live(function (c) { return Object.keys(c.techs).length; }), m: live(function (c) { return Math.round(militaryPower(c.id)); }), c: live(function (c) { return Math.round(c.culture || 0); }),
+        n: live(function (c) { return citiesOf(c.id).length; }), g: live(function (c) { return Math.round(c.gold || 0); }) });
+    }
     if (S.turn % (S.w * S.h > 5000 ? 8 : 4) === 0 || S.turn === 2) S.snaps.push({ t: S.turn, m: snapOwners() });
   }
   /* ---------- the United Nations ---------- */

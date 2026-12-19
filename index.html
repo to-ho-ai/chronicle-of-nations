@@ -262,6 +262,10 @@ td.r,th.r{text-align:right}
   <div class="card">
     <h1>Chronicle of Nations</h1>
     <p class="sub">Lead a people from the Bronze Age to the Space Age. Found cities, advance through 84 technologies, and outlast your rivals.</p>
+    <div id="firstGame" hidden style="display:flex;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap;background:rgba(201,162,74,.12);border:1px solid rgba(201,162,74,.45);border-radius:12px;padding:10px 14px;margin:0 0 12px">
+      <div style="font-size:15px"><b>New to Chronicle of Nations?</b> <span style="color:var(--mute)">Start a first game set up to learn in: the Romans, on one small continent, against three easy-going rivals, with the tutorial on.</span></div>
+      <button class="btn primary" id="firstGo">Start a first game</button>
+    </div>
     <div class="lbl">Choose your nation</div>
     <div class="civs" id="civpick"></div>
     <div id="civinfo"></div>
@@ -275,7 +279,7 @@ td.r,th.r{text-align:right}
     <details id="advanced"><summary>Advanced settings</summary>
       <div class="advgrid">
         <div><div class="lbl">Starting era</div><div class="seg" id="aEra"></div></div>
-        <div><div class="lbl">Game length</div><div class="seg" id="aTurns"></div></div>
+        <div><div class="lbl" title="Longer games stretch research, production, growth and improvements to match, so each era lasts longer">Game pace</div><div class="seg" id="aTurns"></div></div>
         <div><div class="lbl">Barbarians</div><div class="seg" id="aBarbs"></div></div>
         <div><div class="lbl">Tribal villages</div><div class="seg" id="aHuts"></div></div>
         <div><div class="lbl">Natural wonders</div><div class="seg" id="aNW"></div></div>

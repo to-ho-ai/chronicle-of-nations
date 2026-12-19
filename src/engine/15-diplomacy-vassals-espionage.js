@@ -14,6 +14,7 @@
     emit({ type: 'alliance', civ: a, other: b, text: 'The ' + civ(a).name + ' ended their alliance with the ' + civ(b).name + '.' });
   }
   function declareWar(a, b, join) {
+    if (!join && civ(a) && isNation(civ(a)) && civ(b) && isNation(civ(b))) civ(a).lastDecl = S.turn;
     if (atWar(a, b)) return;
     if (civ(b).master === a) freeVassal(b, 'betrayed');          // a master who attacks its vassal ends the bond
     if (civ(a).master === b) freeVassal(a, 'revolt');            // a vassal who attacks its master breaks free

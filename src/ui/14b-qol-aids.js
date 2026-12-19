@@ -257,7 +257,7 @@
   ];
   function hintsSeen() { try { return JSON.parse(localStorage.getItem('con.hints') || '{}'); } catch (e) { return {}; } }
   function hintSeen(id) { var s = hintsSeen(); s[id] = 1; try { localStorage.setItem('con.hints', JSON.stringify(s)); } catch (e) { } }
-  function resetHints() { try { localStorage.removeItem('con.hints'); } catch (e) { } }
+  function resetHints() { try { localStorage.removeItem('con.hints'); localStorage.removeItem('con.explained'); } catch (e) { } }
   /* the first hint that has become relevant and has not been seen */
   function nextHint() {
     if (!started || !E.S || E.S.tutOn || prefGet('hints', 'on') !== 'on') return null;
