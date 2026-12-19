@@ -212,7 +212,9 @@
     emit({ type: 'info', civ: c.civ, text: 'A caravan added ' + add + ' shields to the ' + B[c.build].name + ' in ' + c.name + '.', x: c.x, y: c.y, city: c.id });
     return { ok: true };
   }
-  function growCost(size, cid) { var g = 12 + size * 7; return cid == null ? g : Math.round(g * dAI(civ(cid), 'grow')); }
+  /* game pace: Quick, Epic and Marathon games stretch costs and growth with their length (research already scales) */
+  function paceMul() { return maxTurns() / R.MAX_TURNS; }
+  function growCost(size, cid) { var g = (12 + size * 7) * paceMul(); return cid == null ? Math.round(g) : Math.round(g * dAI(civ(cid), 'grow')); }
   function sizeCap(c) { return Math.max(8, bMax(c, 'cap')); }
   function claim(c) {
     RAD.forEach(function (d) {
@@ -272,7 +274,7 @@
   }
   function captureCity(c, newCiv) {
     var old = c.civ, ov = civ(old), nv = civ(newCiv), out = null;
-    ov.lostC = (ov.lostC || 0) + 1; nv.tookC = (nv.tookC || 0) + 1;     // for the Hall of Fame
+    ov.lostC = (ov.lostC || 0) + 1; addWeary(old, newCiv, WP.city); nv.tookC = (nv.tookC || 0) + 1;     // for the Hall of Fame
     var wasCap = !!c.b.palace, wasHoly = !!(S.rels || []).some(function (r) { return r.holy === c.id && r.founder === old; });
     var pop = 0; citiesOf(old).forEach(function (k) { pop += k.size; });
     var loot = Math.floor(ov.gold * c.size / Math.max(1, pop));
@@ -325,7 +327,8 @@
     var it = U[id] || B[id], c = it.cost;
     if (city && U[id] && (U[id].kind === 'settler' || U[id].kind === 'worker')) c *= 1 - gvrF(city, 'civCost');
     if (B[id] && B[id].district) c += DR.eraCost * eraOf(civ(cid));
-    if (cid == null || !S.civs[cid]) return c;
+    c *= paceMul();
+    if (cid == null || !S.civs[cid]) return Math.round(c);
     var f = fx(cid);
     if (U[id]) {
       if (U[id].a > 0 && f.unitCost) c *= f.unitCost;

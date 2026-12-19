@@ -297,7 +297,7 @@
   }
 
   /* ---------- workers ---------- */
-  function jobTime(k, t) { var tm = R.IMPROVE[k].time; return tm[t] || tm._ || 0; }
+  function jobTime(k, t) { var tm = R.IMPROVE[k].time, b = tm[t] || tm._ || 0; return b ? Math.max(1, Math.round(b * Math.sqrt(paceMul()))) : 0; }
   function canImprove(u, k) {
     if (U[u.type].kind !== 'worker') return 'Only Workers can do that.';
     if (u.on && isWater(u.x, u.y)) return 'Workers must be on land.';
@@ -380,7 +380,7 @@
     citadelTick();
     S.turn++;
     var medics = S.units.filter(function (v) { return hasPromo(v, 'medic'); });
-    supplyTick();
+    supplyTick(); wearyTick();
     if (S.turn % 2 === 0) victoryWarnings();
     S.units.forEach(function (u) {
       if ((!u.moved || hasPromo(u, 'march')) && u.hp < 10 && !u.nosup) {

@@ -576,6 +576,8 @@ var RULES = {
      `every` turns it opens a branch in another city within `range` (yours first, then nations at peace with you).
      The owner earns `own` gold per branch at home and `abroad` gold (plus `tour` tourism) per branch abroad; a city
      with a branch gets +`host` trade. A city holds at most `perCity` branches; a nation can own `max` corporations. */
+  /* war: weariness gained per turn at war, per unit and per city lost; winning margin needed to set terms */
+  WARPEACE: { perTurn: 0.5, unit: 1, city: 6, fade: 0.9, winBy: 1.6, cedeBy: 2.2, cedeRange: 8, gptMax: 12, gptTurns: 20, cooldown: 30, declMul: 0.6 },
   TECH_COST: { base: 16, per: 10, sq: 1.75 },     // research cost of the next tech: base + per*n + sq*n*n (n = techs known), scaled by game length
   NUKE: { radius: 1, fallout: 2, grievance: 120, attitude: -60, co2: 300, cityLoss: 0.5 },
   CORP: { cost: 300, every: 5, range: 12, own: 1, abroad: 2, tour: 0, host: 1, perCity: 2, max: 3 },

@@ -1579,7 +1579,7 @@
   function openReports(tab) {
     var S = E.S, c = myCiv();
     var alive = S.civs.filter(function (k) { return k.alive && E.isNation(k); });
-    var TABS = [['victory', 'Victory'], ['demo', 'Demographics'], ['graph', 'Score history'], ['culture', 'Culture and tourism'], ['climate', 'Climate'], ['wonders', 'Wonders'], ['res', 'Resources'], ['cities', 'Top cities'], ['chron', 'Chronicle'], ['replay', 'World replay']];
+    var TABS = [['victory', 'Victory'], ['demo', 'Demographics'], ['graph', 'History'], ['culture', 'Culture and tourism'], ['climate', 'Climate'], ['wonders', 'Wonders'], ['res', 'Resources'], ['cities', 'Top cities'], ['chron', 'Chronicle'], ['replay', 'World replay']];
     function stat(k) {
       var cs = E.citiesOf(k.id), pop = 0, land = 0, prod = 0, gnp = 0, hap = 0, cits = 0;
       cs.forEach(function (ct) { var y = E.cityYield(ct), h = E.happiness(ct, y); pop += ct.size; prod += y.p; gnp += y.t; hap += h.happy + h.content; cits += ct.size; });
@@ -1603,7 +1603,7 @@
       } else if (t === 'victory') {
         h += victoryHtml();
       } else if (t === 'graph') {
-        h += '<canvas id="rGraph" width="1640" height="760" style="width:820px;height:380px;max-width:100%;background:#151b19;border-radius:10px"></canvas><div id="rLegend" style="font-size:13.5px;margin-top:8px"></div>';
+        h += metricBar('rMetric') + '<canvas id="rGraph" width="1640" height="760" style="width:820px;height:380px;max-width:100%;background:#151b19;border-radius:10px"></canvas><div id="rLegend" style="font-size:13.5px;margin-top:8px"></div>';
       } else if (t === 'culture') {
         var tp = E.tourismOf(me), others = alive.filter(function (k) { return k.id !== me; });
         h += '<p style="margin:0 0 10px;font-size:15px">Your tourism: <b class="num">' + tp + '</b> a turn. Your visitors in another nation must outnumber its domestic tourists (a quarter of its lifetime culture, and at least ' + R.TOURISM.floor + ' per turn played) for your culture to dominate it; dominate every other nation, once you have reached the ' + R.ERAS[R.TOURISM.winEra] + ' era, for a <b>culture victory</b>.</p>';
@@ -1679,10 +1679,10 @@
     }
     function render(t) {
       tab = t;
-      var h = '<div class="tabs">' + TABS.map(function (q) { return '<button class="tab' + (q[0] === t ? ' on' : '') + '" data-rtab="' + q[0] + '">' + q[1] + '</button>'; }).join('') + '</div>' + body(t);
+      var h = explainHtml('Reports') + '<div class="tabs">' + TABS.map(function (q) { return '<button class="tab' + (q[0] === t ? ' on' : '') + '" data-rtab="' + q[0] + '">' + q[1] + '</button>'; }).join('') + '</div>' + body(t);
       $('mbody').innerHTML = h;
       $('mbody').querySelectorAll('[data-rtab]').forEach(function (b) { b.onclick = function () { stopReplay(); render(b.dataset.rtab); }; });
-      if (t === 'graph') drawGraph();
+      if (t === 'graph') { var rd = function () { drawHistory($('rGraph'), $('rLegend'), histMetric); }; bindMetricBar('rMetric', rd); rd(); }
       if (t === 'replay') setupReplay();
       if (t === 'wonders') {
         document.querySelectorAll('[data-wpic]').forEach(function (cv0) { var w = cv0.dataset.wpic; WonderArt.draw(cv0, w, S.wonders[w] == null ? 'dark' : ''); });
@@ -1773,6 +1773,7 @@
       great: ['Great People', 'Culture and wonders earn Great People points. When enough are gathered a Great Person is born in your most cultured city: a Scientist, Artist, Merchant, Engineer or General, depending on what that city is good at. Each can use a special power once, or start a celebration.'],
       golden: ['Celebrations', 'For ' + R.GOLDEN_TURNS + ' turns every tile that already makes shields or trade makes one more of each, and culture grows 50% faster. Any Great Person can start one.'],
       nuclear: ['The nuclear age', 'Once any nation builds the Manhattan Project, every nation that knows Rocketry and has Uranium can build Nuclear Missiles. A missile stays in the city where it was built and can be launched once at any tile within ' + U.nuke.range + ' tiles: every unit on and around the target is destroyed, a city there loses half its people and its walls, fallout pollutes the land, and carbon pours into the air. The victims go to war with you and never forget it, and every other nation thinks far less of you. Missiles also deter: a nation that has them is much less likely to be attacked by one that does not, and counts for more when it makes demands. The World Congress can pass Nuclear Non-Proliferation, which forbids building or launching them. Later, Carbon Capture plants (Recycling) draw carbon back out of the air; with enough of them the climate can ease back a stage, though land already lost to the sea stays lost. A Broadcast Tower (Radio) adds culture and makes its city\u2019s tourism count half as much again.'],
+      warpeace: ['War weariness and peace terms', 'Every war tires the nations fighting it: weariness grows each turn at war and with every unit and city lost, and fades again in peace. A tired leader looks for peace. The side that is clearly winning (stronger, and less weary) can set terms: the loser gives up a city near the winner\u2019s border, or pays gold every turn for 20 turns. In Talks during a war you see both sides\u2019 weariness, and if you are winning you can demand peace on your terms; if they are winning, they will only make peace on theirs. Rivals start at most one new war every 30 turns, and they come with a goal: once they take the city they wanted, they are ready to talk.'],
       armies: ['Corps, armies and supply', 'With Feudalism, two land units of the same type standing on one tile can join into a corps, which fights at +30% strength; with Leadership a corps can take in a third to become an army at +55%. Each counts as one unit on the map, keeps the best experience of those that joined, and costs more to upgrade. Supply lines: troops in the land of a nation you are at war with, more than ' + E.SUPPLY + ' tiles from any of your cities, cannot heal and lose 1 health a turn (never below 2) unless a Great General or a unit with the medic promotion is within 2 tiles. Supply lines can be turned off before the game. Rival leaders now plan their wars too: they gather an army in a city near your border before they declare, and your scouts may warn you when they see it.'],
       victory: ['Victory', 'There are five ways to win: conquer every rival; land a spaceship on Alpha Centauri; dominate every other nation with your culture (tourism; see Reports \u2192 Culture and tourism); be elected World Leader by the United Nations (two thirds of the world’s people); or have the highest score when the age ends in 2000 AD (turn ' + R.MAX_TURNS + ').'],
       diplomacy: ['Diplomacy', 'In Nations you can talk to any leader you have met: exchange technologies, resources and gold, make or break alliances, demand tribute, declare war or ask for peace. Diplomats and Spies can open embassies, steal technology, sabotage and incite revolts.'],
@@ -2098,7 +2099,7 @@
   }
   /* ---------- modal plumbing ---------- */
   function showModal(title, html, onClose) {
-    $('mtitle').textContent = title; $('mbody').innerHTML = html; cityNav = null;
+    $('mtitle').textContent = title; $('mbody').innerHTML = explainHtml(title) + html; cityNav = null;
     $('modal').hidden = false; modalOpen = true; modalOnClose = onClose || null; hideTip();
     $('mbody').scrollTop = 0; $('modal').querySelector('.sheet').scrollTop = 0;
   }
@@ -2200,7 +2201,7 @@
       $('mtitle').innerHTML = esc(c.name) + (c.b.palace ? ' ★' : '') + ' <button class="btn" id="cRen" style="font:600 12.5px sans-serif;padding:2px 10px;min-height:26px;vertical-align:middle;margin-left:6px" title="Rename this city">Rename</button>';
       $('cRen').onclick = function () { renameThing('city', c, function () { openCity(c); }); };
       cityNav = cs.length > 1 ? function (d) { c = cs[(cs.indexOf(c) + d + cs.length) % cs.length]; render(); } : null;
-      $('mbody').innerHTML = (cs.length > 1 ? '<div style="display:flex;gap:6px;margin-bottom:12px"><button class="btn" id="cprev">← ' + esc(cs[(i - 1 + cs.length) % cs.length].name) + '</button><button class="btn" id="cnext">' + esc(cs[(i + 1) % cs.length].name) + ' →</button></div>' : '') + h;
+      $('mbody').innerHTML = explainHtml('city') + (cs.length > 1 ? '<div style="display:flex;gap:6px;margin-bottom:12px"><button class="btn" id="cprev">← ' + esc(cs[(i - 1 + cs.length) % cs.length].name) + '</button><button class="btn" id="cnext">' + esc(cs[(i + 1) % cs.length].name) + ' →</button></div>' : '') + h;
       drawCityView(c);
       var sky = $('cSky'); if (sky) sky.getContext('2d').drawImage(Render.skyline(c, 448, 100), 0, 0, 1792, 400);
       $('mbody').querySelectorAll('[data-build]').forEach(function (b) { b.onclick = function (ev) { if (ev.shiftKey) { c.queue.push(b.dataset.build); } else { E.setBuild(c, b.dataset.build); if (picking) { toast(c.name + ' will build ' + E.itemName(b.dataset.build) + '.', 'good'); closeModal(); return; } } note = ''; render(); }; });
@@ -2329,7 +2330,7 @@
           techGivesHtml(sel, me) +
           (!c.techs[sel] ? '<div class="go" style="margin:6px 0 0"><button class="btn primary" id="tgGo">' + (c.goal === sel ? 'This is your goal' : 'Make this my research goal') + '</button>' + (c.goal ? '<button class="btn" id="tgClear">Clear goal</button>' : '') + '</div>' : '');
       } else info = '<span style="color:var(--mute)">Pick a technology to see the road to it. Setting a goal makes your scholars research toward it, one step after another.</span>';
-      $('mbody').innerHTML = '<div class="tinfo">' + info + '</div>' +
+      $('mbody').innerHTML = explainHtml('Tech tree') + '<div class="tinfo">' + info + '</div>' +
         '<div class="go" style="margin:6px 0"><button class="btn" id="tzOut">−</button><button class="btn" id="tzIn">+</button><span style="align-self:center;font-size:13px;color:var(--mute)">Green: known · blue: available now · gold: in progress · gold outline: the road to your pick. The coloured edge shows the era.</span></div>' +
         '<div id="tview" class="tview"><div id="tcan" style="position:relative;width:' + W + 'px;height:' + H + 'px;zoom:' + treeZoom + '">' + svg + nodes + '</div></div>';
       var tv = $('tview'); tv.style.height = Math.min(H * treeZoom + 20, window.innerHeight - 260) + 'px';
@@ -2373,7 +2374,7 @@
         }).join('') + '</div>';
       });
       h += '<div style="font-size:12.5px;color:var(--mute)">Green: known · blue: available · gold: in progress. Space Flight lets you join the space race once anyone builds the Apollo Program; the first spaceship to reach Alpha Centauri wins.</div>';
-      $('mbody').innerHTML = h;
+      $('mbody').innerHTML = explainHtml('Research') + h;
       $('mbody').querySelectorAll('[data-tech]').forEach(function (b) { b.onclick = function () { E.setResearch(c, b.dataset.tech); if (c.goal && E.techPath(c, c.goal).indexOf(b.dataset.tech) < 0) c.goal = null; renderTop(); if (prompt) closeModal(); else render(); }; });
       $('rTree').onclick = function () { openTechTree(); };
       if ($('rGoalX')) $('rGoalX').onclick = function () { c.goal = null; render(); };
@@ -2815,11 +2816,13 @@
           }).join('') + '</div>' : '');
       } else {
         var sb = E.surrenderBlock(me, o.id);
-        h += '<div class="go"><button class="btn primary" id="tPeace">Propose peace</button><button class="btn" id="tSurr"' + (sb ? ' disabled title="' + esc(sb) + '"' : ' title="They become your vassal: tribute every turn, and they fight your wars"') + '>Demand surrender</button></div>' +
+        var myTerms = E.peaceTerms(me, o.id);
+        h += '<p style="font-size:13.5px;color:var(--mute);margin:6px 0 0">War weariness: yours ' + Math.round(E.weary(me, o.id)) + ', theirs ' + Math.round(E.weary(o.id, me)) + '. ' + (myTerms ? 'You are winning: you can demand ' + esc(E.termText(myTerms).replace(/^giving up /, '')) + '.' : E.peaceTerms(o.id, me) ? 'They are winning and will want terms.' : 'Neither side is clearly winning.') + '</p>';
+        h += '<div class="go">' + (myTerms ? '<button class="btn primary" id="tTerms">Demand peace on your terms</button>' : '') + '<button class="btn' + (myTerms ? '' : ' primary') + '" id="tPeace">Propose peace</button><button class="btn" id="tSurr"' + (sb ? ' disabled title="' + esc(sb) + '"' : ' title="They become your vassal: tribute every turn, and they fight your wars"') + '>Demand surrender</button></div>' +
           (sb ? '<p style="font-size:13px;color:var(--mute);margin:6px 0 0">Surrender: ' + esc(sb) + '</p>' : '');
       }
       h += '<details style="margin-top:12px"' + (histOpen ? ' open' : '') + ' id="tHistD"><summary style="cursor:pointer;font-weight:700">History between you</summary>' + historyHtml(o) + '</details>';
-      $('mtitle').textContent = 'Talks with the ' + o.name; $('mbody').innerHTML = h;
+      $('mtitle').textContent = 'Talks with the ' + o.name; $('mbody').innerHTML = explainHtml('Talks') + h;
       if ($('tHistD')) $('tHistD').ontoggle = function () { histOpen = this.open; };
       var pc = $('tPortrait'); if (pc) { pc.width = 288; pc.height = 288; Render.liveLeader(pc, o.name, o.color, E.eraOf(o), E.atWar(me, o.id) ? 'war' : leaderMood(o), { talk: firstDraw ? 2000 : msg ? 1300 : 0 }); firstDraw = false; }
       function val(id) { var e = $(id); return e ? e.value : ''; }
@@ -2888,7 +2891,15 @@
       };
       if ($('tRelease')) $('tRelease').onclick = function () { E.freeVassal(o.id, 'released'); flushEvents(); msg = 'The ' + esc(o.name) + ' are free.'; render(); };
       if ($('tIndep')) $('tIndep').onclick = function () { E.freeVassal(me, 'revolt'); flushEvents(); msg = E.atWar(me, o.id) ? 'You are free, but the ' + esc(o.name) + ' march to bring you back!' : 'You are free of the ' + esc(o.name) + '.'; render(); renderTop(); };
+      if ($('tTerms')) $('tTerms').onclick = function () {
+        var t = E.peaceTerms(me, o.id); if (!t) { msg = 'You are not winning clearly enough to set terms.'; render(); return; }
+        if (AI.considerTerms(o, me, t)) { E.acceptTerms(me, o.id, t); flushEvents(); msg = esc(o.leader) + ' accepts your terms: ' + esc(E.termText(t)) + '. The war is over.'; }
+        else { msg = esc(o.leader) + ' refuses: \u201cWe are not beaten yet.\u201d'; E.adjAtt(o.id, me, -2); }
+        renderTop(); render();
+      };
       if ($('tPeace')) $('tPeace').onclick = function () {
+        var their = E.peaceTerms(o.id, me);
+        if (their) { msg = esc(o.leader) + ' will make peace only on terms: you give ' + esc(E.termText(their).replace(/^giving up /, '')) + '. <button class="btn" id="tTakeTerms">Accept their terms</button>'; render(); $('tTakeTerms').onclick = function () { E.acceptTerms(o.id, me, their); flushEvents(); msg = 'Peace is made, on their terms.'; renderTop(); render(); }; return; }
         if (AI.considerPeace(o, me)) { E.makePeace(me, o.id); flushEvents(); msg = 'Peace is agreed.'; }
         else msg = esc(o.leader) + ' refuses. The ' + esc(o.name) + ' will fight on.';
         render();
@@ -2934,7 +2945,7 @@
   }
   /* proposals that rivals bring to you */
   function proposal(o, p) {
-    var h, act0;
+    var h, act0, mood0 = null;
     if (p.kind === 'congress') return congressModal();
     if (p.kind === 'emergency') return emergencyModal(p.em);
     if (p.kind === 'heir') { return heirModal(p); }
@@ -2944,6 +2955,57 @@
           '<p style="font-size:14.5px;color:var(--mute)">As their vassal the war ends, you pay them ' + (R.VASSAL.base + R.VASSAL.perCity * E.citiesOf(me).length) + ' gold a turn (at most a quarter of your treasury), and you join their wars. You can declare independence later, from the Nations screen.</p>' +
           '<div class="go"><button class="btn" id="pYes">Surrender</button><button class="btn primary" id="pNo">Fight on</button></div>';
       act0 = function (yes) { if (yes) E.makeVassal(me, o.id); else E.adjAtt(o.id, me, -5); };
+    } else if (p.kind === 'peaceterms' || p.kind === 'peaceoffer') {
+      // peace with terms: they are winning and set terms (peaceterms), or losing and offer them (peaceoffer)
+      if (!E.atWar(me, o.id)) return runModalQueue();
+      var t = p.terms, theyWin = p.kind === 'peaceterms', cc = t.cede ? E.cityById(t.cede) : null;
+      if (t.cede && (!cc || cc.civ !== (theyWin ? me : o.id))) return runModalQueue();
+      h = '<p class="greet" style="font-size:17px;margin-top:0">' + (theyWin ? '\u201cYou have lost this war. Accept our terms, and we will leave you in peace.\u201d' : '\u201cWe have bled enough. Let there be peace, and we will pay for it.\u201d') + '</p>' +
+        '<p style="font-size:16px">' + (theyWin ? 'You would give them ' : 'They would give you ') + esc(E.termText(t).replace(/^giving up /, '')) + '.</p>' +
+        '<p style="font-size:13.5px;color:var(--mute)">Your war weariness: ' + Math.round(E.weary(me, o.id)) + '; theirs: ' + Math.round(E.weary(o.id, me)) + '.</p>' +
+        '<div class="go"><button class="btn primary" id="pYes">' + (theyWin ? 'Accept their terms' : 'Accept') + '</button><button class="btn" id="pNo">' + (theyWin ? 'Fight on' : 'Refuse') + '</button></div>';
+      act0 = function (yes) { if (yes) { if (theyWin) E.acceptTerms(o.id, me, t); else E.acceptTerms(me, o.id, t); } else E.adjAtt(o.id, me, -3); };
+    } else if (p.kind === 'settlecomplaint') {
+      var sc0 = E.cityById(p.city); if (!sc0 || sc0.civ !== me || E.atWar(me, o.id)) return runModalQueue();
+      h = '<p class="greet" style="font-size:17px;margin-top:0">\u201cYou have built ' + esc(sc0.name) + ' in the shadow of our cities. This land was ours to settle.\u201d</p>' +
+        '<p style="font-size:14.5px;color:var(--mute)">If you promise to keep your distance, founding another city within 6 tiles of theirs in the next 40 turns will anger them far more.</p>' +
+        '<div class="go"><button class="btn primary" id="pYes">We will keep our distance</button><button class="btn" id="pNo">We settle where we please</button></div>';
+      act0 = function (yes) { if (yes) { o.promise = o.promise || {}; o.promise.settle = { until: E.S.turn + 40 }; E.adjAtt(o.id, me, 6); E.histAdd(me, o.id, 'You promised the ' + o.name + ' to keep your new cities away from theirs.', 'deal'); } else { E.adjAtt(o.id, me, -10); E.grieve(o.id, me, 6, 'settled close to us and would not back down'); } };
+      mood0 = 'angry';
+    } else if (p.kind === 'troopscomplaint') {
+      if (E.atWar(me, o.id)) return runModalQueue();
+      h = '<p class="greet" style="font-size:17px;margin-top:0">\u201c' + p.n + ' of your regiments stand at our border. Is this how a neighbour behaves?\u201d</p>' +
+        '<p style="font-size:14.5px;color:var(--mute)">If you promise to pull back, keep fewer than 3 military units within 3 tiles of their cities in 5 turns\u2019 time.</p>' +
+        '<div class="go"><button class="btn primary" id="pYes">We will pull back</button><button class="btn" id="pNo">Our troops go where we send them</button></div>';
+      act0 = function (yes) { if (yes) { o.promise = o.promise || {}; o.promise.troops = { until: E.S.turn + 5 }; E.adjAtt(o.id, me, 5); } else { E.adjAtt(o.id, me, -12); E.grieve(o.id, me, 8, 'massed troops on our border'); } };
+      mood0 = 'angry';
+    } else if (p.kind === 'gift') {
+      if (E.atWar(me, o.id) || o.gold < p.amount) return runModalQueue();
+      h = '<p class="greet" style="font-size:17px;margin-top:0">\u201cFriends should not only meet in hard times. Accept this, with our good wishes.\u201d</p><p style="font-size:16px">' + p.amount + ' gold.</p>' +
+        '<div class="go"><button class="btn primary" id="pYes">Accept with thanks</button><button class="btn" id="pNo">Politely decline</button></div>';
+      act0 = function (yes) { if (yes) { E.giveGold(o.id, me, p.amount); E.adjAtt(o.id, me, 4); } };
+      mood0 = 'happy';
+    } else if (p.kind === 'joinwar') {
+      var vs = E.civ(p.vs); if (!vs || !vs.alive || !E.atWar(o.id, p.vs) || E.atWar(me, p.vs) || E.atWar(me, o.id)) return runModalQueue();
+      h = '<p class="greet" style="font-size:17px;margin-top:0">\u201cThe ' + esc(vs.name) + ' threaten us both. Stand with us, and we will pay for your trouble.\u201d</p><p style="font-size:16px">They offer ' + Math.min(p.amount, o.gold) + ' gold if you declare war on the ' + esc(vs.name) + '.</p>' +
+        '<div class="go"><button class="btn" id="pYes">Declare war on the ' + esc(vs.name) + '</button><button class="btn primary" id="pNo">Stay out of it</button></div>';
+      act0 = function (yes) { if (yes) setTimeout(function () { confirmWar(p.vs, function () { E.giveGold(o.id, me, Math.min(p.amount, o.gold)); E.adjAtt(o.id, me, 15); renderTop(); }); }, 80); else E.adjAtt(o.id, me, -3); };
+    } else if (p.kind === 'helpplea') {
+      var vs2 = E.civ(p.vs); if (!vs2 || !E.atWar(o.id, p.vs) || E.atWar(me, o.id)) return runModalQueue();
+      h = '<p class="greet" style="font-size:17px;margin-top:0">\u201cThe ' + esc(vs2.name) + ' are overrunning us. We beg you: help us pay for our defence.\u201d</p><p style="font-size:16px">They ask for ' + p.amount + ' gold. You have ' + myCiv().gold + '.</p>' +
+        '<div class="go"><button class="btn primary" id="pYes"' + (myCiv().gold < p.amount ? ' disabled' : '') + '>Send ' + p.amount + ' gold</button><button class="btn" id="pNo">We cannot</button></div>';
+      act0 = function (yes) { if (yes) { E.giveGold(me, o.id, p.amount); E.adjAtt(o.id, me, 14); E.histAdd(me, o.id, 'You sent the ' + o.name + ' ' + p.amount + ' gold in their war with the ' + vs2.name + '.', 'deal'); } else E.adjAtt(o.id, me, -2); };
+      mood0 = 'sad';
+    } else if (p.kind === 'warning') {
+      if (E.atWar(me, o.id) || !o.wp) return runModalQueue();
+      h = '<p class="greet" style="font-size:17px;margin-top:0">\u201cWe know what you have done to us. Our patience is at an end, and our soldiers are ready. Perhaps a gift could still change our minds.\u201d</p>' +
+        '<p style="font-size:14.5px;color:var(--mute)">' + p.amount + ' gold might buy peace for now; it might not. You have ' + myCiv().gold + ' gold.</p>' +
+        '<div class="go"><button class="btn" id="pYes"' + (myCiv().gold < p.amount ? ' disabled' : '') + '>Send ' + p.amount + ' gold</button><button class="btn primary" id="pNo">We are not afraid</button></div>';
+      act0 = function (yes) {
+        if (yes) { E.giveGold(me, o.id, p.amount); E.adjAtt(o.id, me, 12); var off = Math.random() < 0.6 && AI.cancelPlan(o); setTimeout(function () { toast(off ? o.leader + ' accepts your gift, and their army stands down.' : o.leader + ' takes your gold, but their army stays where it is.', off ? 'good' : 'alert'); }, 100); }
+        else E.adjAtt(o.id, me, -4);
+      };
+      mood0 = 'war';
     } else if (p.kind === 'tribute') {
       if (E.atWar(me, o.id)) return runModalQueue();
       h = '<p style="font-size:17px;margin-top:0">' + esc(o.leader) + ' of the ' + esc(o.name) + ' demands ' + p.amount + ' gold in tribute, \u201cor we will take it ourselves.\u201d You have ' + myCiv().gold + ' gold.</p>' +
@@ -2979,7 +3041,9 @@
       [['vA', p.cands[0]], ['vB', p.cands[1]], ['vX', -1]].forEach(function (q) { $(q[0]).onclick = function () { closeModal(); E.finishVote(q[1]); flushEvents(); renderTop(); if (E.S.over) setTimeout(showGameOver, 300); }; });
       return;
     } else return runModalQueue();
-    showModal('An envoy from the ' + o.name, h);
+    // the leader appears, speaking their message
+    showModal('An envoy from the ' + o.name, '<div class="talkhead"><canvas id="envPortrait" width="288" height="288"></canvas><div><b style="font-size:16px">' + esc(o.leader) + '</b> <span style="color:var(--mute)">of the ' + esc(o.name) + '</span>' + h + '</div></div>');
+    Render.liveLeader($('envPortrait'), o.name, o.color, E.eraOf(o), mood0 || (E.atWar(me, o.id) ? 'war' : leaderMood(o)), { talk: 2200 });
     $('pYes').onclick = function () { act0(true); closeModal(); flushEvents(); renderTop(); };
     $('pNo').onclick = function () { act0(false); closeModal(); flushEvents(); };
   }
@@ -3188,8 +3252,9 @@
       return '<tr><td><span class="sw" style="background:' + k.color + '"></span>' + esc(k.name) + (k.id === me ? ' (you)' : '') + (k.alive ? '' : ' — destroyed') + '</td><td class="r num">' + E.score(k.id) + '</td></tr>';
     }).join('');
     var fin = Legacy.finish(), fresh = fin.fresh;
-    var tabs = [['sum', 'Result'], ['story', 'Your story'], ['ach', 'Achievements' + (fresh.length ? ' (+' + fresh.length + ')' : '')], ['hof', 'Hall of Fame']];
+    var tabs = [['sum', 'Result'], ['stats', 'Statistics'], ['story', 'Your story'], ['ach', 'Achievements' + (fresh.length ? ' (+' + fresh.length + ')' : '')], ['hof', 'Hall of Fame']];
     function body(t) {
+      if (t === 'stats') return statsHtml();
       if (t === 'story') return '<p style="margin:0 0 8px;color:var(--mute)">The ' + esc(c.name) + ' from their first city to the end.</p>' + Legacy.storyHtml(E);
       if (t === 'ach') return (fresh.length ? '<p style="margin:0 0 8px"><b style="color:var(--gold)">New this game:</b> ' + fresh.map(function (a) { return esc(a.name); }).join(', ') + '</p>' : '') + Legacy.achHtml(fresh);
       if (t === 'hof') return Legacy.hofHtml(true);
@@ -3199,6 +3264,7 @@
       $('mbody').innerHTML = '<div class="tabs">' + tabs.map(function (q) { return '<button class="tab' + (q[0] === t ? ' on' : '') + '" data-gt="' + q[0] + '">' + q[1] + '</button>'; }).join('') + '</div>' + body(t) +
         '<div class="go"><button class="btn primary" id="goNew">New game</button><button class="btn" id="goReplay">Watch the world\u2019s history</button><button class="btn" data-close>Look at the map</button></div>';
       $('mbody').querySelectorAll('[data-gt]').forEach(function (b) { b.onclick = function () { render(b.dataset.gt); }; });
+      if (t === 'stats') bindStats();
       $('goReplay').onclick = function () { openReports('replay'); };
       $('goNew').onclick = function () { closeModal(); backToStart(); };
     }
@@ -3466,7 +3532,7 @@
   ];
   function hintsSeen() { try { return JSON.parse(localStorage.getItem('con.hints') || '{}'); } catch (e) { return {}; } }
   function hintSeen(id) { var s = hintsSeen(); s[id] = 1; try { localStorage.setItem('con.hints', JSON.stringify(s)); } catch (e) { } }
-  function resetHints() { try { localStorage.removeItem('con.hints'); } catch (e) { } }
+  function resetHints() { try { localStorage.removeItem('con.hints'); localStorage.removeItem('con.explained'); } catch (e) { } }
   /* the first hint that has become relevant and has not been seen */
   function nextHint() {
     if (!started || !E.S || E.S.tutOn || prefGet('hints', 'on') !== 'on') return null;
@@ -3644,6 +3710,92 @@
     };
     if ($('modOff')) $('modOff').onclick = function () { try { localStorage.removeItem('con.mod'); } catch (e) { } $('modNote').innerHTML = 'Removed. <button class="btn" id="modReload">Reload now</button>'; $('modReload').onclick = function () { location.reload(); }; };
   }
+
+  /* ---------- first visits: a short note the first time each screen opens ---------- */
+  var EXPLAIN = {
+    city: 'This is one of your cities. Food grows it, shields build what is in the queue, and trade becomes science, gold and luxuries. Citizens work the tiles around it: click a tile on the map picture to move a worker there. Shift-click items to line them up in the queue, and use , and . to move between cities.',
+    Research: 'Choose what your scholars study next. The turns shown depend on your science, which comes from trade (set the science rate in the top bar). The Tech tree shows every discovery and what it leads to.',
+    'Tech tree': 'Every technology and what it unlocks. Click one to research towards it: the steps on the way are chosen for you.',
+    Nations: 'Every nation you have met: how they feel about you and why, your treaties, and their strength. Talk to a leader to trade, make alliances or ask for peace.',
+    Talks: 'Offer and ask for technology, resources and gold. "What would they accept?" finds a deal they will take. Leaders remember how you treat them: the history at the bottom shows what happened between you.',
+    'Government and policies': 'Your government sets how far you can push science, how happy your people are at war and how much each city can grow. Policy cards in the slots give extra bonuses; you can rearrange them every few turns.',
+    Religion: 'Faith comes from temples and holy places. With enough you can adopt a pantheon, and a Great Prophet can found a religion that spreads from city to city and brings you faith and culture.',
+    Reports: 'How you compare with the world. The Victory tab shows how close every nation is to winning and what you still need.',
+    Cities: 'All your cities at a glance. Click one to open it, or tick several and set what they build together.',
+    'The World Congress': 'The nations vote on resolutions that change the rules for everyone. Your votes come from your people and the city-states that are your allies.'
+  };
+  function explainHtml(key) {
+    var seen = {}; try { seen = JSON.parse(localStorage.getItem('con.explained') || '{}'); } catch (e) { }
+    if (!EXPLAIN[key] || seen[key] || prefGet('hints', 'on') !== 'on') return '';
+    return '<div class="explain" style="display:flex;gap:12px;align-items:flex-start;background:rgba(120,140,220,.12);border:1px solid rgba(160,170,255,.35);border-radius:10px;padding:9px 12px;margin:0 0 12px;font-size:14.5px"><span style="color:#c8b6ff;font-weight:800">i</span><span style="flex:1">' + esc(EXPLAIN[key]) + '</span><button class="btn" data-explain-ok="' + esc(key) + '" style="min-height:28px;padding:0 10px">Got it</button></div>';
+  }
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('[data-explain-ok]'); if (!b) return;
+    var seen = {}; try { seen = JSON.parse(localStorage.getItem('con.explained') || '{}'); } catch (er) { }
+    seen[b.dataset.explainOk] = 1; try { localStorage.setItem('con.explained', JSON.stringify(seen)); } catch (er) { }
+    var box = b.closest('.explain'); if (box) box.remove();
+  });
+
+  /* ---------- history graphs and the end-of-game statistics ---------- */
+  var METRICS = [['s', 'Score'], ['p', 'Population'], ['r', 'Technologies'], ['m', 'Military'], ['c', 'Culture'], ['n', 'Cities'], ['g', 'Gold']];
+  var histMetric = 's';
+  function metricBar(id) {
+    return '<div class="seg" id="' + id + '" style="margin:0 0 8px">' + METRICS.map(function (m) { return '<button data-hm="' + m[0] + '"' + (m[0] === histMetric ? ' class="on"' : '') + '>' + m[1] + '</button>'; }).join('') + '</div>';
+  }
+  function bindMetricBar(id, redraw) {
+    $(id).querySelectorAll('[data-hm]').forEach(function (b) { b.onclick = function () { histMetric = b.dataset.hm; $(id).querySelectorAll('[data-hm]').forEach(function (q) { q.classList.toggle('on', q === b); }); redraw(); }; });
+  }
+  /* draws one measure for every nation (those met, or all once the game is over) */
+  function drawHistory(cv0, legend, key) {
+    var S = E.S, c = myCiv(), x = cv0.getContext('2d'), hist = (S.hist || []).filter(function (h) { return h[key]; }), W = cv0.width, H = cv0.height, pad = [86, 30, 30, 50];
+    x.clearRect(0, 0, W, H); x.font = '22px Alegreya Sans, sans-serif'; x.fillStyle = '#9aa59c';
+    if (hist.length < 2) { x.fillText(key === 's' || key === 'p' ? 'Come back in a few turns: the graph fills in as history unfolds.' : 'This measure is recorded from this version on: come back in a few turns.', 60, H / 2); legend.innerHTML = ''; return; }
+    var show = S.civs.filter(function (k) { return E.isNation(k) && (k.id === me || c.met[k.id] || S.over); });
+    var maxV = 1; hist.forEach(function (hh) { show.forEach(function (k) { maxV = Math.max(maxV, hh[key][k.id] || 0); }); });
+    var t0 = hist[0].t, t1 = hist[hist.length - 1].t;
+    function px(t) { return pad[0] + (t - t0) / Math.max(1, t1 - t0) * (W - pad[0] - pad[1]); }
+    function py(v) { return H - pad[3] - v / maxV * (H - pad[2] - pad[3]); }
+    x.strokeStyle = 'rgba(255,255,255,.08)'; x.lineWidth = 1;
+    for (var g = 0; g <= 4; g++) { var gy = py(maxV * g / 4); x.beginPath(); x.moveTo(pad[0], gy); x.lineTo(W - pad[1], gy); x.stroke(); x.fillText(Math.round(maxV * g / 4).toLocaleString(), 8, gy + 7); }
+    [t0, Math.round((t0 + t1) / 2), t1].forEach(function (tt) { x.fillText(E.yearOf(tt), px(tt) - 40, H - 12); });
+    show.forEach(function (k) {
+      x.strokeStyle = k.color; x.lineWidth = k.id === me ? 5 : 2.5; x.globalAlpha = k.id === me ? 1 : 0.85; x.beginPath();
+      hist.forEach(function (hh, i) { var v = hh[key][k.id] || 0; if (i) x.lineTo(px(hh.t), py(v)); else x.moveTo(px(hh.t), py(v)); });
+      x.stroke(); x.globalAlpha = 1;
+    });
+    var last = hist[hist.length - 1];
+    legend.innerHTML = show.slice().sort(function (a, b) { return (last[key][b.id] || 0) - (last[key][a.id] || 0); }).map(function (k) { return '<span style="margin-right:14px;white-space:nowrap"><span class="sw" style="background:' + k.color + '"></span>' + esc(k.name) + (k.id === me ? ' (you)' : '') + ' <b class="num">' + (last[key][k.id] || 0).toLocaleString() + '</b></span>'; }).join('');
+  }
+  /* the turning points of your game, read from the recorded history */
+  function momentsHtml() {
+    var S = E.S, hist = (S.hist || []).filter(function (h) { return h.r; }), n = hist.length;
+    if (n < 6) return '<p style="color:var(--mute)">Not enough history was recorded in this game to pick out its turning points.</p>';
+    function rank(h, key) { var v = h[key][me] || 0; return 1 + S.civs.filter(function (k) { return E.isNation(k) && k.id !== me && (h[key][k.id] || 0) > v; }).length; }
+    var span = Math.max(3, Math.round(n / 12)), bestUp = null, worstDown = null;
+    for (var i = span; i < n; i++) {
+      var a = hist[i - span], b = hist[i], ds = (b.s[me] || 0) - (a.s[me] || 0), dn = (b.n[me] || 0) - (a.n[me] || 0), dm = (b.m[me] || 0) - (a.m[me] || 0);
+      if (!bestUp || ds > bestUp.d) bestUp = { d: ds, a: a, b: b };
+      var loss = -dn * 30 - Math.min(0, dm) / 4;
+      if (!worstDown || loss > worstDown.d) worstDown = { d: loss, a: a, b: b, dn: dn, dm: dm };
+    }
+    var topTurns = hist.filter(function (h) { return rank(h, 's') === 1; }).length * 2;
+    var peakR = Math.min.apply(null, hist.map(function (h) { return rank(h, 's'); }));
+    var firstTech = hist.filter(function (h) { return rank(h, 'r') === 1; })[0];
+    var bigM = hist.reduce(function (m, h) { return Math.max(m, h.m[me] || 0); }, 0), bigMh = hist.filter(function (h) { return (h.m[me] || 0) === bigM; })[0];
+    var li = [];
+    li.push('<b>Best stretch:</b> from ' + E.yearOf(bestUp.a.t) + ' to ' + E.yearOf(bestUp.b.t) + ' your score rose by ' + bestUp.d + ' (rank ' + rank(bestUp.a, 's') + ' \u2192 ' + rank(bestUp.b, 's') + ').');
+    if (worstDown && worstDown.d > 0) li.push('<b>Hardest stretch:</b> from ' + E.yearOf(worstDown.a.t) + ' to ' + E.yearOf(worstDown.b.t) + (worstDown.dn < 0 ? ' you lost ' + (-worstDown.dn) + ' cit' + (worstDown.dn === -1 ? 'y' : 'ies') : '') + (worstDown.dn < 0 && worstDown.dm < 0 ? ' and ' : worstDown.dm < 0 ? ' ' : '') + (worstDown.dm < 0 ? 'your military fell by ' + Math.round(-worstDown.dm / Math.max(1, worstDown.a.m[me]) * 100) + '%' : '') + '.');
+    else li.push('<b>Hardest stretch:</b> there was none to speak of: you never lost a city or a large part of your army.');
+    li.push(topTurns ? '<b>World leader</b> on score for about ' + topTurns + ' turns.' : '<b>Highest score rank:</b> ' + peakR + ' of ' + S.civs.filter(function (k) { return E.isNation(k); }).length + '.');
+    if (firstTech) li.push('<b>First led the world in science</b> in ' + E.yearOf(firstTech.t) + '.');
+    if (bigMh && bigM) li.push('<b>Army at its strongest</b> in ' + E.yearOf(bigMh.t) + ' (strength ' + bigM.toLocaleString() + ').');
+    return '<ul style="font-size:15px;line-height:1.7;margin:4px 0 10px">' + li.map(function (q) { return '<li>' + q + '</li>'; }).join('') + '</ul>';
+  }
+  function statsHtml() {
+    return '<div class="lbl">Turning points</div>' + momentsHtml() + '<div class="lbl">How the nations grew</div>' + metricBar('goMetric') +
+      '<canvas id="goGraph" width="1640" height="700" style="width:100%;max-width:820px;height:auto;aspect-ratio:1640/700;background:#151b19;border-radius:10px"></canvas><div id="goLegend" style="font-size:13.5px;margin-top:8px"></div>';
+  }
+  function bindStats() { var redraw = function () { drawHistory($('goGraph'), $('goLegend'), histMetric); }; bindMetricBar('goMetric', redraw); redraw(); }
   /* ---------- start screen ---------- */
   var MAP_ORDER = ['continents', 'pangaea', 'smallcont', 'archipelago', 'terra', 'inland', 'highlands', 'fractal', 'earth', 'random'];
   var MAP_NAME = { continents: 'Continents', pangaea: 'One landmass', smallcont: 'Small continents', archipelago: 'Archipelago', terra: 'Old & New World', inland: 'Inland sea', highlands: 'Highlands', fractal: 'Fractal', earth: 'Earth', random: 'Random' };
@@ -3676,7 +3828,7 @@
   }
   function renderAdv() {
     advSeg('aEra', [0, 1, 2, 3], 'era', ['Ancient', 'Classical', 'Medieval', 'Renaissance']);
-    advSeg('aTurns', [250, 400, 550], 'turns', ['Quick (250)', 'Standard (400)', 'Epic (550)']);
+    advSeg('aTurns', [250, 400, 550, 800], 'turns', ['Quick (250)', 'Standard (400)', 'Epic (550)', 'Marathon (800)']);
     advSeg('aBarbs', ['none', 'rare', 'normal', 'raging'], 'barbs', ['None', 'Rare', 'Normal', 'Raging']);
     advSeg('aHuts', ['none', 'few', 'normal', 'many'], 'huts', ['None', 'Few', 'Normal', 'Many']);
     advSeg('aNW', ['none', 'few', 'normal', 'many'], 'nw', ['None', 'Few', 'Normal', 'Many']);
@@ -3723,6 +3875,8 @@
     seg('segM', MAP_ORDER, 'mapType', MAP_ORDER.map(function (k) { return MAP_NAME[k]; }));
     var has = false; try { has = !!localStorage.getItem(SAVE); } catch (e) { }
     $('cont').hidden = !has;
+    var played = true; try { played = !!localStorage.getItem('con.played'); } catch (e) { }
+    $('firstGame').hidden = played; $('firstGame').style.display = played ? 'none' : 'flex';
   }
   try { $('tutOn').checked = !localStorage.getItem('con.played'); } catch (e) { $('tutOn').checked = true; }
   $('civpick').onclick = function (e) { var b = e.target.closest('[data-civ]'); if (!b) return; opt.civ = +b.dataset.civ; renderStart(); };
@@ -3736,6 +3890,13 @@
     if (c) centerOn(c.x, c.y, true); else if (u) centerOn(u.x, u.y, true);
     updateVis(); renderTop(); renderPanel(); advIdx = 0; advHidden = false; renderAdvisor();
   }
+  // a first game: a gentle setup chosen for learning
+  $('firstGo').onclick = function () {
+    var ri = 0; R.CIVS.forEach(function (c, i) { if (c.name === 'Romans') ri = i; });
+    opt.civ = ri; opt.rivals = 3; opt.size = 'small'; opt.difficulty = 'chieftain'; opt.mapType = 'pangaea';
+    adv.turns = 400; adv.barbs = 'rare'; adv.aggr = 'peaceful'; adv.era = 0;
+    $('tutOn').checked = true; renderStart(); $('begin').click();
+  };
   $('begin').onclick = function () {
     if (window.Sound) Sound.init();
     me = 0; sel = null;

@@ -583,6 +583,7 @@ var AI = (function () {
     var rally = Engine.cityById(w.rally);
     if (!rally || rally.civ !== cv.id) { var p0 = pickTargetCity(cv, w.t); if (!p0) { endPlan(cv); return; } w.rally = p0.rally.id; rally = p0.rally; }
     var tc = Engine.cityById(w.city);
+    if (tc && tc.civ === cv.id) cv.goalMet = { civ: w.t, turn: s.turn };          // we took the city we came for
     if (!tc || tc.civ !== w.t) {
       // took it (or someone else did): aim at the next one while the army is still strong
       var p = pickTargetCity(cv, w.t);
@@ -607,6 +608,8 @@ var AI = (function () {
       if (!w.warned && o.human && armySize(army) >= Math.ceil(w.want * 0.5) && Engine.citiesOf(o.id).some(function (c) { return Engine.dist(c.x, c.y, rally.x, rally.y) <= 10; })) {
         w.warned = 1;
         Engine.emit({ type: 'muster', civ: o.id, other: cv.id, quiet: false, x: rally.x, y: rally.y, text: 'Scouts report the ' + cv.name + ' gathering an army at ' + rally.name + ', near our border.' });
+        // sometimes the leader says it outright, and could be bought off
+        if (Math.random() < 0.45) { s.pending = s.pending || []; s.pending.push({ from: cv.id, kind: 'warning', amount: Math.max(40, Math.round(cv.gold * 0.3 + 30)) }); }
       }
       if (ready) {
         if (!Engine.atWar(cv.id, w.t)) { if (!mayDeclare(cv, w.t)) { endPlan(cv); return; } Engine.declareWar(cv.id, w.t); }
@@ -1300,6 +1303,13 @@ var AI = (function () {
     if (Engine.surrenderBlock(other, cv.id)) return false;
     return Math.random() < 0.55 + (5 - fl(cv, 'war')) * 0.06;
   }
+  /* the losing side weighs the winner's terms: it takes them when tired of the war or clearly beaten */
+  function considerTerms(cv, winner, t) {
+    if (!t) return false;
+    var tired = Engine.weary(cv.id, winner), sc = Engine.warScore(winner, cv.id);
+    var cost = (t.cede ? 25 : 0) + (t.gpt || 0) * 1.5;
+    return sc >= 1.6 && (tired + (sc - 1) * 20 > cost + 10 || Math.random() < 0.15);
+  }
   function considerPeace(cv, other) {
     var mst = Engine.masterOf(cv.id); if (mst != null && mst !== other && Engine.atWar(mst, other)) return false;   // a vassal makes peace only with its master
     var since = Engine.S.turn - (cv.war[other] || Engine.S.turn);
@@ -1418,6 +1428,7 @@ var AI = (function () {
       var goal = (Engine.allied(cv.id, o.id) ? 60 : cv.war[o.id] ? -60 : 0) + (shared ? 20 : 0);
       var cur = Engine.mem(cv.id, o.id); if (cur !== goal) Engine.adjAtt(cv.id, o.id, cur < goal ? Math.min(2, goal - cur) : -Math.min(2, cur - goal));
       var a = Engine.att(cv.id, o.id);
+      if (o.human && !cv.cs) chat(cv, o);
       if (!cv.war[o.id]) {
         if (o.human) {
           if (s.turn > 50 && ratio > 1.8 && a < 10 && o.gold >= 30 && Math.random() < 0.01 + cv.aggr * 0.02 && ask(cv, 'tribute', 30)) {
@@ -1446,14 +1457,26 @@ var AI = (function () {
           else if (Math.random() < 0.2 && considerSurrender(o, cv.id)) { Engine.makeVassal(o.id, cv.id); return; }
         }
         var mst0 = Engine.masterOf(cv.id); if (mst0 != null && mst0 !== o.id && Engine.atWar(mst0, o.id)) return;
-        if (len > (o.human ? 10 : 16) && (ratio < 0.8 || Math.random() < 0.05)) {
-          if (o.human) {
-            if ((cv.lastAsk || 0) < s.turn - 12) { cv.lastAsk = s.turn; s.pending = s.pending || []; s.pending.push({ from: cv.id, kind: 'peace' }); }
-          } else if (Math.random() < 0.5) Engine.makePeace(cv.id, o.id);
+        // war weariness, a war goal reached, or plain losing bring a leader to the table; the winner sets terms
+        var tired = Engine.weary(cv.id, o.id), goal = cv.goalMet && cv.goalMet.civ === o.id && s.turn - cv.goalMet.turn < 15;
+        var wantPeace = len > 8 && (tired > 22 + fl(cv, 'war') * 3 || ratio < 0.75 || goal || Math.random() < 0.03);
+        if (!wantPeace) return;
+        var asking = (cv.lastAsk || 0) < s.turn - 12;
+        var terms = Engine.peaceTerms(cv.id, o.id), owe = Engine.peaceTerms(o.id, cv.id);
+        s.pending = s.pending || [];
+        if (terms) {
+          if (o.human) { if (asking) { cv.lastAsk = s.turn; s.pending.push({ from: cv.id, kind: 'peaceterms', terms: terms }); } }
+          else if (considerTerms(o, cv.id, terms)) Engine.acceptTerms(cv.id, o.id, terms);
+        } else if (owe) {
+          if (o.human && asking) { cv.lastAsk = s.turn; s.pending.push({ from: cv.id, kind: 'peaceoffer', terms: owe }); }
+        } else if (len > (o.human ? 10 : 14)) {
+          if (o.human) { if (asking) { cv.lastAsk = s.turn; s.pending.push({ from: cv.id, kind: 'peace' }); } }
+          else if (Math.random() < 0.5) Engine.makePeace(cv.id, o.id);
         }
         return;
       }
       if (cv.peaceAt && cv.peaceAt[o.id] && s.turn - cv.peaceAt[o.id] < 20) return;
+      if (cv.lastDecl && s.turn - cv.lastDecl < R.WARPEACE.cooldown) return;          // one new war at a time, with a rest between
       if (Engine.allied(cv.id, o.id)) return;
       if (Engine.masterOf(cv.id) != null || o.master === cv.id || Engine.masterOf(o.id) === Engine.masterOf(cv.id) && o.master != null) return;   // vassals start no wars; nobody attacks their own vassals
       if (o.human && s.turn < 45) return;
@@ -1467,11 +1490,46 @@ var AI = (function () {
       if (Engine.nukesOf(o.id) && !Engine.nukesOf(cv.id)) attMul *= 0.35;       // they have missiles and we do not
       if (Engine.allied(o.id, cv.id) || (cv.betray || {})[o.id] == null && fl(cv, 'loyal') >= 8 && a > 0) attMul *= 0.5;
       var aggrMul = { peaceful: 0.4, normal: 1, aggressive: 1.8 }[s.aggr || 'normal'] || 1;
-      if (ratio > (fl(cv, 'war') <= 3 ? 2 : 1.3) && near < 26 && Math.random() < (0.004 + cv.aggr * 0.045) * diffMul * attMul * aggrMul) { if (!startPlan(cv, o.id)) Engine.declareWar(cv.id, o.id); }
+      if (ratio > (fl(cv, 'war') <= 3 ? 2 : 1.3) && near < 26 && Math.random() < (0.004 + cv.aggr * 0.045) * diffMul * attMul * aggrMul * R.WARPEACE.declMul) { if (!startPlan(cv, o.id)) Engine.declareWar(cv.id, o.id); }
       else if (Engine.emergencyVs(cv.id, o.id) && ratio > 0.7 && near < 30 && Math.random() < 0.08) Engine.declareWar(cv.id, o.id);
     });
   }
 
+
+  /* ---------- leaders who speak up ----------
+     Besides trades and treaties, a rival now raises things with the player: a new city too close to theirs,
+     troops massing on their border, a request to join their war (for pay), a plea for help when losing,
+     and a gift between friends. Some answers are promises; breaking one is remembered. */
+  function chat(cv, o) {
+    var s = S(), a = Engine.att(cv.id, o.id), mine = Engine.citiesOf(cv.id); if (!mine.length) return;
+    var push = function (kind, gap, extra) { if (!ask(cv, kind, gap)) return false; var p = { from: cv.id, kind: kind }; for (var k in extra) p[k] = extra[k]; s.pending.push(p); return true; };
+    var pr = cv.promise = cv.promise || {};
+    if (!Engine.atWar(cv.id, o.id)) {
+      // a city of theirs founded close to ours
+      var close = Engine.citiesOf(o.id).filter(function (c) { return s.turn - (c.founded || 0) <= 2 && mine.some(function (k) { return Engine.dist(k.x, k.y, c.x, c.y) <= 6; }); })[0];
+      if (close) {
+        if (pr.settle && pr.settle.until >= s.turn) { brokePromise(cv, o, 'settle', 'settled near our cities after promising not to'); }
+        else if (a < 50) { push('settlecomplaint', 15, { city: close.id }); return; }
+      }
+      // their troops gathered on our border
+      var near = Engine.unitsOf(o.id).filter(function (u) { return Engine.isMil(u) && !Engine.isShip(u) && mine.some(function (k) { return Engine.dist(k.x, k.y, u.x, u.y) <= 3; }); }).length;
+      if (pr.troops && pr.troops.until < s.turn) { if (near >= 3) brokePromise(cv, o, 'troops', 'kept their troops on our border after promising to pull back'); delete pr.troops; }
+      if (near >= 4 && !pr.troops && a < 40) { push('troopscomplaint', 20, { n: near }); return; }
+      // a gift between friends
+      if (a >= 45 && cv.gold > 150 && Math.random() < 0.025 && push('gift', 40, { amount: Math.min(80, Math.round(cv.gold * 0.15)) })) return;
+      // join our war, for pay
+      var foe = wars(cv).filter(function (f) { return o.met[f] && !Engine.atWar(o.id, f) && !Engine.allied(o.id, f) && Engine.masterOf(o.id) == null; })[0];
+      if (foe != null && a >= 10 && cv.gold > 80 && Math.random() < 0.06) { push('joinwar', 25, { vs: foe, amount: Math.min(200, Math.round(cv.gold * 0.4)) }); return; }
+      // losing a war: ask for help
+      var losing = wars(cv).filter(function (f) { return Engine.warScore(f, cv.id) > 1.5; })[0];
+      if (losing != null && a >= 20 && o.gold > 100 && Math.random() < 0.05) { push('helpplea', 30, { vs: losing, amount: Math.min(120, Math.round(o.gold * 0.25)) }); return; }
+    }
+  }
+  function brokePromise(cv, o, k, why) {
+    delete cv.promise[k];
+    Engine.adjAtt(cv.id, o.id, -20); Engine.grieve(cv.id, o.id, 15, why);
+    Engine.emit({ type: 'promise', civ: o.id, other: cv.id, text: cv.leader + ' of the ' + cv.name + ' is furious: you ' + why.replace(/^settled/, 'settled').replace(/^kept their/, 'kept your') + '.' });
+  }
   /* ---------- promotions and Great Generals ---------- */
   function choosePromotions(u) {
     var ut = U[u.type], k = ut.kind, defender = ut.d > ut.a;
@@ -1971,6 +2029,6 @@ var AI = (function () {
     }
   }
 
-  return { balanceDeal: balanceDeal, considerOpenBorders: considerOpenBorders, joinEmergency: joinEmergency, governors: governors, choosePromotions: choosePromotions, chooseDedications: chooseDedications, congressVote: congressVote, choosePantheon: choosePantheon, polScore: polScore, takeTurn: takeTurn, barbTurn: barbTurn, csTurn: csTurn, csPeace: csPeace, csBuild: csBuild, considerTrade: considerTrade, resValue: resValue, pickResSwap: pickResSwap, considerAlliance: considerAlliance,
+  return { balanceDeal: balanceDeal, considerTerms: considerTerms, cancelPlan: function (cv) { if (cv.wp && cv.wp.stage === 'muster') { endPlan(cv); cv.tired = S().turn; return true; } return false; }, considerOpenBorders: considerOpenBorders, joinEmergency: joinEmergency, governors: governors, choosePromotions: choosePromotions, chooseDedications: chooseDedications, congressVote: congressVote, choosePantheon: choosePantheon, polScore: polScore, takeTurn: takeTurn, barbTurn: barbTurn, csTurn: csTurn, csPeace: csPeace, csBuild: csBuild, considerTrade: considerTrade, resValue: resValue, pickResSwap: pickResSwap, considerAlliance: considerAlliance,
     considerTribute: considerTribute, tributeRefused: tributeRefused, pickSwap: pickSwap, GOV_RANK: GOV_RANK, workerTurn: workerTurn, chooseBuild: chooseBuild, chooseTech: chooseTech, considerSurrender: considerSurrender, considerResearchDeal: considerResearchDeal, considerPeace: considerPeace, bestUnit: bestUnit };
 })();

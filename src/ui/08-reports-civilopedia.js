@@ -2,7 +2,7 @@
   function openReports(tab) {
     var S = E.S, c = myCiv();
     var alive = S.civs.filter(function (k) { return k.alive && E.isNation(k); });
-    var TABS = [['victory', 'Victory'], ['demo', 'Demographics'], ['graph', 'Score history'], ['culture', 'Culture and tourism'], ['climate', 'Climate'], ['wonders', 'Wonders'], ['res', 'Resources'], ['cities', 'Top cities'], ['chron', 'Chronicle'], ['replay', 'World replay']];
+    var TABS = [['victory', 'Victory'], ['demo', 'Demographics'], ['graph', 'History'], ['culture', 'Culture and tourism'], ['climate', 'Climate'], ['wonders', 'Wonders'], ['res', 'Resources'], ['cities', 'Top cities'], ['chron', 'Chronicle'], ['replay', 'World replay']];
     function stat(k) {
       var cs = E.citiesOf(k.id), pop = 0, land = 0, prod = 0, gnp = 0, hap = 0, cits = 0;
       cs.forEach(function (ct) { var y = E.cityYield(ct), h = E.happiness(ct, y); pop += ct.size; prod += y.p; gnp += y.t; hap += h.happy + h.content; cits += ct.size; });
@@ -26,7 +26,7 @@
       } else if (t === 'victory') {
         h += victoryHtml();
       } else if (t === 'graph') {
-        h += '<canvas id="rGraph" width="1640" height="760" style="width:820px;height:380px;max-width:100%;background:#151b19;border-radius:10px"></canvas><div id="rLegend" style="font-size:13.5px;margin-top:8px"></div>';
+        h += metricBar('rMetric') + '<canvas id="rGraph" width="1640" height="760" style="width:820px;height:380px;max-width:100%;background:#151b19;border-radius:10px"></canvas><div id="rLegend" style="font-size:13.5px;margin-top:8px"></div>';
       } else if (t === 'culture') {
         var tp = E.tourismOf(me), others = alive.filter(function (k) { return k.id !== me; });
         h += '<p style="margin:0 0 10px;font-size:15px">Your tourism: <b class="num">' + tp + '</b> a turn. Your visitors in another nation must outnumber its domestic tourists (a quarter of its lifetime culture, and at least ' + R.TOURISM.floor + ' per turn played) for your culture to dominate it; dominate every other nation, once you have reached the ' + R.ERAS[R.TOURISM.winEra] + ' era, for a <b>culture victory</b>.</p>';
@@ -102,10 +102,10 @@
     }
     function render(t) {
       tab = t;
-      var h = '<div class="tabs">' + TABS.map(function (q) { return '<button class="tab' + (q[0] === t ? ' on' : '') + '" data-rtab="' + q[0] + '">' + q[1] + '</button>'; }).join('') + '</div>' + body(t);
+      var h = explainHtml('Reports') + '<div class="tabs">' + TABS.map(function (q) { return '<button class="tab' + (q[0] === t ? ' on' : '') + '" data-rtab="' + q[0] + '">' + q[1] + '</button>'; }).join('') + '</div>' + body(t);
       $('mbody').innerHTML = h;
       $('mbody').querySelectorAll('[data-rtab]').forEach(function (b) { b.onclick = function () { stopReplay(); render(b.dataset.rtab); }; });
-      if (t === 'graph') drawGraph();
+      if (t === 'graph') { var rd = function () { drawHistory($('rGraph'), $('rLegend'), histMetric); }; bindMetricBar('rMetric', rd); rd(); }
       if (t === 'replay') setupReplay();
       if (t === 'wonders') {
         document.querySelectorAll('[data-wpic]').forEach(function (cv0) { var w = cv0.dataset.wpic; WonderArt.draw(cv0, w, S.wonders[w] == null ? 'dark' : ''); });
@@ -196,6 +196,7 @@
       great: ['Great People', 'Culture and wonders earn Great People points. When enough are gathered a Great Person is born in your most cultured city: a Scientist, Artist, Merchant, Engineer or General, depending on what that city is good at. Each can use a special power once, or start a celebration.'],
       golden: ['Celebrations', 'For ' + R.GOLDEN_TURNS + ' turns every tile that already makes shields or trade makes one more of each, and culture grows 50% faster. Any Great Person can start one.'],
       nuclear: ['The nuclear age', 'Once any nation builds the Manhattan Project, every nation that knows Rocketry and has Uranium can build Nuclear Missiles. A missile stays in the city where it was built and can be launched once at any tile within ' + U.nuke.range + ' tiles: every unit on and around the target is destroyed, a city there loses half its people and its walls, fallout pollutes the land, and carbon pours into the air. The victims go to war with you and never forget it, and every other nation thinks far less of you. Missiles also deter: a nation that has them is much less likely to be attacked by one that does not, and counts for more when it makes demands. The World Congress can pass Nuclear Non-Proliferation, which forbids building or launching them. Later, Carbon Capture plants (Recycling) draw carbon back out of the air; with enough of them the climate can ease back a stage, though land already lost to the sea stays lost. A Broadcast Tower (Radio) adds culture and makes its city\u2019s tourism count half as much again.'],
+      warpeace: ['War weariness and peace terms', 'Every war tires the nations fighting it: weariness grows each turn at war and with every unit and city lost, and fades again in peace. A tired leader looks for peace. The side that is clearly winning (stronger, and less weary) can set terms: the loser gives up a city near the winner\u2019s border, or pays gold every turn for 20 turns. In Talks during a war you see both sides\u2019 weariness, and if you are winning you can demand peace on your terms; if they are winning, they will only make peace on theirs. Rivals start at most one new war every 30 turns, and they come with a goal: once they take the city they wanted, they are ready to talk.'],
       armies: ['Corps, armies and supply', 'With Feudalism, two land units of the same type standing on one tile can join into a corps, which fights at +30% strength; with Leadership a corps can take in a third to become an army at +55%. Each counts as one unit on the map, keeps the best experience of those that joined, and costs more to upgrade. Supply lines: troops in the land of a nation you are at war with, more than ' + E.SUPPLY + ' tiles from any of your cities, cannot heal and lose 1 health a turn (never below 2) unless a Great General or a unit with the medic promotion is within 2 tiles. Supply lines can be turned off before the game. Rival leaders now plan their wars too: they gather an army in a city near your border before they declare, and your scouts may warn you when they see it.'],
       victory: ['Victory', 'There are five ways to win: conquer every rival; land a spaceship on Alpha Centauri; dominate every other nation with your culture (tourism; see Reports \u2192 Culture and tourism); be elected World Leader by the United Nations (two thirds of the world’s people); or have the highest score when the age ends in 2000 AD (turn ' + R.MAX_TURNS + ').'],
       diplomacy: ['Diplomacy', 'In Nations you can talk to any leader you have met: exchange technologies, resources and gold, make or break alliances, demand tribute, declare war or ask for peace. Diplomats and Spies can open embassies, steal technology, sabotage and incite revolts.'],

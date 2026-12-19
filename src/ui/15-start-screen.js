@@ -30,7 +30,7 @@
   }
   function renderAdv() {
     advSeg('aEra', [0, 1, 2, 3], 'era', ['Ancient', 'Classical', 'Medieval', 'Renaissance']);
-    advSeg('aTurns', [250, 400, 550], 'turns', ['Quick (250)', 'Standard (400)', 'Epic (550)']);
+    advSeg('aTurns', [250, 400, 550, 800], 'turns', ['Quick (250)', 'Standard (400)', 'Epic (550)', 'Marathon (800)']);
     advSeg('aBarbs', ['none', 'rare', 'normal', 'raging'], 'barbs', ['None', 'Rare', 'Normal', 'Raging']);
     advSeg('aHuts', ['none', 'few', 'normal', 'many'], 'huts', ['None', 'Few', 'Normal', 'Many']);
     advSeg('aNW', ['none', 'few', 'normal', 'many'], 'nw', ['None', 'Few', 'Normal', 'Many']);
@@ -77,6 +77,8 @@
     seg('segM', MAP_ORDER, 'mapType', MAP_ORDER.map(function (k) { return MAP_NAME[k]; }));
     var has = false; try { has = !!localStorage.getItem(SAVE); } catch (e) { }
     $('cont').hidden = !has;
+    var played = true; try { played = !!localStorage.getItem('con.played'); } catch (e) { }
+    $('firstGame').hidden = played; $('firstGame').style.display = played ? 'none' : 'flex';
   }
   try { $('tutOn').checked = !localStorage.getItem('con.played'); } catch (e) { $('tutOn').checked = true; }
   $('civpick').onclick = function (e) { var b = e.target.closest('[data-civ]'); if (!b) return; opt.civ = +b.dataset.civ; renderStart(); };
@@ -90,6 +92,13 @@
     if (c) centerOn(c.x, c.y, true); else if (u) centerOn(u.x, u.y, true);
     updateVis(); renderTop(); renderPanel(); advIdx = 0; advHidden = false; renderAdvisor();
   }
+  // a first game: a gentle setup chosen for learning
+  $('firstGo').onclick = function () {
+    var ri = 0; R.CIVS.forEach(function (c, i) { if (c.name === 'Romans') ri = i; });
+    opt.civ = ri; opt.rivals = 3; opt.size = 'small'; opt.difficulty = 'chieftain'; opt.mapType = 'pangaea';
+    adv.turns = 400; adv.barbs = 'rare'; adv.aggr = 'peaceful'; adv.era = 0;
+    $('tutOn').checked = true; renderStart(); $('begin').click();
+  };
   $('begin').onclick = function () {
     if (window.Sound) Sound.init();
     me = 0; sel = null;
