@@ -1,7 +1,14 @@
   /* ---------- start screen ---------- */
-  var MAP_ORDER = ['continents', 'pangaea', 'smallcont', 'archipelago', 'terra', 'inland', 'highlands', 'fractal', 'earth', 'random'];
-  var MAP_NAME = { continents: 'Continents', pangaea: 'One landmass', smallcont: 'Small continents', archipelago: 'Archipelago', terra: 'Old & New World', inland: 'Inland sea', highlands: 'Highlands', fractal: 'Fractal', earth: 'Earth', random: 'Random' };
+  var MAP_ORDER = ['continents', 'pangaea', 'smallcont', 'archipelago', 'terra', 'inland', 'highlands', 'lakes', 'serpent', 'shattered', 'mirror', 'fractal', 'earth', 'random'];
+  var MAP_NAME = { continents: 'Continents', pangaea: 'One landmass', smallcont: 'Small continents', archipelago: 'Archipelago', terra: 'Old & New World', inland: 'Inland sea', highlands: 'Highlands', fractal: 'Fractal', lakes: 'Lakeland', serpent: 'Serpent', shattered: 'Shattered lands', mirror: 'Mirrored', earth: 'Earth', random: 'Random' };
+  var SIZE_ORDER = ['small', 'standard', 'large', 'huge', 'gigantic', 'colossal', 'titanic'];
+  var SIZE_NAME = { small: 'Small', standard: 'Standard', large: 'Large', huge: 'Huge', gigantic: 'Gigantic', colossal: 'Colossal', titanic: 'Titanic' };
+  var SIZE_NOTE = { gigantic: 'About 10,000 tiles, up to 15 rivals.', colossal: 'About 16,600 tiles, up to 19 rivals. Late-game turns take a second or two.', titanic: 'About 25,600 tiles, up to 23 rivals: every nation in the game. Late-game turns can take a few seconds; the map stays live meanwhile.' };
   var MAP_DESC = {
+    lakes: 'A broad land riddled with lakes, large and small, and more rivers than anywhere else: rich farmland, and short sea trips between lakeside cities.',
+    serpent: 'One long, winding continent from one side of the world to the other. Nations line up along it, so most have only two neighbours, and the ends are far apart.',
+    shattered: 'One great land broken into many pieces by narrow straits. Neighbours are close but across the water: early boats matter, and every strait is a border.',
+    mirror: 'Two matching halves: the west is made at random and the east is its mirror image, so both sides have the same land to work with. Good for fair games.',
     continents: 'Two to four large continents (more on big maps), each with its own shape, plus scattered islands. Nations share continents.',
     pangaea: 'One great lobed landmass with a few islands offshore. Everyone can walk to everyone.',
     smallcont: 'Five to nine mid-sized lands. Most nations get a land of their own; boats matter early.',
@@ -13,7 +20,7 @@
     random: 'One of the generated kinds above, chosen at random (not Earth). You find out which when the game begins.'
   };
   var opt = { civ: Math.floor(Math.random() * R.CIVS.length), rivals: 4, size: 'standard', difficulty: 'prince', mapType: 'continents' };
-  var adv = { era: 0, turns: 400, barbs: 'normal', huts: 'normal', nw: 'normal', events: 'normal', cs: 'auto', aggr: 'normal', sea: 'normal', temp: 'normal', rain: 'normal', age: 'normal', space: true, culture: true, diplo: true, score: true, spy: true, succession: true, borders: true, supply: true, startDist: 'normal', shape: 'globe' };
+  var adv = { era: 0, turns: 400, barbs: 'normal', huts: 'normal', nw: 'normal', events: 'normal', cs: 'auto', aggr: 'normal', sea: 'normal', temp: 'normal', rain: 'normal', age: 'normal', space: true, culture: true, diplo: true, score: true, spy: true, succession: true, borders: true, supply: true, startDist: 'normal', gap: 'auto', shape: 'globe' };
   function csSuggested() { var big = opt.size === 'large' || opt.size === 'huge' || opt.size === 'gigantic'; return opt.mapType === 'earth' ? R.CS.earthCount[big ? 'large' : 'small'] : R.CS.count[opt.size] || 6; }
   function renderCS() {
     var sug = csSuggested(), n = adv.cs === 'auto' ? sug : adv.cs;
@@ -42,6 +49,7 @@
     advSeg('aRain', ['arid', 'normal', 'wet'], 'rain', ['Arid', 'Normal', 'Wet']);
     advSeg('aAge', ['young', 'normal', 'old'], 'age', ['Young (rugged)', 'Normal', 'Old (flat)']);
     advSeg('aStart', ['close', 'normal', 'far', 'isolated'], 'startDist', ['Close', 'Normal', 'Far', 'Isolated']);
+    advSeg('aGap', ['auto', 5, 7, 10, 14, 18, 24], 'gap', ['Auto', '5', '7', '10', '14', '18', '24 tiles']);
     advSeg('aShape', ['globe', 'flat'], 'shape', ['Globe (wraps east\u2013west)', 'Flat']);
     $('aVic').innerHTML = [['space', 'Space race'], ['culture', 'Culture'], ['diplo', 'United Nations'], ['score', 'Score at the end of time']].map(function (q) { return '<label><input type="checkbox" data-vic="' + q[0] + '"' + (adv[q[0]] ? ' checked' : '') + '> ' + q[1] + '</label>'; }).join('');
     $('aVic').querySelectorAll('[data-vic]').forEach(function (cb) { cb.onchange = function () { adv[cb.dataset.vic] = cb.checked; }; });
@@ -51,6 +59,7 @@
     if (adv.era) notes.push('Every nation starts with the earlier eras\u2019 technologies, ' + (adv.era + 1) + ' settlers, workers, defenders and gold, in ' + E.yearOf(Math.round([1, 70, 135, 195][adv.era] * adv.turns / 400) || 1) + '.');
     if (opt.mapType === 'earth' && (adv.sea !== 'normal' || adv.temp !== 'normal' || adv.rain !== 'normal' || adv.age !== 'normal')) notes.push('Sea level, climate, rainfall and world age do not change the Earth map.');
     if (adv.turns !== 400) notes.push('Research pace is scaled to the game length.');
+    if (adv.gap !== 'auto') notes.push('Nations start about ' + adv.gap + ' tiles apart (never nearer), if the map has room; the Menu shows the distance you got.' + (adv.startDist === 'close' ? ' With Close, they gather around one spot.' : adv.startDist === 'far' || adv.startDist === 'isolated' ? ' Far and Isolated still move you away from the rest.' : '') + (opt.mapType === 'earth' ? ' (Not on the Earth map: nations start in their homelands.)' : ''));
     if (adv.startDist !== 'normal') notes.push({ close: 'Rivals start near you: expect early neighbours.', far: 'Rivals start as far from you as the map allows.', isolated: 'You start on a land of your own where the map has room; otherwise as far away as possible.' }[adv.startDist] + (opt.mapType === 'earth' ? ' (Not on the Earth map: nations start in their homelands.)' : ''));
     $('advnote').textContent = notes.join(' ');
   }
@@ -64,13 +73,14 @@
     $('civpick').innerHTML = R.CIVS.map(function (c, i) { return '<button class="civ' + (opt.civ === i ? ' on' : '') + '" data-civ="' + i + '"><i style="background:' + c.color + '"></i><span><b>' + esc(c.name) + '</b><small>' + esc(c.leader) + '</small></span></button>'; }).join('');
     var pc = R.CIVS[opt.civ];
     $('civinfo').innerHTML = '<b>' + esc(pc.ability.name) + '</b>: ' + esc(pc.ability.desc) + '<br><span style="color:var(--mute)">Unique unit</span> <b>' + esc(U[pc.uu].name) + '</b> (replaces ' + esc(U[U[pc.uu].replaces].name) + ') \u00b7 <span style="color:var(--mute)">Unique building</span> <b>' + esc(B[pc.ub].name) + '</b> (replaces ' + esc(B[B[pc.ub].replaces].name) + ')';
-    var maxR = { small: 4, standard: 6, large: 9, huge: 12, gigantic: 15 }[opt.size];
-    var bigEarth = opt.size === 'large' || opt.size === 'huge' || opt.size === 'gigantic';
+    var maxR = { small: 4, standard: 6, large: 9, huge: 12, gigantic: 15, colossal: 19, titanic: 23 }[opt.size];
+    var bigEarth = opt.size !== 'small' && opt.size !== 'standard';
     if (opt.mapType === 'earth') maxR = bigEarth ? 15 : 9;
     $('earthnote').textContent = opt.mapType === 'earth' ? 'The real world, ' + (bigEarth ? '160×90' : '80×50') + ' tiles (map size ' + (bigEarth ? 'Large or bigger' : 'Standard or smaller') + '). Every nation starts in its historical homeland, and city-states sit in their real places; nations crowded too close together sit this one out.' : MAP_DESC[opt.mapType] || '';
     if (opt.rivals > maxR) opt.rivals = maxR;
-    seg('segR', [2, 3, 4, 5, 6, 7, 9, 11, 13, 15].filter(function (n) { return n <= maxR; }), 'rivals');
-    seg('segS', ['small', 'standard', 'large', 'huge', 'gigantic'], 'size', ['Small', 'Standard', 'Large', 'Huge', 'Gigantic']);
+    seg('segR', [2, 3, 4, 5, 6, 7, 9, 11, 13, 15, 19, 23].filter(function (n) { return n <= maxR; }), 'rivals');
+    seg('segS', SIZE_ORDER, 'size', SIZE_ORDER.map(function (k) { return SIZE_NAME[k]; }));
+    $('sizenote').textContent = SIZE_NOTE[opt.size] || '';
     var DF = R.DIFFICULTY;
     seg('segD', DF.order, 'difficulty', DF.order.map(function (k) { return DF[k].name; }));
     $('diffnote').textContent = (DF[opt.difficulty] || DF.prince).desc;

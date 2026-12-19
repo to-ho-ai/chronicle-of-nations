@@ -46,7 +46,7 @@ The game is designed for PC (mouse and keyboard). Press **F1** in game for the C
 - **Hall of Fame:** finished games and 25 achievements are kept in your browser, and each game ends with your nation's story as a timeline.
 - **Maps:**
   - Worlds are globes by default: the map wraps east to west, so you can sail round the world, and the poles are closed by ice that nothing can cross (choose a flat world in Advanced settings; old saves stay flat).
-  - Generated worlds from Small to Gigantic (128×82) with up to 16 nations: Continents, One landmass, Small continents, Archipelago, Old & New World, Inland sea, Highlands, Fractal or Random. Every world varies its shapes, mountain chains, lakes and rivers.
+  - Generated worlds from Small to Titanic (200×128, about 25,600 tiles) with up to 24 nations: Continents, One landmass, Small continents, Archipelago, Old & New World, Inland sea, Highlands, Lakeland, Serpent (one long winding continent), Shattered lands (one land cut by narrow straits), Mirrored (an exact mirror image east and west, with nations in matching pairs), Fractal or Random. Every world varies its shapes, mountain chains, lakes and rivers.
   - The real Earth (80×50 or 160×90), with every nation starting in its historical homeland.
 - **Terrain and resources:** rivers, jungle, swamp, glacier and deep ocean. Strategic resources gate units, luxuries make citizens content, and nations can trade them.
 - **Workers:** roads, railroads, farms, mines, fortresses and airbases. Engineers can transform terrain.
@@ -90,7 +90,7 @@ The game is designed for PC (mouse and keyboard). Press **F1** in game for the C
 - **Rivals move in the background:** the map stays live while other nations take their turns, with the name of the nation moving shown.
 - **Game pace:** Quick, Standard, Epic and Marathon stretch research, production, growth and improvements together with the length of the game.
 - **First games:** a "Start a first game" button sets up an easy game to learn in, and each main screen explains itself the first time it opens. The end of the game shows statistics: graphs of score, population, technology, military, culture, cities and gold for every nation, and your best and hardest stretches.
-- **Advanced setup:** starting era, game length, barbarians, villages, natural wonders, random events, number of city-states, AI temperament, sea level, climate, rainfall, world age, start distance (close, normal, far or isolated), optional rules, victory conditions and map seed.
+- **Advanced setup:** starting era, game length, barbarians, villages, natural wonders, random events, number of city-states, AI temperament, sea level, climate, rainfall, world age, start distance (close, normal, far or isolated), distance between all nations (5 to 24 tiles), optional rules, victory conditions and map seed.
 
 ## Code layout
 

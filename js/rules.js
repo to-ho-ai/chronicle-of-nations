@@ -221,7 +221,7 @@ var RULES = {
         questChance: 0.12, questTurns: 40, war: -60, feud: 70, greatGift: 45,
         /* bullying: you need ratio x the city-state's military strength within 6 tiles of its city */
         bullyRatio: 1.5, bullyEvery: 20, bullyGold: -30, bullyWorker: -50, bullyOthers: -6,
-        count: { small: 4, standard: 6, large: 8, huge: 10, gigantic: 12 }, earthCount: { small: 6, large: 10 },
+        count: { small: 4, standard: 6, large: 8, huge: 10, gigantic: 12, colossal: 15, titanic: 18 }, earthCount: { small: 6, large: 10 },
         TYPES: {
           maritime:     { name: 'Maritime',     friend: { food: 2 }, ally: { food: 4, foodAll: 1 },
                           desc: 'Friends get +2 food in their capital; the ally gets +4 food in its capital and +1 in every other city.' },
@@ -253,7 +253,7 @@ var RULES = {
     causeway: { name: 'Giant’s Causeway', kind: 'land', terrain: ['grass',  'hills',  'plains'], set: 'hills', art: 'columns', f: 0, p: 2, t: 1, cult: 2, desc: 'Forty thousand basalt columns stepping into the sea.', pow: { adj: { p: 1 }, city: { prodPct: 0.1 } }, power: '+1 shield on tiles next to it, and +10% production in its city.', earth: { small: [41, 12], large: [71, 20] } },
     pamukkale: { name: 'Pamukkale', kind: 'land', terrain: ['hills',  'plains',  'grass'], set: 'hills', art: 'terraces', f: 1, p: 0, t: 2, cult: 2, desc: 'Terraces of white travertine filled with warm blue pools.', pow: { heal: 1, city: { content: 1 } }, power: 'Units in its city or next to it heal completely each turn, and +1 content citizen in its city.', earth: { small: [50, 18], large: [92, 35] } }
   },
-  NW_COUNT: { small: 3, standard: 5, large: 7, huge: 9, gigantic: 11 }, NW_EARTH: { small: 9, large: 15 },
+  NW_COUNT: { small: 3, standard: 5, large: 7, huge: 9, gigantic: 11, colossal: 13, titanic: 15 }, NW_EARTH: { small: 9, large: 15 },
   NW_FIND: { first: 60, perEra: 25, later: 15 },
   /* Religion. Faith comes from temples, cathedrals, religious wonders, natural wonders inside your borders and holy cities.
      pantheon = faith for a pantheon belief (one nation per pantheon). prophet = faith for the first Great Prophet; each

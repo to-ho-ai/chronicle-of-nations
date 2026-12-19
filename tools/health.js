@@ -17,7 +17,7 @@ var ROOT = path.join(__dirname, '..'), D = path.join(ROOT, 'js');
 
 var args = {}; process.argv.slice(2).forEach(function (a, i, all) { if (a.slice(0, 2) === '--') args[a.slice(2)] = all[i + 1]; });
 var GAMES = +(args.games || 4), SIZE = args.size || 'small', PACE = +(args.pace || 300), RIVALS = +(args.rivals || 6), SEED0 = +(args.seed || 1);
-var MAPS = ['continents', 'pangaea', 'fractal', 'archipelago', 'inland'];
+var MAPS = ['continents', 'pangaea', 'fractal', 'archipelago', 'inland', 'lakes', 'serpent', 'shattered', 'mirror', 'smallcont', 'terra', 'highlands'];
 var VICTORIES = ['space', 'culture', 'diplomatic', 'conquest', 'score'];
 
 /* load the game once; each game gets fresh state from newGame */
