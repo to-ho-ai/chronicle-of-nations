@@ -340,6 +340,7 @@
         else if (k === 'transform') { t.t = I.into[t.t] || t.t; fixTile(t); }
         else if (k === 'clean') t.pol = 0;
         else { t[k] = 1; if (k === 'farm') t.mine = 0; if (k === 'mine') t.farm = 0; }
+        if (civ(u.civ).human && !u.auto && k !== 'clean') t.hand = u.civ;     // remembered, so gentle automation leaves it alone
         resChanged();
         t.jp = null;
         S.units.forEach(function (w) { if (w.job === k && w.x === u.x && w.y === u.y) w.job = null; });

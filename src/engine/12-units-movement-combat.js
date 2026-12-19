@@ -281,6 +281,7 @@
     if (shut >= 0 && closedTo(u, u.x, u.y) !== shut) return { err: 'The ' + civ(shut).name + ' keep their borders closed to your ' + U[u.type].name + '. Agree open borders with them in Talks (or declare war).', closed: shut };
     var cost = u.on ? 3 : moveCost(u.x, u.y, x, y, u);
     if (u.mv < cost && u.mv < fullMv(u)) return { err: 'Not enough movement left.', wait: true };
+    if (S.recMoves && !civ(u.civ).human) (u.trail = u.trail || [[u.x, u.y]]).push([x, y]);     // shown to the player as a replay of the moves they saw
     u.x = x; u.y = y; u.mv = Math.max(0, u.mv - cost); u.fort = 0; u.moved = 1; u.job = null; u.sentry = 0;
     if (u.on) { u.on = 0; if (!u.mv) u.mv = 0; }
     if (tile(x, y).camp && !isBarb(u.civ)) return { moved: true, camp: clearCamp(u) };

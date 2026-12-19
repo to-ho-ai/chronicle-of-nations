@@ -1,6 +1,6 @@
 var L = require('./lib'), test = L.test, eq = L.eq, ok = L.ok;
 
-function pair(E) { return L.findTile(E, function (x, y) { return L.emptyLand(E, x, y) && E.inb(x + 1, y) && L.emptyLand(E, x + 1, y) && E.S.tiles[E.idx(x, y)].t === E.S.tiles[E.idx(x + 1, y)].t; }); }
+function pair(E) { return L.findTile(E, function (x, y) { var c = E.canon(x + 1, y); return c[0] === x + 1 && c[1] === y && !E.S.tiles[E.idx(x + 1, y)].hut && L.emptyLand(E, x, y) && E.inb(x + 1, y) && L.emptyLand(E, x + 1, y) && E.S.tiles[E.idx(x, y)].t === E.S.tiles[E.idx(x + 1, y)].t; }); }
 
 test('unit classes', function () {
   var E = L.game().Engine;

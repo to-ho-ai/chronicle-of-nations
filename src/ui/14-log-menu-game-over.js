@@ -1,8 +1,23 @@
   /* ---------- log, menu, game over ---------- */
+  var logF = 'all', logN = '';
+  var WAR_T = { war: 1, peace: 1, combat: 1, capture: 1, captured: 1, razed: 1, cityLost: 1, lost: 1, nuke: 1, ally: 1, alliance: 1, surrender: 1, vassal: 1, grievance: 1 };
+  function logMatch(e) {
+    if (logF === 'war') return !!WAR_T[e.type] || /\bwar\b|captur|razed|attack|siege|invad/i.test(e.text || '');
+    if (logF === 'wonders') return /^wonder/.test(e.type) || /\bwonder\b/i.test(e.text || '');
+    if (logF === 'mine') { if (e.city != null) { var c = E.cityById(e.city); if (c && c.civ === me) return true; } return e.x != null && E.inb(e.x, e.y) && E.tileOwner(e.x, e.y) === me && e.civ === me; }
+    if (logF === 'nation') return logN !== '' && (e.civ === +logN || e.other === +logN);
+    return true;
+  }
   function openLog() {
-    var items = E.S.log.filter(function (e) { return relevant(e) && e.type !== 'over' && !(e.type === 'combat' && e.civ !== me && e.other !== me); }).slice(-80).reverse();
-    var h = items.length ? items.map(function (e, n) { return '<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line);cursor:' + (e.x != null ? 'pointer' : 'default') + '" data-log="' + n + '"><span>' + esc(e.text) + '</span><span class="num" style="color:var(--mute);font-size:13px">' + esc(E.yearOf(e.turn)) + '</span></div>'; }).join('') : '<p style="color:var(--mute)">Nothing yet. History is waiting to be written.</p>';
+    var all = E.S.log.filter(function (e) { return relevant(e) && e.type !== 'over' && !(e.type === 'combat' && e.civ !== me && e.other !== me); });
+    var items = all.filter(logMatch).slice(-120).reverse();
+    var met = E.S.civs.filter(function (o) { return o.id !== me && (myCiv().met || {})[o.id]; });
+    var seg = '<div class="seg" style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:10px">' + [['all', 'Everything'], ['war', 'War'], ['wonders', 'Wonders'], ['mine', 'Your cities']].map(function (f) { return '<button class="btn' + (logF === f[0] ? ' primary' : '') + '" data-lf="' + f[0] + '">' + f[1] + '</button>'; }).join('') +
+      '<select id="logN"><option value="">A nation\u2026</option>' + met.map(function (o) { return '<option value="' + o.id + '"' + (logF === 'nation' && +logN === o.id ? ' selected' : '') + '>' + esc(o.name) + '</option>'; }).join('') + '</select></div>';
+    var h = seg + (items.length ? items.map(function (e, n) { return '<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line);cursor:' + (e.x != null ? 'pointer' : 'default') + '" data-log="' + n + '"><span>' + esc(e.text) + '</span><span class="num" style="color:var(--mute);font-size:13px">' + esc(E.yearOf(e.turn)) + '</span></div>'; }).join('') : '<p style="color:var(--mute)">' + (logF === 'all' ? 'Nothing yet. History is waiting to be written.' : 'Nothing of that kind yet.') + '</p>');
     showModal('Chronicle', h);
+    $('mbody').querySelectorAll('[data-lf]').forEach(function (b) { b.onclick = function () { logF = b.dataset.lf; openLog(); }; });
+    $('logN').onchange = function () { logN = this.value; logF = logN === '' ? 'all' : 'nation'; openLog(); };
     $('mbody').querySelectorAll('[data-log]').forEach(function (r) { r.onclick = function () { var e = items[+r.dataset.log]; if (e.x != null) { closeModal(); centerOn(e.x, e.y); } }; });
   }
   function autoList() {
@@ -25,6 +40,12 @@
       '<label><input type="checkbox" id="auS"' + (Sound.prefs.sfx ? ' checked' : '') + '> Sound effects</label><input type="range" id="auSv" min="0" max="1" step="0.05" value="' + Sound.prefs.sv + '" aria-label="Effects volume"></div>' +
       '<label style="display:flex;gap:8px;align-items:center;font-size:14.5px;margin:0 0 10px"><input type="checkbox" id="mSeasons"' + (seasonsOn() ? ' checked' : '') + '> Seasons and weather on the map</label>' +
       '<label style="display:flex;gap:8px;align-items:center;font-size:14.5px;margin:0 0 10px"><input type="checkbox" id="mWater"' + (prefOn('con.water') ? ' checked' : '') + '> Moving water, surf and idle units (turn off if the map feels slow)</label>' +
+      '<div class="lbl">Pace and view</div><div class="row" style="font-size:14.5px;margin:0 0 10px;justify-content:flex-start;gap:8px">Animation speed <select id="mSpeed">' + [['normal', 'Normal'], ['fast', 'Fast'], ['instant', 'Instant (no animation)']].map(function (o) { return '<option value="' + o[0] + '"' + (prefGet('speed', 'normal') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></div>' +
+      '<label style="display:flex;gap:8px;align-items:center;font-size:14.5px;margin:0 0 10px"><input type="checkbox" id="mReplay"' + (prefGet('replay', 'on') === 'on' ? ' checked' : '') + '> Replay the moves of foreign units you can see at the start of each turn</label>' +
+      '<label style="display:flex;gap:8px;align-items:center;font-size:14.5px;margin:0 0 10px"><input type="checkbox" id="mAutoEnd"' + (prefGet('autoend', 'off') === 'on' ? ' checked' : '') + '> End the turn by itself when no unit or city needs orders</label>' +
+      '<label style="display:flex;gap:8px;align-items:center;font-size:14.5px;margin:0 0 10px"><input type="checkbox" id="mTechCard"' + (prefGet('techcard', 'on') === 'on' ? ' checked' : '') + '> Show a card of what each new technology unlocks</label>' +
+      '<label style="display:flex;gap:8px;align-items:center;font-size:14.5px;margin:0 0 10px"><input type="checkbox" id="mFlat"' + (Render.isFlat() ? ' checked' : '') + '> Flat map view: plain colours, no scenery (Shift V)</label>' +
+      '<label style="display:flex;gap:8px;align-items:center;font-size:14.5px;margin:0 0 10px"><input type="checkbox" id="mGrid"' + (Render.isGrid() ? ' checked' : '') + '> Grid lines (Shift G)</label>' +
       '<label style="display:flex;gap:8px;align-items:center;font-size:14.5px;margin:0 0 10px"><input type="checkbox" id="mDay"' + (prefOn('con.daynight') ? ' checked' : '') + '> Day and night (a gentle dusk and night every few turns, with lamps in the cities)</label>' +
       '<div class="lbl">Wonder announcements</div><div class="seg" id="wfxSeg" style="margin-bottom:10px">' + [['all', 'Every wonder'], ['mine', 'Mine and lost races'], ['off', 'Short notes only']].map(function (o) { return '<button data-v="' + o[0] + '"' + (wfxMode() === o[0] ? ' class="on"' : '') + '>' + o[1] + '</button>'; }).join('') + '</div>' +
       '<div class="go" style="margin:0 0 10px"><button class="btn" id="mAdv">Advisors and tutorial</button><button class="btn" id="mPedia">Open the Civilopedia (F1)</button><button class="btn" id="mReports">Reports and world replay</button><button class="btn" id="mHall">Hall of Fame</button></div>' +
@@ -57,6 +78,12 @@
     $('mAdv').onclick = function () { closeModal(); setTimeout(openAdvisors, 80); };
     $('mHall').onclick = function () { closeModal(); setTimeout(function () { openHall(); }, 80); };
     $('auM').onchange = function () { Sound.init(); Sound.set('music', this.checked); };
+    $('mSpeed').onchange = function () { prefSet('speed', this.value); applySpeed(); };
+    $('mReplay').onchange = function () { prefSet('replay', this.checked ? 'on' : 'off'); };
+    $('mAutoEnd').onchange = function () { prefSet('autoend', this.checked ? 'on' : 'off'); };
+    $('mTechCard').onchange = function () { prefSet('techcard', this.checked ? 'on' : 'off'); };
+    $('mFlat').onchange = function () { Render.setFlat(this.checked); prefSet('flat', this.checked ? 'on' : 'off'); dirty = miniDirty = true; };
+    $('mGrid').onchange = function () { Render.setGrid(this.checked); prefSet('grid', this.checked ? 'on' : 'off'); dirty = true; };
     $('mDay').onchange = function () { try { localStorage.setItem('con.daynight', this.checked ? 'on' : 'off'); } catch (e) { } Render.setDayNight(this.checked); dirty = true; };
     $('mWater').onchange = function () { try { localStorage.setItem('con.water', this.checked ? 'on' : 'off'); } catch (e) { } Render.setWaterAnim(this.checked); dirty = true; };
     $('mSeasons').onchange = function () { try { localStorage.setItem('con.seasons', this.checked ? 'on' : 'off'); } catch (e) { } Render.setSeasons(this.checked); dirty = true; renderTop(); };

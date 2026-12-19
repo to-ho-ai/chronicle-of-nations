@@ -22,8 +22,12 @@
     if (e.pointerType === 'mouse' && !modalOpen) {
       var t = Render.pick(view, e.clientX, e.clientY);
       if (!hover || hover[0] !== t[0] || hover[1] !== t[1]) {
-        hover = t; dirty = true;
+        hover = t; dirty = true; updateReach(t);
         var tip = sel ? preview(t[0], t[1]) : null, who = whoTip(t[0], t[1]);
+        var wb = E.inb(t[0], t[1]) && myCiv().explored[idx(t[0], t[1])] ? E.workedBy(t[0], t[1]) : null;
+        if (wb && (wb.civ === me || (vis && vis[idx(t[0], t[1])])) && !(wb.x === t[0] && wb.y === t[1])) who = (who ? who + ' \u00b7 ' : '') + 'Worked by ' + wb.name;
+        else if (!wb && !reachFor && E.inb(t[0], t[1]) && E.tile(t[0], t[1]).own >= 0 && E.tileOwner(t[0], t[1]) === me) who = (who ? who + ' \u00b7 ' : '') + 'Not worked';
+        if (reachFor) who = (who ? who + ' \u00b7 ' : '') + 'Shaded: where it could move next turn; red edge: what it could attack';
         var od = overlayData(), site = od && od.sites && od.sites.filter(function (q) { return q.x === t[0] && q.y === t[1]; })[0];
         if (site) tip = 'City site, rated ' + site.rank + '/10' + (site.why.length ? ': ' + site.why.join(', ') : '') + (tip ? ' \u00b7 ' + tip : '');
         var rk = od && od.risk && od.risk.units.filter(function (q) { return q.x === t[0] && q.y === t[1]; })[0];
@@ -108,7 +112,11 @@
   document.addEventListener('keydown', function (e) {
     if (!started) return;
     if (e.key === 'F1') { e.preventDefault(); if (!modalOpen) openPedia(); return; }
-    if (modalOpen) { if (e.key === 'Escape') closeModal(); return; }
+    if (modalOpen) {
+      if (e.key === 'Escape') closeModal();
+      else if (cityNav && (e.key === ',' || e.key === '.') && !/INPUT|SELECT|TEXTAREA/.test((document.activeElement || {}).tagName || '')) { e.preventDefault(); cityNav(e.key === ',' ? -1 : 1); }
+      return;
+    }
     if (e.target.tagName === 'INPUT') return;
     var k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     var dir = DIRK[e.code] || (e.code.indexOf('Numpad') < 0 && DIRK[k]);
@@ -117,6 +125,14 @@
     if (k === 'ArrowUp') { view.cy -= pan; } else if (k === 'ArrowDown') { view.cy += pan; }
     else if (k === 'ArrowLeft') { view.cx -= pan; } else if (k === 'ArrowRight') { view.cx += pan; }
     else if ((k === 'z' || k === 'Z') && (e.ctrlKey || e.metaKey)) { e.preventDefault(); undoMove(); }
+    else if ((k === 'f' || k === 'F') && (e.ctrlKey || e.metaKey)) { e.preventDefault(); openFind(); }
+    else if (e.shiftKey && k === 'a') openUnits();
+    else if (e.shiftKey && k === 'p') { var pt = hover || (sel ? [sel.x, sel.y] : null); if (pt) pinAt(pt[0], pt[1]); }
+    else if (e.shiftKey && k === 'm') openPins();
+    else if (e.shiftKey && k === 'g') { Render.setGrid(!Render.isGrid()); prefSet('grid', Render.isGrid() ? 'on' : 'off'); dirty = true; }
+    else if (e.shiftKey && k === 'v') { Render.setFlat(!Render.isFlat()); prefSet('flat', Render.isFlat() ? 'on' : 'off'); toast(Render.isFlat() ? 'Flat map view: plain colours, no scenery (Shift V to go back).' : 'Normal map view.'); dirty = miniDirty = true; }
+    else if (/^[6-9]$/.test(k) && !e.ctrlKey && !e.metaKey) setOverlay(['pollution', 'religion', 'loyalty', 'mood'][+k - 6]);
+    else if (k === 't' && e.shiftKey) setOverlay('routes');
     else if (k === '?' || (k === '/' && e.shiftKey)) { e.preventDefault(); openKeys(); }
     else if (e.shiftKey && k === 'f') act('heal');
     else if (e.shiftKey && k === 's') act('guard');

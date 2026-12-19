@@ -100,7 +100,7 @@
       if (ut.fuel) status += ' \u00b7 ' + (E.canRefuel(u) ? 'refuelled' : '<b style="color:' + (u.fl <= 1 ? '#ff8a70' : 'var(--gold)') + '">must land ' + (u.fl <= 1 ? 'this turn' : 'within ' + u.fl + ' turns') + '</b>');
       var ucl = E.unitClass(u.type), rng = E.rangeOf(u);
       if (multi.length > 1) h += '<div style="font-size:14px;margin-bottom:8px;padding:6px 9px;border-radius:9px;background:#28322d;border:1px solid var(--gold)"><b>' + multi.length + ' units selected.</b> Click or right-click a destination to send them all. Shift-click units to add or remove; Esc clears.</div>';
-      h += '<div class="ucard"><canvas id="ucv" width="128" height="128"></canvas><div><h3>' + esc(ut.name) + (u.vet ? ' <span style="color:#ffd34d">★</span>' : '') + (ucl !== 'civilian' ? ' <span style="font:600 12px var(--sans,sans-serif);color:var(--mute);text-transform:capitalize">' + ucl + (rng ? ', range ' + rng : '') + '</span>' : '') + '</h3>' +
+      h += '<div class="ucard"><canvas id="ucv" width="128" height="128"></canvas><div><h3>' + (u.nick ? '\u201c' + esc(u.nick) + '\u201d ' : '') + esc(ut.name) + (u.vet ? ' <span style="color:#ffd34d">★</span>' : '') + (ucl !== 'civilian' ? ' <span style="font:600 12px var(--sans,sans-serif);color:var(--mute);text-transform:capitalize">' + ucl + (rng ? ', range ' + rng : '') + '</span>' : '') + '</h3>' +
         '<p>Attack ' + ut.a + ' · Defence ' + ut.d + ' · Moves ' + ut.m + (ut.civ ? ' · <span style="color:var(--gold)">unique</span>' : '') + '</p><p>Health ' + u.hp + '/10 · ' + status + '</p>' + xpLine(u) + '</div></div>';
       h += '<div class="acts">';
       if (E.promoPending(u)) h += '<button class="btn primary" data-act="promote" title="This unit has earned a promotion">Promote \u2191</button>';
@@ -108,12 +108,15 @@
       if (ut.kind === 'archaeologist') { var dg = E.digAt(u.x, u.y); h += dg ? '<button class="btn primary" data-act="excavate" title="Dig up an Artifact for one of your cities with room">Excavate</button>' : '<span style="font-size:13px;color:var(--mute);align-self:center">Move onto a dig site (\u26cf on the map) to excavate \u00b7 ' + (u.digs == null ? ut.digs : u.digs) + ' digs left</span>'; }
       if (ut.kind === 'settler') { var why = E.canFound(u); h += '<button class="btn primary" data-act="found"' + (why ? ' disabled title="' + esc(why) + '"' : '') + '>Found city<kbd>B</kbd></button>'; }
       if (ut.kind === 'worker') {
-        if (u.auto) h += '<button class="btn primary" data-act="stopauto">Stop automating</button>';
+        if (u.auto) h += '<button class="btn primary" data-act="stopauto">Stop automating' + (u.gentle ? ' (gentle)' : '') + '</button>';
+        else if (u.roadTo) h += '<button class="btn primary" data-act="stoproad">Stop the road to ' + esc((E.cityById(u.roadTo) || {}).name || '?') + '</button>';
         else {
           var tl0 = E.tile(u.x, u.y), jobs = [tl0.road && E.knows(myCiv(), 'railroad') ? 'rail' : 'road', 'farm', 'mine'];
           ['clean', 'clear', 'transform', 'fortress', 'airbase'].forEach(function (k) { if (!E.canImprove(u, k)) jobs.push(k); });
           jobs.forEach(function (k) { var I = R.IMPROVE[k], why = E.canImprove(u, k); h += '<button class="btn' + (u.job === k ? ' primary' : '') + '" data-act="' + k + '"' + (why ? ' disabled title="' + esc(why) + '"' : ' title="' + esc(I.desc) + '"') + '>' + I.name + (I.key ? '<kbd>' + I.key + '</kbd>' : '') + '</button>'; });
           h += '<button class="btn" data-act="auto" title="Let the worker improve your land on its own">Auto<kbd>U</kbd></button>';
+          h += '<button class="btn" data-act="autogentle" title="Work on its own, but never fell forests or change land you improved yourself">Auto (leave my work)</button>';
+          h += '<button class="btn" data-act="roadto" title="Lay a road all the way to one of your cities">Road to\u2026</button>';
           if (u.job) h += '<button class="btn" data-act="stopjob">Stop work</button>';
         }
       }
@@ -125,6 +128,7 @@
         E.greatActs(u).forEach(function (k) { var ga = E.GREAT_ACT[k]; h += '<button class="btn' + (k !== 'golden' ? ' primary' : '') + '" data-act="gp:' + k + '" title="' + esc(ga[1]) + '">' + esc(ga[0]) + '</button>'; });
       }
       if (ut.kind === 'caravan') {
+        h += '<button class="btn" data-act="routes" title="Every trade route this caravan could open, best first">Find a route</button>';
         var hc = E.cityAt(u.x, u.y);
         if (hc && hc.civ === me) {
           var why2 = E.canRoute(u, hc);
@@ -147,7 +151,7 @@
       if (u.explore || u.heal || u.guard) h += '<button class="btn primary" data-act="wake">Wake</button>';
       if (canUndo() && undoSnap.id === u.id) h += '<button class="btn" data-act="undo" title="Take back the last move (only if it revealed nothing and nothing happened)">Undo move<kbd>Ctrl Z</kbd></button>';
       if (ut.a > 0 && ut.kind !== 'air') h += u.fort ? '<button class="btn" data-act="wake">Wake<kbd>F</kbd></button>' : '<button class="btn" data-act="fort">Fortify<kbd>F</kbd></button>';
-      h += '<button class="btn" data-act="skip">Skip<kbd>Space</kbd></button><button class="btn" data-act="goto">Go to<kbd>G</kbd></button><button class="btn" data-act="disband">Disband</button></div>';
+      h += '<button class="btn" data-act="skip">Skip<kbd>Space</kbd></button><button class="btn" data-act="goto">Go to<kbd>G</kbd></button><button class="btn" data-act="name" title="Give this unit a name of its own">Name</button><button class="btn" data-act="disband">Disband</button></div>';
       if (ut.kind === 'settler' && E.canFound(u)) h += '<div id="tileinfo" style="margin-top:6px">' + esc(E.canFound(u)) + '</div>';
       if (u.on && E.isWater(u.x, u.y)) h += '<div id="tileinfo" style="margin-top:6px">Aboard ship. Move onto a neighbouring land tile to go ashore.</div>';
       if (here.length > 1) {
@@ -233,8 +237,8 @@
     }
     if (a.indexOf('gp:') === 0) { var gr = E.greatAct(u, a.slice(3)); if (gr.err) { toast(gr.err, 'alert'); return; } toast(gr.text, 'good'); sel = null; flushEvents(); renderTop(); afterAction(); return; }
     if (a === 'upgrade') { var ug = E.upgrade(u); if (ug.err) { toast(ug.err, 'alert'); return; } toast('Upgraded to ' + U[ug.to].name + ' for ' + ug.cost + ' gold.', 'good'); renderTop(); afterAction(); return; }
-    if (a === 'auto') { if (U[u.type].kind !== 'worker') return; u.auto = 1; u.job = null; AI.workerTurn(u); afterAction(); return; }
-    if (a === 'stopauto') { u.auto = 0; u.wt = null; renderPanel(); return; }
+    if (a === 'auto') { if (U[u.type].kind !== 'worker') return; u.auto = 1; u.gentle = 0; u.job = null; u.roadTo = null; AI.workerTurn(u); afterAction(); return; }
+    if (a === 'stopauto') { u.auto = 0; u.gentle = 0; u.wt = null; renderPanel(); return; }
     if (a === 'stopjob') { u.job = null; renderPanel(); return; }
     if (a === 'sentry') { u.sentry = 1; u.fort = 0; u.heal = 0; u.guard = 0; u.explore = 0; u.path = null; afterAction(); return; }
     if (a === 'group') { group = !group; renderPanel(); return; }
@@ -258,8 +262,18 @@
       $('gok').onclick = function () { var gr = E.giftUnit(u); closeModal(); if (gr.err) { toast(gr.err, 'alert'); return; } toast(gcs.name + ' accepts your gift (+' + gr.inf + ' influence).', 'good'); sel = null; afterAction(); };
       return;
     }
+    if (a === 'autogentle') { if (U[u.type].kind !== 'worker') return; u.auto = 1; u.gentle = 1; u.job = null; u.roadTo = null; AI.workerTurn(u); afterAction(); return; }
+    if (a === 'roadto') { pickRoadTo(u); return; }
+    if (a === 'stoproad') { u.roadTo = null; renderPanel(); return; }
+    if (a === 'routes') { openRoutes(u); return; }
+    if (a === 'name') { renameThing('unit', u); return; }
     if (a === 'disband') {
-      showModal('Disband unit?', '<p style="font-size:17px">Disband these ' + esc(U[u.type].name) + '? This cannot be undone.</p><div class="go"><button class="btn primary" id="dok">Disband</button><button class="btn" data-close>Keep</button></div>');
+      var dw = [];
+      if ((u.pr || []).length) dw.push('its promotions (' + u.pr.map(function (p) { return R.PROMOS[p].name; }).join(', ') + ')');
+      if (u.xp) dw.push(u.xp + ' experience');
+      if (E.upgradeOf(u)) dw.push('the chance to upgrade it to ' + U[E.upgradeOf(u)].name + ' for ' + E.upgradeCost(u) + ' gold');
+      if (U[u.type].cost) dw.push('the ' + U[u.type].cost + ' shields it cost');
+      showModal('Disband unit?', '<p style="font-size:17px">Disband ' + (u.nick ? '\u201c' + esc(u.nick) + '\u201d, ' : '') + 'these ' + esc(U[u.type].name) + '? This cannot be undone.' + (dw.length ? '</p><p style="font-size:15px;color:#f0b050">You would lose ' + esc(dw.join(', ')) + '.' : '') + '</p><div class="go"><button class="btn primary" id="dok">Disband</button><button class="btn" data-close>Keep</button></div>');
       $('dok').onclick = function () { E.removeUnit(u); sel = null; closeModal(); afterAction(); };
     }
   }

@@ -1,11 +1,26 @@
+  /* ---------- build-queue templates, kept in this browser ---------- */
+  var cityNav = null;
+  function tplList() { try { return JSON.parse(localStorage.getItem('con.qtpl') || '[]'); } catch (e) { return []; } }
+  function tplSave(l) { try { localStorage.setItem('con.qtpl', JSON.stringify(l)); } catch (e) { } }
+  /* adds what this city can build from a template: the first becomes the build if the city has none */
+  function applyTpl(c, t) {
+    var n = 0;
+    t.items.forEach(function (q) {
+      if (!E.canBuild(c, q)) return;
+      if (c.build === q || c.queue.indexOf(q) >= 0) { if (!U[q]) return; }
+      if (!c.build || c.build === 'wealth' || c.pick) { E.setBuild(c, q); c.pick = 0; } else c.queue.push(q);
+      n++;
+    });
+    return n;
+  }
   /* ---------- modal plumbing ---------- */
   function showModal(title, html, onClose) {
-    $('mtitle').textContent = title; $('mbody').innerHTML = html;
+    $('mtitle').textContent = title; $('mbody').innerHTML = html; cityNav = null;
     $('modal').hidden = false; modalOpen = true; modalOnClose = onClose || null; hideTip();
     $('mbody').scrollTop = 0; $('modal').querySelector('.sheet').scrollTop = 0;
   }
   function closeModal() {
-    $('modal').hidden = true; modalOpen = false;
+    $('modal').hidden = true; modalOpen = false; cityNav = null;
     var f = modalOnClose; modalOnClose = null; if (f) f();
     renderTop(); renderPanel(); dirty = miniDirty = true;
     setTimeout(runModalQueue, 50);
@@ -13,6 +28,7 @@
   function runModalQueue() {
     if (!modalOpen && modalQueue.length) { modalQueue.shift()(); return; }
     if (!modalOpen && sel && E.unitById(sel.id) && started) centerOn(sel.x, sel.y);   // back to the unit awaiting orders
+    if (!modalOpen && autoEndArmed) { autoEndArmed = false; maybeAutoEnd(); }
   }
   $('mclose').onclick = closeModal;
   $('modal').addEventListener('click', function (e) { if (e.target.id === 'modal' || e.target.closest('[data-close]')) closeModal(); });
@@ -56,7 +72,9 @@
       var pc = E.pollutionChance(c, y);
       if (pc > 0) h += '<div class="row" style="font-size:13px"><span style="color:#d9a45a">Pollution risk</span><span class="num" style="color:#d9a45a">' + pc + '% a turn</span></div>';
       c.queue = (c.queue || []).filter(function (q) { return E.canBuild(c, q) || U[q]; });
-      h += '<div class="lbl">Queue</div><div class="tags">' + (c.queue.length ? c.queue.map(function (q, qi) { return '<button class="chip" data-unq="' + qi + '" title="Remove">' + (qi + 1) + '. ' + esc(E.itemName(q)) + ' \u00d7</button>'; }).join('') : '<span style="color:var(--mute);font-size:13.5px">Empty. Use + on an item to queue it after the current build.</span>') + '</div>';
+      h += '<div class="lbl">Queue</div><div class="tags">' + (c.queue.length ? c.queue.map(function (q, qi) { return '<button class="chip" draggable="true" data-unq="' + qi + '" title="Drag to reorder; click to remove">' + (qi + 1) + '. ' + esc(E.itemName(q)) + ' \u00d7</button>'; }).join('') : '<span style="color:var(--mute);font-size:13.5px">Empty. Use + on an item to queue it after the current build.</span>') + '</div>';
+      h += '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;align-items:center"><select id="cTpl" style="max-width:190px"><option value="">Queue templates\u2026</option>' + tplList().map(function (t, ti) { return '<option value="' + ti + '">' + esc(t.name) + ' (' + t.items.length + ')</option>'; }).join('') + '</select>' +
+        '<button class="btn" id="cTplUse" title="Add the template\u2019s items this city can build to its queue">Use</button><button class="btn" id="cTplSave" title="Save the current build and queue as a template"' + (c.queue.length || c.build ? '' : ' disabled') + '>Save queue as template</button><button class="btn" id="cTplDel" title="Delete the chosen template">Delete</button></div>';
       if (U[c.build]) h += '<label style="display:flex;gap:8px;align-items:center;font-size:14px;margin-top:6px;cursor:pointer"><input type="checkbox" id="cRepeat"' + (c.repeat ? ' checked' : '') + '> Repeat: keep building ' + esc(U[c.build].name) + ' (and the queue) over and over</label>';
       h += '<div class="row" style="margin-top:8px;font-size:14px"><span>Rally point: ' + (c.rally ? '<b>set</b>' : 'none') + '</span><span style="display:flex;gap:6px"><button class="btn" id="cRally" style="min-height:32px">' + (c.rally ? 'Move' : 'Set') + ' rally point</button>' + (c.rally ? '<button class="btn" id="cRallyX" style="min-height:32px">Clear</button>' : '') + '</span></div>';
       h += districtRows(c) + worksRow(c);
@@ -96,13 +114,31 @@
       if (typeof blocked !== 'undefined' && blocked.length) h += '<div style="font-size:13px;color:var(--mute);margin:-2px 0 6px">Needs resources you lack: ' + esc(blocked.join(', ')) + '. Connect them with roads or mines, or trade for them in Nations.</div>';
       h += '</div></div>';
       var i = cs.indexOf(c);
-      $('mtitle').textContent = c.name + (c.b.palace ? ' ★' : '');
+      $('mtitle').innerHTML = esc(c.name) + (c.b.palace ? ' ★' : '') + ' <button class="btn" id="cRen" style="font:600 12.5px sans-serif;padding:2px 10px;min-height:26px;vertical-align:middle;margin-left:6px" title="Rename this city">Rename</button>';
+      $('cRen').onclick = function () { renameThing('city', c, function () { openCity(c); }); };
+      cityNav = cs.length > 1 ? function (d) { c = cs[(cs.indexOf(c) + d + cs.length) % cs.length]; render(); } : null;
       $('mbody').innerHTML = (cs.length > 1 ? '<div style="display:flex;gap:6px;margin-bottom:12px"><button class="btn" id="cprev">← ' + esc(cs[(i - 1 + cs.length) % cs.length].name) + '</button><button class="btn" id="cnext">' + esc(cs[(i + 1) % cs.length].name) + ' →</button></div>' : '') + h;
       drawCityView(c);
       var sky = $('cSky'); if (sky) sky.getContext('2d').drawImage(Render.skyline(c, 448, 100), 0, 0, 1792, 400);
       $('mbody').querySelectorAll('[data-build]').forEach(function (b) { b.onclick = function (ev) { if (ev.shiftKey) { c.queue.push(b.dataset.build); } else { E.setBuild(c, b.dataset.build); if (picking) { toast(c.name + ' will build ' + E.itemName(b.dataset.build) + '.', 'good'); closeModal(); return; } } note = ''; render(); }; });
       $('mbody').querySelectorAll('[data-queue]').forEach(function (b) { b.onclick = function () { c.queue.push(b.dataset.queue); render(); }; });
-      $('mbody').querySelectorAll('[data-unq]').forEach(function (b) { b.onclick = function () { c.queue.splice(+b.dataset.unq, 1); render(); }; });
+      $('mbody').querySelectorAll('[data-unq]').forEach(function (b) {
+        b.onclick = function () { c.queue.splice(+b.dataset.unq, 1); render(); };
+        b.ondragstart = function (ev) { ev.dataTransfer.setData('text/plain', b.dataset.unq); ev.dataTransfer.effectAllowed = 'move'; b.style.opacity = '.4'; };
+        b.ondragend = function () { b.style.opacity = ''; };
+        b.ondragover = function (ev) { ev.preventDefault(); b.style.outline = '2px solid var(--gold)'; };
+        b.ondragleave = function () { b.style.outline = ''; };
+        b.ondrop = function (ev) { ev.preventDefault(); var from = +ev.dataTransfer.getData('text/plain'), to = +b.dataset.unq; if (isNaN(from) || from === to) return; var it = c.queue.splice(from, 1)[0]; c.queue.splice(to, 0, it); render(); };
+      });
+      if ($('cTplSave')) $('cTplSave').onclick = function () {
+        var items = (c.build && c.build !== 'wealth' ? [c.build] : []).concat(c.queue);
+        showModal('Save queue template', '<p>Name this list of ' + items.length + ' items (' + esc(items.map(E.itemName).join(', ')) + '):</p><input id="tplName" style="width:100%" maxlength="30" value="Template ' + (tplList().length + 1) + '"><div class="go"><button class="btn" id="tplBack">Back</button><button class="btn primary" id="tplOk">Save</button></div>');
+        $('tplName').focus(); $('tplName').select();
+        $('tplBack').onclick = function () { openCity(c); };
+        $('tplOk').onclick = function () { var l = tplList(); l.push({ name: $('tplName').value.trim() || 'Template', items: items }); tplSave(l); toast('Template saved. Use it from any city\u2019s screen, or set it for several cities at once in the Cities list.', 'good'); openCity(c); };
+      };
+      if ($('cTplUse')) $('cTplUse').onclick = function () { var t = tplList()[+$('cTpl').value]; if (!t) return; var n = applyTpl(c, t); note = n ? n + ' item' + (n === 1 ? '' : 's') + ' added from \u201c' + t.name + '\u201d.' : 'Nothing in that template can be built here now.'; render(); };
+      if ($('cTplDel')) $('cTplDel').onclick = function () { var v = $('cTpl').value; if (v === '') return; var l = tplList(); l.splice(+v, 1); tplSave(l); render(); };
       $('cRally').onclick = function () { rallyFor = c.id; closeModal(); toast('Click a land tile to set the rally point for ' + c.name + '.'); };
       if ($('cRallyX')) $('cRallyX').onclick = function () { c.rally = null; render(); };
       if ($('cRepeat')) $('cRepeat').onchange = function () { c.repeat = this.checked ? 1 : 0; };

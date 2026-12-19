@@ -40,10 +40,18 @@
     if (rem <= 0) return 'next turn';
     return p > 0 ? Math.ceil(rem / p) + 't' : '—';
   }
+  function airState() { if (!sel || sel.civ !== me || !E.isAir(sel)) return null; var a = E.airReach(sel); a.x = sel.x; a.y = sel.y; return a; }
+  function foundState() {
+    if (!sel || sel.civ !== me || U[sel.type].kind !== 'settler') return null;
+    var t = hover && E.inb(hover[0], hover[1]) && myCiv().explored[idx(hover[0], hover[1])] ? hover : [sel.x, sel.y];
+    if (E.canFound({ type: sel.type, civ: me, x: t[0], y: t[1] })) return null;
+    return E.foundPreview(me, t[0], t[1]);
+  }
   function drawState() {
     if (sel) Render.waitSince = waitPulse;
     return { me: started ? me : -1, explored: started ? myCiv().explored : null, vis: started ? vis : null, sel: sel, hover: hover,
-             path: pathPrev, pathAttack: pathAttack, showBuild: started, turnsFor: turnsFor, unrest: started ? unrest : null, sites: distPick, overlay: started ? overlayData() : null, multi: multi };
+             path: pathPrev, pathAttack: pathAttack, showBuild: started, turnsFor: turnsFor, unrest: started ? unrest : null, sites: distPick, overlay: started ? overlayData() : null, multi: multi,
+             reach: started && reachFor && E.unitById(reachFor.id) ? reachFor.data : null, air: started ? airState() : null, found: started ? foundState() : null, pins: started ? E.pins(me) : null };
   }
   var drawCost = 16;     // how long a frame takes here; slow machines get fewer ambient frames
   function frame(now) {
@@ -98,6 +106,7 @@
       if (wonderEvent(e, q)) return;
       if (csEvent(e)) return;
       if (e.quiet && !(e.type === 'tech' && e.civ === me)) return;
+      if (e.type === 'tech' && e.civ === me && e.tech) techCard(e.tech);
       if (e.type === 'built' && e.civ === me) { toast(e.text, '', e); return; }
       if (e.type === 'city' && e.civ !== me) return;
       if (e.type === 'city' && !myCiv().research && E.citiesOf(me).length === 1) modalQueue.push(function () { openResearch(true); });

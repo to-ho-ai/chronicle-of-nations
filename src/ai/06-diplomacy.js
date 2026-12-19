@@ -39,6 +39,37 @@
     var need = a >= 40 ? 0.75 : a >= 10 ? 0.9 : a >= -20 ? 1.0 : 1.35;
     return gain >= cost * need;
   }
+  /* "What would they accept?": fill in a deal this leader would take, changing as little as possible.
+     If you only ask, it finds what you could add from your side; if you only give, what they would give back. */
+  function balanceDeal(cv, other, give, ask) {
+    var me = Engine.civ(other), empty = function (d) { return !d.tech && !d.res && !d.gold && !d.gpt; };
+    if (Engine.atWar(cv.id, other)) return null;
+    function merge(a, b) { var o = {}; for (var k in a) o[k] = a[k]; for (k in b) if (b[k] && !o[k]) o[k] = b[k]; return o; }
+    var golds = [25, 50, 100, 200, 400], emb = Engine.embargoed(cv.id, other);
+    if (empty(ask)) {
+      if (empty(give)) return null;
+      // what would they give back for this?
+      var theirs = emb ? [] : Engine.techsOnlyA(cv.id, other).sort(function (a, b) { return Engine.techValue(b) - Engine.techValue(a); });
+      for (var i = 0; i < theirs.length; i++) if (considerTrade(cv, other, give, { tech: theirs[i] })) return { give: give, ask: { tech: theirs[i] } };
+      for (i = golds.length - 1; i >= 0; i--) if (golds[i] <= cv.gold && considerTrade(cv, other, give, { gold: golds[i] })) return { give: give, ask: { gold: golds[i] } };
+      return { give: give, ask: {} };
+    }
+    if (considerTrade(cv, other, give, ask)) return { give: give, ask: ask };
+    // what could you add from your side?  smallest first
+    var adds = [];
+    if (!give.gold && !ask.gold) golds.forEach(function (g) { if (g <= me.gold) adds.push({ gold: g }); });     // never gold for gold
+    if (!give.tech && !emb) Engine.techsOnlyA(other, cv.id).forEach(function (t) { adds.push({ tech: t }); });
+    if (!give.res && !emb) Engine.resOnlyA(other, cv.id).forEach(function (r) { adds.push({ res: r }); });
+    if (!give.gpt && !ask.gpt) R.DEALS.gpt.forEach(function (g) { adds.push({ gpt: g }); });
+    function worth(d) { return (d.gold || 0) + (d.tech ? Engine.techValue(d.tech) : 0) + (d.res ? resValue(d.res, cv.id) : 0) + (d.gpt || 0) * R.DEALS.turns * 0.8; }
+    adds.sort(function (a, b) { return worth(a) - worth(b); });
+    for (i = 0; i < adds.length; i++) { var g1 = merge(give, adds[i]); if (considerTrade(cv, other, g1, ask)) return { give: g1, ask: ask }; }
+    for (i = 0; i < adds.length; i++) for (var j = i + 1; j < adds.length; j++) {
+      if (Object.keys(adds[i])[0] === Object.keys(adds[j])[0]) continue;
+      var g2 = merge(merge(give, adds[i]), adds[j]); if (considerTrade(cv, other, g2, ask)) return { give: g2, ask: ask };
+    }
+    return null;
+  }
   function considerResearchDeal(cv, other) {
     if (Engine.atWar(cv.id, other)) return false;
     return Engine.att(cv.id, other) >= 5 && cv.gold >= Engine.researchCost(cv.id) + 30 && fl(cv, 'science') >= 4;
