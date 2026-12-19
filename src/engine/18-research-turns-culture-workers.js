@@ -125,6 +125,7 @@
     if (cv.research && cv.beakers >= techCost(cv)) {
       cv.beakers -= techCost(cv);
       var t = cv.research, era0 = eraOf(cv); cv.techs[t] = S.turn; cv.research = null; if (R.TECH_BONUS[t]) fxChanged();
+      if (eraOf(cv) > era0) { cv.eraAt = cv.eraAt || {}; cv.eraAt[eraOf(cv)] = S.turn; }
       if (eraOf(cv) > era0 && cv.human) emit({ type: 'era', civ: cv.id, quiet: true, text: 'The ' + cv.name + ' entered the ' + R.ERAS[eraOf(cv)] + ' era with ' + TECH[t].name + '.' });
       emit({ type: 'tech', civ: cv.id, tech: t, text: (cv.human ? 'Your scholars' : 'The ' + cv.name) + ' discovered ' + TECH[t].name + '.', quiet: !cv.human });
       if (!cv.human) cv.research = AI.chooseTech(cv);
@@ -218,7 +219,7 @@
     if (g === 'science') { out.push('discover'); if (own && !c.b.gpacademy) out.push('academy'); }
     if (g === 'culture' && own) { if (U[u.type].work && workRoom(c, U[u.type].work)) out.push('work'); out.push('masterpiece'); }
     if (g === 'gold') out.push(c && c.civ !== u.civ && !atWar(u.civ, c.civ) ? 'mission' : 'fortune');
-    if (g === 'production' && own && c.build && c.build !== 'wealth') out.push('hurry');
+    if (g === 'production' && own && c.build && !PJ[c.build]) out.push('hurry');
     if (g === 'war') { out.push('inspire'); if (own && !c.b.gpschool) out.push('school'); if (canCitadel(u)) out.push('citadel'); }
     if (g === 'faith') {
       if (!canFoundReligion(u)) out.push('found');
@@ -359,11 +360,20 @@
       if (u.fl <= 0) { removeUnit(u); emit({ type: 'crash', civ: u.civ, text: 'A ' + U[u.type].name + ' ran out of fuel and crashed.', x: u.x, y: u.y }); }
     });
   }
-  function endTurn() {
-    if (S.over) return;
-    fxChanged();          // technologies gained in any way (villages, Great Library, theft) take effect
-    var aiCivs = S.civs.filter(function (c) { return c.alive && !c.human; });
-    aiCivs.forEach(function (cv) { if (cv.alive && !S.over) { if (cv.barb) AI.barbTurn(cv); else if (cv.cs) AI.csTurn(cv); else AI.takeTurn(cv); } });
+  /* a turn in steps: technologies take effect, each rival moves, then the world turns. The page runs these
+     a few at a time between frames so the map stays live while rivals move; endTurn() runs them all at once. */
+  function endTurn() { var st = turnSteps(); for (var i = 0; i < st.length; i++) st[i](); }
+  function turnSteps() {
+    if (S.over) return [];
+    var steps = [function () { fxChanged(); }];          // technologies gained in any way (villages, Great Library, theft) take effect
+    S.civs.filter(function (c) { return c.alive && !c.human; }).forEach(function (cv) {
+      var f = function () { if (cv.alive && !S.over) { if (cv.barb) AI.barbTurn(cv); else if (cv.cs) AI.csTurn(cv); else AI.takeTurn(cv); } };
+      f.civ = cv.id; steps.push(f);
+    });
+    steps.push(finishTurn);
+    return steps;
+  }
+  function finishTurn() {
     processJobs();
     fuel();
     S.civs.forEach(function (cv) { if (cv.alive && !cv.barb) civEndTurn(cv); });
@@ -380,7 +390,7 @@
     citadelTick();
     S.turn++;
     var medics = S.units.filter(function (v) { return hasPromo(v, 'medic'); });
-    supplyTick(); wearyTick();
+    supplyTick(); wearyTick(); pactTick(); coalitionTick();
     if (S.turn % 2 === 0) victoryWarnings();
     S.units.forEach(function (u) {
       if ((!u.moved || hasPromo(u, 'march')) && u.hp < 10 && !u.nosup) {

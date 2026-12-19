@@ -8,7 +8,7 @@
     t.items.forEach(function (q) {
       if (!E.canBuild(c, q)) return;
       if (c.build === q || c.queue.indexOf(q) >= 0) { if (!U[q]) return; }
-      if (!c.build || c.build === 'wealth' || c.pick) { E.setBuild(c, q); c.pick = 0; } else c.queue.push(q);
+      if (!c.build || R.PROJECTS[c.build] || c.pick) { E.setBuild(c, q); c.pick = 0; } else c.queue.push(q);
       n++;
     });
     return n;
@@ -55,11 +55,11 @@
       h += '<div class="bar" style="margin:5px 0"><i style="width:' + Math.min(100, c.food / grow * 100) + '%;background:var(--food)"></i></div>';
       h += '<div style="font-size:13px;color:var(--mute)">' + (c.size >= E.sizeCap(c) ? (c.size >= 16 ? 'Needs a Sewer System to grow.' : 'Needs an Aqueduct to grow.') : y.surplus > 0 ? 'Grows in ' + foodTurns + ' turns' : y.surplus < 0 ? 'Starving' : 'Not growing') + ' · store ' + c.food + '/' + grow + '</div>';
       h += '<div class="lbl">Production</div><div class="row"><span>' + esc(c.build ? E.itemName(c.build) : 'Nothing') + '</span><b class="num y-p">' + y.p + ' shields/turn</b></div>';
-      if (c.build !== 'wealth') {
+      if (!R.PROJECTS[c.build]) {
         h += '<div class="bar" style="margin:5px 0"><i style="width:' + Math.min(100, c.shields / cost * 100) + '%;background:var(--prod)"></i></div>';
         h += '<div class="row" style="font-size:13px;color:var(--mute)"><span>' + c.shields + '/' + cost + ' · ' + (turnsFor(c) || '') + '</span>' +
           (buy ? '<button class="btn" id="cbuy" style="min-height:34px"' + (myCiv().gold < buy || c.bought ? ' disabled' : '') + '>Buy for ' + buy + ' gold</button>' : '') + '</div>';
-      } else h += '<div style="font-size:13px;color:var(--mute)">Shields become gold each turn.</div>';
+      } else h += '<div style="font-size:13px;color:var(--mute)">' + projectNote(c, y) + '</div>';
       h += '<div class="lbl">Trade</div><div class="row"><span class="y-t">' + y.t + ' trade</span><span class="num"><span class="y-s">' + y.sci + ' science</span> · <span class="y-t">' + y.gold + ' gold</span> · <span class="y-l">' + y.lux + ' luxury</span></span></div>';
       var hp = E.happiness(c, y);
       h += '<div class="lbl">Citizens</div><div class="faces">' + face('happy', hp.happy) + face('content', hp.content) + face('unhappy', hp.unhappy) + face('ent', hp.ent) + '</div>';
@@ -100,12 +100,12 @@
         blocked.push(ub.name + ' (' + R.SPECIALS[ub.res].name + (full ? ': all ' + (E.stratSupply(c.civ)[ub.res] || 0) + ' in use' : '') + ')');
       }
       for (var bb in B) { var bd = B[bb]; if (bd.res && !E.haveRes(c.civ, bd.res) && E.knows(myCiv(), bd.tech) && !E.hasB(c, bb) && (!bd.space || E.S.wonders.apollo != null)) blocked.push(bd.name + ' (' + R.SPECIALS[bd.res].name + ')'); }
-      var group = function (id) { return U[id] ? 0 : id === 'wealth' ? 4 : B[id].space ? 3 : B[id].wonder ? 2 : 1; };
+      var group = function (id) { return U[id] ? 0 : R.PROJECTS[id] ? 4 : B[id].space ? 3 : B[id].wonder ? 2 : 1; };
       opts.sort(function (a, b) { return group(a) - group(b); });
       opts.forEach(function (id) {
         var nm = E.itemName(id), sub, cst = E.itemCost(id, c.civ, c), turns = '';
         if (U[id]) sub = unitBlurb(id);
-        else if (id === 'wealth') sub = 'Turn shields into gold';
+        else if (R.PROJECTS[id]) sub = R.PROJECTS[id].sub + ' (a city project: it never finishes)';
         else sub = (B[id].civ ? 'Unique to the ' + B[id].civ + ': ' : '') + B[id].desc + (B[id].up ? ' Upkeep ' + B[id].up + '.' : '');
         if (cst) turns = y.p > 0 ? Math.max(1, Math.ceil((cst - (c.build === id ? c.shields : Math.min(c.shields, cst))) / y.p)) + 't' : '—';
         h += '<div class="optw"><button class="opt' + (c.build === id ? ' on' : '') + (B[id] && B[id].wonder ? ' wonder' : '') + '" data-build="' + id + '"><span>' + esc(nm) + '<small>' + esc(sub) + '</small></span><span class="num">' + (cst ? cst + ' \u00b7 ' + turns : '') + '</span></button>' + (id !== 'wealth' ? '<button class="qadd" data-queue="' + id + '" title="Add to queue">+</button>' : '') + '</div>';
@@ -131,7 +131,7 @@
         b.ondrop = function (ev) { ev.preventDefault(); var from = +ev.dataTransfer.getData('text/plain'), to = +b.dataset.unq; if (isNaN(from) || from === to) return; var it = c.queue.splice(from, 1)[0]; c.queue.splice(to, 0, it); render(); };
       });
       if ($('cTplSave')) $('cTplSave').onclick = function () {
-        var items = (c.build && c.build !== 'wealth' ? [c.build] : []).concat(c.queue);
+        var items = (c.build && !R.PROJECTS[c.build] ? [c.build] : []).concat(c.queue);
         showModal('Save queue template', '<p>Name this list of ' + items.length + ' items (' + esc(items.map(E.itemName).join(', ')) + '):</p><input id="tplName" style="width:100%" maxlength="30" value="Template ' + (tplList().length + 1) + '"><div class="go"><button class="btn" id="tplBack">Back</button><button class="btn primary" id="tplOk">Save</button></div>');
         $('tplName').focus(); $('tplName').select();
         $('tplBack').onclick = function () { openCity(c); };

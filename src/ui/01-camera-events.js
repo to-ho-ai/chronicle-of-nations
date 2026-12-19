@@ -38,8 +38,18 @@
     view.z = z1; view.cx = wx - (sx - view.W / 2) / z1; view.cy = wy - (sy - view.H / 2) / z1;
     camT = null; clampCam(); dirty = miniDirty = true;
   }
+  /* what a running city project is doing this turn, in words */
+  function projectNote(c, y) {
+    var pj = R.PROJECTS[c.build], n = y.p > 0 ? Math.max(1, Math.floor(y.p * pj.rate)) : 0;
+    if (c.build === 'wealth') return 'Shields become gold: +' + n + ' gold a turn.';
+    if (c.build === 'research') return 'Scholars are paid from the workshops: +' + n + ' science a turn.';
+    if (c.build === 'festival') return 'Feasts and plays: +' + n + ' culture a turn, and ' + pj.content + ' unhappy citizen kept content.';
+    if (c.build === 'drills') { var k = E.unitsAt(c.x, c.y).filter(function (u) { return u.civ === c.civ && E.isMil(u) && (u.xp || 0) < pj.cap; }).length;
+      return k ? k + ' unit' + (k > 1 ? 's' : '') + ' here gain' + (k > 1 ? '' : 's') + ' ' + Math.max(1, n) + ' experience a turn (up to ' + pj.cap + ').' : 'No units here have anything left to learn from drills.'; }
+    return '';
+  }
   function turnsFor(c) {
-    if (!c.build || c.build === 'wealth') return '';
+    if (!c.build || R.PROJECTS[c.build]) return '';
     var p = E.cityYield(c).p, rem = E.itemCost(c.build, c.civ, c) - c.shields;
     if (rem <= 0) return 'next turn';
     return p > 0 ? Math.ceil(rem / p) + 't' : '—';
@@ -84,6 +94,7 @@
     if (e.type === 'wonder' || e.type === 'elim' || e.type === 'warming' || e.type === 'nuke' || e.type === 'culturewin') return true;
     if (e.type === 'flip' && (cvm.met[e.civ] || cvm.met[e.other])) return true;
     if (e.type === 'space' && !e.quiet) return true;
+    if (e.type === 'coalition' && cvm.met[e.civ]) return true;
     if ((e.type === 'war' || e.type === 'peace' || e.type === 'captured' || e.type === 'razed') && (cvm.met[e.civ] || cvm.met[e.other])) return true;
     return false;
   }
@@ -114,6 +125,7 @@
       if (e.type === 'over') return;
       if (wonderEvent(e, q)) return;
       if (csEvent(e)) return;
+      if (e.type === 'era' && e.civ === me) modalQueue.push(function () { eraReport(); });
       if (e.quiet && !(e.type === 'tech' && e.civ === me)) return;
       if (e.type === 'tech' && e.civ === me && e.tech) techCard(e.tech);
       if (e.type === 'built' && e.civ === me) { toast(e.text, '', e); return; }

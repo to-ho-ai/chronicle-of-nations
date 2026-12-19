@@ -20,14 +20,14 @@
     planTurn(cv); shoreUp(cv);
     Engine.citiesOf(cv.id).forEach(function (c) {
       var here = Engine.unitsAt(c.x, c.y).filter(function (u) { return u.civ === c.civ && landMil(u) && !u.on; });
-      if (!c.build || c.build === 'wealth' || (!here.length && !(U[c.build] && U[c.build].a > 0))) c.build = chooseBuild(c);
+      if (!c.build || R.PROJECTS[c.build] || (!here.length && !(U[c.build] && U[c.build].a > 0))) c.build = chooseBuild(c);
       if (U[c.build] && U[c.build].a > 0 && enemyNear(c, 2) && here.length < 2 && Engine.buyCost(c) <= cv.gold) Engine.buy(c);
     });
     // spend surplus gold on the closest-to-done project
     for (var n = 0; n < 2 && cv.gold > 120; n++) {
       var best = null, bc = 1e9;
       Engine.citiesOf(cv.id).forEach(function (c) {
-        if (c.build === 'wealth' || c.bought) return;
+        if (R.PROJECTS[c.build] || c.bought) return;
         var bcost = Engine.buyCost(c);
         if (bcost > 0 && bcost < bc) { bc = bcost; best = c; }
       });

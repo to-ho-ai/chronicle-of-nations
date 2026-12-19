@@ -37,6 +37,14 @@
           h += '<div class="lbl">Borders</div><div class="row" style="font-size:14.5px;align-items:center;margin-top:0"><span>' + (obOpen ? 'Open borders: ' + E.obLeft(me, o.id) + ' turns left. Your units may cross each other\u2019s land.' : obFree ? 'Your units may cross each other\u2019s land (' + (ally ? 'allies' : 'vassal ties') + ').' : 'Closed: neither side\u2019s units may enter the other\u2019s land (except diplomats, explorers, caravans, missionaries and Great People).') + '</span>' +
             (obOpen ? '<button class="btn" id="tOBx" style="min-height:32px" title="Close the borders now. Their units leave your land, and they will not be pleased.">Close borders</button>' : obFree ? '' : '<button class="btn" id="tOB" style="min-height:32px">Propose open borders (' + R.OB.turns + ' turns)</button>') + '</div>';
         }
+        if (!o.cs) {
+          var pact = E.pactsOf(me).filter(function (p) { return p.a === o.id || p.b === o.id; })[0], ally0 = E.allied(me, o.id);
+          h += '<div class="lbl">Defensive pact</div><div class="row" style="font-size:14.5px;align-items:center;margin-top:0"><span>' + (pact ? 'Pact in force: ' + (pact.until - E.S.turn) + ' turns left. If either of you is attacked, the other comes to their defence.' : ally0 ? 'Your alliance already covers defence.' : 'A pact for ' + R.PACT.turns + ' turns: each side defends the other if attacked, and nothing more.') + '</span>' +
+            (pact ? '<button class="btn" id="tPactX" style="min-height:32px" title="Ending it early will anger them">End the pact</button>' : ally0 ? '' : '<button class="btn" id="tPact" style="min-height:32px">Propose a defensive pact</button>') + '</div>';
+          var cov = E.coalitionVs();
+          if (cov === o.id) h += '<p style="font-size:14px;color:#ffb070;margin:6px 0 0">A coalition of nations has formed against the ' + esc(o.name) + (E.inCoalition(me) ? ', and you are part of it.' : '.') + '</p>';
+          else if (cov != null && E.inCoalition(o.id)) h += '<p style="font-size:14px;color:var(--mute);margin:6px 0 0">The ' + esc(o.name) + ' belong to the coalition against the ' + esc(cov === me ? 'you' : E.civ(cov).name) + '.</p>';
+        }
         var rc = Math.max(E.researchCost(me), E.researchCost(o.id)), myDeals = E.dealsOf(me).filter(function (d) { return d.a === o.id || d.b === o.id; });
         h += '<div class="lbl">Agreements</div><div class="go" style="margin-top:0"><button class="btn" id="tRes"' + (c.gold < rc || myDeals.some(function (d) { return d.k === 'research'; }) ? ' disabled' : '') + ' title="Each side pays ' + rc + ' gold; in ' + R.DEALS.research.turns + ' turns each learns a technology">Research agreement (' + rc + ' gold each)</button></div>' +
           (myDeals.length ? '<div style="font-size:14px;margin-top:6px">' + myDeals.map(function (d) {
@@ -90,6 +98,12 @@
         E.histAdd(me, o.id, 'You gave them ' + dealText({ tech: t, res: rg, gold: g }) + ' as a gift.', 'deal');
         msg = esc(o.leader) + ' gratefully accepts your gift.'; renderTop(); render();
       };
+      if ($('tPact')) $('tPact').onclick = function () {
+        if (AI.considerPact(o, me)) { E.signPact(me, o.id); flushEvents(); msg = esc(o.leader) + ' agrees: for ' + R.PACT.turns + ' turns, an attack on one of you is an attack on both.'; }
+        else msg = esc(o.leader) + ' sees no need for a pact' + (E.att(o.id, me) < 12 ? ' with you, yet.' : ': they fear no one enough to promise you their army.');
+        render();
+      };
+      if ($('tPactX')) $('tPactX').onclick = function () { E.endPact(me, o.id, false); E.adjAtt(o.id, me, -10); msg = 'The pact is over. ' + esc(o.leader) + ' is not pleased.'; render(); };
       if ($('tOB')) $('tOB').onclick = function () {
         if (!AI.considerOpenBorders(o, me)) { msg = esc(o.leader) + ' will not open the borders: \u201cWe do not trust your soldiers on our land.\u201d Better relations, or a gift, may change that.'; render(); return; }
         E.signOB(me, o.id); flushEvents(); E.adjAtt(o.id, me, 2); msg = 'Open borders are agreed for ' + R.OB.turns + ' turns.'; render();
@@ -235,6 +249,22 @@
         else E.adjAtt(o.id, me, -4);
       };
       mood0 = 'war';
+    } else if (p.kind === 'pact') {
+      if (E.atWar(me, o.id) || E.hasPact(me, o.id) || E.allied(me, o.id)) return runModalQueue();
+      h = '<p class="greet" style="font-size:17px;margin-top:0">\u201cThere are those who would swallow us both. Let us promise each other this much: if one is attacked, the other will come.\u201d</p><p style="font-size:14.5px;color:var(--mute)">A defensive pact for ' + R.PACT.turns + ' turns. Nothing more is asked.</p>' +
+        '<div class="go"><button class="btn primary" id="pYes">Sign the pact</button><button class="btn" id="pNo">Decline</button></div>';
+      act0 = function (yes) { if (yes) E.signPact(me, o.id); else E.adjAtt(o.id, me, -2); };
+    } else if (p.kind === 'pactcall') {
+      var ag = E.civ(p.vs); if (!ag || !ag.alive || E.atWar(me, p.vs) || !E.hasPact(me, o.id)) return runModalQueue();
+      h = '<p class="greet" style="font-size:17px;margin-top:0">\u201cThe ' + esc(ag.name) + ' have attacked us. You gave your word. Will you keep it?\u201d</p><p style="font-size:14.5px;color:var(--mute)">Honouring the pact means war with the ' + esc(ag.name) + '. Refusing breaks the pact, and the ' + esc(o.name) + ' will not forget.</p>' +
+        '<div class="go"><button class="btn primary" id="pYes">Honour the pact</button><button class="btn" id="pNo">Break the pact</button></div>';
+      act0 = function (yes) { if (yes) { E.declareWar(me, p.vs, o.id); E.adjAtt(o.id, me, 15); } else E.endPact(me, o.id, true); };
+      mood0 = 'war';
+    } else if (p.kind === 'coalition') {
+      var Lc = E.civ(p.vs); if (!Lc || !Lc.alive || E.coalitionVs() !== p.vs || E.inCoalition(me)) return runModalQueue();
+      h = '<p class="greet" style="font-size:17px;margin-top:0">\u201cThe ' + esc(Lc.name) + ' grow too strong. If no one stands in their way, they will rule us all. Stand with us.\u201d</p><p style="font-size:14.5px;color:var(--mute)">Members of the coalition defend each other against the ' + esc(Lc.name) + ' and refuse them trade. Joining does not declare war.</p>' +
+        '<div class="go"><button class="btn primary" id="pYes">Join the coalition</button><button class="btn" id="pNo">Stay apart</button></div>';
+      act0 = function (yes) { if (yes) E.joinCoalition(me); };
     } else if (p.kind === 'tribute') {
       if (E.atWar(me, o.id)) return runModalQueue();
       h = '<p style="font-size:17px;margin-top:0">' + esc(o.leader) + ' of the ' + esc(o.name) + ' demands ' + p.amount + ' gold in tribute, \u201cor we will take it ourselves.\u201d You have ' + myCiv().gold + ' gold.</p>' +

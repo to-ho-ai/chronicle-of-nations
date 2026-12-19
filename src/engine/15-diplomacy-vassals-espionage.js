@@ -20,6 +20,7 @@
     if (civ(a).master === b) freeVassal(a, 'revolt');            // a vassal who attacks its master breaks free
     var wasAlly = allied(a, b), just = justified(a, b) || join != null || isCS(b) || isBarb(b);
     if (wasAlly) breakAlliance(a, b);
+    if (hasPact(a, b)) endPact(a, b, true);
     civ(a).war[b] = S.turn; civ(b).war[a] = S.turn;
     civ(a).met[b] = 1; civ(b).met[a] = 1;
     if (civ(a).human && isNation(civ(b))) civ(a).warsStarted = (civ(a).warsStarted || 0) + 1;
@@ -37,6 +38,12 @@
       cs.help = { vs: a, kills: {}, done: {}, t: S.turn };
       csRefresh(cs);
       emit({ type: 'cshelp', civ: b, other: a, text: cs.name + ' is under attack by ' + nm(civ(a)) + ' and asks for help: defeat ' + CSR.helpKills + ' of their units for +' + CSR.help + ' influence.', x: cc ? cc.x : undefined, y: cc ? cc.y : undefined });
+    }
+    // pact partners defend the victim; a coalition defends its members against the leader
+    if (isNation(civ(a)) && isNation(civ(b))) {
+      pactCall(a, b);
+      var co = S.coalition;
+      if (co && co.vs === a && co.members.indexOf(b) >= 0) co.members.forEach(function (m) { if (m !== b && !atWar(m, a) && !civ(m).human && civ(m).alive) declareWar(m, a, b); });
     }
     // the victim's allies come to its aid
     S.civs.forEach(function (c) {

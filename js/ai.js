@@ -57,6 +57,17 @@ var AI = (function () {
     return best;
   }
 
+  /* nothing left worth building: pick a city project to suit the moment */
+  function chooseProject(c, cv, war) {
+    var hap = Engine.happiness ? Engine.happiness(c) : null, can = function (id) { return Engine.canBuild(c, id); };
+    if (war && can('drills') && Engine.unitsAt(c.x, c.y).some(function (u) { return u.civ === c.civ && Engine.isMil(u) && (u.xp || 0) < R.PROJECTS.drills.cap; })) return 'drills';
+    if (hap && hap.unhappy >= hap.happy && can('festival')) return 'festival';
+    if (cv.gold < 40 || cv.lastNet < 0) return 'wealth';
+    var fc = fl(cv, 'science') || 5, fcu = fl(cv, 'culture') || 5;
+    if (fcu > fc && can('festival')) return 'festival';
+    if (can('research')) return 'research';
+    return 'wealth';
+  }
   function chooseBuild(c) {
     var s = S(), cv = Engine.civ(c.civ);
     if (cv.cs) return csBuild(c);
@@ -191,7 +202,7 @@ var AI = (function () {
     if (c.loy != null && c.loy < 50 && (c.ld || 0) < 0 && !Engine.unitsAt(c.x, c.y).some(function (u) { return u.civ === c.civ && Engine.isMil(u); })) return bestUnit(c, 'def');
     if (here.length < 2 && c.size >= 6) return bestUnit(c, 'def');
     if (cv.gold > 250 && mil < ncity * 3) return bestUnit(c, mil % 2 ? 'atk' : 'def');
-    return 'wealth';
+    return chooseProject(c, cv, war);
   }
 
   /* the district worth most to this city, weighed by the leader's personality: [item, value] or null */
@@ -1264,7 +1275,7 @@ var AI = (function () {
     if (g === 'production') {
       var tgt = null, bd = 99;
       Engine.citiesOf(cv.id).forEach(function (k) { if (B[k.build] && B[k.build].wonder && compOf(k.x, k.y) === compOf(u.x, u.y)) { var d = Engine.dist(k.x, k.y, u.x, u.y); if (d < bd) { bd = d; tgt = k; } } });
-      if (!tgt && c && c.civ === u.civ && c.build && c.build !== 'wealth') tgt = c;
+      if (!tgt && c && c.civ === u.civ && c.build && !R.PROJECTS[c.build]) tgt = c;
       if (tgt && tgt === c) { Engine.greatAct(u, 'hurry'); return; }
       if (tgt) { u.path = Engine.findPath(u, tgt.x, tgt.y); if (u.path) { Engine.followPath(u); return; } }
       Engine.greatAct(u, 'golden'); return;
@@ -1310,6 +1321,14 @@ var AI = (function () {
     var cost = (t.cede ? 25 : 0) + (t.gpt || 0) * 1.5;
     return sc >= 1.6 && (tired + (sc - 1) * 20 > cost + 10 || Math.random() < 0.15);
   }
+  /* a defensive pact appeals when both fear the same stronger neighbour, or one is already at war */
+  function considerPact(cv, other) {
+    if (Engine.atWar(cv.id, other) || Engine.allied(cv.id, other) || Engine.hasPact(cv.id, other)) return false;
+    if (Engine.att(cv.id, other) < 12) return false;
+    var me0 = Engine.militaryPower(cv.id), s = S();
+    var feared = s.civs.some(function (t) { return t.alive && Engine.isNation(t) && t.id !== cv.id && t.id !== other && cv.met[t.id] && s.civs[other].met[t.id] && Engine.att(cv.id, t.id) < 10 && Engine.militaryPower(t.id) > me0 * 1.25; });
+    return feared || wars(cv).length > 0 || Engine.coalitionVs() != null && Engine.inCoalition(cv.id) && Engine.inCoalition(other);
+  }
   function considerPeace(cv, other) {
     var mst = Engine.masterOf(cv.id); if (mst != null && mst !== other && Engine.atWar(mst, other)) return false;   // a vassal makes peace only with its master
     var since = Engine.S.turn - (cv.war[other] || Engine.S.turn);
@@ -1330,6 +1349,7 @@ var AI = (function () {
   }
   function considerTrade(cv, other, offer, ask) {
     if (Engine.atWar(cv.id, other)) return false;
+    if (Engine.coalitionVs() === other && Engine.inCoalition(cv.id)) return false;      // no help for the runaway leader
     if (Engine.embargoed(cv.id, other) && (offer.tech || offer.res || ask.tech || ask.res)) return false;
     var a = Engine.att(cv.id, other);
     if ((ask.tech || ask.res) && a < -30) return false;
@@ -1439,11 +1459,13 @@ var AI = (function () {
           else if (a >= -10 && Math.random() < 0.04 && ask(cv, 'restrade', 20)) { var rsw = pickResSwap(cv.id, o.id); if (rsw) s.pending.push({ from: cv.id, kind: 'restrade', give: rsw.give, get: rsw.get }); }
           else if (shared && a >= 12 && !Engine.allied(cv.id, o.id) && Math.random() < 0.05 && ask(cv, 'alliance', 30)) s.pending.push({ from: cv.id, kind: 'alliance', vs: sharedEnemy(cv.id, o.id) });
           else if (Engine.opt('borders') && !Engine.bordersOpen(cv.id, o.id) && a >= 15 && Math.random() < 0.03 && ask(cv, 'borders', 30)) s.pending.push({ from: cv.id, kind: 'borders' });
+          else if (a >= 25 && Math.random() < 0.03 && considerPact(cv, o.id) && ask(cv, 'pact', 40)) s.pending.push({ from: cv.id, kind: 'pact' });
         } else if (cv.id < o.id && !Engine.embargoed(cv.id, o.id)) {
           if (Engine.opt('borders') && !Engine.bordersOpen(cv.id, o.id) && a >= 0 && Engine.att(o.id, cv.id) >= 0 && Math.random() < 0.08) Engine.signOB(cv.id, o.id);
           if (a >= 20 && Engine.att(o.id, cv.id) >= 20 && Math.random() < 0.03) { var sw2 = pickSwap(cv.id, o.id); if (sw2) { Engine.giveTech(cv.id, o.id, sw2.give); Engine.giveTech(o.id, cv.id, sw2.get); } }
           if (a >= 0 && Engine.att(o.id, cv.id) >= 0 && Math.random() < 0.12) { var rs = pickResSwap(cv.id, o.id); if (rs) { Engine.giveRes(cv.id, o.id, rs.give); Engine.giveRes(o.id, cv.id, rs.get); } }
           if (shared && a >= 15 && Engine.att(o.id, cv.id) >= 15 && !Engine.allied(cv.id, o.id) && Math.random() < 0.04) Engine.makeAlliance(cv.id, o.id);
+          else if (a >= 20 && Engine.att(o.id, cv.id) >= 20 && Math.random() < 0.04 && considerPact(cv, o.id) && considerPact(o, cv.id)) Engine.signPact(cv.id, o.id);
         }
       }
       if (cv.war[o.id]) {
@@ -1490,7 +1512,9 @@ var AI = (function () {
       if (Engine.nukesOf(o.id) && !Engine.nukesOf(cv.id)) attMul *= 0.35;       // they have missiles and we do not
       if (Engine.allied(o.id, cv.id) || (cv.betray || {})[o.id] == null && fl(cv, 'loyal') >= 8 && a > 0) attMul *= 0.5;
       var aggrMul = { peaceful: 0.4, normal: 1, aggressive: 1.8 }[s.aggr || 'normal'] || 1;
-      if (ratio > (fl(cv, 'war') <= 3 ? 2 : 1.3) && near < 26 && Math.random() < (0.004 + cv.aggr * 0.045) * diffMul * attMul * aggrMul * R.WARPEACE.declMul) { if (!startPlan(cv, o.id)) Engine.declareWar(cv.id, o.id); }
+      var coTarget = Engine.coalitionVs() === o.id && Engine.inCoalition(cv.id);
+      if (coTarget) attMul *= 2.5;
+      if (ratio > (fl(cv, 'war') <= 3 ? 2 : 1.3) * (coTarget ? 0.75 : 1) && near < 26 && Math.random() < (0.004 + cv.aggr * 0.045) * diffMul * attMul * aggrMul * R.WARPEACE.declMul) { if (!startPlan(cv, o.id)) Engine.declareWar(cv.id, o.id); }
       else if (Engine.emergencyVs(cv.id, o.id) && ratio > 0.7 && near < 30 && Math.random() < 0.08) Engine.declareWar(cv.id, o.id);
     });
   }
@@ -1755,14 +1779,14 @@ var AI = (function () {
     planTurn(cv); shoreUp(cv);
     Engine.citiesOf(cv.id).forEach(function (c) {
       var here = Engine.unitsAt(c.x, c.y).filter(function (u) { return u.civ === c.civ && landMil(u) && !u.on; });
-      if (!c.build || c.build === 'wealth' || (!here.length && !(U[c.build] && U[c.build].a > 0))) c.build = chooseBuild(c);
+      if (!c.build || R.PROJECTS[c.build] || (!here.length && !(U[c.build] && U[c.build].a > 0))) c.build = chooseBuild(c);
       if (U[c.build] && U[c.build].a > 0 && enemyNear(c, 2) && here.length < 2 && Engine.buyCost(c) <= cv.gold) Engine.buy(c);
     });
     // spend surplus gold on the closest-to-done project
     for (var n = 0; n < 2 && cv.gold > 120; n++) {
       var best = null, bc = 1e9;
       Engine.citiesOf(cv.id).forEach(function (c) {
-        if (c.build === 'wealth' || c.bought) return;
+        if (R.PROJECTS[c.build] || c.bought) return;
         var bcost = Engine.buyCost(c);
         if (bcost > 0 && bcost < bc) { bc = bcost; best = c; }
       });
@@ -1936,10 +1960,10 @@ var AI = (function () {
     cv.sci = 40; cv.lux = 0;
     if (!cv.research) cv.research = chooseTech(cv);
     if (!c) return;
-    if (!c.build || c.build === 'wealth' || !Engine.canBuild(c, c.build) || (U[c.build] && U[c.build].kind === 'settler')) c.build = csBuild(c);
+    if (!c.build || R.PROJECTS[c.build] || !Engine.canBuild(c, c.build) || (U[c.build] && U[c.build].kind === 'settler')) c.build = csBuild(c);
     var here = Engine.unitsAt(c.x, c.y).filter(function (u) { return u.civ === cv.id && landMil(u); });
     if (U[c.build] && U[c.build].a > 0 && enemyNear(c, 3) && Engine.buyCost(c) <= cv.gold) Engine.buy(c);
-    else if (cv.gold > 160 && !c.bought && c.build !== 'wealth' && Engine.buyCost(c) < cv.gold - 100) Engine.buy(c);
+    else if (cv.gold > 160 && !c.bought && !R.PROJECTS[c.build] && Engine.buyCost(c) < cv.gold - 100) Engine.buy(c);
     if (cv.gold > 120) Engine.unitsOf(cv.id).filter(function (u) { return Engine.isMil(u) && !Engine.canUpgrade(u); }).forEach(function (u) { if (cv.gold - Engine.upgradeCost(u) > 80) Engine.upgrade(u); });
     Engine.unitsOf(cv.id).slice().forEach(function (u) {
       if (!Engine.unitById(u.id)) return;
@@ -2029,6 +2053,6 @@ var AI = (function () {
     }
   }
 
-  return { balanceDeal: balanceDeal, considerTerms: considerTerms, cancelPlan: function (cv) { if (cv.wp && cv.wp.stage === 'muster') { endPlan(cv); cv.tired = S().turn; return true; } return false; }, considerOpenBorders: considerOpenBorders, joinEmergency: joinEmergency, governors: governors, choosePromotions: choosePromotions, chooseDedications: chooseDedications, congressVote: congressVote, choosePantheon: choosePantheon, polScore: polScore, takeTurn: takeTurn, barbTurn: barbTurn, csTurn: csTurn, csPeace: csPeace, csBuild: csBuild, considerTrade: considerTrade, resValue: resValue, pickResSwap: pickResSwap, considerAlliance: considerAlliance,
+  return { balanceDeal: balanceDeal, considerTerms: considerTerms, considerPact: considerPact, cancelPlan: function (cv) { if (cv.wp && cv.wp.stage === 'muster') { endPlan(cv); cv.tired = S().turn; return true; } return false; }, considerOpenBorders: considerOpenBorders, joinEmergency: joinEmergency, governors: governors, choosePromotions: choosePromotions, chooseDedications: chooseDedications, congressVote: congressVote, choosePantheon: choosePantheon, polScore: polScore, takeTurn: takeTurn, barbTurn: barbTurn, csTurn: csTurn, csPeace: csPeace, csBuild: csBuild, considerTrade: considerTrade, resValue: resValue, pickResSwap: pickResSwap, considerAlliance: considerAlliance,
     considerTribute: considerTribute, tributeRefused: tributeRefused, pickSwap: pickSwap, GOV_RANK: GOV_RANK, workerTurn: workerTurn, chooseBuild: chooseBuild, chooseTech: chooseTech, considerSurrender: considerSurrender, considerResearchDeal: considerResearchDeal, considerPeace: considerPeace, bestUnit: bestUnit };
 })();

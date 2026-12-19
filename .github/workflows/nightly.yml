@@ -1,0 +1,32 @@
+name: Nightly health check
+
+# Plays whole games with only computer leaders and flags crashes, broken game state, games that never end,
+# collapses, stalls and victory types nobody comes close to. Results appear in the run's summary page.
+on:
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+    inputs:
+      games:
+        description: 'How many games to play'
+        default: '6'
+      pace:
+        description: 'Game length in turns (250 quick, 400 standard, 800 marathon)'
+        default: '400'
+
+jobs:
+  health:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        size: [small, standard]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: node tools/build.js --check
+      - name: Play computer-only games
+        run: node tools/health.js --games ${{ github.event.inputs.games || '6' }} --pace ${{ github.event.inputs.pace || '400' }} --size ${{ matrix.size }} --seed ${{ github.run_number }}

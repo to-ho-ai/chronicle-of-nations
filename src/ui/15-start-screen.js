@@ -135,6 +135,7 @@
     }; rd.readAsText(f);
   });
   $('hallBtn').onclick = function () { openHall(); };
+  $('installBtn').onclick = function () { installApp(); };
   /* the Hall of Fame and achievements, from the start screen or the menu */
   function openHall(t) {
     function render(t0) {

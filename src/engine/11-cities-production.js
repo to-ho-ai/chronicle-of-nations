@@ -137,6 +137,7 @@
       }
     }
     var lx = Math.floor(y.lux / 2), fromLux = 0;
+    if (c.build === 'festival' && canBuild(c, 'festival')) for (var fz = 0; fz < PJ.festival.content && unhappy > 0; fz++) { unhappy--; content++; }
     while (lx > 0 && (content > 0 || unhappy > 0)) { if (content > 0) { content--; happy++; } else { unhappy--; content++; } lx--; fromLux++; }
     var calm = bSum(c, 'calm');
     if (!c.b.cathedral && hasWonder(c.civ, 'michelangelo')) calm += B.cathedral.calm;
@@ -322,8 +323,10 @@
   }
 
   /* ---------- building ---------- */
+  var PJ = R.PROJECTS;
+  function isProject(id) { return !!(id && PJ[id]); }
   function itemCost(id, cid, city) {
-    if (id === 'wealth') return 0;
+    if (PJ[id]) return 0;
     var it = U[id] || B[id], c = it.cost;
     if (city && U[id] && (U[id].kind === 'settler' || U[id].kind === 'worker')) c *= 1 - gvrF(city, 'civCost');
     if (B[id] && B[id].district) c += DR.eraCost * eraOf(civ(cid));
@@ -338,10 +341,10 @@
     } else if ((id === 'walls' || B[id].replaces === 'walls') && f.cheapWalls) c /= 2;
     return Math.round(c);
   }
-  function itemName(id) { return id === 'wealth' ? 'Coinage' : (U[id] || B[id]).name; }
+  function itemName(id) { return PJ[id] ? PJ[id].name : (U[id] || B[id]).name; }
   function canBuild(c, id) {
     var cv = civ(c.civ);
-    if (id === 'wealth') return true;
+    if (PJ[id]) return !PJ[id].tech || knows(cv, PJ[id].tech);
     if (U[id]) {
       var u = U[id];
       if (u.civ ? u.civ !== cv.name : ownU(c.civ, id) !== id) return false;
@@ -369,11 +372,11 @@
     return true;
   }
   function buildOptions(c) {
-    return Object.keys(U).concat(Object.keys(B), ['wealth']).filter(function (id) { return canBuild(c, id); });
+    return Object.keys(U).concat(Object.keys(B), Object.keys(PJ)).filter(function (id) { return canBuild(c, id); });
   }
   function setBuild(c, id) { if (canBuild(c, id)) c.build = id; }
   function buyCost(c) {
-    if (!c.build || c.build === 'wealth') return 0;
+    if (!c.build || PJ[c.build]) return 0;
     var rem = Math.max(0, itemCost(c.build, c.civ, c) - c.shields);
     var g = 2 * rem + rem * rem / 20;
     if (B[c.build] && (B[c.build].wonder || B[c.build].space)) g *= 2;
@@ -386,6 +389,16 @@
     if (!cost || cv.gold < cost) return false;
     cv.gold -= cost; c.shields = itemCost(c.build, c.civ, c); c.bought = 1; return true;
   }
+  function runProject(c, y, cv) {
+    var pj = PJ[c.build], n = y.p > 0 ? Math.max(1, Math.floor(y.p * pj.rate)) : 0;
+    if (c.build === 'wealth') cv.gold += n;
+    else if (c.build === 'research') y.sci += n;
+    else if (c.build === 'festival') { c.cul = (c.cul || 0) + n; cv.culture = (cv.culture || 0) + n; c.bp = (c.bp || 0) + n; }
+    else if (c.build === 'drills') {
+      var left = n;
+      S.units.forEach(function (u) { if (u.civ === c.civ && u.x === c.x && u.y === c.y && isMil(u) && unitDom(u) && (u.xp || 0) < pj.cap) u.xp = Math.min(pj.cap, (u.xp || 0) + left); });
+    }
+  }
   function cityProduce(c, y) {
     var cv = civ(c.civ);
     if (!c.build || !canBuild(c, c.build)) {
@@ -393,7 +406,7 @@
         emit({ type: 'info', civ: c.civ, text: c.name + ' can no longer build ' + itemName(c.build) + ': another nation finished it first.', x: c.x, y: c.y, city: c.id });
       c.build = AI.chooseBuild(c);
     }
-    if (c.build === 'wealth') { cv.gold += y.p; return; }
+    if (PJ[c.build]) { runProject(c, y, cv); return; }
     c.shields += y.p;
     var cost = itemCost(c.build, c.civ, c);
     if (c.shields < cost) return;

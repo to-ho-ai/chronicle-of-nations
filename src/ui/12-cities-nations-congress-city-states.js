@@ -23,7 +23,7 @@
     $('cAll').onchange = function () { var on = this.checked; $('mbody').querySelectorAll('[data-tick]').forEach(function (b) { b.checked = on; }); };
     function multi(q) {
       var k = $('cMultiItem').value, l = ticked(); if (!k) { multiNote('Choose what to build first.'); return; } if (!l.length) { multiNote('Tick some cities first.'); return; }
-      var n = 0, skip = 0; l.forEach(function (c) { if (!E.canBuild(c, k)) { skip++; return; } if (q && c.build && c.build !== 'wealth') c.queue.push(k); else { E.setBuild(c, k); c.pick = 0; } n++; });
+      var n = 0, skip = 0; l.forEach(function (c) { if (!E.canBuild(c, k)) { skip++; return; } if (q && c.build && !R.PROJECTS[c.build]) c.queue.push(k); else { E.setBuild(c, k); c.pick = 0; } n++; });
       multiNote(E.itemName(k) + (q ? ' queued in ' : ' set in ') + n + ' cit' + (n === 1 ? 'y' : 'ies') + (skip ? '; ' + skip + ' cannot build it' : '') + '.');
     }
     $('cMultiNow').onclick = function () { multi(false); };

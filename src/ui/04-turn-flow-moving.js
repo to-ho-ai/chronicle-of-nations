@@ -69,7 +69,7 @@
     if (S.over) { showGameOver(); return; }
     autoEndArmed = true; nextUnit(); runModalQueue();
   }
-  function idleCities() { return E.citiesOf(me).filter(function (c) { return c.pick || !c.build || (!U[c.build] && c.build !== 'wealth' && !E.canBuild(c, c.build) && !(B[c.build] && B[c.build].space)); }); }
+  function idleCities() { return E.citiesOf(me).filter(function (c) { return c.pick || !c.build || (!U[c.build] && !R.PROJECTS[c.build] && !E.canBuild(c, c.build) && !(B[c.build] && B[c.build].space)); }); }
   function endTurn(force) {
     if (inputLock || !E.S || E.S.over || modalOpen) return;
     var idle = idleCities(), warn = true; try { warn = localStorage.getItem('con.idlewarn') !== 'off'; } catch (e) { }
@@ -86,11 +86,23 @@
     sizesBefore = {}; E.citiesOf(me).forEach(function (c) { sizesBefore[c.id] = c.size; });
     inputLock = true; select(null); $('busy').hidden = false; $('endturn').classList.remove('pulse');
     startRecording();
-    setTimeout(function () {
-      try { E.endTurn(); } catch (err) { console.error(err); }
-      $('busy').hidden = true;
+    // the rivals move a few at a time between frames, so the map can still be scrolled and watched
+    document.body.classList.add('turning');
+    var steps = E.turnSteps(), k = 0, label = $('busy').querySelector('span'), label0 = label.textContent;
+    function run() {
+      var t0 = performance.now();
+      try { while (k < steps.length && performance.now() - t0 < 12) steps[k++](); }
+      catch (err) { console.error(err); k = steps.length; setTimeout(function () { throw err; }, 0); }
+      dirty = miniDirty = true;
+      if (k < steps.length) {
+        var nx = steps[k], who = nx.civ != null ? E.civ(nx.civ) : null;
+        label.textContent = who && E.isNation(who) && (myCiv().met[who.id]) ? 'The ' + who.name + ' are moving\u2026' : who && E.isNation(who) ? 'An unknown nation is moving\u2026' : who ? 'Distant peoples are moving\u2026' : 'The world turns\u2026';
+        requestAnimationFrame(run); return;
+      }
+      label.textContent = label0; $('busy').hidden = true; document.body.classList.remove('turning');
       startHumanTurn();
-    }, 40);
+    }
+    setTimeout(run, 30);
   }
   /* saves are deflated and base64-encoded ("z:" prefix) where the browser supports it; plain text still loads */
   function pack(str) {

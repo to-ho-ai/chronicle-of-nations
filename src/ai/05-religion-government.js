@@ -122,7 +122,7 @@
     if (g === 'production') {
       var tgt = null, bd = 99;
       Engine.citiesOf(cv.id).forEach(function (k) { if (B[k.build] && B[k.build].wonder && compOf(k.x, k.y) === compOf(u.x, u.y)) { var d = Engine.dist(k.x, k.y, u.x, u.y); if (d < bd) { bd = d; tgt = k; } } });
-      if (!tgt && c && c.civ === u.civ && c.build && c.build !== 'wealth') tgt = c;
+      if (!tgt && c && c.civ === u.civ && c.build && !R.PROJECTS[c.build]) tgt = c;
       if (tgt && tgt === c) { Engine.greatAct(u, 'hurry'); return; }
       if (tgt) { u.path = Engine.findPath(u, tgt.x, tgt.y); if (u.path) { Engine.followPath(u); return; } }
       Engine.greatAct(u, 'golden'); return;
