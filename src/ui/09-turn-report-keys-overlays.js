@@ -68,7 +68,8 @@
     var K = [
       ['Units', [['Q W E A D Z X C / number pad', 'Move the selected unit'], ['Click / right-click', 'Move, attack or march to a tile'], ['Shift-click', 'Add units to a group; then click a destination'], ['K', 'Move every unit on the tile together'], ['G', 'Go to'], ['Space', 'Skip this turn'], ['N or Tab', 'Next unit'], ['H', 'Centre on the unit'], ['F', 'Fortify / wake'], ['Shift F', 'Heal until fully healed'], ['S', 'Sentry'], ['Shift S', 'Guard: fortify, wake when enemies come'], ['Shift E', 'Explore automatically'], ['B', 'Found a city'], ['L', 'Board / leave a ship'], ['Shift U', 'Upgrade'], ['Ctrl Z', 'Undo the last move']]],
       ['Workers', [['R', 'Road / railroad'], ['I', 'Farm'], ['M', 'Mine'], ['O', 'Clear forest'], ['J', 'Transform terrain'], ['Y', 'Fortress'], ['P', 'Clean pollution'], ['U', 'Work automatically']]],
-      ['Map overlays', [['1', 'Tile yields'], ['2', 'Resources'], ['3', 'Borders (political map)'], ['4', 'Units at risk'], ['5', 'Good city sites'], ['0 or Esc', 'Overlay off']]],
+      ['Map overlays', [['1', 'Tile yields'], ['2', 'Resources'], ['3', 'Borders (political map)'], ['4', 'Units at risk'], ['5', 'Good city sites'], ['6', 'Pollution and warming'], ['7', 'Religion'], ['8', 'Loyalty'], ['9', 'Happiness'], ['Shift T', 'Trade routes'], ['0 or Esc', 'Overlay off'], ['Shift G', 'Grid lines'], ['Shift V', 'Flat map view']]],
+      ['Finding things', [['Ctrl F', 'Find a city'], ['Shift A', 'All your units'], ['Shift P', 'Put a pin on the tile under the mouse'], ['Shift M', 'Your pins and notes'], [', and .', 'Previous / next city on the city screen'], ['Hover an enemy', 'See how far it can move and strike']]],
       ['Screens', [['T', 'Research'], ['V', 'Government'], ['Shift C', 'Cities'], ['Shift D', 'Nations'], ['Shift R', 'Reports'], ['Shift L', 'Chronicle log'], ['Shift N', 'Next city with nothing to build'], ['F1', 'Civilopedia'], ['?', 'This sheet'], ['Enter', 'End turn'], ['Arrows / + / −', 'Pan and zoom']]]
     ];
     showModal('Keyboard shortcuts', '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:4px 22px">' + K.map(function (g) {
@@ -77,11 +78,15 @@
   }
 
   /* ---------- map overlays ---------- */
-  var OV_NAMES = { yields: 'Tile yields', res: 'Resources', borders: 'Borders', risk: 'Units at risk', sites: 'City sites' };
+  var OV_NAMES = { yields: 'Tile yields', res: 'Resources', borders: 'Borders', risk: 'Units at risk', sites: 'City sites', pollution: 'Pollution', religion: 'Religion', loyalty: 'Loyalty', mood: 'Happiness', routes: 'Trade routes' };
+  function climateNote() {
+    var st = E.climateStage(), eta = E.climateEta(), n = E.S.tiles.filter(function (t) { return t.pol; }).length;
+    return n + ' polluted tile' + (n === 1 ? '' : 's') + ' in the world. Climate: stage ' + st + ' of ' + (R.CLIMATE ? R.CLIMATE.stages.length - 1 : 7) + (eta != null ? ', the next stage in about ' + eta + ' turns' : '') + '.';
+  }
   function setOverlay(m) {
     overlay = overlay === m ? null : m; ovCache = null;
     var bar = $('lenses'); if (bar) bar.querySelectorAll('[data-lens]').forEach(function (b) { b.classList.toggle('on', b.dataset.lens === overlay); });
-    if (overlay) toast(OV_NAMES[overlay] + ' overlay on' + (overlay === 'sites' ? ': the best places for new cities near your settlers and cities, with their scores.' : '') + ' (0 or Esc to turn it off).');
+    if (overlay) toast(OV_NAMES[overlay] + ' overlay on' + (overlay === 'sites' ? ': the best places for new cities near your settlers and cities, with their scores.' : overlay === 'pollution' ? ': ' + climateNote() : '') + ' (0 or Esc to turn it off).');
     dirty = true;
   }
   function overlayData() {

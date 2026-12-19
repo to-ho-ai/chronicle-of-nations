@@ -157,7 +157,7 @@
     drought: { w: 2, climate: 1, ok: function (cv, c) { var t = tile(c.x, c.y); return !t.river && (t.t === 'plains' || t.t === 'desert' || t.t === 'grass') && !(c.drought > S.turn); },
       run: function (cv, c) { c.drought = S.turn + 8; evEmit(cv, c, 'drought', 'Drought in ' + c.name + '.', 'Drought around ' + c.name + ': -2 food a turn for 8 turns.', false); } },
     wildfire: { w: 2, climate: 1, ok: function (cv, c) { return near(c, function (t) { return (t.t === 'forest' || t.t === 'jungle') && !t.nw; }); },
-      run: function (cv, c) { var p = near(c, function (t) { return (t.t === 'forest' || t.t === 'jungle') && !t.nw; }), t = tile(p[0], p[1]), was = T[t.t].name; t.t = t.t === 'forest' ? 'plains' : 'grass'; delete t.v; assign(c);
+      run: function (cv, c) { var p = near(c, function (t) { return (t.t === 'forest' || t.t === 'jungle') && !t.nw; }), t = tile(p[0], p[1]), was = T[t.t].name; t.t = t.t === 'forest' ? 'plains' : 'grass'; t.v = 0; assign(c);
         evEmit(cv, c, 'wildfire', 'Wildfire near ' + c.name + '.', 'A wildfire burned through the ' + was.toLowerCase() + ' near ' + c.name + '. The land is now ' + T[t.t].name.toLowerCase() + '.', false); } },
     fire: { w: 1, ok: function (cv, c) { return c.size >= 6 && eraOf(cv) <= 2 && !hasB(c, 'aqueduct') && Object.keys(c.b).length > 2; },
       run: function (cv, c) { var lost = loseBuilding(c); if (lost) evEmit(cv, c, 'fire', 'A great fire swept ' + c.name + '.', 'A great fire swept through ' + c.name + ' and destroyed the ' + lost + '. An Aqueduct would have helped fight it.', false, true); } },

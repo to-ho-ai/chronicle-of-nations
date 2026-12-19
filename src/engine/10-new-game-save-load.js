@@ -139,7 +139,7 @@
     S.tiles = null; copy = JSON.parse(JSON.stringify(S)); S.tiles = tiles;
     var tp = { t: '', v: '', c: [], o: [], x: {} };
     tiles.forEach(function (t, i) {
-      tp.t += TCODE[t.t]; tp.v += t.v; tp.c.push(t.c); tp.o.push(t.own);
+      tp.t += TCODE[t.t]; tp.v += (t.v | 0) % 10; tp.c.push(t.c); tp.o.push(t.own);   // one variant digit per tile, always
       var extra = null;
       for (var k in t) if (k !== 't' && k !== 'v' && k !== 'c' && k !== 'own' && k !== 'deep' && t[k] != null && t[k] !== 0) (extra = extra || {})[k] = t[k];
       if (extra) tp.x[i] = extra;
@@ -153,7 +153,8 @@
     setTopo(s.w, s.h, s.topo === 'band');
     if (s.tp) {
       var tp = s.tp; s.tiles = [];
-      for (var ti = 0; ti < tp.t.length; ti++) { var tl = { t: TDEC[tp.t[ti]], v: +tp.v[ti], c: tp.c[ti], own: tp.o[ti], sp: null }; var ex = tp.x[ti]; if (ex) for (var ek in ex) tl[ek] = ex[ek]; s.tiles.push(tl); }
+      if (tp.v.length !== tp.t.length) tp.v = tp.v.replace(/undefined|NaN/g, '0');      // repairs saves made before a wildfire bug was fixed
+      for (var ti = 0; ti < tp.t.length; ti++) { var tl = { t: TDEC[tp.t[ti]], v: +tp.v[ti] || 0, c: tp.c[ti], own: tp.o[ti], sp: null }; var ex = tp.x[ti]; if (ex) for (var ek in ex) tl[ek] = ex[ek]; s.tiles.push(tl); }
       delete s.tp;
     }
     if (s.tiles && !s.tiles.some(function (t) { return t.deep; })) markDeep(s.tiles, s.w, s.h);

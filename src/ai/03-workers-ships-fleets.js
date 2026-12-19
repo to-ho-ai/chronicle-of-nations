@@ -1,7 +1,8 @@
   /* ---------- workers ---------- */
-  function jobValue(cid, x, y, c, need) {
-    var t = Engine.tile(x, y), best = null, bv = 0;
-    function opt(k, v) { if (v > bv && !Engine.canImproveAt(cid, x, y, k)) { bv = v; best = k; } }
+  /* gentle: the player's own work is left alone (no new farm or mine where they improved by hand) and no forest is felled */
+  function jobValue(cid, x, y, c, need, gentle) {
+    var t = Engine.tile(x, y), best = null, bv = 0, mine0 = gentle && t.hand === cid;
+    function opt(k, v) { if (gentle && (k === 'clear' || (mine0 && (k === 'farm' || k === 'mine')))) return; if (v > bv && !Engine.canImproveAt(cid, x, y, k)) { bv = v; best = k; } }
     if (t.pol) { opt('clean', 6); return best ? [best, bv] : null; }
     var sv = Engine.spSeen(t, cid);
     if (sv && RULES.SPECIALS[sv].kind !== 'food' && !t.road && !t.mine && !t.farm) {   // hook up strategic and luxury resources
@@ -40,7 +41,7 @@
         Engine.DIR8.forEach(function (d) { tiles.push([c.x + d[0], c.y + d[1], 0.6]); });
         tiles.forEach(function (p) {
           if (!Engine.inb(p[0], p[1]) || taken[p[0] + ',' + p[1]] || compOf(p[0], p[1]) !== comp) return;
-          var jv = jobValue(cid, p[0], p[1], c, need); if (!jv) return;
+          var jv = jobValue(cid, p[0], p[1], c, need, u.gentle); if (!jv) return;
           var sc = jv[1] * p[2] * 10 / (Engine.jobTime(jv[0], Engine.tile(p[0], p[1]).t) / Engine.workRate(u, jv[0]) + 1.5 * Engine.dist(u.x, u.y, p[0], p[1]));
           if (sc > bs) { bs = sc; u.wt = [p[0], p[1]]; u.wk = jv[0]; }
         });

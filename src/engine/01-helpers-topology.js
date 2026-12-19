@@ -12,6 +12,7 @@
     e.turn = S.turn;
     if (S.age) momentOf(e);
     S.log.push(e); if (S.log.length > 150) S.log.shift();
+    if (HIST_TYPES[e.type] && e.other != null && e.civ != null) histAdd(e.civ, e.other, e.text, e.type);
     if (CHRON[e.type] && !e.quiet || e.type === 'wonder' || e.type === 'space' && !e.quiet) { S.chron = S.chron || []; S.chron.push({ t: S.turn, type: e.type, text: e.text, x: e.x, y: e.y, civ: e.civ }); if (S.chron.length > 800) S.chron.shift(); }
     storyOf(e);
     for (var i = 0; i < listeners.length; i++) listeners[i](e);

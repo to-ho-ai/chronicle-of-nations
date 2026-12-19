@@ -220,6 +220,13 @@
     for (var k = 0; k < list.length; k++) {
       i = list[k]; x = LX[k]; y = LY[k];
       var t = S.tiles[i], p = worldOf(x, y), seen = !vis || vis[i];
+      if (flatOn) {       // the flat map: plain colours, borders and what stands on the land, nothing else
+        ctx.fillStyle = t.pole ? '#e8eef0' : T[t.t].water && !t.deep ? '#2f6f92' : MINI[t.t]; dia(ctx, p[0], p[1], 64.6, 32.6); ctx.fill();
+        if (!seen) { ctx.fillStyle = 'rgba(0,0,0,.3)'; dia(ctx, p[0], p[1], 64, 32); ctx.fill(); }
+        if (t.river) drawRiver(ctx, S, x, y, p, seen);
+        if (t.own >= 0) { var ocf = E.cityById(t.own); if (ocf) { ctx.globalAlpha = 0.16; ctx.fillStyle = S.civs[ocf.civ].color; dia(ctx, p[0], p[1], 64, 32); ctx.fill(); ctx.globalAlpha = 1; } }
+        continue;
+      }
       if (fc) {
         fcGround(ctx, S, x, y, t, p, seen, exp);
         if (t.own >= 0) { var oc0 = E.cityById(t.own); if (oc0) { ctx.globalAlpha = 0.07; ctx.fillStyle = S.civs[oc0.civ].color; dia(ctx, p[0], p[1], 64, 32); ctx.fill(); ctx.globalAlpha = 1; } }
@@ -237,11 +244,12 @@
       if (!isW) for (q = 0; q < 4; q++) if (water(x + NB[q][0], y + NB[q][1])) { var bs = beachSprite(q); ctx.drawImage(seen ? bs : dim(bs), p[0] - 32, p[1] - 16, 64, 32); }
       if (t.farm) { var fs = farmSprite(); ctx.drawImage(seen ? fs : dim(fs), p[0] - 32, p[1] - 16, 64, 32); }
       if (t.river) drawRiver(ctx, S, x, y, p, seen);
-      if (t.pol) { ctx.globalAlpha = seen ? 0.55 : 0.3; ctx.fillStyle = '#4a3b22'; for (var pq = 0; pq < 5; pq++) { ctx.beginPath(); ctx.ellipse(p[0] - 14 + (pq * 37 % 28), p[1] - 6 + (pq * 23 % 12), 6, 2.6, 0, 0, 7); ctx.fill(); } ctx.globalAlpha = 1; }
+      // (pollution is drawn in pass 2, over any farm or mine)
       if (t.own >= 0) { var oc = E.cityById(t.own); if (oc) { ctx.globalAlpha = 0.08; ctx.fillStyle = S.civs[oc.civ].color; dia(ctx, p[0], p[1], 64, 32); ctx.fill(); ctx.globalAlpha = 1; } }
     }
+    if (gridOn || flatOn) drawGrid(ctx, list);
     // seasons: snow on high ground and far north or south in winter, warm colours in autumn
-    if (seasonsOn) {
+    if (seasonsOn && !flatOn) {
       var sea0 = seasonOf(S.turn);
       for (k = 0; k < list.length; k++) {
         i = list[k]; x = LX[k]; y = LY[k]; var tt0 = S.tiles[i]; if (T[tt0.t].water) continue;
@@ -360,7 +368,8 @@
         ctx.fillStyle = '#fff'; ctx.font = '700 12px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(SD.y ? '+' + q0[2] : SD.glyph, w0[0], w0[1] + 4);
       });
     }
-    if (st.overlay) drawOverlay(ctx, st, list, exp, vis);
+    if (st.overlay) { if (/^(religion|loyalty|mood|routes|pollution)$/.test(st.overlay.mode)) drawOverlay2(ctx, st, list, exp); else drawOverlay(ctx, st, list, exp, vis); }
+    drawAids(ctx, st, list, exp);
     if (st.multi && st.multi.length > 1) st.multi.forEach(function (id) { var mu = E.unitById(id); if (!mu) return; var mw = worldOf(mu.x, mu.y); ctx.strokeStyle = '#ffd34d'; ctx.lineWidth = 2; ctx.setLineDash([4, 3]); dia(ctx, mw[0], mw[1], 54, 27); ctx.stroke(); ctx.setLineDash([]); });
     if (st.path) {
       st.path.forEach(function (pt, n) {
@@ -378,21 +387,22 @@
       i = list[k]; x = LX[k]; y = LY[k]; t = S.tiles[i]; p = worldOf(x, y); seen = !vis || vis[i];
       var c = E.cityAt(x, y);
       if (fc) {
-        fcStanding(ctx, S, x, y, t, p, seen, c);
+        if (!flatOn) fcStanding(ctx, S, x, y, t, p, seen, c);
         if (c) { fcCity(ctx, c, p); labels.push(c); }
       }
-      if (!fc && !T[t.t].water) {
+      if (!fc && !flatOn && !T[t.t].water) {
         if (water(x + 1, y)) ctx.drawImage(cliffSprite(0), p[0] - 32, p[1] - 16, 64, 40);
         if (water(x, y + 1)) ctx.drawImage(cliffSprite(1), p[0] - 32, p[1] - 16, 64, 40);
       }
       if (t.dk && !c) drawDistrict(ctx, t, p, seen);
-      var ds = (c || fc || t.dk || t.pole) ? null : decorSprite(t.t, t.v);
+      var ds = (c || fc || t.dk || t.pole || flatOn) ? null : decorSprite(t.t, t.v);
       if (ds) ctx.drawImage(seen ? ds : dim(ds), p[0] - 32, p[1] - 64, 64, 96);
       if (fc) {} else if (t.hut && !c) { var hs = hutSprite(); ctx.drawImage(seen ? hs : dim(hs), p[0] - 20, p[1] - 28, 40, 36); }
       if (t.camp && !c) { var cs0 = campSprite(); ctx.drawImage(seen ? cs0 : dim(cs0), p[0] - 24, p[1] - 30, 48, 40); }
       if (digsOn && S.digs[Engine.idx(x, y)] && !c) { var dgs = digSprite(); ctx.drawImage(seen ? dgs : dim(dgs), p[0] - 14, p[1] - 30, 28, 28); }
       if (t.nw && !c) { var nws = nwSprite(t.nw); ctx.drawImage(seen ? nws : dim(nws), p[0] - 32, p[1] - 44, 64, 56); labels.push({ nw: t.nw, at: [p[0], p[1] + 10] }); }
       if (!fc && t.mine && !c) { var ms = mineSprite(); ctx.drawImage(seen ? ms : dim(ms), p[0] - 26, p[1] - 22, 32, 32); }
+      if (t.pol && !c) drawPollution(ctx, p, seen, now, x, y);
       var svh = spv(t);
       if (svh && !c && (!fc || DRAWN_SP[svh])) { var sps = specialSprite(svh); ctx.drawImage(seen ? sps : dim(sps), p[0] + 4, p[1] - 16, 24, 24); }
       if (c && !fc) {
@@ -407,6 +417,7 @@
         var top = shown.indexOf(sel) >= 0 ? sel : shown.slice().sort(function (a, b) { return U[b.type].d * b.hp - U[a.type].d * a.hp; })[0];
         var an = anims[top.id], ux = x, uy = y;
         if (an && an.lunge) { var lf = (now - an.t0) / an.dur; if (lf >= 1) delete anims[top.id]; else { var kk = lf < 0.35 ? lf / 0.35 : Math.max(0, 1 - (lf - 0.35) / 0.65); kk = kk * kk * (3 - 2 * kk) * 0.45; ux = x + (an.tx - an.fx) * kk; uy = y + (an.ty - an.fy) * kk; } }
+        else if (an && an.pts) { var pp = pathPos(an, x, y, now); if (pp[2] >= 1) delete anims[top.id]; else { ux = pp[0]; uy = pp[1]; } }
         else if (an) { var f = (now - an.t0) / an.dur; if (f >= 1) delete anims[top.id]; else { f = f * f * (3 - 2 * f); ux = an.fx + (an.tx - an.fx) * f; uy = an.fy + (an.ty - an.fy) * f; } }
         var up = worldOf(ux, uy);
         if (c) up = [up[0] + 10, up[1] + 5];
@@ -443,12 +454,14 @@
           fcUnit(ctx, top, upb);
           if (!c && t.fortress) fcBases(ctx, t, p, seen, true);
         } else ctx.drawImage(unitSprite(top.type, S.civs[top.civ].color), upb[0] - 24, upb[1] - 36, 48, 48);
+        unitBadges(ctx, top, up);
         if (top.fort && !fc) { ctx.fillStyle = '#9b9283'; for (var b = 0; b < 4; b++) { ctx.beginPath(); ctx.ellipse(up[0] - 10 + b * 6.5, up[1] + 9 - Math.abs(b - 1.5) * 0.8, 3.6, 2, 0, 0, 7); ctx.fill(); } }
-        labels.push({ unit: top, n: us.length, at: up, job: us.some(function (u) { return u.job; }) ? (t.jp ? t.jp.n / E.jobTime(t.jp.k, t.t) : 0) : null });
+        var wkr = us.filter(function (u) { return u.job; })[0];
+        labels.push({ unit: top, n: us.length, at: up, job: wkr ? (t.jp ? t.jp.n / E.jobTime(t.jp.k, t.t) : 0) : null, left: wkr && wkr.civ === me ? E.jobLeft(wkr) : null });
       }
     }
     // weather: a few storm fronts each turn, with clouds and rain (or snow in winter far from the equator)
-    if (seasonsOn) drawWeather(ctx, S, exp, wx0, wx1, wy0, wy1);
+    if (seasonsOn && !flatOn) drawWeather(ctx, S, exp, wx0, wx1, wy0, wy1);
     // a gentle day and night: most turns are day; dusk, night and dawn come round every eight turns
     var dn = dayNight && st.showBuild ? S.turn % 8 : 0;
     if (dn >= 5) {
@@ -489,7 +502,8 @@
         if (npr) { ctx.fillStyle = '#ffd34d'; for (var pi = 0; pi < Math.min(npr, 5); pi++) ctx.fillRect(at[0] - 8.5 + pi * 3.6, at[1] - 38.6, 2.6, 2.2); }
         if (Engine.S.civs[u.civ].human && Engine.promoPending(u)) { ctx.fillStyle = '#7ed36b'; ctx.font = '700 9px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('\u2191', at[0] + 13, at[1] - 25); }
         if (u.type === 'ggeneral') { ctx.strokeStyle = 'rgba(255,211,77,.55)'; ctx.lineWidth = 1; ctx.setLineDash([2, 2]); dia(ctx, at[0], at[1] - 4, 100, 50); ctx.stroke(); ctx.setLineDash([]); }
-        if (L.job != null) { ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillRect(at[0] - 9, at[1] - 31, 18, 3); ctx.fillStyle = '#d8b76a'; ctx.fillRect(at[0] - 8.5, at[1] - 30.5, 17 * Math.max(0.08, L.job), 2); }
+        if (L.job != null) { ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillRect(at[0] - 9, at[1] - 31, 18, 3); ctx.fillStyle = '#d8b76a'; ctx.fillRect(at[0] - 8.5, at[1] - 30.5, 17 * Math.max(0.08, L.job), 2);
+          if (L.left != null) { ctx.fillStyle = 'rgba(20,16,8,.85)'; circ(ctx, at[0] + 14, at[1] - 30, 6.5); ctx.fill(); ctx.strokeStyle = '#d8b76a'; ctx.lineWidth = 1; ctx.stroke(); ctx.fillStyle = '#ffe7a8'; ctx.font = '700 8.5px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(L.left, at[0] + 14, at[1] - 27); } }
         if (L.n > 1) { ctx.fillStyle = '#10161c'; circ(ctx, at[0] - 13, at[1] - 33, 4.4); ctx.fill(); ctx.fillStyle = '#fff'; ctx.font = '700 6.5px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(L.n, at[0] - 13, at[1] - 32.8); }
         return;
       }

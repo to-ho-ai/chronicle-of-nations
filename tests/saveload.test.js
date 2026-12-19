@@ -21,3 +21,11 @@ test('a globe loads back as a globe', function () {
   E.load(E.save());
   eq(E.S.topo, 'band'); eq(E.idx(E.xOf(7), E.yOf(7)), 7);
 });
+
+test('tile owners, continents and variants survive a save', function () {
+  var g = L.game({ rivals: 3 }), E = g.Engine;
+  for (var t = 0; t < 25; t++) E.endTurn();
+  var before = E.S.tiles.map(function (t) { return [t.own, t.c, t.v | 0].join(','); }).join(';');
+  E.load(E.save());
+  eq(E.S.tiles.map(function (t) { return [t.own, t.c, t.v | 0].join(','); }).join(';'), before, 'tiles identical');
+});

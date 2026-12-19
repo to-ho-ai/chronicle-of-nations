@@ -4,15 +4,31 @@
     if (!cs.length) { showModal('Cities', '<p>You have no cities yet. Move your Settlers to good land (grassland, plains, rivers of food nearby) and press <b>Found city</b>.</p>'); return; }
     var t0 = myCiv().gtitles || 0;
     var h = '<div class="row" style="margin-bottom:8px"><span style="font-size:14px;color:var(--mute)">Click a city to open it.</span><button class="btn' + (t0 ? ' primary' : '') + '" id="cGovs">Governors' + (t0 ? ' (' + t0 + ' title' + (t0 > 1 ? 's' : '') + ' to spend)' : '') + '</button></div>';
-    h += '<div class="scroll"><table><thead><tr><th>City</th><th class="r">Size</th><th class="r">Food</th><th class="r">Shields</th><th class="r">Trade</th><th class="r">Science</th><th class="r">Gold</th><th>Mood</th><th class="r">Loyalty</th><th>Building</th></tr></thead><tbody>';
+    h += '<div class="scroll"><table><thead><tr><th style="width:24px"><input type="checkbox" id="cAll" title="Tick every city"></th><th>City</th><th class="r">Size</th><th class="r">Food</th><th class="r">Shields</th><th class="r">Trade</th><th class="r">Science</th><th class="r">Gold</th><th>Mood</th><th class="r">Loyalty</th><th>Building</th></tr></thead><tbody>';
     var tot = { sci: 0, gold: 0 };
     cs.forEach(function (c) {
       var y = E.cityYield(c);
-      h += '<tr data-city="' + c.id + '" style="cursor:pointer"><td><b>' + esc(c.name) + '</b>' + (c.b.palace ? ' ★' : '') + '</td><td class="r num">' + c.size + '</td><td class="r num y-f">' + (y.surplus >= 0 ? '+' : '') + y.surplus + '</td><td class="r num y-p">' + y.p + '</td><td class="r num y-t">' + y.t + '</td><td class="r num y-s">' + y.sci + '</td><td class="r num" style="color:var(--gold)">' + y.gold + '</td><td>' + mood(c) + '</td><td class="r num" style="color:' + ((c.loy || 100) < 30 ? '#ff8a70' : (c.loy || 100) < 60 ? '#f0b040' : 'inherit') + '">' + Math.round(c.loy == null ? 100 : c.loy) + ((c.ld || 0) < 0 ? ' \u2193' : '') + (E.gvrAt(c) ? ' <span style="color:' + R.GOVERNORS[E.gvrAt(c)].color + '" title="' + esc(R.GOVERNORS[E.gvrAt(c)].name) + '">' + R.GOVERNORS[E.gvrAt(c)].icon + '</span>' : '') + '</td><td>' + esc(c.build ? E.itemName(c.build) : '') + ' <span style="color:var(--mute)">' + turnsFor(c) + '</span></td></tr>';
+      h += '<tr data-city="' + c.id + '" style="cursor:pointer"><td><input type="checkbox" data-tick="' + c.id + '"></td><td><b>' + esc(c.name) + '</b>' + (c.b.palace ? ' ★' : '') + '</td><td class="r num">' + c.size + '</td><td class="r num y-f">' + (y.surplus >= 0 ? '+' : '') + y.surplus + '</td><td class="r num y-p">' + y.p + '</td><td class="r num y-t">' + y.t + '</td><td class="r num y-s">' + y.sci + '</td><td class="r num" style="color:var(--gold)">' + y.gold + '</td><td>' + mood(c) + '</td><td class="r num" style="color:' + ((c.loy || 100) < 30 ? '#ff8a70' : (c.loy || 100) < 60 ? '#f0b040' : 'inherit') + '">' + Math.round(c.loy == null ? 100 : c.loy) + ((c.ld || 0) < 0 ? ' \u2193' : '') + (E.gvrAt(c) ? ' <span style="color:' + R.GOVERNORS[E.gvrAt(c)].color + '" title="' + esc(R.GOVERNORS[E.gvrAt(c)].name) + '">' + R.GOVERNORS[E.gvrAt(c)].icon + '</span>' : '') + '</td><td>' + esc(c.build ? E.itemName(c.build) : '') + ' <span style="color:var(--mute)">' + turnsFor(c) + '</span></td></tr>';
     });
     cs.forEach(function (c) { var y = E.cityYield(c); tot.sci += y.sci; tot.gold += y.gold; });
-    h += '</tbody><tfoot><tr><td><b>All cities</b></td><td></td><td></td><td></td><td></td><td class="r num y-s"><b>' + tot.sci + '</b></td><td class="r num" style="color:var(--gold)"><b>' + tot.gold + '</b></td><td colspan="3" style="font-size:12.5px;color:var(--mute)">science and gold per turn, before upkeep</td></tr></tfoot></table></div>';
+    h += '</tbody><tfoot><tr><td></td><td><b>All cities</b></td><td></td><td></td><td></td><td></td><td class="r num y-s"><b>' + tot.sci + '</b></td><td class="r num" style="color:var(--gold)"><b>' + tot.gold + '</b></td><td colspan="3" style="font-size:12.5px;color:var(--mute)">science and gold per turn, before upkeep</td></tr></tfoot></table></div>';
+    var items = {}; cs.forEach(function (c) { E.buildOptions ? E.buildOptions(c).forEach(function (k) { items[k] = 1; }) : null; });
+    h += '<div class="row" id="cMultiBar" style="flex-wrap:wrap;gap:6px;margin-top:10px;align-items:center;justify-content:flex-start"><span style="font-size:13.5px;color:var(--mute)">Ticked cities:</span><select id="cMultiItem"><option value="">Choose something to build\u2026</option>' +
+      Object.keys(items).sort(function (a, b) { return E.itemName(a) < E.itemName(b) ? -1 : 1; }).map(function (k) { return '<option value="' + k + '">' + esc(E.itemName(k)) + '</option>'; }).join('') + '</select><button class="btn" id="cMultiNow">Build now</button><button class="btn" id="cMultiQ">Add to queue</button>' +
+      (tplList().length ? '<select id="cMultiTpl"><option value="">Template\u2026</option>' + tplList().map(function (t, ti) { return '<option value="' + ti + '">' + esc(t.name) + '</option>'; }).join('') + '</select><button class="btn" id="cMultiTplGo">Apply template</button>' : '') + '<span id="cMultiNote" style="font-size:13px;color:var(--gold)"></span></div>';
     showModal('Cities', h);
+    function ticked() { return Array.prototype.slice.call($('mbody').querySelectorAll('[data-tick]:checked')).map(function (b) { return E.cityById(+b.dataset.tick); }).filter(Boolean); }
+    function multiNote(t) { $('cMultiNote').textContent = t; }
+    $('mbody').querySelectorAll('[data-tick]').forEach(function (b) { b.onclick = function (ev) { ev.stopPropagation(); }; });
+    $('cAll').onchange = function () { var on = this.checked; $('mbody').querySelectorAll('[data-tick]').forEach(function (b) { b.checked = on; }); };
+    function multi(q) {
+      var k = $('cMultiItem').value, l = ticked(); if (!k) { multiNote('Choose what to build first.'); return; } if (!l.length) { multiNote('Tick some cities first.'); return; }
+      var n = 0, skip = 0; l.forEach(function (c) { if (!E.canBuild(c, k)) { skip++; return; } if (q && c.build && c.build !== 'wealth') c.queue.push(k); else { E.setBuild(c, k); c.pick = 0; } n++; });
+      multiNote(E.itemName(k) + (q ? ' queued in ' : ' set in ') + n + ' cit' + (n === 1 ? 'y' : 'ies') + (skip ? '; ' + skip + ' cannot build it' : '') + '.');
+    }
+    $('cMultiNow').onclick = function () { multi(false); };
+    $('cMultiQ').onclick = function () { multi(true); };
+    if ($('cMultiTplGo')) $('cMultiTplGo').onclick = function () { var t = tplList()[+$('cMultiTpl').value], l = ticked(); if (!t || !l.length) { multiNote('Tick some cities and choose a template.'); return; } var n = 0; l.forEach(function (c) { n += applyTpl(c, t); }); multiNote(n + ' items added across ' + l.length + ' cities.'); };
     $('mbody').querySelectorAll('[data-city]').forEach(function (r) { r.onclick = function () { closeModal(); openCity(E.cityById(+r.dataset.city)); }; });
     $('cGovs').onclick = function () { closeModal(); openGovernors(); };
   }
@@ -71,7 +87,7 @@
       if ($('launch')) $('launch').onclick = function () { var r = E.launch(myCiv()); if (r.err) toast(r.err, 'alert'); flushEvents(); render(); };
       if ($('nEsp')) $('nEsp').onclick = function () { openEspionage(); };
       if ($('nNews')) $('nNews').onclick = function () { openNews(); };
-      $('mbody').querySelectorAll('[data-war]').forEach(function (b) { b.onclick = function () { E.declareWar(me, +b.dataset.war); flushEvents(); render(); }; });
+      $('mbody').querySelectorAll('[data-war]').forEach(function (b) { b.onclick = function () { confirmWar(+b.dataset.war, function () { openNations(); }); return; E.declareWar(me, +b.dataset.war); flushEvents(); render(); }; });
       $('mbody').querySelectorAll('[data-talk]').forEach(function (b) { b.onclick = function () { openTalk(E.civ(+b.dataset.talk)); }; });
       $('mbody').querySelectorAll('[data-emj]').forEach(function (b) { b.onclick = function () { var i = +b.dataset.emj, e = E.S.wc.em[i]; E.joinEmergency(me, i, true); if (e) E.grieve(e.target, me, 10, 'joined an emergency against them', true); openNations(); }; });
       $('mbody').querySelectorAll('[data-cs]').forEach(function (b) { b.onclick = function () { openCS(E.civ(+b.dataset.cs)); }; });
@@ -353,7 +369,7 @@
       }; });
       if ($('csWar')) $('csWar').onclick = function () {
         showModal('War on ' + o.name + '?', '<p style="font-size:17px">Attacking ' + esc(o.name) + ' drops your influence there to ' + R.CS.war + ', and conquering it will anger every other city-state (' + R.CS.capture + ' influence with each).</p><div class="go"><button class="btn primary" id="dwy">Declare war</button><button class="btn" data-close>Stay at peace</button></div>');
-        $('dwy').onclick = function () { E.declareWar(me, o.id); closeModal(); flushEvents(); };
+        $('dwy').onclick = function () { closeModal(); confirmWar(o.id); };
       };
       if ($('csPeace')) $('csPeace').onclick = function () {
         if (AI.csPeace(o, me)) { E.makePeace(me, o.id); flushEvents(); msg = esc(o.name) + ' accepts peace.'; }

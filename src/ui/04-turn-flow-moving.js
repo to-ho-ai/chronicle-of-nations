@@ -1,5 +1,5 @@
   /* ---------- selection & turn flow ---------- */
-  function needsOrders(u) { return u.civ === me && u.mv > 0 && !u.fort && !u.job && !u.on && !u.auto && !u.sentry && !u.explore && !(u.path && u.path.length) && !skipped[u.id]; }
+  function needsOrders(u) { return u.civ === me && u.mv > 0 && !u.fort && !u.job && !u.on && !u.auto && !u.sentry && !u.explore && !u.roadTo && !(u.path && u.path.length) && !skipped[u.id]; }
   function fmtMv(m) { var w = Math.floor(m / 3), f = m % 3; return (w || !f ? w : '') + (f === 1 ? '\u2153' : f === 2 ? '\u2154' : ''); }
   function select(u) {
     if (u !== sel) group = false;
@@ -12,7 +12,7 @@
     clearTimeout(nextTimer);
     var list = E.unitsOf(me).filter(needsOrders);
     $('endturn').classList.toggle('pulse', !list.length);
-    if (!list.length) { select(null); return; }
+    if (!list.length) { select(null); if (E.S && E.S.turn > 0) maybeAutoEnd(); return; }
     var from = sel ? [sel.x, sel.y] : null;
     if (from) list.sort(function (a, b) { return E.dist(a.x, a.y, from[0], from[1]) - E.dist(b.x, b.y, from[0], from[1]); });
     select(list[0]);
@@ -34,10 +34,11 @@
     if (window.Sound) Sound.play('turn');
     E.unitsOf(me).slice().forEach(function (u) { if (u.auto && E.unitById(u.id)) { try { AI.workerTurn(u); } catch (e) { console.error(e); } } });
     E.unitsOf(me).slice().forEach(function (u) { if (!u.auto && u.path && u.path.length && E.unitById(u.id)) E.followPath(u); });
+    runRoadWorkers();
     E.unitsOf(me).slice().forEach(function (u) { if (u.explore && E.unitById(u.id)) { if (E.S.units.some(function (v) { return E.atWar(me, v.civ) && E.isMil(v) && E.dist(v.x, v.y, u.x, u.y) <= 2; })) { u.explore = 0; toast(U[u.type].name + ' stopped exploring: enemies nearby.', 'alert', { x: u.x, y: u.y }); } else E.exploreStep(u); } });
     E.wakeSentries(me).forEach(function (u) { toast(U[u.type].name + ' on watch spotted enemies nearby.', 'alert', { x: u.x, y: u.y }); });
-    undoSnap = null; multi = []; ovCache = null;
-    updateVis(); flushEvents();
+    undoSnap = null; multi = []; ovCache = null; reachFor = null;
+    updateVis(); playReplay(); flushEvents();
     var mc = myCiv(); mc.campSeen = mc.campSeen || {};
     (E.S.camps || []).forEach(function (i) {
       if (!vis[i] || mc.campSeen[i]) return;
@@ -66,7 +67,7 @@
     if (!myCiv().research && E.researchOptions(myCiv()).length && E.citiesOf(me).length) modalQueue.push(function () { openResearch(true); });
     autosave(); renderTop();
     if (S.over) { showGameOver(); return; }
-    nextUnit(); runModalQueue();
+    autoEndArmed = true; nextUnit(); runModalQueue();
   }
   function idleCities() { return E.citiesOf(me).filter(function (c) { return c.pick || !c.build || (!U[c.build] && c.build !== 'wealth' && !E.canBuild(c, c.build) && !(B[c.build] && B[c.build].space)); }); }
   function endTurn(force) {
@@ -84,6 +85,7 @@
     }
     sizesBefore = {}; E.citiesOf(me).forEach(function (c) { sizesBefore[c.id] = c.size; });
     inputLock = true; select(null); $('busy').hidden = false; $('endturn').classList.remove('pulse');
+    startRecording();
     setTimeout(function () {
       try { E.endTurn(); } catch (err) { console.error(err); }
       $('busy').hidden = true;
@@ -210,7 +212,7 @@
     if (r.needWar != null) {
       var foe = E.civ(r.needWar);
       showModal('Declare war?', '<p style="font-size:17px">You are at peace with ' + esc(E.nm(foe)) + '. Attacking will start a war with ' + esc(foe.leader) + '.' + (foe.cs ? ' Your influence with ' + esc(foe.name) + ' will drop to ' + R.CS.war + ', and conquering it will anger every other city-state.' : '') + '</p><div class="go"><button class="btn primary" id="dw">Declare war</button><button class="btn" data-close>Stay at peace</button></div>');
-      $('dw').onclick = function () { E.declareWar(me, r.needWar); closeModal(); doStep(u, x, y); };
+      $('dw').onclick = function () { closeModal(); confirmWar(r.needWar, function () { doStep(u, x, y); }); };
       return;
     }
     if (r.diplomat) { openDiplomat(u, E.cityById(r.diplomat)); return; }

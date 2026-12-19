@@ -61,10 +61,18 @@
     if (rem <= 0) return 'next turn';
     return p > 0 ? Math.ceil(rem / p) + 't' : '—';
   }
+  function airState() { if (!sel || sel.civ !== me || !E.isAir(sel)) return null; var a = E.airReach(sel); a.x = sel.x; a.y = sel.y; return a; }
+  function foundState() {
+    if (!sel || sel.civ !== me || U[sel.type].kind !== 'settler') return null;
+    var t = hover && E.inb(hover[0], hover[1]) && myCiv().explored[idx(hover[0], hover[1])] ? hover : [sel.x, sel.y];
+    if (E.canFound({ type: sel.type, civ: me, x: t[0], y: t[1] })) return null;
+    return E.foundPreview(me, t[0], t[1]);
+  }
   function drawState() {
     if (sel) Render.waitSince = waitPulse;
     return { me: started ? me : -1, explored: started ? myCiv().explored : null, vis: started ? vis : null, sel: sel, hover: hover,
-             path: pathPrev, pathAttack: pathAttack, showBuild: started, turnsFor: turnsFor, unrest: started ? unrest : null, sites: distPick, overlay: started ? overlayData() : null, multi: multi };
+             path: pathPrev, pathAttack: pathAttack, showBuild: started, turnsFor: turnsFor, unrest: started ? unrest : null, sites: distPick, overlay: started ? overlayData() : null, multi: multi,
+             reach: started && reachFor && E.unitById(reachFor.id) ? reachFor.data : null, air: started ? airState() : null, found: started ? foundState() : null, pins: started ? E.pins(me) : null };
   }
   var drawCost = 16;     // how long a frame takes here; slow machines get fewer ambient frames
   function frame(now) {
@@ -119,6 +127,7 @@
       if (wonderEvent(e, q)) return;
       if (csEvent(e)) return;
       if (e.quiet && !(e.type === 'tech' && e.civ === me)) return;
+      if (e.type === 'tech' && e.civ === me && e.tech) techCard(e.tech);
       if (e.type === 'built' && e.civ === me) { toast(e.text, '', e); return; }
       if (e.type === 'city' && e.civ !== me) return;
       if (e.type === 'city' && !myCiv().research && E.citiesOf(me).length === 1) modalQueue.push(function () { openResearch(true); });
@@ -545,7 +554,7 @@
   }
 
   /* ---------- selection & turn flow ---------- */
-  function needsOrders(u) { return u.civ === me && u.mv > 0 && !u.fort && !u.job && !u.on && !u.auto && !u.sentry && !u.explore && !(u.path && u.path.length) && !skipped[u.id]; }
+  function needsOrders(u) { return u.civ === me && u.mv > 0 && !u.fort && !u.job && !u.on && !u.auto && !u.sentry && !u.explore && !u.roadTo && !(u.path && u.path.length) && !skipped[u.id]; }
   function fmtMv(m) { var w = Math.floor(m / 3), f = m % 3; return (w || !f ? w : '') + (f === 1 ? '\u2153' : f === 2 ? '\u2154' : ''); }
   function select(u) {
     if (u !== sel) group = false;
@@ -558,7 +567,7 @@
     clearTimeout(nextTimer);
     var list = E.unitsOf(me).filter(needsOrders);
     $('endturn').classList.toggle('pulse', !list.length);
-    if (!list.length) { select(null); return; }
+    if (!list.length) { select(null); if (E.S && E.S.turn > 0) maybeAutoEnd(); return; }
     var from = sel ? [sel.x, sel.y] : null;
     if (from) list.sort(function (a, b) { return E.dist(a.x, a.y, from[0], from[1]) - E.dist(b.x, b.y, from[0], from[1]); });
     select(list[0]);
@@ -580,10 +589,11 @@
     if (window.Sound) Sound.play('turn');
     E.unitsOf(me).slice().forEach(function (u) { if (u.auto && E.unitById(u.id)) { try { AI.workerTurn(u); } catch (e) { console.error(e); } } });
     E.unitsOf(me).slice().forEach(function (u) { if (!u.auto && u.path && u.path.length && E.unitById(u.id)) E.followPath(u); });
+    runRoadWorkers();
     E.unitsOf(me).slice().forEach(function (u) { if (u.explore && E.unitById(u.id)) { if (E.S.units.some(function (v) { return E.atWar(me, v.civ) && E.isMil(v) && E.dist(v.x, v.y, u.x, u.y) <= 2; })) { u.explore = 0; toast(U[u.type].name + ' stopped exploring: enemies nearby.', 'alert', { x: u.x, y: u.y }); } else E.exploreStep(u); } });
     E.wakeSentries(me).forEach(function (u) { toast(U[u.type].name + ' on watch spotted enemies nearby.', 'alert', { x: u.x, y: u.y }); });
-    undoSnap = null; multi = []; ovCache = null;
-    updateVis(); flushEvents();
+    undoSnap = null; multi = []; ovCache = null; reachFor = null;
+    updateVis(); playReplay(); flushEvents();
     var mc = myCiv(); mc.campSeen = mc.campSeen || {};
     (E.S.camps || []).forEach(function (i) {
       if (!vis[i] || mc.campSeen[i]) return;
@@ -612,7 +622,7 @@
     if (!myCiv().research && E.researchOptions(myCiv()).length && E.citiesOf(me).length) modalQueue.push(function () { openResearch(true); });
     autosave(); renderTop();
     if (S.over) { showGameOver(); return; }
-    nextUnit(); runModalQueue();
+    autoEndArmed = true; nextUnit(); runModalQueue();
   }
   function idleCities() { return E.citiesOf(me).filter(function (c) { return c.pick || !c.build || (!U[c.build] && c.build !== 'wealth' && !E.canBuild(c, c.build) && !(B[c.build] && B[c.build].space)); }); }
   function endTurn(force) {
@@ -630,6 +640,7 @@
     }
     sizesBefore = {}; E.citiesOf(me).forEach(function (c) { sizesBefore[c.id] = c.size; });
     inputLock = true; select(null); $('busy').hidden = false; $('endturn').classList.remove('pulse');
+    startRecording();
     setTimeout(function () {
       try { E.endTurn(); } catch (err) { console.error(err); }
       $('busy').hidden = true;
@@ -756,7 +767,7 @@
     if (r.needWar != null) {
       var foe = E.civ(r.needWar);
       showModal('Declare war?', '<p style="font-size:17px">You are at peace with ' + esc(E.nm(foe)) + '. Attacking will start a war with ' + esc(foe.leader) + '.' + (foe.cs ? ' Your influence with ' + esc(foe.name) + ' will drop to ' + R.CS.war + ', and conquering it will anger every other city-state.' : '') + '</p><div class="go"><button class="btn primary" id="dw">Declare war</button><button class="btn" data-close>Stay at peace</button></div>');
-      $('dw').onclick = function () { E.declareWar(me, r.needWar); closeModal(); doStep(u, x, y); };
+      $('dw').onclick = function () { closeModal(); confirmWar(r.needWar, function () { doStep(u, x, y); }); };
       return;
     }
     if (r.diplomat) { openDiplomat(u, E.cityById(r.diplomat)); return; }
@@ -895,8 +906,12 @@
     if (e.pointerType === 'mouse' && !modalOpen) {
       var t = Render.pick(view, e.clientX, e.clientY);
       if (!hover || hover[0] !== t[0] || hover[1] !== t[1]) {
-        hover = t; dirty = true;
+        hover = t; dirty = true; updateReach(t);
         var tip = sel ? preview(t[0], t[1]) : null, who = whoTip(t[0], t[1]);
+        var wb = E.inb(t[0], t[1]) && myCiv().explored[idx(t[0], t[1])] ? E.workedBy(t[0], t[1]) : null;
+        if (wb && (wb.civ === me || (vis && vis[idx(t[0], t[1])])) && !(wb.x === t[0] && wb.y === t[1])) who = (who ? who + ' \u00b7 ' : '') + 'Worked by ' + wb.name;
+        else if (!wb && !reachFor && E.inb(t[0], t[1]) && E.tile(t[0], t[1]).own >= 0 && E.tileOwner(t[0], t[1]) === me) who = (who ? who + ' \u00b7 ' : '') + 'Not worked';
+        if (reachFor) who = (who ? who + ' \u00b7 ' : '') + 'Shaded: where it could move next turn; red edge: what it could attack';
         var od = overlayData(), site = od && od.sites && od.sites.filter(function (q) { return q.x === t[0] && q.y === t[1]; })[0];
         if (site) tip = 'City site, rated ' + site.rank + '/10' + (site.why.length ? ': ' + site.why.join(', ') : '') + (tip ? ' \u00b7 ' + tip : '');
         var rk = od && od.risk && od.risk.units.filter(function (q) { return q.x === t[0] && q.y === t[1]; })[0];
@@ -981,7 +996,11 @@
   document.addEventListener('keydown', function (e) {
     if (!started) return;
     if (e.key === 'F1') { e.preventDefault(); if (!modalOpen) openPedia(); return; }
-    if (modalOpen) { if (e.key === 'Escape') closeModal(); return; }
+    if (modalOpen) {
+      if (e.key === 'Escape') closeModal();
+      else if (cityNav && (e.key === ',' || e.key === '.') && !/INPUT|SELECT|TEXTAREA/.test((document.activeElement || {}).tagName || '')) { e.preventDefault(); cityNav(e.key === ',' ? -1 : 1); }
+      return;
+    }
     if (e.target.tagName === 'INPUT') return;
     var k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     var dir = DIRK[e.code] || (e.code.indexOf('Numpad') < 0 && DIRK[k]);
@@ -990,6 +1009,14 @@
     if (k === 'ArrowUp') { view.cy -= pan; } else if (k === 'ArrowDown') { view.cy += pan; }
     else if (k === 'ArrowLeft') { view.cx -= pan; } else if (k === 'ArrowRight') { view.cx += pan; }
     else if ((k === 'z' || k === 'Z') && (e.ctrlKey || e.metaKey)) { e.preventDefault(); undoMove(); }
+    else if ((k === 'f' || k === 'F') && (e.ctrlKey || e.metaKey)) { e.preventDefault(); openFind(); }
+    else if (e.shiftKey && k === 'a') openUnits();
+    else if (e.shiftKey && k === 'p') { var pt = hover || (sel ? [sel.x, sel.y] : null); if (pt) pinAt(pt[0], pt[1]); }
+    else if (e.shiftKey && k === 'm') openPins();
+    else if (e.shiftKey && k === 'g') { Render.setGrid(!Render.isGrid()); prefSet('grid', Render.isGrid() ? 'on' : 'off'); dirty = true; }
+    else if (e.shiftKey && k === 'v') { Render.setFlat(!Render.isFlat()); prefSet('flat', Render.isFlat() ? 'on' : 'off'); toast(Render.isFlat() ? 'Flat map view: plain colours, no scenery (Shift V to go back).' : 'Normal map view.'); dirty = miniDirty = true; }
+    else if (/^[6-9]$/.test(k) && !e.ctrlKey && !e.metaKey) setOverlay(['pollution', 'religion', 'loyalty', 'mood'][+k - 6]);
+    else if (k === 't' && e.shiftKey) setOverlay('routes');
     else if (k === '?' || (k === '/' && e.shiftKey)) { e.preventDefault(); openKeys(); }
     else if (e.shiftKey && k === 'f') act('heal');
     else if (e.shiftKey && k === 's') act('guard');
@@ -1051,7 +1078,7 @@
     $('crest').textContent = c.name[0];
     $('civname').textContent = c.name; $('leader').textContent = c.leader;
     var ak = E.ageKind(c), AK = R.AGES.KINDS[ak];
-    $('date').innerHTML = esc(E.yearOf(S.turn)) + (seasonsOn() ? ' <span class="season" title="The season (north of the equator)">' + ['\u273f Spring', '\u2600 Summer', '\u2766 Autumn', '\u2744 Winter'][Render.seasonOf(S.turn)] + '</span>' : '') + '<small title="Turn ' + S.turn + ' of ' + E.maxTurns() + '"><span class="tn">Turn ' + S.turn + ' \u00b7 </span><span id="ageTag" role="button" tabindex="0" title="' + esc(E.ageName()) + ': ' + AK.name + '. Era score ' + (c.es || 0) + ' (dark below ' + E.ageThresh(c).dark + ', golden at ' + E.ageThresh(c).golden + '). Click for ages and era score." style="color:' + AK.color + ';cursor:pointer;' + (c.agePick ? 'text-decoration:underline' : '') + '">' + AK.name.replace(' Age', '') + ' ' + (c.es || 0) + '</span></small>';
+    $('date').innerHTML = esc(E.yearOf(S.turn)) + (seasonsOn() ? ' <span class="season" title="The season (north of the equator)">' + ['\u273f Spring', '\u2600 Summer', '\u2766 Autumn', '\u2744 Winter'][Render.seasonOf(S.turn)] + '</span>' : '') + '<small title="Turn ' + S.turn + ' of ' + E.maxTurns() + '"><span class="tn">Turn ' + S.turn + ' \u00b7 </span><span id="ageTag" role="button" tabindex="0" title="' + esc(E.ageName()) + ': ' + AK.name + '. Era score ' + (c.es || 0) + ' (dark below ' + E.ageThresh(c).dark + ', golden at ' + E.ageThresh(c).golden + '). Click for ages and era score." style="color:' + AK.color + ';cursor:pointer;' + (c.agePick ? 'text-decoration:underline' : '') + '">' + AK.name.replace(' Age', '') + ' ' + (c.es || 0) + '</span>' + ageMeter(c) + '</small>';
     $('ageTag').onclick = function (ev) { ev.stopPropagation(); openAges(); };
     $('gold').textContent = c.gold;
     var fy = 0; E.citiesOf(me).forEach(function (k) { fy += E.faithYield(k); });
@@ -1089,7 +1116,7 @@
   $('resbox').onclick = function () { openResearch(); };
   $('bResearch').onclick = function () { openResearch(); };
   $('bReligion').onclick = function () { openReligion(); }; $('faithbox').onclick = function () { openReligion(); };
-  $('bCities').onclick = openCities; $('bNations').onclick = openNations; $('bLog').onclick = openLog; $('bMenu').onclick = openMenu; $('bReports').onclick = function () { openReports('demo'); };
+  $('bUnits').onclick = function () { openUnits(); }; $('bCities').onclick = openCities; $('bNations').onclick = openNations; $('bLog').onclick = openLog; $('bMenu').onclick = openMenu; $('bReports').onclick = function () { openReports('demo'); };
   $('endturn').onclick = endTurn;
   if ($('lenses')) $('lenses').onclick = function (e) { var b = e.target.closest('[data-lens]'); if (!b) return; if (b.dataset.lens === 'keys') openKeys(); else setOverlay(b.dataset.lens); };
 
@@ -1296,7 +1323,7 @@
       if (ut.fuel) status += ' \u00b7 ' + (E.canRefuel(u) ? 'refuelled' : '<b style="color:' + (u.fl <= 1 ? '#ff8a70' : 'var(--gold)') + '">must land ' + (u.fl <= 1 ? 'this turn' : 'within ' + u.fl + ' turns') + '</b>');
       var ucl = E.unitClass(u.type), rng = E.rangeOf(u);
       if (multi.length > 1) h += '<div style="font-size:14px;margin-bottom:8px;padding:6px 9px;border-radius:9px;background:#28322d;border:1px solid var(--gold)"><b>' + multi.length + ' units selected.</b> Click or right-click a destination to send them all. Shift-click units to add or remove; Esc clears.</div>';
-      h += '<div class="ucard"><canvas id="ucv" width="128" height="128"></canvas><div><h3>' + esc(ut.name) + (u.vet ? ' <span style="color:#ffd34d">★</span>' : '') + (ucl !== 'civilian' ? ' <span style="font:600 12px var(--sans,sans-serif);color:var(--mute);text-transform:capitalize">' + ucl + (rng ? ', range ' + rng : '') + '</span>' : '') + '</h3>' +
+      h += '<div class="ucard"><canvas id="ucv" width="128" height="128"></canvas><div><h3>' + (u.nick ? '\u201c' + esc(u.nick) + '\u201d ' : '') + esc(ut.name) + (u.vet ? ' <span style="color:#ffd34d">★</span>' : '') + (ucl !== 'civilian' ? ' <span style="font:600 12px var(--sans,sans-serif);color:var(--mute);text-transform:capitalize">' + ucl + (rng ? ', range ' + rng : '') + '</span>' : '') + '</h3>' +
         '<p>Attack ' + ut.a + ' · Defence ' + ut.d + ' · Moves ' + ut.m + (ut.civ ? ' · <span style="color:var(--gold)">unique</span>' : '') + '</p><p>Health ' + u.hp + '/10 · ' + status + '</p>' + xpLine(u) + '</div></div>';
       h += '<div class="acts">';
       if (E.promoPending(u)) h += '<button class="btn primary" data-act="promote" title="This unit has earned a promotion">Promote \u2191</button>';
@@ -1304,12 +1331,15 @@
       if (ut.kind === 'archaeologist') { var dg = E.digAt(u.x, u.y); h += dg ? '<button class="btn primary" data-act="excavate" title="Dig up an Artifact for one of your cities with room">Excavate</button>' : '<span style="font-size:13px;color:var(--mute);align-self:center">Move onto a dig site (\u26cf on the map) to excavate \u00b7 ' + (u.digs == null ? ut.digs : u.digs) + ' digs left</span>'; }
       if (ut.kind === 'settler') { var why = E.canFound(u); h += '<button class="btn primary" data-act="found"' + (why ? ' disabled title="' + esc(why) + '"' : '') + '>Found city<kbd>B</kbd></button>'; }
       if (ut.kind === 'worker') {
-        if (u.auto) h += '<button class="btn primary" data-act="stopauto">Stop automating</button>';
+        if (u.auto) h += '<button class="btn primary" data-act="stopauto">Stop automating' + (u.gentle ? ' (gentle)' : '') + '</button>';
+        else if (u.roadTo) h += '<button class="btn primary" data-act="stoproad">Stop the road to ' + esc((E.cityById(u.roadTo) || {}).name || '?') + '</button>';
         else {
           var tl0 = E.tile(u.x, u.y), jobs = [tl0.road && E.knows(myCiv(), 'railroad') ? 'rail' : 'road', 'farm', 'mine'];
           ['clean', 'clear', 'transform', 'fortress', 'airbase'].forEach(function (k) { if (!E.canImprove(u, k)) jobs.push(k); });
           jobs.forEach(function (k) { var I = R.IMPROVE[k], why = E.canImprove(u, k); h += '<button class="btn' + (u.job === k ? ' primary' : '') + '" data-act="' + k + '"' + (why ? ' disabled title="' + esc(why) + '"' : ' title="' + esc(I.desc) + '"') + '>' + I.name + (I.key ? '<kbd>' + I.key + '</kbd>' : '') + '</button>'; });
           h += '<button class="btn" data-act="auto" title="Let the worker improve your land on its own">Auto<kbd>U</kbd></button>';
+          h += '<button class="btn" data-act="autogentle" title="Work on its own, but never fell forests or change land you improved yourself">Auto (leave my work)</button>';
+          h += '<button class="btn" data-act="roadto" title="Lay a road all the way to one of your cities">Road to\u2026</button>';
           if (u.job) h += '<button class="btn" data-act="stopjob">Stop work</button>';
         }
       }
@@ -1321,6 +1351,7 @@
         E.greatActs(u).forEach(function (k) { var ga = E.GREAT_ACT[k]; h += '<button class="btn' + (k !== 'golden' ? ' primary' : '') + '" data-act="gp:' + k + '" title="' + esc(ga[1]) + '">' + esc(ga[0]) + '</button>'; });
       }
       if (ut.kind === 'caravan') {
+        h += '<button class="btn" data-act="routes" title="Every trade route this caravan could open, best first">Find a route</button>';
         var hc = E.cityAt(u.x, u.y);
         if (hc && hc.civ === me) {
           var why2 = E.canRoute(u, hc);
@@ -1343,7 +1374,7 @@
       if (u.explore || u.heal || u.guard) h += '<button class="btn primary" data-act="wake">Wake</button>';
       if (canUndo() && undoSnap.id === u.id) h += '<button class="btn" data-act="undo" title="Take back the last move (only if it revealed nothing and nothing happened)">Undo move<kbd>Ctrl Z</kbd></button>';
       if (ut.a > 0 && ut.kind !== 'air') h += u.fort ? '<button class="btn" data-act="wake">Wake<kbd>F</kbd></button>' : '<button class="btn" data-act="fort">Fortify<kbd>F</kbd></button>';
-      h += '<button class="btn" data-act="skip">Skip<kbd>Space</kbd></button><button class="btn" data-act="goto">Go to<kbd>G</kbd></button><button class="btn" data-act="disband">Disband</button></div>';
+      h += '<button class="btn" data-act="skip">Skip<kbd>Space</kbd></button><button class="btn" data-act="goto">Go to<kbd>G</kbd></button><button class="btn" data-act="name" title="Give this unit a name of its own">Name</button><button class="btn" data-act="disband">Disband</button></div>';
       if (ut.kind === 'settler' && E.canFound(u)) h += '<div id="tileinfo" style="margin-top:6px">' + esc(E.canFound(u)) + '</div>';
       if (u.on && E.isWater(u.x, u.y)) h += '<div id="tileinfo" style="margin-top:6px">Aboard ship. Move onto a neighbouring land tile to go ashore.</div>';
       if (here.length > 1) {
@@ -1429,8 +1460,8 @@
     }
     if (a.indexOf('gp:') === 0) { var gr = E.greatAct(u, a.slice(3)); if (gr.err) { toast(gr.err, 'alert'); return; } toast(gr.text, 'good'); sel = null; flushEvents(); renderTop(); afterAction(); return; }
     if (a === 'upgrade') { var ug = E.upgrade(u); if (ug.err) { toast(ug.err, 'alert'); return; } toast('Upgraded to ' + U[ug.to].name + ' for ' + ug.cost + ' gold.', 'good'); renderTop(); afterAction(); return; }
-    if (a === 'auto') { if (U[u.type].kind !== 'worker') return; u.auto = 1; u.job = null; AI.workerTurn(u); afterAction(); return; }
-    if (a === 'stopauto') { u.auto = 0; u.wt = null; renderPanel(); return; }
+    if (a === 'auto') { if (U[u.type].kind !== 'worker') return; u.auto = 1; u.gentle = 0; u.job = null; u.roadTo = null; AI.workerTurn(u); afterAction(); return; }
+    if (a === 'stopauto') { u.auto = 0; u.gentle = 0; u.wt = null; renderPanel(); return; }
     if (a === 'stopjob') { u.job = null; renderPanel(); return; }
     if (a === 'sentry') { u.sentry = 1; u.fort = 0; u.heal = 0; u.guard = 0; u.explore = 0; u.path = null; afterAction(); return; }
     if (a === 'group') { group = !group; renderPanel(); return; }
@@ -1454,8 +1485,18 @@
       $('gok').onclick = function () { var gr = E.giftUnit(u); closeModal(); if (gr.err) { toast(gr.err, 'alert'); return; } toast(gcs.name + ' accepts your gift (+' + gr.inf + ' influence).', 'good'); sel = null; afterAction(); };
       return;
     }
+    if (a === 'autogentle') { if (U[u.type].kind !== 'worker') return; u.auto = 1; u.gentle = 1; u.job = null; u.roadTo = null; AI.workerTurn(u); afterAction(); return; }
+    if (a === 'roadto') { pickRoadTo(u); return; }
+    if (a === 'stoproad') { u.roadTo = null; renderPanel(); return; }
+    if (a === 'routes') { openRoutes(u); return; }
+    if (a === 'name') { renameThing('unit', u); return; }
     if (a === 'disband') {
-      showModal('Disband unit?', '<p style="font-size:17px">Disband these ' + esc(U[u.type].name) + '? This cannot be undone.</p><div class="go"><button class="btn primary" id="dok">Disband</button><button class="btn" data-close>Keep</button></div>');
+      var dw = [];
+      if ((u.pr || []).length) dw.push('its promotions (' + u.pr.map(function (p) { return R.PROMOS[p].name; }).join(', ') + ')');
+      if (u.xp) dw.push(u.xp + ' experience');
+      if (E.upgradeOf(u)) dw.push('the chance to upgrade it to ' + U[E.upgradeOf(u)].name + ' for ' + E.upgradeCost(u) + ' gold');
+      if (U[u.type].cost) dw.push('the ' + U[u.type].cost + ' shields it cost');
+      showModal('Disband unit?', '<p style="font-size:17px">Disband ' + (u.nick ? '\u201c' + esc(u.nick) + '\u201d, ' : '') + 'these ' + esc(U[u.type].name) + '? This cannot be undone.' + (dw.length ? '</p><p style="font-size:15px;color:#f0b050">You would lose ' + esc(dw.join(', ')) + '.' : '') + '</p><div class="go"><button class="btn primary" id="dok">Disband</button><button class="btn" data-close>Keep</button></div>');
       $('dok').onclick = function () { E.removeUnit(u); sel = null; closeModal(); afterAction(); };
     }
   }
@@ -1917,7 +1958,8 @@
     var K = [
       ['Units', [['Q W E A D Z X C / number pad', 'Move the selected unit'], ['Click / right-click', 'Move, attack or march to a tile'], ['Shift-click', 'Add units to a group; then click a destination'], ['K', 'Move every unit on the tile together'], ['G', 'Go to'], ['Space', 'Skip this turn'], ['N or Tab', 'Next unit'], ['H', 'Centre on the unit'], ['F', 'Fortify / wake'], ['Shift F', 'Heal until fully healed'], ['S', 'Sentry'], ['Shift S', 'Guard: fortify, wake when enemies come'], ['Shift E', 'Explore automatically'], ['B', 'Found a city'], ['L', 'Board / leave a ship'], ['Shift U', 'Upgrade'], ['Ctrl Z', 'Undo the last move']]],
       ['Workers', [['R', 'Road / railroad'], ['I', 'Farm'], ['M', 'Mine'], ['O', 'Clear forest'], ['J', 'Transform terrain'], ['Y', 'Fortress'], ['P', 'Clean pollution'], ['U', 'Work automatically']]],
-      ['Map overlays', [['1', 'Tile yields'], ['2', 'Resources'], ['3', 'Borders (political map)'], ['4', 'Units at risk'], ['5', 'Good city sites'], ['0 or Esc', 'Overlay off']]],
+      ['Map overlays', [['1', 'Tile yields'], ['2', 'Resources'], ['3', 'Borders (political map)'], ['4', 'Units at risk'], ['5', 'Good city sites'], ['6', 'Pollution and warming'], ['7', 'Religion'], ['8', 'Loyalty'], ['9', 'Happiness'], ['Shift T', 'Trade routes'], ['0 or Esc', 'Overlay off'], ['Shift G', 'Grid lines'], ['Shift V', 'Flat map view']]],
+      ['Finding things', [['Ctrl F', 'Find a city'], ['Shift A', 'All your units'], ['Shift P', 'Put a pin on the tile under the mouse'], ['Shift M', 'Your pins and notes'], [', and .', 'Previous / next city on the city screen'], ['Hover an enemy', 'See how far it can move and strike']]],
       ['Screens', [['T', 'Research'], ['V', 'Government'], ['Shift C', 'Cities'], ['Shift D', 'Nations'], ['Shift R', 'Reports'], ['Shift L', 'Chronicle log'], ['Shift N', 'Next city with nothing to build'], ['F1', 'Civilopedia'], ['?', 'This sheet'], ['Enter', 'End turn'], ['Arrows / + / −', 'Pan and zoom']]]
     ];
     showModal('Keyboard shortcuts', '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:4px 22px">' + K.map(function (g) {
@@ -1926,11 +1968,15 @@
   }
 
   /* ---------- map overlays ---------- */
-  var OV_NAMES = { yields: 'Tile yields', res: 'Resources', borders: 'Borders', risk: 'Units at risk', sites: 'City sites' };
+  var OV_NAMES = { yields: 'Tile yields', res: 'Resources', borders: 'Borders', risk: 'Units at risk', sites: 'City sites', pollution: 'Pollution', religion: 'Religion', loyalty: 'Loyalty', mood: 'Happiness', routes: 'Trade routes' };
+  function climateNote() {
+    var st = E.climateStage(), eta = E.climateEta(), n = E.S.tiles.filter(function (t) { return t.pol; }).length;
+    return n + ' polluted tile' + (n === 1 ? '' : 's') + ' in the world. Climate: stage ' + st + ' of ' + (R.CLIMATE ? R.CLIMATE.stages.length - 1 : 7) + (eta != null ? ', the next stage in about ' + eta + ' turns' : '') + '.';
+  }
   function setOverlay(m) {
     overlay = overlay === m ? null : m; ovCache = null;
     var bar = $('lenses'); if (bar) bar.querySelectorAll('[data-lens]').forEach(function (b) { b.classList.toggle('on', b.dataset.lens === overlay); });
-    if (overlay) toast(OV_NAMES[overlay] + ' overlay on' + (overlay === 'sites' ? ': the best places for new cities near your settlers and cities, with their scores.' : '') + ' (0 or Esc to turn it off).');
+    if (overlay) toast(OV_NAMES[overlay] + ' overlay on' + (overlay === 'sites' ? ': the best places for new cities near your settlers and cities, with their scores.' : overlay === 'pollution' ? ': ' + climateNote() : '') + ' (0 or Esc to turn it off).');
     dirty = true;
   }
   function overlayData() {
@@ -1949,14 +1995,29 @@
     return d;
   }
 
+  /* ---------- build-queue templates, kept in this browser ---------- */
+  var cityNav = null;
+  function tplList() { try { return JSON.parse(localStorage.getItem('con.qtpl') || '[]'); } catch (e) { return []; } }
+  function tplSave(l) { try { localStorage.setItem('con.qtpl', JSON.stringify(l)); } catch (e) { } }
+  /* adds what this city can build from a template: the first becomes the build if the city has none */
+  function applyTpl(c, t) {
+    var n = 0;
+    t.items.forEach(function (q) {
+      if (!E.canBuild(c, q)) return;
+      if (c.build === q || c.queue.indexOf(q) >= 0) { if (!U[q]) return; }
+      if (!c.build || c.build === 'wealth' || c.pick) { E.setBuild(c, q); c.pick = 0; } else c.queue.push(q);
+      n++;
+    });
+    return n;
+  }
   /* ---------- modal plumbing ---------- */
   function showModal(title, html, onClose) {
-    $('mtitle').textContent = title; $('mbody').innerHTML = html;
+    $('mtitle').textContent = title; $('mbody').innerHTML = html; cityNav = null;
     $('modal').hidden = false; modalOpen = true; modalOnClose = onClose || null; hideTip();
     $('mbody').scrollTop = 0; $('modal').querySelector('.sheet').scrollTop = 0;
   }
   function closeModal() {
-    $('modal').hidden = true; modalOpen = false;
+    $('modal').hidden = true; modalOpen = false; cityNav = null;
     var f = modalOnClose; modalOnClose = null; if (f) f();
     renderTop(); renderPanel(); dirty = miniDirty = true;
     setTimeout(runModalQueue, 50);
@@ -1964,6 +2025,7 @@
   function runModalQueue() {
     if (!modalOpen && modalQueue.length) { modalQueue.shift()(); return; }
     if (!modalOpen && sel && E.unitById(sel.id) && started) centerOn(sel.x, sel.y);   // back to the unit awaiting orders
+    if (!modalOpen && autoEndArmed) { autoEndArmed = false; maybeAutoEnd(); }
   }
   $('mclose').onclick = closeModal;
   $('modal').addEventListener('click', function (e) { if (e.target.id === 'modal' || e.target.closest('[data-close]')) closeModal(); });
@@ -2007,7 +2069,9 @@
       var pc = E.pollutionChance(c, y);
       if (pc > 0) h += '<div class="row" style="font-size:13px"><span style="color:#d9a45a">Pollution risk</span><span class="num" style="color:#d9a45a">' + pc + '% a turn</span></div>';
       c.queue = (c.queue || []).filter(function (q) { return E.canBuild(c, q) || U[q]; });
-      h += '<div class="lbl">Queue</div><div class="tags">' + (c.queue.length ? c.queue.map(function (q, qi) { return '<button class="chip" data-unq="' + qi + '" title="Remove">' + (qi + 1) + '. ' + esc(E.itemName(q)) + ' \u00d7</button>'; }).join('') : '<span style="color:var(--mute);font-size:13.5px">Empty. Use + on an item to queue it after the current build.</span>') + '</div>';
+      h += '<div class="lbl">Queue</div><div class="tags">' + (c.queue.length ? c.queue.map(function (q, qi) { return '<button class="chip" draggable="true" data-unq="' + qi + '" title="Drag to reorder; click to remove">' + (qi + 1) + '. ' + esc(E.itemName(q)) + ' \u00d7</button>'; }).join('') : '<span style="color:var(--mute);font-size:13.5px">Empty. Use + on an item to queue it after the current build.</span>') + '</div>';
+      h += '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;align-items:center"><select id="cTpl" style="max-width:190px"><option value="">Queue templates\u2026</option>' + tplList().map(function (t, ti) { return '<option value="' + ti + '">' + esc(t.name) + ' (' + t.items.length + ')</option>'; }).join('') + '</select>' +
+        '<button class="btn" id="cTplUse" title="Add the template\u2019s items this city can build to its queue">Use</button><button class="btn" id="cTplSave" title="Save the current build and queue as a template"' + (c.queue.length || c.build ? '' : ' disabled') + '>Save queue as template</button><button class="btn" id="cTplDel" title="Delete the chosen template">Delete</button></div>';
       if (U[c.build]) h += '<label style="display:flex;gap:8px;align-items:center;font-size:14px;margin-top:6px;cursor:pointer"><input type="checkbox" id="cRepeat"' + (c.repeat ? ' checked' : '') + '> Repeat: keep building ' + esc(U[c.build].name) + ' (and the queue) over and over</label>';
       h += '<div class="row" style="margin-top:8px;font-size:14px"><span>Rally point: ' + (c.rally ? '<b>set</b>' : 'none') + '</span><span style="display:flex;gap:6px"><button class="btn" id="cRally" style="min-height:32px">' + (c.rally ? 'Move' : 'Set') + ' rally point</button>' + (c.rally ? '<button class="btn" id="cRallyX" style="min-height:32px">Clear</button>' : '') + '</span></div>';
       h += districtRows(c) + worksRow(c);
@@ -2047,13 +2111,31 @@
       if (typeof blocked !== 'undefined' && blocked.length) h += '<div style="font-size:13px;color:var(--mute);margin:-2px 0 6px">Needs resources you lack: ' + esc(blocked.join(', ')) + '. Connect them with roads or mines, or trade for them in Nations.</div>';
       h += '</div></div>';
       var i = cs.indexOf(c);
-      $('mtitle').textContent = c.name + (c.b.palace ? ' ★' : '');
+      $('mtitle').innerHTML = esc(c.name) + (c.b.palace ? ' ★' : '') + ' <button class="btn" id="cRen" style="font:600 12.5px sans-serif;padding:2px 10px;min-height:26px;vertical-align:middle;margin-left:6px" title="Rename this city">Rename</button>';
+      $('cRen').onclick = function () { renameThing('city', c, function () { openCity(c); }); };
+      cityNav = cs.length > 1 ? function (d) { c = cs[(cs.indexOf(c) + d + cs.length) % cs.length]; render(); } : null;
       $('mbody').innerHTML = (cs.length > 1 ? '<div style="display:flex;gap:6px;margin-bottom:12px"><button class="btn" id="cprev">← ' + esc(cs[(i - 1 + cs.length) % cs.length].name) + '</button><button class="btn" id="cnext">' + esc(cs[(i + 1) % cs.length].name) + ' →</button></div>' : '') + h;
       drawCityView(c);
       var sky = $('cSky'); if (sky) sky.getContext('2d').drawImage(Render.skyline(c, 448, 100), 0, 0, 1792, 400);
       $('mbody').querySelectorAll('[data-build]').forEach(function (b) { b.onclick = function (ev) { if (ev.shiftKey) { c.queue.push(b.dataset.build); } else { E.setBuild(c, b.dataset.build); if (picking) { toast(c.name + ' will build ' + E.itemName(b.dataset.build) + '.', 'good'); closeModal(); return; } } note = ''; render(); }; });
       $('mbody').querySelectorAll('[data-queue]').forEach(function (b) { b.onclick = function () { c.queue.push(b.dataset.queue); render(); }; });
-      $('mbody').querySelectorAll('[data-unq]').forEach(function (b) { b.onclick = function () { c.queue.splice(+b.dataset.unq, 1); render(); }; });
+      $('mbody').querySelectorAll('[data-unq]').forEach(function (b) {
+        b.onclick = function () { c.queue.splice(+b.dataset.unq, 1); render(); };
+        b.ondragstart = function (ev) { ev.dataTransfer.setData('text/plain', b.dataset.unq); ev.dataTransfer.effectAllowed = 'move'; b.style.opacity = '.4'; };
+        b.ondragend = function () { b.style.opacity = ''; };
+        b.ondragover = function (ev) { ev.preventDefault(); b.style.outline = '2px solid var(--gold)'; };
+        b.ondragleave = function () { b.style.outline = ''; };
+        b.ondrop = function (ev) { ev.preventDefault(); var from = +ev.dataTransfer.getData('text/plain'), to = +b.dataset.unq; if (isNaN(from) || from === to) return; var it = c.queue.splice(from, 1)[0]; c.queue.splice(to, 0, it); render(); };
+      });
+      if ($('cTplSave')) $('cTplSave').onclick = function () {
+        var items = (c.build && c.build !== 'wealth' ? [c.build] : []).concat(c.queue);
+        showModal('Save queue template', '<p>Name this list of ' + items.length + ' items (' + esc(items.map(E.itemName).join(', ')) + '):</p><input id="tplName" style="width:100%" maxlength="30" value="Template ' + (tplList().length + 1) + '"><div class="go"><button class="btn" id="tplBack">Back</button><button class="btn primary" id="tplOk">Save</button></div>');
+        $('tplName').focus(); $('tplName').select();
+        $('tplBack').onclick = function () { openCity(c); };
+        $('tplOk').onclick = function () { var l = tplList(); l.push({ name: $('tplName').value.trim() || 'Template', items: items }); tplSave(l); toast('Template saved. Use it from any city\u2019s screen, or set it for several cities at once in the Cities list.', 'good'); openCity(c); };
+      };
+      if ($('cTplUse')) $('cTplUse').onclick = function () { var t = tplList()[+$('cTpl').value]; if (!t) return; var n = applyTpl(c, t); note = n ? n + ' item' + (n === 1 ? '' : 's') + ' added from \u201c' + t.name + '\u201d.' : 'Nothing in that template can be built here now.'; render(); };
+      if ($('cTplDel')) $('cTplDel').onclick = function () { var v = $('cTpl').value; if (v === '') return; var l = tplList(); l.splice(+v, 1); tplSave(l); render(); };
       $('cRally').onclick = function () { rallyFor = c.id; closeModal(); toast('Click a land tile to set the rally point for ' + c.name + '.'); };
       if ($('cRallyX')) $('cRallyX').onclick = function () { c.rally = null; render(); };
       if ($('cRepeat')) $('cRepeat').onchange = function () { c.repeat = this.checked ? 1 : 0; };
@@ -2219,15 +2301,31 @@
     if (!cs.length) { showModal('Cities', '<p>You have no cities yet. Move your Settlers to good land (grassland, plains, rivers of food nearby) and press <b>Found city</b>.</p>'); return; }
     var t0 = myCiv().gtitles || 0;
     var h = '<div class="row" style="margin-bottom:8px"><span style="font-size:14px;color:var(--mute)">Click a city to open it.</span><button class="btn' + (t0 ? ' primary' : '') + '" id="cGovs">Governors' + (t0 ? ' (' + t0 + ' title' + (t0 > 1 ? 's' : '') + ' to spend)' : '') + '</button></div>';
-    h += '<div class="scroll"><table><thead><tr><th>City</th><th class="r">Size</th><th class="r">Food</th><th class="r">Shields</th><th class="r">Trade</th><th class="r">Science</th><th class="r">Gold</th><th>Mood</th><th class="r">Loyalty</th><th>Building</th></tr></thead><tbody>';
+    h += '<div class="scroll"><table><thead><tr><th style="width:24px"><input type="checkbox" id="cAll" title="Tick every city"></th><th>City</th><th class="r">Size</th><th class="r">Food</th><th class="r">Shields</th><th class="r">Trade</th><th class="r">Science</th><th class="r">Gold</th><th>Mood</th><th class="r">Loyalty</th><th>Building</th></tr></thead><tbody>';
     var tot = { sci: 0, gold: 0 };
     cs.forEach(function (c) {
       var y = E.cityYield(c);
-      h += '<tr data-city="' + c.id + '" style="cursor:pointer"><td><b>' + esc(c.name) + '</b>' + (c.b.palace ? ' ★' : '') + '</td><td class="r num">' + c.size + '</td><td class="r num y-f">' + (y.surplus >= 0 ? '+' : '') + y.surplus + '</td><td class="r num y-p">' + y.p + '</td><td class="r num y-t">' + y.t + '</td><td class="r num y-s">' + y.sci + '</td><td class="r num" style="color:var(--gold)">' + y.gold + '</td><td>' + mood(c) + '</td><td class="r num" style="color:' + ((c.loy || 100) < 30 ? '#ff8a70' : (c.loy || 100) < 60 ? '#f0b040' : 'inherit') + '">' + Math.round(c.loy == null ? 100 : c.loy) + ((c.ld || 0) < 0 ? ' \u2193' : '') + (E.gvrAt(c) ? ' <span style="color:' + R.GOVERNORS[E.gvrAt(c)].color + '" title="' + esc(R.GOVERNORS[E.gvrAt(c)].name) + '">' + R.GOVERNORS[E.gvrAt(c)].icon + '</span>' : '') + '</td><td>' + esc(c.build ? E.itemName(c.build) : '') + ' <span style="color:var(--mute)">' + turnsFor(c) + '</span></td></tr>';
+      h += '<tr data-city="' + c.id + '" style="cursor:pointer"><td><input type="checkbox" data-tick="' + c.id + '"></td><td><b>' + esc(c.name) + '</b>' + (c.b.palace ? ' ★' : '') + '</td><td class="r num">' + c.size + '</td><td class="r num y-f">' + (y.surplus >= 0 ? '+' : '') + y.surplus + '</td><td class="r num y-p">' + y.p + '</td><td class="r num y-t">' + y.t + '</td><td class="r num y-s">' + y.sci + '</td><td class="r num" style="color:var(--gold)">' + y.gold + '</td><td>' + mood(c) + '</td><td class="r num" style="color:' + ((c.loy || 100) < 30 ? '#ff8a70' : (c.loy || 100) < 60 ? '#f0b040' : 'inherit') + '">' + Math.round(c.loy == null ? 100 : c.loy) + ((c.ld || 0) < 0 ? ' \u2193' : '') + (E.gvrAt(c) ? ' <span style="color:' + R.GOVERNORS[E.gvrAt(c)].color + '" title="' + esc(R.GOVERNORS[E.gvrAt(c)].name) + '">' + R.GOVERNORS[E.gvrAt(c)].icon + '</span>' : '') + '</td><td>' + esc(c.build ? E.itemName(c.build) : '') + ' <span style="color:var(--mute)">' + turnsFor(c) + '</span></td></tr>';
     });
     cs.forEach(function (c) { var y = E.cityYield(c); tot.sci += y.sci; tot.gold += y.gold; });
-    h += '</tbody><tfoot><tr><td><b>All cities</b></td><td></td><td></td><td></td><td></td><td class="r num y-s"><b>' + tot.sci + '</b></td><td class="r num" style="color:var(--gold)"><b>' + tot.gold + '</b></td><td colspan="3" style="font-size:12.5px;color:var(--mute)">science and gold per turn, before upkeep</td></tr></tfoot></table></div>';
+    h += '</tbody><tfoot><tr><td></td><td><b>All cities</b></td><td></td><td></td><td></td><td></td><td class="r num y-s"><b>' + tot.sci + '</b></td><td class="r num" style="color:var(--gold)"><b>' + tot.gold + '</b></td><td colspan="3" style="font-size:12.5px;color:var(--mute)">science and gold per turn, before upkeep</td></tr></tfoot></table></div>';
+    var items = {}; cs.forEach(function (c) { E.buildOptions ? E.buildOptions(c).forEach(function (k) { items[k] = 1; }) : null; });
+    h += '<div class="row" id="cMultiBar" style="flex-wrap:wrap;gap:6px;margin-top:10px;align-items:center;justify-content:flex-start"><span style="font-size:13.5px;color:var(--mute)">Ticked cities:</span><select id="cMultiItem"><option value="">Choose something to build\u2026</option>' +
+      Object.keys(items).sort(function (a, b) { return E.itemName(a) < E.itemName(b) ? -1 : 1; }).map(function (k) { return '<option value="' + k + '">' + esc(E.itemName(k)) + '</option>'; }).join('') + '</select><button class="btn" id="cMultiNow">Build now</button><button class="btn" id="cMultiQ">Add to queue</button>' +
+      (tplList().length ? '<select id="cMultiTpl"><option value="">Template\u2026</option>' + tplList().map(function (t, ti) { return '<option value="' + ti + '">' + esc(t.name) + '</option>'; }).join('') + '</select><button class="btn" id="cMultiTplGo">Apply template</button>' : '') + '<span id="cMultiNote" style="font-size:13px;color:var(--gold)"></span></div>';
     showModal('Cities', h);
+    function ticked() { return Array.prototype.slice.call($('mbody').querySelectorAll('[data-tick]:checked')).map(function (b) { return E.cityById(+b.dataset.tick); }).filter(Boolean); }
+    function multiNote(t) { $('cMultiNote').textContent = t; }
+    $('mbody').querySelectorAll('[data-tick]').forEach(function (b) { b.onclick = function (ev) { ev.stopPropagation(); }; });
+    $('cAll').onchange = function () { var on = this.checked; $('mbody').querySelectorAll('[data-tick]').forEach(function (b) { b.checked = on; }); };
+    function multi(q) {
+      var k = $('cMultiItem').value, l = ticked(); if (!k) { multiNote('Choose what to build first.'); return; } if (!l.length) { multiNote('Tick some cities first.'); return; }
+      var n = 0, skip = 0; l.forEach(function (c) { if (!E.canBuild(c, k)) { skip++; return; } if (q && c.build && c.build !== 'wealth') c.queue.push(k); else { E.setBuild(c, k); c.pick = 0; } n++; });
+      multiNote(E.itemName(k) + (q ? ' queued in ' : ' set in ') + n + ' cit' + (n === 1 ? 'y' : 'ies') + (skip ? '; ' + skip + ' cannot build it' : '') + '.');
+    }
+    $('cMultiNow').onclick = function () { multi(false); };
+    $('cMultiQ').onclick = function () { multi(true); };
+    if ($('cMultiTplGo')) $('cMultiTplGo').onclick = function () { var t = tplList()[+$('cMultiTpl').value], l = ticked(); if (!t || !l.length) { multiNote('Tick some cities and choose a template.'); return; } var n = 0; l.forEach(function (c) { n += applyTpl(c, t); }); multiNote(n + ' items added across ' + l.length + ' cities.'); };
     $('mbody').querySelectorAll('[data-city]').forEach(function (r) { r.onclick = function () { closeModal(); openCity(E.cityById(+r.dataset.city)); }; });
     $('cGovs').onclick = function () { closeModal(); openGovernors(); };
   }
@@ -2286,7 +2384,7 @@
       if ($('launch')) $('launch').onclick = function () { var r = E.launch(myCiv()); if (r.err) toast(r.err, 'alert'); flushEvents(); render(); };
       if ($('nEsp')) $('nEsp').onclick = function () { openEspionage(); };
       if ($('nNews')) $('nNews').onclick = function () { openNews(); };
-      $('mbody').querySelectorAll('[data-war]').forEach(function (b) { b.onclick = function () { E.declareWar(me, +b.dataset.war); flushEvents(); render(); }; });
+      $('mbody').querySelectorAll('[data-war]').forEach(function (b) { b.onclick = function () { confirmWar(+b.dataset.war, function () { openNations(); }); return; E.declareWar(me, +b.dataset.war); flushEvents(); render(); }; });
       $('mbody').querySelectorAll('[data-talk]').forEach(function (b) { b.onclick = function () { openTalk(E.civ(+b.dataset.talk)); }; });
       $('mbody').querySelectorAll('[data-emj]').forEach(function (b) { b.onclick = function () { var i = +b.dataset.emj, e = E.S.wc.em[i]; E.joinEmergency(me, i, true); if (e) E.grieve(e.target, me, 10, 'joined an emergency against them', true); openNations(); }; });
       $('mbody').querySelectorAll('[data-cs]').forEach(function (b) { b.onclick = function () { openCS(E.civ(+b.dataset.cs)); }; });
@@ -2568,7 +2666,7 @@
       }; });
       if ($('csWar')) $('csWar').onclick = function () {
         showModal('War on ' + o.name + '?', '<p style="font-size:17px">Attacking ' + esc(o.name) + ' drops your influence there to ' + R.CS.war + ', and conquering it will anger every other city-state (' + R.CS.capture + ' influence with each).</p><div class="go"><button class="btn primary" id="dwy">Declare war</button><button class="btn" data-close>Stay at peace</button></div>');
-        $('dwy').onclick = function () { E.declareWar(me, o.id); closeModal(); flushEvents(); };
+        $('dwy').onclick = function () { closeModal(); confirmWar(o.id); };
       };
       if ($('csPeace')) $('csPeace').onclick = function () {
         if (AI.csPeace(o, me)) { E.makePeace(me, o.id); flushEvents(); msg = esc(o.name) + ' accepts peace.'; }
@@ -2584,10 +2682,15 @@
     var w = a >= 40 ? ['Friendly', 'var(--food)'] : a >= 10 ? ['Cordial', 'var(--acc2)'] : a > -20 ? ['Neutral', 'var(--mute)'] : a > -50 ? ['Wary', '#f0b050'] : ['Hostile', '#ff8a70'];
     return '<span style="color:' + w[1] + ';font-weight:700">' + w[0] + '</span>';
   }
+  function dealText(d) {
+    var p = [];
+    if (d.tech) p.push(E.TECH[d.tech].name); if (d.res) p.push(R.SPECIALS[d.res].name); if (d.gold) p.push(d.gold + ' gold'); if (d.gpt) p.push(d.gpt + ' gold a turn');
+    return p.length ? p.join(', ') : 'nothing';
+  }
   /* ---------- talking to another leader ---------- */
   function openTalk(o) {
     if (o.cs) { openCS(o); return; }
-    var msg = '';
+    var msg = '', histOpen = false, preset = null;
     function techOpts(list) { return '<option value="">Nothing</option>' + list.map(function (t) { return '<option value="' + t + '">' + esc(E.TECH[t].name) + '</option>'; }).join(''); }
     function resOpts(list) { return '<option value="">No resource</option>' + list.map(function (r) { return '<option value="' + r + '">' + esc(R.SPECIALS[r].name) + ' (' + R.SPECIALS[r].kind + ')</option>'; }).join(''); }
     function gptOpts(lbl) { return '<option value="0">' + lbl + ': nothing</option>' + R.DEALS.gpt.map(function (g) { return '<option value="' + g + '">' + lbl + ' ' + g + '/turn</option>'; }).join(''); }
@@ -2608,7 +2711,7 @@
           '<label>You ask for <select id="tGetT">' + techOpts(theirs) + '</select> <select id="tGetR">' + resOpts(rTheirs) + '</select> <select id="tGetG">' + goldOpts(o.gold) + '</select></label>' +
           '<label>Gold every turn <select id="tGiveP">' + gptOpts('you pay') + '</select> <select id="tGetP">' + gptOpts('they pay') + '</select></label>' +
           '<div style="font-size:12.5px;color:var(--mute)">Resources are shared for ' + R.RES_TRADE_TURNS + ' turns; the giver keeps theirs. Gold every turn runs for ' + R.DEALS.turns + ' turns.</div>' +
-          '<div class="go" style="margin-top:6px"><button class="btn primary" id="tProp">Propose exchange</button><button class="btn" id="tGift" title="Give what is in the first line and ask nothing back">Give as a gift</button></div></div>';
+          '<div class="go" style="margin-top:6px"><button class="btn primary" id="tProp">Propose exchange</button><button class="btn" id="tGift" title="Give what is in the first line and ask nothing back">Give as a gift</button><button class="btn" id="tBal" title="Fill in a deal this leader would accept, changing as little as possible">What would they accept?</button></div></div>';
         h += '<div class="lbl">Relations</div><div class="go" style="margin-top:0">' +
           (vas ? '<button class="btn" id="tRelease" title="Set them free; they will remember it kindly">Release from vassalage</button>' : mymaster ? '<button class="btn" id="tIndep" title="Stop paying tribute. They may go to war to keep you.">Declare independence</button>' :
           (ally ? '<button class="btn" id="tUnally">End alliance</button>' : '<button class="btn" id="tAlly">Propose alliance</button>') +
@@ -2629,7 +2732,9 @@
         h += '<div class="go"><button class="btn primary" id="tPeace">Propose peace</button><button class="btn" id="tSurr"' + (sb ? ' disabled title="' + esc(sb) + '"' : ' title="They become your vassal: tribute every turn, and they fight your wars"') + '>Demand surrender</button></div>' +
           (sb ? '<p style="font-size:13px;color:var(--mute);margin:6px 0 0">Surrender: ' + esc(sb) + '</p>' : '');
       }
+      h += '<details style="margin-top:12px"' + (histOpen ? ' open' : '') + ' id="tHistD"><summary style="cursor:pointer;font-weight:700">History between you</summary>' + historyHtml(o) + '</details>';
       $('mtitle').textContent = 'Talks with the ' + o.name; $('mbody').innerHTML = h;
+      if ($('tHistD')) $('tHistD').ontoggle = function () { histOpen = this.open; };
       var pc = $('tPortrait'); if (pc) { pc.width = 192; pc.height = 192; pc.getContext('2d').drawImage(Render.audience(o.name, o.color, E.eraOf(o), leaderMood(o), 96, 96), 0, 0, 192, 192); }
       function val(id) { var e = $(id); return e ? e.value : ''; }
       if ($('tProp')) $('tProp').onclick = function () {
@@ -2642,10 +2747,20 @@
           E.giveGold(me, o.id, give.gold); E.giveGold(o.id, me, get.gold);
           if (give.gpt) E.addDeal({ a: me, b: o.id, k: 'gpt', amt: give.gpt, until: E.S.turn + R.DEALS.turns });
           if (get.gpt) E.addDeal({ a: o.id, b: me, k: 'gpt', amt: get.gpt, until: E.S.turn + R.DEALS.turns });
+          E.histAdd(me, o.id, 'Trade: you gave ' + dealText(give) + ' for ' + dealText(get) + '.', 'deal');
           E.adjAtt(o.id, me, 5); msg = esc(o.leader) + ' agrees.' + (get.tech ? ' Your scholars learn ' + esc(E.TECH[get.tech].name) + '.' : '');
           renderTop();
         } else msg = esc(o.leader) + ' declines. Offer more, or ask for less.';
         render();
+      };
+      if (preset) { [['tGiveT', preset.give.tech], ['tGiveR', preset.give.res], ['tGiveG', preset.give.gold], ['tGiveP', preset.give.gpt], ['tGetT', preset.ask.tech], ['tGetR', preset.ask.res], ['tGetG', preset.ask.gold], ['tGetP', preset.ask.gpt]].forEach(function (q) { var el = $(q[0]); if (el && q[1] != null && q[1] !== '' && q[1] !== 0) el.value = String(q[1]); }); preset = null; }
+      if ($('tBal')) $('tBal').onclick = function () {
+        var give = { tech: val('tGiveT'), res: val('tGiveR'), gold: +val('tGiveG') || 0, gpt: +val('tGiveP') || 0 }, get = { tech: val('tGetT'), res: val('tGetR'), gold: +val('tGetG') || 0, gpt: +val('tGetP') || 0 };
+        if (!give.tech && !give.res && !give.gold && !give.gpt && !get.tech && !get.res && !get.gold && !get.gpt) { msg = 'Choose something to offer or to ask for first, then press this to see what ' + esc(o.leader) + ' would want for it.'; render(); return; }
+        var b = AI.balanceDeal(o, me, give, get);
+        if (!b) { msg = esc(o.leader) + ' would not take any deal for that: ask for something smaller, or improve relations first.'; render(); return; }
+        if (!b.ask.tech && !b.ask.gold && !b.ask.res && !b.ask.gpt && !(get.tech || get.gold || get.res || get.gpt)) { msg = esc(o.leader) + ' would gladly accept that as a gift, but has nothing to give back for it.'; preset = b; render(); return; }
+        preset = b; msg = esc(o.leader) + ' would accept this. Press Propose exchange to make the deal.'; render();
       };
       if ($('tGift')) $('tGift').onclick = function () {
         var t = val('tGiveT'), g = +val('tGiveG') || 0, rg = val('tGiveR');
@@ -2654,6 +2769,7 @@
         if (t) { E.giveTech(me, o.id, t); E.adjAtt(o.id, me, 15); }
         if (rg) { E.giveRes(me, o.id, rg); E.adjAtt(o.id, me, 10); }
         if (g) { E.giveGold(me, o.id, g); E.adjAtt(o.id, me, Math.min(25, Math.round(g / 5))); }
+        E.histAdd(me, o.id, 'You gave them ' + dealText({ tech: t, res: rg, gold: g }) + ' as a gift.', 'deal');
         msg = esc(o.leader) + ' gratefully accepts your gift.'; renderTop(); render();
       };
       if ($('tOB')) $('tOB').onclick = function () {
@@ -2678,7 +2794,7 @@
         else msg = esc(o.leader) + ' refuses' + (E.atWar(me, o.id) ? ' and declares war!' : '.');
         flushEvents(); render();
       };
-      if ($('tWar')) $('tWar').onclick = function () { E.declareWar(me, o.id); flushEvents(); msg = 'War is declared.'; render(); };
+      if ($('tWar')) $('tWar').onclick = function () { confirmWar(o.id, function () { openTalk(o); }); };
       if ($('tSurr')) $('tSurr').onclick = function () {
         if (AI.considerSurrender(o, me)) { E.makeVassal(o.id, me); flushEvents(); msg = esc(o.leader) + ' lays down arms. The ' + esc(o.name) + ' are now your vassals.'; renderTop(); }
         else msg = esc(o.leader) + ' refuses to surrender. Press them harder.';
@@ -2831,10 +2947,25 @@
   }
 
   /* ---------- log, menu, game over ---------- */
+  var logF = 'all', logN = '';
+  var WAR_T = { war: 1, peace: 1, combat: 1, capture: 1, captured: 1, razed: 1, cityLost: 1, lost: 1, nuke: 1, ally: 1, alliance: 1, surrender: 1, vassal: 1, grievance: 1 };
+  function logMatch(e) {
+    if (logF === 'war') return !!WAR_T[e.type] || /\bwar\b|captur|razed|attack|siege|invad/i.test(e.text || '');
+    if (logF === 'wonders') return /^wonder/.test(e.type) || /\bwonder\b/i.test(e.text || '');
+    if (logF === 'mine') { if (e.city != null) { var c = E.cityById(e.city); if (c && c.civ === me) return true; } return e.x != null && E.inb(e.x, e.y) && E.tileOwner(e.x, e.y) === me && e.civ === me; }
+    if (logF === 'nation') return logN !== '' && (e.civ === +logN || e.other === +logN);
+    return true;
+  }
   function openLog() {
-    var items = E.S.log.filter(function (e) { return relevant(e) && e.type !== 'over' && !(e.type === 'combat' && e.civ !== me && e.other !== me); }).slice(-80).reverse();
-    var h = items.length ? items.map(function (e, n) { return '<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line);cursor:' + (e.x != null ? 'pointer' : 'default') + '" data-log="' + n + '"><span>' + esc(e.text) + '</span><span class="num" style="color:var(--mute);font-size:13px">' + esc(E.yearOf(e.turn)) + '</span></div>'; }).join('') : '<p style="color:var(--mute)">Nothing yet. History is waiting to be written.</p>';
+    var all = E.S.log.filter(function (e) { return relevant(e) && e.type !== 'over' && !(e.type === 'combat' && e.civ !== me && e.other !== me); });
+    var items = all.filter(logMatch).slice(-120).reverse();
+    var met = E.S.civs.filter(function (o) { return o.id !== me && (myCiv().met || {})[o.id]; });
+    var seg = '<div class="seg" style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:10px">' + [['all', 'Everything'], ['war', 'War'], ['wonders', 'Wonders'], ['mine', 'Your cities']].map(function (f) { return '<button class="btn' + (logF === f[0] ? ' primary' : '') + '" data-lf="' + f[0] + '">' + f[1] + '</button>'; }).join('') +
+      '<select id="logN"><option value="">A nation\u2026</option>' + met.map(function (o) { return '<option value="' + o.id + '"' + (logF === 'nation' && +logN === o.id ? ' selected' : '') + '>' + esc(o.name) + '</option>'; }).join('') + '</select></div>';
+    var h = seg + (items.length ? items.map(function (e, n) { return '<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line);cursor:' + (e.x != null ? 'pointer' : 'default') + '" data-log="' + n + '"><span>' + esc(e.text) + '</span><span class="num" style="color:var(--mute);font-size:13px">' + esc(E.yearOf(e.turn)) + '</span></div>'; }).join('') : '<p style="color:var(--mute)">' + (logF === 'all' ? 'Nothing yet. History is waiting to be written.' : 'Nothing of that kind yet.') + '</p>');
     showModal('Chronicle', h);
+    $('mbody').querySelectorAll('[data-lf]').forEach(function (b) { b.onclick = function () { logF = b.dataset.lf; openLog(); }; });
+    $('logN').onchange = function () { logN = this.value; logF = logN === '' ? 'all' : 'nation'; openLog(); };
     $('mbody').querySelectorAll('[data-log]').forEach(function (r) { r.onclick = function () { var e = items[+r.dataset.log]; if (e.x != null) { closeModal(); centerOn(e.x, e.y); } }; });
   }
   function autoList() {
@@ -2857,6 +2988,12 @@
       '<label><input type="checkbox" id="auS"' + (Sound.prefs.sfx ? ' checked' : '') + '> Sound effects</label><input type="range" id="auSv" min="0" max="1" step="0.05" value="' + Sound.prefs.sv + '" aria-label="Effects volume"></div>' +
       '<label style="display:flex;gap:8px;align-items:center;font-size:14.5px;margin:0 0 10px"><input type="checkbox" id="mSeasons"' + (seasonsOn() ? ' checked' : '') + '> Seasons and weather on the map</label>' +
       '<label style="display:flex;gap:8px;align-items:center;font-size:14.5px;margin:0 0 10px"><input type="checkbox" id="mWater"' + (prefOn('con.water') ? ' checked' : '') + '> Moving water, surf and idle units (turn off if the map feels slow)</label>' +
+      '<div class="lbl">Pace and view</div><div class="row" style="font-size:14.5px;margin:0 0 10px;justify-content:flex-start;gap:8px">Animation speed <select id="mSpeed">' + [['normal', 'Normal'], ['fast', 'Fast'], ['instant', 'Instant (no animation)']].map(function (o) { return '<option value="' + o[0] + '"' + (prefGet('speed', 'normal') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></div>' +
+      '<label style="display:flex;gap:8px;align-items:center;font-size:14.5px;margin:0 0 10px"><input type="checkbox" id="mReplay"' + (prefGet('replay', 'on') === 'on' ? ' checked' : '') + '> Replay the moves of foreign units you can see at the start of each turn</label>' +
+      '<label style="display:flex;gap:8px;align-items:center;font-size:14.5px;margin:0 0 10px"><input type="checkbox" id="mAutoEnd"' + (prefGet('autoend', 'off') === 'on' ? ' checked' : '') + '> End the turn by itself when no unit or city needs orders</label>' +
+      '<label style="display:flex;gap:8px;align-items:center;font-size:14.5px;margin:0 0 10px"><input type="checkbox" id="mTechCard"' + (prefGet('techcard', 'on') === 'on' ? ' checked' : '') + '> Show a card of what each new technology unlocks</label>' +
+      '<label style="display:flex;gap:8px;align-items:center;font-size:14.5px;margin:0 0 10px"><input type="checkbox" id="mFlat"' + (Render.isFlat() ? ' checked' : '') + '> Flat map view: plain colours, no scenery (Shift V)</label>' +
+      '<label style="display:flex;gap:8px;align-items:center;font-size:14.5px;margin:0 0 10px"><input type="checkbox" id="mGrid"' + (Render.isGrid() ? ' checked' : '') + '> Grid lines (Shift G)</label>' +
       '<label style="display:flex;gap:8px;align-items:center;font-size:14.5px;margin:0 0 10px"><input type="checkbox" id="mDay"' + (prefOn('con.daynight') ? ' checked' : '') + '> Day and night (a gentle dusk and night every few turns, with lamps in the cities)</label>' +
       '<div class="lbl">Wonder announcements</div><div class="seg" id="wfxSeg" style="margin-bottom:10px">' + [['all', 'Every wonder'], ['mine', 'Mine and lost races'], ['off', 'Short notes only']].map(function (o) { return '<button data-v="' + o[0] + '"' + (wfxMode() === o[0] ? ' class="on"' : '') + '>' + o[1] + '</button>'; }).join('') + '</div>' +
       '<div class="go" style="margin:0 0 10px"><button class="btn" id="mAdv">Advisors and tutorial</button><button class="btn" id="mPedia">Open the Civilopedia (F1)</button><button class="btn" id="mReports">Reports and world replay</button><button class="btn" id="mHall">Hall of Fame</button></div>' +
@@ -2889,6 +3026,12 @@
     $('mAdv').onclick = function () { closeModal(); setTimeout(openAdvisors, 80); };
     $('mHall').onclick = function () { closeModal(); setTimeout(function () { openHall(); }, 80); };
     $('auM').onchange = function () { Sound.init(); Sound.set('music', this.checked); };
+    $('mSpeed').onchange = function () { prefSet('speed', this.value); applySpeed(); };
+    $('mReplay').onchange = function () { prefSet('replay', this.checked ? 'on' : 'off'); };
+    $('mAutoEnd').onchange = function () { prefSet('autoend', this.checked ? 'on' : 'off'); };
+    $('mTechCard').onchange = function () { prefSet('techcard', this.checked ? 'on' : 'off'); };
+    $('mFlat').onchange = function () { Render.setFlat(this.checked); prefSet('flat', this.checked ? 'on' : 'off'); dirty = miniDirty = true; };
+    $('mGrid').onchange = function () { Render.setGrid(this.checked); prefSet('grid', this.checked ? 'on' : 'off'); dirty = true; };
     $('mDay').onchange = function () { try { localStorage.setItem('con.daynight', this.checked ? 'on' : 'off'); } catch (e) { } Render.setDayNight(this.checked); dirty = true; };
     $('mWater').onchange = function () { try { localStorage.setItem('con.water', this.checked ? 'on' : 'off'); } catch (e) { } Render.setWaterAnim(this.checked); dirty = true; };
     $('mSeasons').onchange = function () { try { localStorage.setItem('con.seasons', this.checked ? 'on' : 'off'); } catch (e) { } Render.setSeasons(this.checked); dirty = true; renderTop(); };
@@ -2971,6 +3114,209 @@
     try { localStorage.removeItem(SAVE); } catch (e) { }
   }
 
+
+  /* ---------- quality of life, second round: unit list, reach, replays, pins, finding cities, the cost of war,
+     new technologies, history with each nation, speed, filters ---------- */
+  function prefGet(k, def) { try { var v = localStorage.getItem('con.' + k); return v == null ? def : v; } catch (e) { return def; } }
+  function prefSet(k, v) { try { localStorage.setItem('con.' + k, v); } catch (e) { } }
+  var reachFor = null, replayBusy = false, autoEndArmed = false;
+
+  /* units: one table of everything you command */
+  function unitName(u) { return u.nick ? u.nick + ' (' + U[u.type].name + ')' : U[u.type].name; }
+  function unitStatus(u) {
+    return u.heal ? 'Healing' : u.guard ? 'On guard' : u.explore ? 'Exploring' : u.roadTo ? 'Road to ' + ((E.cityById(u.roadTo) || {}).name || '?') : u.sentry ? 'Sentry' : u.auto ? 'Automated' : u.job ? R.IMPROVE[u.job].name + ' (' + E.jobLeft(u) + ')' :
+      u.on ? 'Aboard' : u.fort ? 'Fortified' : u.path && u.path.length ? 'Marching' : needsOrders(u) ? 'Needs orders' : u.mv > 0 ? 'Ready' : 'Done';
+  }
+  function openUnits(filter) {
+    filter = filter || 'all';
+    var all = E.unitsOf(me).slice(), cities = E.citiesOf(me);
+    function near(u) { var b = null, bd = 99; cities.forEach(function (c) { var d = E.dist(c.x, c.y, u.x, u.y); if (d < bd) { bd = d; b = c; } }); return b ? (bd === 0 ? 'in ' + b.name : bd + ' from ' + b.name) : '\u2014'; }
+    var F = {
+      all: ['All', function () { return true; }],
+      idle: ['Need orders', function (u) { return needsOrders(u); }],
+      fort: ['Fortified', function (u) { return u.fort || u.guard || u.sentry; }],
+      hurt: ['Wounded', function (u) { return u.hp < 10; }],
+      up: ['Can upgrade', function (u) { return !!E.upgradeOf(u); }],
+      mil: ['Military', function (u) { return E.isMil(u); }],
+      civ: ['Civilian', function (u) { return !E.isMil(u); }]
+    };
+    var list = all.filter(F[filter][1]).sort(function (a, b) { return E.unitClass(a.type).localeCompare(E.unitClass(b.type)) || U[a.type].name.localeCompare(U[b.type].name); });
+    var h = '<div class="seg" id="uFilt" style="margin-bottom:10px">' + Object.keys(F).map(function (k) { return '<button data-f="' + k + '"' + (k === filter ? ' class="on"' : '') + '>' + F[k][0] + ' (' + all.filter(F[k][1]).length + ')</button>'; }).join('') + '</div>';
+    var upTypes = {};
+    all.forEach(function (u) { var to = E.upgradeOf(u); if (to && !E.canUpgrade(u)) { var k = u.type; upTypes[k] = upTypes[k] || { to: to, n: 0, cost: 0 }; upTypes[k].n++; upTypes[k].cost += E.upgradeCost(u); } });
+    var ups = Object.keys(upTypes);
+    if (ups.length) h += '<div class="go" style="margin:0 0 10px">' + ups.map(function (k) { var q = upTypes[k]; return '<button class="btn" data-upall="' + k + '" title="Every ' + esc(U[k].name) + ' standing in one of your cities"' + (q.cost > myCiv().gold ? ' disabled' : '') + '>Upgrade ' + q.n + ' ' + esc(U[k].name) + ' to ' + esc(U[q.to].name) + ' (' + q.cost + ' gold)</button>'; }).join('') + '</div>';
+    h += '<div class="scroll"><table><thead><tr><th>Unit</th><th>Class</th><th>Where</th><th class="r">Health</th><th class="r">Moves</th><th>Promotions</th><th>Orders</th></tr></thead><tbody>' +
+      (list.length ? list.map(function (u) {
+        var pr = (u.pr || []).map(function (p) { return R.PROMOS[p].name; }).join(', ');
+        return '<tr data-unit="' + u.id + '" style="cursor:pointer"><td><b>' + esc(unitName(u)) + '</b>' + (u.vet ? ' \u2605' : '') + '</td><td style="text-transform:capitalize;color:var(--mute)">' + E.unitClass(u.type) + '</td><td>' + esc(near(u)) + '</td>' +
+          '<td class="r num" style="color:' + (u.hp < 4 ? '#ff8a70' : u.hp < 10 ? '#f0c060' : 'inherit') + '">' + u.hp + '/10</td><td class="r num">' + fmtMv(u.mv) + '/' + U[u.type].m + '</td><td style="font-size:13px;color:var(--gold)">' + esc(pr) + '</td><td>' + esc(unitStatus(u)) + '</td></tr>';
+      }).join('') : '<tr><td colspan="7" style="color:var(--mute)">No units here.</td></tr>') + '</tbody></table></div>';
+    showModal('Units (' + all.length + ')', h);
+    $('mbody').querySelectorAll('[data-f]').forEach(function (b) { b.onclick = function () { openUnits(b.dataset.f); }; });
+    $('mbody').querySelectorAll('[data-unit]').forEach(function (r) { r.onclick = function () { var u = E.unitById(+r.dataset.unit); closeModal(); if (u) { select(u); centerOn(u.x, u.y); } }; });
+    $('mbody').querySelectorAll('[data-upall]').forEach(function (b) { b.onclick = function () {
+      var n = 0, spent = 0;
+      E.unitsOf(me).filter(function (u) { return u.type === b.dataset.upall && !E.canUpgrade(u); }).forEach(function (u) { if (E.upgradeCost(u) > myCiv().gold) return; var r = E.upgrade(u); if (!r.err) { n++; spent += r.cost; } });
+      toast(n + ' unit' + (n === 1 ? '' : 's') + ' upgraded for ' + spent + ' gold.', 'good'); renderTop(); openUnits(filter);
+    }; });
+  }
+
+  /* hovering a foreign military unit shows where it could go and strike next turn */
+  function updateReach(t) {
+    var id = null;
+    if (t && E.inb(t[0], t[1]) && vis && vis[idx(t[0], t[1])]) {
+      var foe = E.unitsAt(t[0], t[1]).filter(function (v) { return v.civ !== me && !v.on && U[v.type].a > 0; })[0];
+      if (foe) id = foe.id;
+    }
+    if ((reachFor && reachFor.id) === id) return;
+    reachFor = id ? { id: id, data: E.enemyReach(E.unitById(id)) } : null;
+  }
+
+  /* the moves of foreign units you could see, played back at the start of your turn */
+  function startRecording() { if (!E.S) return; E.S.recMoves = prefGet('replay', 'on') === 'on' && prefGet('speed', 'normal') !== 'instant'; E.S.units.forEach(function (u) { delete u.trail; }); }
+  function playReplay() {
+    var S = E.S; S.recMoves = false;
+    var on = prefGet('replay', 'on') === 'on' && prefGet('speed', 'normal') !== 'instant';
+    var seen = S.units.filter(function (u) { return u.trail && u.trail.length > 1 && u.trail.some(function (p) { return vis && vis[idx(p[0], p[1])]; }); });
+    if (on) {
+      var per = prefGet('speed', 'normal') === 'fast' ? 110 : 220;
+      seen.slice(0, 40).forEach(function (u) { Render.animPath(u.id, u.trail, per * (u.trail.length - 1)); });
+      if (seen.length) dirty = true;
+    }
+    S.units.forEach(function (u) { delete u.trail; });
+  }
+
+  /* map pins */
+  function pinAt(x, y) {
+    if (!E.inb(x, y)) return;
+    var c = E.canon(x, y), old = E.pins(me).filter(function (p) { return p.x === c[0] && p.y === c[1]; })[0];
+    showModal(old ? 'Edit map pin' : 'New map pin', '<p style="margin-top:0;font-size:14.5px;color:var(--mute)">A note for yourself on this tile. Only you can see it.</p><input id="pinTxt" maxlength="60" style="width:100%;font-size:16px;padding:8px 10px;border-radius:9px;border:1px solid var(--line);background:#151a18;color:var(--ink)" value="' + esc(old ? old.text : '') + '" placeholder="e.g. Invade here, Good city site">' +
+      '<div class="go"><button class="btn primary" id="pinOk">Save pin</button>' + (old ? '<button class="btn" id="pinDel">Remove</button>' : '') + '<button class="btn" data-close>Cancel</button></div>');
+    var inp = $('pinTxt'); inp.focus(); inp.onkeydown = function (e) { if (e.key === 'Enter') $('pinOk').click(); e.stopPropagation(); };
+    $('pinOk').onclick = function () { var v = inp.value.trim(); if (!v) { E.removePin(me, x, y); } else E.addPin(me, x, y, v); closeModal(); dirty = true; };
+    if ($('pinDel')) $('pinDel').onclick = function () { E.removePin(me, x, y); closeModal(); dirty = true; };
+  }
+  function openPins() {
+    var l = E.pins(me);
+    showModal('Map pins', (l.length ? l.map(function (p, i) { return '<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line)"><span>\u{1F4CD} <b>' + esc(p.text) + '</b> <span style="color:var(--mute);font-size:13px">(placed ' + esc(E.yearOf(p.t)) + ')</span></span><span><button class="btn" data-pgo="' + i + '" style="min-height:30px">Go</button> <button class="btn" data-pdel="' + i + '" style="min-height:30px">Remove</button></span></div>'; }).join('') :
+      '<p style="color:var(--mute)">No pins yet. Point at a tile and press <b>Shift P</b> to pin a note there.</p>'));
+    $('mbody').querySelectorAll('[data-pgo]').forEach(function (b) { b.onclick = function () { var p = l[+b.dataset.pgo]; closeModal(); centerOn(p.x, p.y); }; });
+    $('mbody').querySelectorAll('[data-pdel]').forEach(function (b) { b.onclick = function () { var p = l[+b.dataset.pdel]; E.removePin(me, p.x, p.y); dirty = true; openPins(); }; });
+  }
+
+  /* find a city by name (Ctrl F) */
+  function openFind() {
+    var known = E.S.cities.filter(function (c) { return c.civ === me || myCiv().explored[idx(c.x, c.y)]; });
+    showModal('Find a city', '<input id="fcTxt" style="width:100%;font-size:17px;padding:9px 11px;border-radius:9px;border:1px solid var(--line);background:#151a18;color:var(--ink)" placeholder="Type part of a name\u2026" autocomplete="off"><div id="fcList" class="scroll" style="margin-top:10px;max-height:52vh"></div>');
+    var inp = $('fcTxt'), pick = 0, cur = [];
+    function draw() {
+      var q = inp.value.trim().toLowerCase();
+      cur = known.filter(function (c) { return !q || c.name.toLowerCase().indexOf(q) >= 0; }).sort(function (a, b) { return (a.civ === me ? 0 : 1) - (b.civ === me ? 0 : 1) || a.name.localeCompare(b.name); }).slice(0, 40);
+      pick = Math.min(pick, Math.max(0, cur.length - 1));
+      $('fcList').innerHTML = cur.length ? cur.map(function (c, i) { var o = E.civ(c.civ); return '<div class="row" data-fc="' + i + '" style="padding:6px 8px;border-radius:8px;cursor:pointer;' + (i === pick ? 'background:#26302b' : '') + '"><span><span class="sw" style="background:' + o.color + '"></span><b>' + esc(c.name) + '</b> <span style="color:var(--mute)">' + (c.civ === me ? 'yours' : esc(o.name)) + ', size ' + c.size + '</span></span><span style="color:var(--mute);font-size:12.5px">Enter</span></div>'; }).join('') : '<p style="color:var(--mute)">No city you know of by that name.</p>';
+      $('fcList').querySelectorAll('[data-fc]').forEach(function (r) { r.onclick = function () { go(cur[+r.dataset.fc]); }; });
+    }
+    function go(c) { if (!c) return; closeModal(); centerOn(c.x, c.y); info = [c.x, c.y]; renderTileInfo([c.x, c.y]); if (c.civ === me) openCity(c); }
+    inp.oninput = function () { pick = 0; draw(); };
+    inp.onkeydown = function (e) { e.stopPropagation(); if (e.key === 'ArrowDown') { pick++; draw(); e.preventDefault(); } else if (e.key === 'ArrowUp') { pick = Math.max(0, pick - 1); draw(); e.preventDefault(); } else if (e.key === 'Enter') go(cur[pick]); else if (e.key === 'Escape') closeModal(); };
+    draw(); inp.focus();
+  }
+
+  /* declaring war: say first what it will cost */
+  function confirmWar(oid, then) {
+    var o = E.civ(oid), lines = E.warCost(me, oid);
+    showModal('Declare war on the ' + o.name + '?', '<p style="font-size:16px;margin-top:0">Before you decide, this is what war will bring:</p><ul style="font-size:15px;line-height:1.55;margin:0 0 6px;padding-left:20px">' + lines.map(function (l) { return '<li>' + esc(l) + '</li>'; }).join('') + '</ul>' +
+      '<div class="go"><button class="btn primary" id="cwYes" style="background:#8a2f22;border-color:#c0503c">Declare war</button><button class="btn" data-close>Not now</button></div>');
+    $('cwYes').onclick = function () { closeModal(); E.declareWar(me, oid); E.histAdd(me, oid, 'You declared war on them.', 'war'); flushEvents(); renderTop(); if (then) then(); };
+  }
+
+  /* a short card for a new technology, with a way to build what it brings */
+  function techCard(t) {
+    if (prefGet('techcard', 'on') !== 'on') return;
+    var o = E.techInfo(t, me), items = o.units.map(function (u) { return { id: u.id, name: u.name, kind: 'Unit' }; })
+      .concat(o.buildings.map(function (b) { return { id: b.id, name: b.name, kind: 'Building' }; }), o.districts.map(function (b) { return { id: b.id, name: b.name, kind: 'District' }; }), o.wonders.map(function (b) { return { id: b.id, name: b.name, kind: 'Wonder' }; }));
+    var extra = [];
+    if (o.bonus) extra.push('\u2605 ' + o.bonus);
+    o.govs.forEach(function (g) { extra.push('Government: ' + g.name); });
+    o.improve.forEach(function (p) { extra.push('Workers can build: ' + p.name); });
+    o.policies.forEach(function (p) { extra.push('Policy card: ' + p.name); });
+    if (o.reveals.length) extra.push('Reveals ' + o.reveals.join(', ') + ' on the map');
+    if (!items.length && !extra.length) return;
+    modalQueue.push(function () {
+      showModal(E.TECH[t].name, '<p style="font-size:16px;margin-top:0;color:var(--mute)">' + esc(o.desc || 'Your scholars have made a discovery.') + '</p>' +
+        (items.length ? '<div class="lbl">Now you can build</div>' + items.map(function (it, i) { return '<div class="row" style="padding:5px 0;border-bottom:1px solid var(--line);align-items:center"><span><b>' + esc(it.name) + '</b> <span style="color:var(--mute);font-size:13px">' + it.kind + '</span></span><button class="btn" data-tb="' + i + '" style="min-height:30px">Build\u2026</button></div>'; }).join('') : '') +
+        (extra.length ? '<div class="lbl">Also</div>' + extra.map(function (x) { return '<div style="font-size:14.5px;margin:3px 0">' + esc(x) + '</div>'; }).join('') : '') +
+        '<label style="display:flex;gap:8px;align-items:center;font-size:13px;color:var(--mute);margin-top:10px"><input type="checkbox" id="tcOff"> Don\u2019t show these cards (Menu brings them back)</label><div class="go"><button class="btn primary" data-close>Continue</button></div>');
+      $('tcOff').onchange = function () { prefSet('techcard', this.checked ? 'off' : 'on'); };
+      $('mbody').querySelectorAll('[data-tb]').forEach(function (b) { b.onclick = function () { pickCityFor(items[+b.dataset.tb].id); }; });
+    });
+  }
+  /* choose which city should build something */
+  function pickCityFor(item) {
+    var cs = E.citiesOf(me).filter(function (c) { return E.canBuild(c, item); });
+    if (!cs.length) { toast('None of your cities can build ' + E.itemName(item) + ' yet.', 'alert'); return; }
+    var rows = cs.map(function (c) { var y = E.cityYield(c), n = Math.max(1, Math.ceil(E.itemCost(item, me, c) / Math.max(1, y.p))); return { c: c, n: n }; }).sort(function (a, b) { return a.n - b.n; });
+    showModal('Build ' + E.itemName(item) + ' where?', rows.map(function (r, i) { return '<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line);align-items:center"><span><b>' + esc(r.c.name) + '</b> <span style="color:var(--mute)">about ' + r.n + ' turn' + (r.n === 1 ? '' : 's') + (r.c.build ? ' \u00b7 now building ' + esc(E.itemName(r.c.build)) : '') + '</span></span><span><button class="btn primary" data-pc="' + i + '" style="min-height:30px">Build now</button> <button class="btn" data-pq="' + i + '" style="min-height:30px">Add to queue</button></span></div>'; }).join(''));
+    $('mbody').querySelectorAll('[data-pc]').forEach(function (b) { b.onclick = function () { var c = rows[+b.dataset.pc].c; E.setBuild(c, item); closeModal(); toast(c.name + ' is building ' + E.itemName(item) + '.', 'good'); }; });
+    $('mbody').querySelectorAll('[data-pq]').forEach(function (b) { b.onclick = function () { var c = rows[+b.dataset.pq].c; c.queue = (c.queue || []).concat([item]); closeModal(); toast(E.itemName(item) + ' is queued in ' + c.name + '.', 'good'); }; });
+  }
+
+  /* the story between you and another nation */
+  function historyHtml(o) {
+    var l = E.histOf(me, o.id).slice(-40).reverse();
+    if (!l.length) return '<p style="color:var(--mute);font-size:14px">Nothing has passed between you yet.</p>';
+    var col = { war: '#ff8a70', grievance: '#f0b050', peace: '#9fd468', alliance: '#7fb8e8', deal: '#e6c35c' };
+    return '<div class="scroll" style="max-height:260px">' + l.map(function (h) { return '<div style="display:flex;gap:10px;font-size:14px;padding:3px 0;border-bottom:1px solid var(--line)"><span style="flex:0 0 74px;color:var(--mute)">' + esc(E.yearOf(h.t)) + '</span><span style="color:' + (col[h.k] || 'inherit') + '">' + esc(h.x) + '</span></div>'; }).join('') + '</div>';
+  }
+
+  /* caravans: every route they could open, best first */
+  function openRoutes(u) {
+    var l = E.routeOptions(u), home = E.cityById(u.home);
+    showModal('Trade routes from ' + (home ? home.name : 'home'), '<p style="margin-top:0;font-size:14px;color:var(--mute)">Trade each turn for both cities, and gold and science when the route opens. Foreign and overseas cities pay more.</p><div class="scroll"><table><thead><tr><th>City</th><th class="r">Trade a turn</th><th class="r">On arrival</th><th class="r">Distance</th><th></th></tr></thead><tbody>' +
+      (l.length ? l.map(function (r, i) { var o = E.civ(r.city.civ); return '<tr><td><span class="sw" style="background:' + o.color + '"></span><b>' + esc(r.city.name) + '</b>' + (r.foreign ? ' <span style="color:var(--mute)">(' + esc(o.name) + ')</span>' : '') + (r.sea ? ' <span title="Across the sea">\u2693</span>' : '') + '</td><td class="r num">+' + r.value + '</td><td class="r num">' + r.bonus + '</td><td class="r num">' + r.dist + '</td><td>' + (r.why ? '<span style="font-size:12.5px;color:var(--mute)">' + esc(r.why) + '</span>' : '<button class="btn primary" data-rgo="' + i + '" style="min-height:30px">Go</button>') + '</td></tr>'; }).join('') : '<tr><td colspan="5" style="color:var(--mute)">No city you know of to trade with yet.</td></tr>') + '</tbody></table></div>');
+    $('mbody').querySelectorAll('[data-rgo]').forEach(function (b) { b.onclick = function () { var c = l[+b.dataset.rgo].city; closeModal(); select(u); moveSel(c.x, c.y); }; });
+  }
+  /* workers: a road all the way to a city */
+  function pickRoadTo(u) {
+    var cs = E.citiesOf(me).filter(function (c) { return c.x !== u.x || c.y !== u.y; }).sort(function (a, b) { return E.dist(a.x, a.y, u.x, u.y) - E.dist(b.x, b.y, u.x, u.y); });
+    if (!cs.length) { toast('You need another city to build a road to.', 'alert'); return; }
+    showModal('Build a road to\u2026', cs.map(function (c, i) { return '<div class="row" style="padding:5px 0;border-bottom:1px solid var(--line);align-items:center"><span><b>' + esc(c.name) + '</b> <span style="color:var(--mute)">' + E.dist(c.x, c.y, u.x, u.y) + ' tiles</span></span><button class="btn primary" data-rt="' + i + '" style="min-height:30px">Choose</button></div>'; }).join(''));
+    $('mbody').querySelectorAll('[data-rt]').forEach(function (b) { b.onclick = function () {
+      var c = cs[+b.dataset.rt]; closeModal(); u.roadTo = c.id; u.auto = 0; u.path = null;
+      var r = E.roadToStep(u); if (r === 'blocked') toast('No way for the worker to reach ' + c.name + '.', 'alert'); else toast('The worker will lay a road to ' + c.name + ', a tile at a time.', 'good');
+      updateVis(); afterAction();
+    }; });
+  }
+  function runRoadWorkers() { E.unitsOf(me).slice().forEach(function (u) { if (u.roadTo && E.unitById(u.id) && !u.job) { var dest = E.cityById(u.roadTo), r = E.roadToStep(u); if (r === 'done') toast('The road to ' + (dest ? dest.name : 'the city') + ' is finished.', 'good', { x: u.x, y: u.y }); if (r === 'blocked') toast('A worker could not reach the end of its road.', 'alert', { x: u.x, y: u.y }); } }); }
+
+  /* rename a city or a unit */
+  function renameThing(kind, obj, after) {
+    var cur = kind === 'city' ? obj.name : (obj.nick || '');
+    showModal(kind === 'city' ? 'Rename ' + obj.name : 'Name this ' + U[obj.type].name, '<input id="rnTxt" maxlength="28" style="width:100%;font-size:17px;padding:8px 10px;border-radius:9px;border:1px solid var(--line);background:#151a18;color:var(--ink)" value="' + esc(cur) + '"' + (kind === 'unit' ? ' placeholder="e.g. The Iron Legion"' : '') + '><div class="go"><button class="btn primary" id="rnOk">Save</button><button class="btn" data-close>Cancel</button></div>');
+    var inp = $('rnTxt'); inp.focus(); inp.select(); inp.onkeydown = function (e) { e.stopPropagation(); if (e.key === 'Enter') $('rnOk').click(); };
+    $('rnOk').onclick = function () { var v = inp.value.trim().slice(0, 28); if (kind === 'city') { if (v) obj.name = v; } else obj.nick = v || undefined; closeModal(); dirty = true; renderPanel(); if (after) after(); };
+  }
+
+  /* the golden / dark age meter in the top bar */
+  function ageMeter(c) {
+    var th = E.ageThresh(c), es = c.es || 0, max = Math.max(th.golden + 4, es + 1), w = 64;
+    var col = es >= th.golden ? '#ffd34d' : es >= th.dark ? '#c9c4b5' : '#8a7ac8';
+    return '<span class="agemeter" title="Era score ' + es + ': a Dark Age below ' + th.dark + ', a Golden Age at ' + th.golden + ' or more." style="display:inline-block;vertical-align:middle;width:' + w + 'px;height:6px;margin-left:6px;border-radius:3px;background:#2a2f2c;position:relative;overflow:hidden">' +
+      '<span style="position:absolute;left:0;top:0;bottom:0;width:' + Math.min(100, es / max * 100) + '%;background:' + col + '"></span>' +
+      '<span style="position:absolute;top:0;bottom:0;width:1px;left:' + th.dark / max * 100 + '%;background:#8a7ac8"></span><span style="position:absolute;top:0;bottom:0;width:1px;left:' + th.golden / max * 100 + '%;background:#ffd34d"></span></span>';
+  }
+
+  /* if nothing needs orders, end the turn on its own (when chosen in the Menu) */
+  function maybeAutoEnd() {
+    if (prefGet('autoend', 'off') !== 'on' || !started || modalOpen || inputLock || E.S.over || modalQueue.length) return;
+    if (E.unitsOf(me).some(needsOrders) || idleCities().length) return;
+    setTimeout(function () { if (!modalOpen && !inputLock && !E.unitsOf(me).some(needsOrders)) { toast('Nothing needs orders: ending the turn.'); endTurn(); } }, 700);
+  }
+
+  /* animation speed, flat map and grid, from the Menu (kept in this browser) */
+  function applySpeed() { var sp = prefGet('speed', 'normal'); Render.setSpeed(sp === 'instant' ? 0 : sp === 'fast' ? 0.5 : 1); }
+  applySpeed(); Render.setFlat(prefGet('flat', 'off') === 'on'); Render.setGrid(prefGet('grid', 'off') === 'on');
   /* ---------- start screen ---------- */
   var MAP_ORDER = ['continents', 'pangaea', 'smallcont', 'archipelago', 'terra', 'inland', 'highlands', 'fractal', 'earth', 'random'];
   var MAP_NAME = { continents: 'Continents', pangaea: 'One landmass', smallcont: 'Small continents', archipelago: 'Archipelago', terra: 'Old & New World', inland: 'Inland sea', highlands: 'Highlands', fractal: 'Fractal', earth: 'Earth', random: 'Random' };
@@ -3113,7 +3459,7 @@
   var ART = 'chronicle-art-style';
   try { if (localStorage.getItem(ART) === 'drawn') Render.setArt(false); } catch (e) { }
   Render.loadArt(function (ok) { dirty = miniDirty = true; if (ok && started && view.z < 1.3) zoomAt(1.5 / view.z); if (sel) renderPanel(); });
-  window.ChronicleUI = { select: function (u) { select(u); }, view: view, screenOf: function (x, y) { var w = Render.worldOf(x, y); return [(w[0] - view.cx) * view.z + view.W / 2, (w[1] - view.cy) * view.z + view.H / 2]; } };
+  window.ChronicleUI = { select: function (u) { select(u); }, state: function () { return drawState(); }, view: view, screenOf: function (x, y) { var w = Render.worldOf(x, y); return [(w[0] - view.cx) * view.z + view.W / 2, (w[1] - view.cy) * view.z + view.H / 2]; } };
   window.__chronicleAutosave = function () { return autosave(); };
   resize();
   try { demoWorld(); } catch (err) { console.error(err); }

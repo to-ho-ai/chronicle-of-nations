@@ -60,6 +60,7 @@ h1,h2,h3{font-family:Cinzel,Georgia,serif;font-weight:700;margin:0;line-height:1
   <nav id="nav">
     <button class="btn" id="bGov" title="Government (V)">Despotism</button>
     <button class="btn" id="bResearch">Research</button>
+    <button class="btn" id="bUnits" title="All your units (Shift A)">Units</button>
     <button class="btn" id="bCities">Cities</button>
     <button class="btn" id="bNations">Nations</button>
     <button class="btn" id="bReligion">Religion</button>
@@ -83,7 +84,7 @@ h1,h2,h3{font-family:Cinzel,Georgia,serif;font-weight:700;margin:0;line-height:1
 #tileinfo b{color:var(--ink)}
 .y-l{color:#c6a6f0}.optw{display:flex;gap:4px}.optw .opt{flex:1}.qadd{width:34px;border:1px solid var(--line);background:#202824;border-radius:10px;font-weight:800;color:var(--mute)}.qadd:hover{background:#28322d;color:var(--ink)}.talk label{display:flex;gap:8px;align-items:center;margin:6px 0;font-size:15px;flex-wrap:wrap}.talk select{background:#202824;color:var(--ink);border:1px solid var(--line);border-radius:8px;min-height:36px;padding:0 8px;font:inherit}.faces{display:flex;flex-wrap:wrap;gap:3px}.y-f{color:var(--food)}.y-p{color:var(--prod)}.y-t{color:var(--gold)}.y-s{color:var(--sci)}
 #right{position:fixed;right:12px;bottom:12px;display:flex;flex-direction:column;gap:8px;align-items:stretch;z-index:4;width:230px}
-#lenses{display:flex;gap:3px}#lenses button{flex:auto;min-height:26px;padding:0 3px;font:600 11.5px 'Alegreya Sans',sans-serif;background:var(--chrome);color:var(--mute);border:1px solid var(--line);border-radius:7px;cursor:pointer}#lenses button:hover{color:var(--ink)}#lenses button.on{color:#14110c;background:var(--gold);border-color:var(--gold)}
+#lenses{display:flex;flex-wrap:wrap;gap:3px}#lenses button{flex:auto;min-height:26px;padding:0 3px;font:600 11.5px 'Alegreya Sans',sans-serif;background:var(--chrome);color:var(--mute);border:1px solid var(--line);border-radius:7px;cursor:pointer}#lenses button:hover{color:var(--ink)}#lenses button.on{color:#14110c;background:var(--gold);border-color:var(--gold)}
 #mini{width:230px;height:150px;border-radius:12px;border:1px solid var(--line);background:#0c1116;display:block;cursor:pointer}
 .audrow{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:12px;font-size:15px}.audrow label{display:flex;gap:6px;align-items:center}.audrow input[type=range]{width:130px;accent-color:var(--gold)}
 #advisor{background:var(--chrome);border:1px solid var(--line);border-radius:12px;padding:9px 10px;backdrop-filter:blur(6px);font-size:13.5px;line-height:1.4}
@@ -100,7 +101,7 @@ h1,h2,h3{font-family:Cinzel,Georgia,serif;font-weight:700;margin:0;line-height:1
 <aside id="panel" hidden></aside>
 <div id="right" hidden>
   <div id="advisor" hidden></div>
-  <div id="lenses" role="toolbar" aria-label="Map overlays"><button data-lens="yields" title="Tile yields (1)">Yields</button><button data-lens="res" title="Resources only (2)">Res.</button><button data-lens="borders" title="Borders: the political map (3)">Borders</button><button data-lens="risk" title="Your units an enemy could attack next turn (4)">Risk</button><button data-lens="sites" title="Good places for new cities (5)">Sites</button><button data-lens="keys" title="Keyboard shortcuts (?)">?</button></div>
+  <div id="lenses" role="toolbar" aria-label="Map overlays"><button data-lens="yields" title="Tile yields (1)">Yields</button><button data-lens="res" title="Resources only (2)">Res.</button><button data-lens="borders" title="Borders: the political map (3)">Borders</button><button data-lens="risk" title="Your units an enemy could attack next turn (4)">Risk</button><button data-lens="sites" title="Good places for new cities (5)">Sites</button><button data-lens="pollution" title="Pollution and how warm the world is getting (6)">Smog</button><button data-lens="religion" title="Religion of each city (7)">Faith</button><button data-lens="loyalty" title="City loyalty (8)">Loyal</button><button data-lens="mood" title="Happiness of each city (9)">Mood</button><button data-lens="routes" title="Trade routes (Shift T)">Trade</button><button data-lens="keys" title="Keyboard shortcuts (?)">?</button></div>
   <canvas id="mini" width="460" height="300" aria-label="Minimap"></canvas>
   <button class="btn primary" id="endturn">End turn</button>
 </div>

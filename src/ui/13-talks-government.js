@@ -1,7 +1,12 @@
+  function dealText(d) {
+    var p = [];
+    if (d.tech) p.push(E.TECH[d.tech].name); if (d.res) p.push(R.SPECIALS[d.res].name); if (d.gold) p.push(d.gold + ' gold'); if (d.gpt) p.push(d.gpt + ' gold a turn');
+    return p.length ? p.join(', ') : 'nothing';
+  }
   /* ---------- talking to another leader ---------- */
   function openTalk(o) {
     if (o.cs) { openCS(o); return; }
-    var msg = '';
+    var msg = '', histOpen = false, preset = null;
     function techOpts(list) { return '<option value="">Nothing</option>' + list.map(function (t) { return '<option value="' + t + '">' + esc(E.TECH[t].name) + '</option>'; }).join(''); }
     function resOpts(list) { return '<option value="">No resource</option>' + list.map(function (r) { return '<option value="' + r + '">' + esc(R.SPECIALS[r].name) + ' (' + R.SPECIALS[r].kind + ')</option>'; }).join(''); }
     function gptOpts(lbl) { return '<option value="0">' + lbl + ': nothing</option>' + R.DEALS.gpt.map(function (g) { return '<option value="' + g + '">' + lbl + ' ' + g + '/turn</option>'; }).join(''); }
@@ -22,7 +27,7 @@
           '<label>You ask for <select id="tGetT">' + techOpts(theirs) + '</select> <select id="tGetR">' + resOpts(rTheirs) + '</select> <select id="tGetG">' + goldOpts(o.gold) + '</select></label>' +
           '<label>Gold every turn <select id="tGiveP">' + gptOpts('you pay') + '</select> <select id="tGetP">' + gptOpts('they pay') + '</select></label>' +
           '<div style="font-size:12.5px;color:var(--mute)">Resources are shared for ' + R.RES_TRADE_TURNS + ' turns; the giver keeps theirs. Gold every turn runs for ' + R.DEALS.turns + ' turns.</div>' +
-          '<div class="go" style="margin-top:6px"><button class="btn primary" id="tProp">Propose exchange</button><button class="btn" id="tGift" title="Give what is in the first line and ask nothing back">Give as a gift</button></div></div>';
+          '<div class="go" style="margin-top:6px"><button class="btn primary" id="tProp">Propose exchange</button><button class="btn" id="tGift" title="Give what is in the first line and ask nothing back">Give as a gift</button><button class="btn" id="tBal" title="Fill in a deal this leader would accept, changing as little as possible">What would they accept?</button></div></div>';
         h += '<div class="lbl">Relations</div><div class="go" style="margin-top:0">' +
           (vas ? '<button class="btn" id="tRelease" title="Set them free; they will remember it kindly">Release from vassalage</button>' : mymaster ? '<button class="btn" id="tIndep" title="Stop paying tribute. They may go to war to keep you.">Declare independence</button>' :
           (ally ? '<button class="btn" id="tUnally">End alliance</button>' : '<button class="btn" id="tAlly">Propose alliance</button>') +
@@ -43,7 +48,9 @@
         h += '<div class="go"><button class="btn primary" id="tPeace">Propose peace</button><button class="btn" id="tSurr"' + (sb ? ' disabled title="' + esc(sb) + '"' : ' title="They become your vassal: tribute every turn, and they fight your wars"') + '>Demand surrender</button></div>' +
           (sb ? '<p style="font-size:13px;color:var(--mute);margin:6px 0 0">Surrender: ' + esc(sb) + '</p>' : '');
       }
+      h += '<details style="margin-top:12px"' + (histOpen ? ' open' : '') + ' id="tHistD"><summary style="cursor:pointer;font-weight:700">History between you</summary>' + historyHtml(o) + '</details>';
       $('mtitle').textContent = 'Talks with the ' + o.name; $('mbody').innerHTML = h;
+      if ($('tHistD')) $('tHistD').ontoggle = function () { histOpen = this.open; };
       var pc = $('tPortrait'); if (pc) { pc.width = 192; pc.height = 192; pc.getContext('2d').drawImage(Render.audience(o.name, o.color, E.eraOf(o), leaderMood(o), 96, 96), 0, 0, 192, 192); }
       function val(id) { var e = $(id); return e ? e.value : ''; }
       if ($('tProp')) $('tProp').onclick = function () {
@@ -56,10 +63,20 @@
           E.giveGold(me, o.id, give.gold); E.giveGold(o.id, me, get.gold);
           if (give.gpt) E.addDeal({ a: me, b: o.id, k: 'gpt', amt: give.gpt, until: E.S.turn + R.DEALS.turns });
           if (get.gpt) E.addDeal({ a: o.id, b: me, k: 'gpt', amt: get.gpt, until: E.S.turn + R.DEALS.turns });
+          E.histAdd(me, o.id, 'Trade: you gave ' + dealText(give) + ' for ' + dealText(get) + '.', 'deal');
           E.adjAtt(o.id, me, 5); msg = esc(o.leader) + ' agrees.' + (get.tech ? ' Your scholars learn ' + esc(E.TECH[get.tech].name) + '.' : '');
           renderTop();
         } else msg = esc(o.leader) + ' declines. Offer more, or ask for less.';
         render();
+      };
+      if (preset) { [['tGiveT', preset.give.tech], ['tGiveR', preset.give.res], ['tGiveG', preset.give.gold], ['tGiveP', preset.give.gpt], ['tGetT', preset.ask.tech], ['tGetR', preset.ask.res], ['tGetG', preset.ask.gold], ['tGetP', preset.ask.gpt]].forEach(function (q) { var el = $(q[0]); if (el && q[1] != null && q[1] !== '' && q[1] !== 0) el.value = String(q[1]); }); preset = null; }
+      if ($('tBal')) $('tBal').onclick = function () {
+        var give = { tech: val('tGiveT'), res: val('tGiveR'), gold: +val('tGiveG') || 0, gpt: +val('tGiveP') || 0 }, get = { tech: val('tGetT'), res: val('tGetR'), gold: +val('tGetG') || 0, gpt: +val('tGetP') || 0 };
+        if (!give.tech && !give.res && !give.gold && !give.gpt && !get.tech && !get.res && !get.gold && !get.gpt) { msg = 'Choose something to offer or to ask for first, then press this to see what ' + esc(o.leader) + ' would want for it.'; render(); return; }
+        var b = AI.balanceDeal(o, me, give, get);
+        if (!b) { msg = esc(o.leader) + ' would not take any deal for that: ask for something smaller, or improve relations first.'; render(); return; }
+        if (!b.ask.tech && !b.ask.gold && !b.ask.res && !b.ask.gpt && !(get.tech || get.gold || get.res || get.gpt)) { msg = esc(o.leader) + ' would gladly accept that as a gift, but has nothing to give back for it.'; preset = b; render(); return; }
+        preset = b; msg = esc(o.leader) + ' would accept this. Press Propose exchange to make the deal.'; render();
       };
       if ($('tGift')) $('tGift').onclick = function () {
         var t = val('tGiveT'), g = +val('tGiveG') || 0, rg = val('tGiveR');
@@ -68,6 +85,7 @@
         if (t) { E.giveTech(me, o.id, t); E.adjAtt(o.id, me, 15); }
         if (rg) { E.giveRes(me, o.id, rg); E.adjAtt(o.id, me, 10); }
         if (g) { E.giveGold(me, o.id, g); E.adjAtt(o.id, me, Math.min(25, Math.round(g / 5))); }
+        E.histAdd(me, o.id, 'You gave them ' + dealText({ tech: t, res: rg, gold: g }) + ' as a gift.', 'deal');
         msg = esc(o.leader) + ' gratefully accepts your gift.'; renderTop(); render();
       };
       if ($('tOB')) $('tOB').onclick = function () {
@@ -92,7 +110,7 @@
         else msg = esc(o.leader) + ' refuses' + (E.atWar(me, o.id) ? ' and declares war!' : '.');
         flushEvents(); render();
       };
-      if ($('tWar')) $('tWar').onclick = function () { E.declareWar(me, o.id); flushEvents(); msg = 'War is declared.'; render(); };
+      if ($('tWar')) $('tWar').onclick = function () { confirmWar(o.id, function () { openTalk(o); }); };
       if ($('tSurr')) $('tSurr').onclick = function () {
         if (AI.considerSurrender(o, me)) { E.makeVassal(o.id, me); flushEvents(); msg = esc(o.leader) + ' lays down arms. The ' + esc(o.name) + ' are now your vassals.'; renderTop(); }
         else msg = esc(o.leader) + ' refuses to surrender. Press them harder.';

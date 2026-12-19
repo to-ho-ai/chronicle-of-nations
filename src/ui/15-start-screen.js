@@ -140,7 +140,7 @@
   var ART = 'chronicle-art-style';
   try { if (localStorage.getItem(ART) === 'drawn') Render.setArt(false); } catch (e) { }
   Render.loadArt(function (ok) { dirty = miniDirty = true; if (ok && started && view.z < 1.3) zoomAt(1.5 / view.z); if (sel) renderPanel(); });
-  window.ChronicleUI = { select: function (u) { select(u); }, view: view, screenOf: function (x, y) { var w = Render.worldOf(x, y); return [(w[0] - view.cx) * view.z + view.W / 2, (w[1] - view.cy) * view.z + view.H / 2]; } };
+  window.ChronicleUI = { select: function (u) { select(u); }, state: function () { return drawState(); }, view: view, screenOf: function (x, y) { var w = Render.worldOf(x, y); return [(w[0] - view.cx) * view.z + view.W / 2, (w[1] - view.cy) * view.z + view.H / 2]; } };
   window.__chronicleAutosave = function () { return autosave(); };
   resize();
   try { demoWorld(); } catch (err) { console.error(err); }

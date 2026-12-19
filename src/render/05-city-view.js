@@ -1,6 +1,6 @@
   /* ---------- frame ---------- */
   var anims = {}, effects = [];
-  function animate(u, fx, fy) { anims[u.id] = { fx: fx, fy: fy, tx: u.x, ty: u.y, t0: performance.now(), dur: 170 }; }
+  function animate(u, fx, fy) { if (animSpeed <= 0) return; anims[u.id] = { fx: fx, fy: fy, tx: u.x, ty: u.y, t0: performance.now(), dur: 170 * animSpeed }; }
   function glory(x, y) { effects.push({ k: 'glory', x: x, y: y, t0: performance.now(), dur: 2600 }); }
   /* ---------- the city view: a panorama of a city, its houses, buildings and wonders, in its era and culture ---------- */
   function skyline(c, W0, H0) {
@@ -140,6 +140,11 @@
   function boom(x, y) { effects.push({ k: 'boom', x: x, y: y, t0: performance.now(), dur: 650 }); }
   /* a fight: the attacker lunges at the defender, blades clash, sparks fly, and each side's losses float up */
   function clash(fx0, fy0, x, y, o) {
+    if (animSpeed <= 0) return;
+    var e0 = effects.length; clash0(fx0, fy0, x, y, o);
+    if (animSpeed !== 1) { for (var i = e0; i < effects.length; i++) effects[i].dur *= animSpeed; if (o && o.aId != null && anims[o.aId] && anims[o.aId].lunge) anims[o.aId].dur *= animSpeed; }
+  }
+  function clash0(fx0, fy0, x, y, o) {
     o = o || {}; var t0 = performance.now();
     if (o.ranged) {
       effects.push({ k: 'volley', x: x, y: y, fx: fx0, fy: fy0, t0: t0, dur: 700 });
