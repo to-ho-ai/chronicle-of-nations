@@ -62,6 +62,7 @@
   function click(t, touch, ev) {
     var x = t[0], y = t[1];
     if (!E.inb(x, y)) return;
+    if (nukeAim) { aimNuke(x, y); return; }
     if (distPick) {
       var dc0 = E.cityById(distPick.c), dk0 = distPick.k; distPick = null; hideTip(); dirty = true;
       if (dc0 && E.districtSiteOK(dc0, dk0, x, y)) { dc0.dplan = [x, y]; toast('The ' + R.DISTRICTS[dk0].name + ' of ' + dc0.name + ' will stand here.', 'good', { x: x, y: y }); openCity(dc0); }
@@ -156,6 +157,7 @@
     else if (k === ' ') { e.preventDefault(); act('skip'); }
     else if (k === 'n' || k === 'Tab') { e.preventDefault(); skipped = sel ? (skipped[sel.id] = 1, skipped) : skipped; nextUnit(); }
     else if (k === 'Enter') endTurn();
+    else if (k === 'Escape' && nukeAim) { nukeAim = null; hideTip(); dirty = true; toast('Launch called off.'); }
     else if (k === 'Escape') { if (multi.length) { multi = []; renderPanel(); } else if (overlay) setOverlay(null); else select(null); }
     else if (k === 'g') act('goto');
     else if (k === 't' || k === 'r') openResearch();

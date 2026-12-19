@@ -151,7 +151,8 @@
       if (u.explore || u.heal || u.guard) h += '<button class="btn primary" data-act="wake">Wake</button>';
       if (canUndo() && undoSnap.id === u.id) h += '<button class="btn" data-act="undo" title="Take back the last move (only if it revealed nothing and nothing happened)">Undo move<kbd>Ctrl Z</kbd></button>';
       if (ut.a > 0 && ut.kind !== 'air') h += u.fort ? '<button class="btn" data-act="wake">Wake<kbd>F</kbd></button>' : '<button class="btn" data-act="fort">Fortify<kbd>F</kbd></button>';
-      h += '<button class="btn" data-act="skip">Skip<kbd>Space</kbd></button><button class="btn" data-act="goto">Go to<kbd>G</kbd></button>' + (E.isMil(u) && !E.isShip(u) && !E.isAir(u) && (u.corps | 0) < 2 ? (function () { var cm = E.corpsMate(u), nm = (u.corps | 0) ? 'army' : 'corps'; return '<button class="btn" data-act="corps"' + (cm.err ? ' disabled' : '') + ' title="' + esc(cm.err || 'Join the other ' + ut.name + ' here into one ' + nm + ': ' + ((u.corps | 0) ? '+55%' : '+30%') + ' strength, one unit on the map') + '">Form ' + nm + '</button>'; })() : '') + '<button class="btn" data-act="name" title="Give this unit a name of its own">Name</button><button class="btn" data-act="disband">Disband</button></div>';
+      if (ut.kind === 'missile') h += '<button class="btn primary" data-act="launch"' + (E.nukeBanned() ? ' disabled title="The World Congress has banned nuclear weapons"' : ' title="Choose a target within ' + (ut.range || 12) + ' tiles"') + '>\u2622 Launch</button>';
+      h += '<button class="btn" data-act="skip">Skip<kbd>Space</kbd></button><button class="btn" data-act="goto">Go to<kbd>G</kbd></button>' + (E.isMil(u) && !E.isShip(u) && !E.isAir(u) && (u.corps | 0) < 2 && myCiv().techs.feudalism ? (function () { var cm = E.corpsMate(u), nm = (u.corps | 0) ? 'army' : 'corps'; return '<button class="btn" data-act="corps"' + (cm.err ? ' disabled' : '') + ' title="' + esc(cm.err || 'Join the other ' + ut.name + ' here into one ' + nm + ': ' + ((u.corps | 0) ? '+55%' : '+30%') + ' strength, one unit on the map') + '">Form ' + nm + '</button>'; })() : '') + '<button class="btn" data-act="name" title="Give this unit a name of its own">Name</button><button class="btn" data-act="disband">Disband</button></div>';
       if (ut.kind === 'settler' && E.canFound(u)) h += '<div id="tileinfo" style="margin-top:6px">' + esc(E.canFound(u)) + '</div>';
       if (u.on && E.isWater(u.x, u.y)) h += '<div id="tileinfo" style="margin-top:6px">Aboard ship. Move onto a neighbouring land tile to go ashore.</div>';
       if (here.length > 1) {
@@ -267,6 +268,7 @@
     if (a === 'stoproad') { u.roadTo = null; renderPanel(); return; }
     if (a === 'routes') { openRoutes(u); return; }
     if (a === 'name') { renameThing('unit', u); return; }
+    if (a === 'launch') { nukeAim = u; dirty = true; toast('Choose the target: any tile within ' + (U[u.type].range || 12) + ' tiles (inside the ring). Esc calls it off.', 'alert'); return; }
     if (a === 'corps') { var rc = E.formCorps(u); if (rc.err) toast(rc.err, 'bad'); else { Sound.play('promote'); toast(E.corpsName(u) + ' formed: ' + (u.corps === 2 ? '+55%' : '+30%') + ' strength.', 'good'); } flushEvents(); dirty = true; renderPanel(); return; }
     if (a === 'disband') {
       var dw = [];

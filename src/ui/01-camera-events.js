@@ -44,7 +44,7 @@
     if (rem <= 0) return 'next turn';
     return p > 0 ? Math.ceil(rem / p) + 't' : '—';
   }
-  function airState() { if (!sel || sel.civ !== me || !E.isAir(sel)) return null; var a = E.airReach(sel); a.x = sel.x; a.y = sel.y; return a; }
+  function airState() { if (nukeAim && E.unitById(nukeAim.id)) return { now: U[nukeAim.type].range || 12, max: 0, fuel: 0, bases: [], x: nukeAim.x, y: nukeAim.y }; if (!sel || sel.civ !== me || !E.isAir(sel)) return null; var a = E.airReach(sel); a.x = sel.x; a.y = sel.y; return a; }
   function foundState() {
     if (!sel || sel.civ !== me || U[sel.type].kind !== 'settler') return null;
     var t = hover && E.inb(hover[0], hover[1]) && myCiv().explored[idx(hover[0], hover[1])] ? hover : [sel.x, sel.y];
@@ -81,7 +81,7 @@
   function relevant(e) {
     var cvm = myCiv();
     if (e.civ === me || e.other === me) return true;
-    if (e.type === 'wonder' || e.type === 'elim' || e.type === 'warming') return true;
+    if (e.type === 'wonder' || e.type === 'elim' || e.type === 'warming' || e.type === 'nuke' || e.type === 'culturewin') return true;
     if (e.type === 'flip' && (cvm.met[e.civ] || cvm.met[e.other])) return true;
     if (e.type === 'space' && !e.quiet) return true;
     if ((e.type === 'war' || e.type === 'peace' || e.type === 'captured' || e.type === 'razed') && (cvm.met[e.civ] || cvm.met[e.other])) return true;
@@ -134,6 +134,8 @@
       if ((e.type === 'captured' || e.type === 'razed' || e.type === 'sacked') && e.other === me) turnNews.push('<b style="color:#ff8a70">' + esc(e.text) + '</b>');
       if (e.type === 'peace' && (e.civ === me || e.other === me)) turnNews.push(esc(e.text));
       if (e.type === 'hut' && e.civ === me) { toast(e.text, 'good', e); return; }
+      if (e.type === 'culturewin') { turnNews.push('<b style="color:' + (e.civ === me ? 'var(--gold)' : '#ffb070') + '">' + esc(e.text) + '</b>'); toast(e.text, e.civ === me ? 'good' : 'alert', e); return; }
+      if (e.type === 'nuke') { turnNews.push('<b style="color:#ff8a70">\u2622 ' + esc(e.text) + '</b>'); toast('\u2622 ' + e.text, 'alert', e); Sound.play('disaster'); if (e.x != null) { centerOn(e.x, e.y); if (e.civ !== me) Render.nukeFx(e.x, e.y); } return; }
       if (e.type === 'muster' && e.civ === me) { turnNews.push('<b style="color:#ffb070">' + esc(e.text) + '</b>'); toast(e.text, 'alert', e); return; }
       if (e.type === 'vicwarn' && e.civ === me) { turnNews.push('<b style="color:#ffb070">' + esc(e.text) + '</b> <a href="#" onclick="return false" data-vic="1">See the race to victory</a>'); toast(e.text + ' (Shift W: the race to victory)', 'alert', e); return; }
       if (legacyEvent(e)) return;

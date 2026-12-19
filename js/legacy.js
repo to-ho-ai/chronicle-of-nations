@@ -61,7 +61,7 @@ var Legacy = (function () {
     if (S.hofDone) return { entry: S.hofDone, fresh: [] };
     var nations = S.civs.filter(function (k) { return E.isNation(k); }).sort(function (a, b) { return E.score(b.id) - E.score(a.id); });
     var entry = { d: new Date().toISOString().slice(0, 10), nation: cv.name, leader: cv.leader, color: cv.color, diff: E.diff().name, map: S.mapType, size: S.size || '', turn: S.turn, year: E.yearOf(S.turn),
-      how: o.how, win: !!o.win, score: E.score(cv.id), rank: nations.indexOf(cv) + 1, of: nations.length, cities: E.citiesOf(cv.id).length, wonders: wondersOf(E, cv.id), seed: S.seed };
+      how: o.how, win: !!o.win, score: E.score(cv.id), rank: nations.indexOf(cv) + 1, of: nations.length, cities: E.citiesOf(cv.id).length, wonders: wondersOf(E, cv.id), seed: S.seed, mod: window.chronicleMods && chronicleMods().length ? chronicleMods().map(function (m) { return m.name; }).join(', ') : '' };
     try { entry.rid = keepReplay(E, S); } catch (e) { }
     var H = hof(); H.unshift(entry); if (H.length > MAX) H.length = MAX; save(HOF, H);
     S.hofDone = entry;
@@ -99,7 +99,7 @@ var Legacy = (function () {
     var h = '<div class="hofsum"><div><b>' + H.length + '</b><small>games</small></div><div><b>' + wins + '</b><small>victories</small></div><div><b>' + best.score + '</b><small>best score (' + esc(best.nation) + ')</small></div></div>';
     h += '<table class="hof"><thead><tr><th></th><th>Nation</th><th>Result</th><th>Difficulty</th><th>World</th><th class="r">Turn</th><th class="r">Score</th><th>Played</th><th></th></tr></thead><tbody>';
     H.forEach(function (g, i) {
-      h += '<tr' + (hl && i === 0 ? ' class="hl"' : '') + '><td>' + (g === best ? '★' : '') + '</td><td><span class="sw" style="background:' + esc(g.color) + '"></span>' + esc(g.nation) + '</td><td>' + (g.win ? '<b style="color:var(--gold)">' + esc(HOWN[g.how] || g.how) + ' victory</b>' : g.how === 'defeat' ? '<span style="color:#ff8a70">Defeated</span>' : esc(HOWN[g.how] || g.how) + ' (' + g.rank + ' of ' + g.of + ')') + '</td><td>' + esc(g.diff) + '</td><td>' + esc(MAPN[g.map] || g.map) + '</td><td class="r num">' + g.turn + ' <small style="color:var(--mute)">' + esc(g.year) + '</small></td><td class="r num">' + g.score + '</td><td style="color:var(--mute);font-size:13px">' + esc(g.d) + '</td><td>' + (g.rid && replayOf(g.rid) ? '<button class="btn" data-hofrp="' + esc(g.rid) + '" title="Watch how the world changed in this game">Watch</button>' : '') + '</td></tr>';
+      h += '<tr' + (hl && i === 0 ? ' class="hl"' : '') + '><td>' + (g === best ? '★' : '') + '</td><td><span class="sw" style="background:' + esc(g.color) + '"></span>' + esc(g.nation) + (g.mod ? ' <small style="color:var(--mute)" title="' + esc(g.mod) + '">(modded)</small>' : '') + '</td><td>' + (g.win ? '<b style="color:var(--gold)">' + esc(HOWN[g.how] || g.how) + ' victory</b>' : g.how === 'defeat' ? '<span style="color:#ff8a70">Defeated</span>' : esc(HOWN[g.how] || g.how) + ' (' + g.rank + ' of ' + g.of + ')') + '</td><td>' + esc(g.diff) + '</td><td>' + esc(MAPN[g.map] || g.map) + '</td><td class="r num">' + g.turn + ' <small style="color:var(--mute)">' + esc(g.year) + '</small></td><td class="r num">' + g.score + '</td><td style="color:var(--mute);font-size:13px">' + esc(g.d) + '</td><td>' + (g.rid && replayOf(g.rid) ? '<button class="btn" data-hofrp="' + esc(g.rid) + '" title="Watch how the world changed in this game">Watch</button>' : '') + '</td></tr>';
     });
     return h + '</tbody></table>';
   }

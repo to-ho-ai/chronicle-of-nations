@@ -28,19 +28,19 @@
     return '<div class="lbl">Recent autosaves</div>' + l.map(function (q) { return '<div class="row" style="padding:5px 0;border-bottom:1px solid var(--line)"><span>' + esc(q[1].civ) + ', ' + esc(q[1].year) + ' (turn ' + q[1].turn + ')</span><button class="btn" data-aload="' + q[0] + '" style="min-height:30px">Load</button></div>'; }).join('');
   }
   function openMenu() {
-    var slots = [1, 2, 3].map(function (n) {
+    var slots = [1, 2, 3, 4, 5, 6].map(function (n) {
       var meta = null; try { meta = JSON.parse(localStorage.getItem(SAVE + '-meta-' + n) || 'null'); } catch (e) { }
-      return '<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line)"><span>Slot ' + n + ': ' + (meta ? esc(meta.civ) + ', ' + esc(meta.year) + ' (turn ' + meta.turn + ')' : '<span style="color:var(--mute)">empty</span>') + '</span><span style="display:flex;gap:6px"><button class="btn" data-save="' + n + '" style="min-height:32px">Save</button>' + (meta ? '<button class="btn" data-load="' + n + '" style="min-height:32px">Load</button>' : '') + '</span></div>';
+      return '<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line)"><span>Slot ' + n + ': ' + (meta ? esc(meta.civ) + ', ' + esc(meta.year) + ' (turn ' + meta.turn + ')' : '<span style="color:var(--mute)">empty</span>') + '</span><span style="display:flex;gap:6px"><button class="btn" data-save="' + n + '" style="min-height:32px">Save</button>' + (meta ? '<button class="btn" data-load="' + n + '" style="min-height:32px">Load</button><button class="btn" data-sdel="' + n + '" style="min-height:32px" title="Empty this slot">\u00d7</button>' : '') + '</span></div>';
     }).join('');
     var artOn = Render.art.on;
     var h = '<div class="row" style="margin-bottom:10px;font-size:15px"><span>Graphics: <b>' + (artOn ? 'Freeciv Amplio2 artwork' : 'Hand-drawn') + '</b></span><button class="btn" id="mArt">' + (artOn ? 'Use hand-drawn art' : 'Use Freeciv artwork') + '</button></div>' +
-      '<div class="go" style="margin-top:0"><button class="btn" id="mSave">Quick save</button><button class="btn" id="mLoad">Load autosave</button><button class="btn" id="mExport">Export save</button><button class="btn" id="mImport">Import save</button><button class="btn primary" id="mNew">New game</button></div>' +
+      '<div class="go" style="margin-top:0"><button class="btn" id="mSave">Quick save</button><button class="btn" id="mLoad">Load autosave</button><button class="btn" id="mFileSave" title="Download this game as a file you can keep or move to another browser">Download save file</button><button class="btn" id="mFileLoad" title="Load a game from a .chron save file">Load save file</button><button class="btn" id="mExport">Export save</button><button class="btn" id="mImport">Import save</button><button class="btn primary" id="mNew">New game</button></div>' +
       '<div class="lbl">Save slots</div>' + slots + autoList() + '<div id="mIO"></div>' +
       '<div class="lbl">Sound</div><div class="audrow"><label><input type="checkbox" id="auM"' + (Sound.prefs.music ? ' checked' : '') + '> Music</label><input type="range" id="auMv" min="0" max="1" step="0.05" value="' + Sound.prefs.mv + '" aria-label="Music volume">' +
       '<label><input type="checkbox" id="auS"' + (Sound.prefs.sfx ? ' checked' : '') + '> Sound effects</label><input type="range" id="auSv" min="0" max="1" step="0.05" value="' + Sound.prefs.sv + '" aria-label="Effects volume"></div>' +
       '<label style="display:flex;gap:8px;align-items:center;font-size:14.5px;margin:0 0 10px"><input type="checkbox" id="mSeasons"' + (seasonsOn() ? ' checked' : '') + '> Seasons and weather on the map</label>' +
       '<label style="display:flex;gap:8px;align-items:center;font-size:14.5px;margin:0 0 10px"><input type="checkbox" id="mWater"' + (prefOn('con.water') ? ' checked' : '') + '> Moving water, surf and idle units (turn off if the map feels slow)</label>' +
-      '<div class="lbl">Pace and view</div><div class="row" style="font-size:14.5px;margin:0 0 10px;justify-content:flex-start;gap:8px">Animation speed <select id="mSpeed">' + [['normal', 'Normal'], ['fast', 'Fast'], ['instant', 'Instant (no animation)']].map(function (o) { return '<option value="' + o[0] + '"' + (prefGet('speed', 'normal') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></div>' +
+      a11yHtml() + '<div class="lbl">Pace and view</div><div class="row" style="font-size:14.5px;margin:0 0 10px;justify-content:flex-start;gap:8px">Animation speed <select id="mSpeed">' + [['normal', 'Normal'], ['fast', 'Fast'], ['instant', 'Instant (no animation)']].map(function (o) { return '<option value="' + o[0] + '"' + (prefGet('speed', 'normal') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></div>' +
       '<div class="row" style="font-size:14.5px;margin:0 0 10px;justify-content:flex-start;gap:8px">Map sharpness <select id="mQuality">' + [['auto', 'Auto (sharp, softer when the map is slow)'], ['sharp', 'Always sharp'], ['fast', 'Fast (normal density)']].map(function (o) { return '<option value="' + o[0] + '"' + (prefGet('quality', 'auto') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></div>' +
       '<label style="display:flex;gap:8px;align-items:center;font-size:14.5px;margin:0 0 10px"><input type="checkbox" id="mReplay"' + (prefGet('replay', 'on') === 'on' ? ' checked' : '') + '> Replay the moves of foreign units you can see at the start of each turn</label>' +
       '<label style="display:flex;gap:8px;align-items:center;font-size:14.5px;margin:0 0 10px"><input type="checkbox" id="mAutoEnd"' + (prefGet('autoend', 'off') === 'on' ? ' checked' : '') + '> End the turn by itself when no unit or city needs orders</label>' +
@@ -49,7 +49,7 @@
       '<label style="display:flex;gap:8px;align-items:center;font-size:14.5px;margin:0 0 10px"><input type="checkbox" id="mGrid"' + (Render.isGrid() ? ' checked' : '') + '> Grid lines (Shift G)</label>' +
       '<label style="display:flex;gap:8px;align-items:center;font-size:14.5px;margin:0 0 10px"><input type="checkbox" id="mDay"' + (prefOn('con.daynight') ? ' checked' : '') + '> Day and night (a gentle dusk and night every few turns, with lamps in the cities)</label>' +
       '<div class="lbl">Wonder announcements</div><div class="seg" id="wfxSeg" style="margin-bottom:10px">' + [['all', 'Every wonder'], ['mine', 'Mine and lost races'], ['off', 'Short notes only']].map(function (o) { return '<button data-v="' + o[0] + '"' + (wfxMode() === o[0] ? ' class="on"' : '') + '>' + o[1] + '</button>'; }).join('') + '</div>' +
-      '<div class="go" style="margin:0 0 10px"><button class="btn" id="mAdv">Advisors and tutorial</button><button class="btn" id="mPedia">Open the Civilopedia (F1)</button><button class="btn" id="mReports">Reports and world replay</button><button class="btn" id="mHall">Hall of Fame</button></div>' +
+      '<div class="go" style="margin:0 0 10px"><button class="btn" id="mAdv">Advisors and tutorial</button><button class="btn" id="mMods">Rules and mods</button><button class="btn" id="mPedia">Open the Civilopedia (F1)</button><button class="btn" id="mReports">Reports and world replay</button><button class="btn" id="mHall">Hall of Fame</button></div>' +
       '<div class="lbl">How to play</div><div style="font-size:14.5px;line-height:1.6">' +
       '<p style="margin:0 0 8px">Found cities with Settlers on grassland or plains near food. Cities grow, work the land around them (food, shields, trade), and build units, buildings and wonders. Trade becomes science and gold; set the split in the top bar.</p>' +
       '<p style="margin:0 0 8px"><b>Map:</b> drag to pan, scroll to zoom, click the minimap to jump. <b>Units:</b> click a unit, then click a neighbouring tile to move or attack, or a distant tile to march there. Right-click sends the selected unit. Hovering shows routes and battle odds.</p>' +
@@ -77,9 +77,11 @@
     $('mSave').onclick = function () { autosave(); toast('Game saved.'); closeModal(); };
     $('mPedia').onclick = function () { closeModal(); setTimeout(openPedia, 80); };
     $('mAdv').onclick = function () { closeModal(); setTimeout(openAdvisors, 80); };
+    $('mMods').onclick = function () { closeModal(); setTimeout(openMods, 80); };
     $('mHall').onclick = function () { closeModal(); setTimeout(function () { openHall(); }, 80); };
     $('auM').onchange = function () { Sound.init(); Sound.set('music', this.checked); };
     $('mSpeed').onchange = function () { prefSet('speed', this.value); applySpeed(); };
+    bindA11y();
     $('mQuality').onchange = function () { prefSet('quality', this.value); lowRes = false; resize(); };
     $('mReplay').onchange = function () { prefSet('replay', this.checked ? 'on' : 'off'); };
     $('mAutoEnd').onchange = function () { prefSet('autoend', this.checked ? 'on' : 'off'); };
@@ -119,6 +121,9 @@
       unpack(raw.data).then(function (txt) { E.load(txt); me = E.S.civs.filter(function (c) { return c.human; })[0].id; sel = null; closeModal(); enterGame(); startHumanTurn(); toast('Loaded the autosave from turn ' + E.S.turn + '.', 'good'); })
         .catch(function (e) { console.error(e); toast('Could not load that autosave.', 'alert'); }); }; });
     $('mExport').onclick = function () { pack(E.save()).then(showExport); };
+    $('mFileSave').onclick = function () { downloadSave(); };
+    $('mFileLoad').onclick = function () { pickSaveFile(); };
+    $('mbody').querySelectorAll('[data-sdel]').forEach(function (b) { b.onclick = function () { var n = b.dataset.sdel; try { localStorage.removeItem(SAVE + '-slot-' + n); localStorage.removeItem(SAVE + '-meta-' + n); } catch (e) { } toast('Slot ' + n + ' emptied.'); openMenu(); }; });
     function showExport(txt) {
       $('mIO').innerHTML = '<div class="lbl">Your save (' + Math.round(txt.length / 1024) + ' KB)</div><textarea id="ioText" readonly style="width:100%;height:120px;background:#0f1412;color:var(--ink);border:1px solid var(--line);border-radius:8px;font:12px monospace"></textarea><div class="go" style="margin-top:6px"><button class="btn primary" id="ioCopy">Copy to clipboard</button></div>';
       $('ioText').value = txt;

@@ -93,7 +93,7 @@
     }
   }
   function militaryPower(cid) {
-    var s = 0; S.units.forEach(function (u) { if (u.civ === cid && isMil(u)) s += (U[u.type].a + U[u.type].d) * (u.vet ? 1.5 : 1) * corpsMul(u) * u.hp / 10; }); return s;
+    var s = 0; S.units.forEach(function (u) { if (u.civ === cid && isMil(u)) s += (U[u.type].a + U[u.type].d) * (u.vet ? 1.5 : 1) * corpsMul(u) * u.hp / 10; else if (u.civ === cid && U[u.type].kind === 'missile') s += 40; }); return s;
   }
   function updateContacts() {
     // which civs stand on each tile (bitmask), then which pairs come within 3 tiles of each other

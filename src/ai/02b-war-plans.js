@@ -187,3 +187,31 @@
     if (Engine.unitById(u.id) && u.mv > 0 && Engine.rangeOf(u)) tryRangedShot(u);
     return true;
   }
+
+  /* ---------- nuclear missiles ----------
+     A rival keeps a small arsenal as a deterrent and launches only in answer to a nuclear attack, or when
+     it is losing a war badly; it aims at the biggest enemy city in range. */
+  function nukeTurn(u, cv) {
+    if (Engine.nukeBanned()) return;
+    var s = S(), foes = wars(cv); if (!foes.length) return;
+    var target = null, bs = 0;
+    foes.forEach(function (fid) {
+      var struck = (cv.nukedBy || {})[fid] != null && s.turn - cv.nukedBy[fid] < 40;
+      var losing = (cv.lostC || 0) >= 2 && Engine.militaryPower(cv.id) < Engine.militaryPower(fid) * 0.6;
+      if (!struck && !(losing && Math.random() < 0.15)) return;
+      Engine.citiesOf(fid).forEach(function (c) {
+        if (Engine.canLaunch(u, c.x, c.y)) return;
+        var pv = Engine.nukePreview(u, c.x, c.y); if (pv.own) return;          // never hit our own troops
+        var v = c.size * 2 + pv.units + (c.b.palace ? 4 : 0);
+        if (v > bs) { bs = v; target = c; }
+      });
+    });
+    if (target) Engine.launchNuke(u, target.x, target.y);
+  }
+  /* build one or two missiles as a deterrent once they can */
+  function nukeBuild(c, cv) {
+    if (!Engine.canBuild(c, 'nuke') || Math.random() > 0.04) return null;
+    var have = Engine.nukesOf(cv.id), queued = Engine.citiesOf(cv.id).filter(function (k) { return k.build === 'nuke'; }).length;
+    var want = 1 + (wars(cv).length ? 1 : 0) + (fl(cv, 'war') >= 7 ? 1 : 0);
+    return have + queued < want ? 'nuke' : null;
+  }

@@ -137,6 +137,7 @@
       ctx.globalAlpha = 1;
     });
   }
+  function nukeFx(x, y) { effects.push({ k: 'nuke', x: x, y: y, t0: performance.now(), dur: 3200 }); }
   function boom(x, y) { effects.push({ k: 'boom', x: x, y: y, t0: performance.now(), dur: 650 }); }
   /* a fight: the attacker lunges at the defender, blades clash, sparks fly, and each side's losses float up */
   function clash(fx0, fy0, x, y, o) {

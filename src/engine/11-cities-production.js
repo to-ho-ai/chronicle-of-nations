@@ -346,6 +346,8 @@
       if (u.up) { var nu = U[ownU(c.civ, u.up)]; if (knows(cv, nu.tech) && resFree(c.civ, nu.res)) return false; }
       if (u.res && !resFree(c.civ, u.res)) return false;
       if (u.kind === 'ship' && !coastal(c)) return false;
+      if (u.reqWonder && S.wonders[u.reqWonder] == null) return false;
+      if (u.kind === 'missile' && nukeBanned()) return false;
       return true;
     }
     var b = B[id]; if (!b) return false;

@@ -196,6 +196,15 @@
     x.strokeStyle = color; x.lineWidth = 1.6; x.globalAlpha = 0.9; x.beginPath(); x.ellipse(px, py + 1, 13, 4.6, 0, 0, 7); x.stroke(); x.globalAlpha = 1;
     var lk = LOOK[type] || {}, opt = { color: color, arm: lk.arm || (ut.gun ? 'rifle' : 'spear'), helm: lk.helm || (ut.gun ? 'brodie' : 'none'), shield: lk.shield };
     if (ut.kind === 'air') { plane(x, px, py, type, color); cache[key] = c; return c; }
+    if (ut.kind === 'missile') {    // a missile upright on its launch stand
+      x.fillStyle = 'rgba(0,0,0,.3)'; x.beginPath(); x.ellipse(px, py, 13, 3.5, 0, 0, 7); x.fill();
+      x.fillStyle = '#4a4f55'; x.fillRect(px - 10, py - 4, 20, 4);
+      x.fillStyle = '#e8e6df'; x.beginPath(); x.moveTo(px - 3.5, py - 4); x.lineTo(px - 3.5, py - 26); x.quadraticCurveTo(px, py - 36, px + 3.5, py - 26); x.lineTo(px + 3.5, py - 4); x.fill();
+      x.fillStyle = color; x.fillRect(px - 3.5, py - 20, 7, 4);
+      x.fillStyle = '#5a5f66'; x.beginPath(); x.moveTo(px - 3.5, py - 10); x.lineTo(px - 8, py - 4); x.lineTo(px - 3.5, py - 4); x.fill(); x.beginPath(); x.moveTo(px + 3.5, py - 10); x.lineTo(px + 8, py - 4); x.lineTo(px + 3.5, py - 4); x.fill();
+      x.fillStyle = '#f2c230'; circ(x, px, py - 14, 2.2); x.fill(); x.fillStyle = '#2b1f05'; circ(x, px, py - 14, 0.8); x.fill();
+      cache[key] = c; return c;
+    }
     if (ut.kind === 'explorer') { figure(x, px, py, { color: color, helm: 'straw', arm: 'club' }); cache[key] = c; return c; }
     if (ut.kind === 'diplomat') { figure(x, px, py, { color: color, helm: ut.spy ? 'kepi' : 'great', arm: 'none' }); cache[key] = c; return c; }
     if (ut.kind === 'missionary' || ut.gp === 'faith') {      // robed figure with a halo

@@ -65,7 +65,7 @@
     if (rem <= 0) return 'next turn';
     return p > 0 ? Math.ceil(rem / p) + 't' : '—';
   }
-  function airState() { if (!sel || sel.civ !== me || !E.isAir(sel)) return null; var a = E.airReach(sel); a.x = sel.x; a.y = sel.y; return a; }
+  function airState() { if (nukeAim && E.unitById(nukeAim.id)) return { now: U[nukeAim.type].range || 12, max: 0, fuel: 0, bases: [], x: nukeAim.x, y: nukeAim.y }; if (!sel || sel.civ !== me || !E.isAir(sel)) return null; var a = E.airReach(sel); a.x = sel.x; a.y = sel.y; return a; }
   function foundState() {
     if (!sel || sel.civ !== me || U[sel.type].kind !== 'settler') return null;
     var t = hover && E.inb(hover[0], hover[1]) && myCiv().explored[idx(hover[0], hover[1])] ? hover : [sel.x, sel.y];
@@ -102,7 +102,7 @@
   function relevant(e) {
     var cvm = myCiv();
     if (e.civ === me || e.other === me) return true;
-    if (e.type === 'wonder' || e.type === 'elim' || e.type === 'warming') return true;
+    if (e.type === 'wonder' || e.type === 'elim' || e.type === 'warming' || e.type === 'nuke' || e.type === 'culturewin') return true;
     if (e.type === 'flip' && (cvm.met[e.civ] || cvm.met[e.other])) return true;
     if (e.type === 'space' && !e.quiet) return true;
     if ((e.type === 'war' || e.type === 'peace' || e.type === 'captured' || e.type === 'razed') && (cvm.met[e.civ] || cvm.met[e.other])) return true;
@@ -155,6 +155,8 @@
       if ((e.type === 'captured' || e.type === 'razed' || e.type === 'sacked') && e.other === me) turnNews.push('<b style="color:#ff8a70">' + esc(e.text) + '</b>');
       if (e.type === 'peace' && (e.civ === me || e.other === me)) turnNews.push(esc(e.text));
       if (e.type === 'hut' && e.civ === me) { toast(e.text, 'good', e); return; }
+      if (e.type === 'culturewin') { turnNews.push('<b style="color:' + (e.civ === me ? 'var(--gold)' : '#ffb070') + '">' + esc(e.text) + '</b>'); toast(e.text, e.civ === me ? 'good' : 'alert', e); return; }
+      if (e.type === 'nuke') { turnNews.push('<b style="color:#ff8a70">\u2622 ' + esc(e.text) + '</b>'); toast('\u2622 ' + e.text, 'alert', e); Sound.play('disaster'); if (e.x != null) { centerOn(e.x, e.y); if (e.civ !== me) Render.nukeFx(e.x, e.y); } return; }
       if (e.type === 'muster' && e.civ === me) { turnNews.push('<b style="color:#ffb070">' + esc(e.text) + '</b>'); toast(e.text, 'alert', e); return; }
       if (e.type === 'vicwarn' && e.civ === me) { turnNews.push('<b style="color:#ffb070">' + esc(e.text) + '</b> <a href="#" onclick="return false" data-vic="1">See the race to victory</a>'); toast(e.text + ' (Shift W: the race to victory)', 'alert', e); return; }
       if (legacyEvent(e)) return;
@@ -959,6 +961,7 @@
   function click(t, touch, ev) {
     var x = t[0], y = t[1];
     if (!E.inb(x, y)) return;
+    if (nukeAim) { aimNuke(x, y); return; }
     if (distPick) {
       var dc0 = E.cityById(distPick.c), dk0 = distPick.k; distPick = null; hideTip(); dirty = true;
       if (dc0 && E.districtSiteOK(dc0, dk0, x, y)) { dc0.dplan = [x, y]; toast('The ' + R.DISTRICTS[dk0].name + ' of ' + dc0.name + ' will stand here.', 'good', { x: x, y: y }); openCity(dc0); }
@@ -1053,6 +1056,7 @@
     else if (k === ' ') { e.preventDefault(); act('skip'); }
     else if (k === 'n' || k === 'Tab') { e.preventDefault(); skipped = sel ? (skipped[sel.id] = 1, skipped) : skipped; nextUnit(); }
     else if (k === 'Enter') endTurn();
+    else if (k === 'Escape' && nukeAim) { nukeAim = null; hideTip(); dirty = true; toast('Launch called off.'); }
     else if (k === 'Escape') { if (multi.length) { multi = []; renderPanel(); } else if (overlay) setOverlay(null); else select(null); }
     else if (k === 'g') act('goto');
     else if (k === 't' || k === 'r') openResearch();
@@ -1392,7 +1396,8 @@
       if (u.explore || u.heal || u.guard) h += '<button class="btn primary" data-act="wake">Wake</button>';
       if (canUndo() && undoSnap.id === u.id) h += '<button class="btn" data-act="undo" title="Take back the last move (only if it revealed nothing and nothing happened)">Undo move<kbd>Ctrl Z</kbd></button>';
       if (ut.a > 0 && ut.kind !== 'air') h += u.fort ? '<button class="btn" data-act="wake">Wake<kbd>F</kbd></button>' : '<button class="btn" data-act="fort">Fortify<kbd>F</kbd></button>';
-      h += '<button class="btn" data-act="skip">Skip<kbd>Space</kbd></button><button class="btn" data-act="goto">Go to<kbd>G</kbd></button>' + (E.isMil(u) && !E.isShip(u) && !E.isAir(u) && (u.corps | 0) < 2 ? (function () { var cm = E.corpsMate(u), nm = (u.corps | 0) ? 'army' : 'corps'; return '<button class="btn" data-act="corps"' + (cm.err ? ' disabled' : '') + ' title="' + esc(cm.err || 'Join the other ' + ut.name + ' here into one ' + nm + ': ' + ((u.corps | 0) ? '+55%' : '+30%') + ' strength, one unit on the map') + '">Form ' + nm + '</button>'; })() : '') + '<button class="btn" data-act="name" title="Give this unit a name of its own">Name</button><button class="btn" data-act="disband">Disband</button></div>';
+      if (ut.kind === 'missile') h += '<button class="btn primary" data-act="launch"' + (E.nukeBanned() ? ' disabled title="The World Congress has banned nuclear weapons"' : ' title="Choose a target within ' + (ut.range || 12) + ' tiles"') + '>\u2622 Launch</button>';
+      h += '<button class="btn" data-act="skip">Skip<kbd>Space</kbd></button><button class="btn" data-act="goto">Go to<kbd>G</kbd></button>' + (E.isMil(u) && !E.isShip(u) && !E.isAir(u) && (u.corps | 0) < 2 && myCiv().techs.feudalism ? (function () { var cm = E.corpsMate(u), nm = (u.corps | 0) ? 'army' : 'corps'; return '<button class="btn" data-act="corps"' + (cm.err ? ' disabled' : '') + ' title="' + esc(cm.err || 'Join the other ' + ut.name + ' here into one ' + nm + ': ' + ((u.corps | 0) ? '+55%' : '+30%') + ' strength, one unit on the map') + '">Form ' + nm + '</button>'; })() : '') + '<button class="btn" data-act="name" title="Give this unit a name of its own">Name</button><button class="btn" data-act="disband">Disband</button></div>';
       if (ut.kind === 'settler' && E.canFound(u)) h += '<div id="tileinfo" style="margin-top:6px">' + esc(E.canFound(u)) + '</div>';
       if (u.on && E.isWater(u.x, u.y)) h += '<div id="tileinfo" style="margin-top:6px">Aboard ship. Move onto a neighbouring land tile to go ashore.</div>';
       if (here.length > 1) {
@@ -1508,6 +1513,7 @@
     if (a === 'stoproad') { u.roadTo = null; renderPanel(); return; }
     if (a === 'routes') { openRoutes(u); return; }
     if (a === 'name') { renameThing('unit', u); return; }
+    if (a === 'launch') { nukeAim = u; dirty = true; toast('Choose the target: any tile within ' + (U[u.type].range || 12) + ' tiles (inside the ring). Esc calls it off.', 'alert'); return; }
     if (a === 'corps') { var rc = E.formCorps(u); if (rc.err) toast(rc.err, 'bad'); else { Sound.play('promote'); toast(E.corpsName(u) + ' formed: ' + (u.corps === 2 ? '+55%' : '+30%') + ' strength.', 'good'); } flushEvents(); dirty = true; renderPanel(); return; }
     if (a === 'disband') {
       var dw = [];
@@ -1766,6 +1772,7 @@
       governors: ['Governors', 'Seven governors can be appointed to your cities: the Steward (growth), Treasurer (wealth), Marshal (defence), Scholar (learning), Cleric (faith), Architect (production) and Envoy (loyalty). You earn titles from ' + R.GOV_TITLE_TECHS.length + ' technologies and every golden age; each title appoints a governor or buys one of its three promotions. A governor takes ' + R.GOV_ESTABLISH + ' turns to settle into a city, then gives its bonuses and +' + R.LOYALTY.governor + ' loyalty a turn there. Moving it starts the settling over. Open Cities \u2192 Governors.'],
       great: ['Great People', 'Culture and wonders earn Great People points. When enough are gathered a Great Person is born in your most cultured city: a Scientist, Artist, Merchant, Engineer or General, depending on what that city is good at. Each can use a special power once, or start a celebration.'],
       golden: ['Celebrations', 'For ' + R.GOLDEN_TURNS + ' turns every tile that already makes shields or trade makes one more of each, and culture grows 50% faster. Any Great Person can start one.'],
+      nuclear: ['The nuclear age', 'Once any nation builds the Manhattan Project, every nation that knows Rocketry and has Uranium can build Nuclear Missiles. A missile stays in the city where it was built and can be launched once at any tile within ' + U.nuke.range + ' tiles: every unit on and around the target is destroyed, a city there loses half its people and its walls, fallout pollutes the land, and carbon pours into the air. The victims go to war with you and never forget it, and every other nation thinks far less of you. Missiles also deter: a nation that has them is much less likely to be attacked by one that does not, and counts for more when it makes demands. The World Congress can pass Nuclear Non-Proliferation, which forbids building or launching them. Later, Carbon Capture plants (Recycling) draw carbon back out of the air; with enough of them the climate can ease back a stage, though land already lost to the sea stays lost. A Broadcast Tower (Radio) adds culture and makes its city\u2019s tourism count half as much again.'],
       armies: ['Corps, armies and supply', 'With Feudalism, two land units of the same type standing on one tile can join into a corps, which fights at +30% strength; with Leadership a corps can take in a third to become an army at +55%. Each counts as one unit on the map, keeps the best experience of those that joined, and costs more to upgrade. Supply lines: troops in the land of a nation you are at war with, more than ' + E.SUPPLY + ' tiles from any of your cities, cannot heal and lose 1 health a turn (never below 2) unless a Great General or a unit with the medic promotion is within 2 tiles. Supply lines can be turned off before the game. Rival leaders now plan their wars too: they gather an army in a city near your border before they declare, and your scouts may warn you when they see it.'],
       victory: ['Victory', 'There are five ways to win: conquer every rival; land a spaceship on Alpha Centauri; dominate every other nation with your culture (tourism; see Reports \u2192 Culture and tourism); be elected World Leader by the United Nations (two thirds of the world’s people); or have the highest score when the age ends in 2000 AD (turn ' + R.MAX_TURNS + ').'],
       diplomacy: ['Diplomacy', 'In Nations you can talk to any leader you have met: exchange technologies, resources and gold, make or break alliances, demand tribute, declare war or ask for peace. Diplomats and Spies can open embassies, steal technology, sabotage and incite revolts.'],
@@ -2781,7 +2788,7 @@
       var h = '<div class="talkhead"><canvas id="tPortrait" width="96" height="96"></canvas><div><div class="row" style="font-size:16px"><span>' + esc(o.leader) + ' of the ' + esc(o.name) + ' \u00b7 ' + esc(E.govOf(o).name) + '</span><span>' + mood2(E.att(o.id, me)) + '</span></div>' +
         '<p class="greet">\u201c' + esc(greeting(o)) + '\u201d</p></div></div>';
       var vas = o.master === me, mymaster = c.master === o.id;
-      h += '<p style="color:var(--mute);margin:4px 0 0;font-size:14px">' + (war ? 'You are at war.' : vas ? 'They are your vassal: they pay you ' + E.tributeOf(o.id) + ' gold a turn and fight your wars.' : mymaster ? 'You are their vassal: you pay them ' + E.tributeOf(me) + ' gold a turn and fight their wars.' : ally ? 'You are allies: each will be asked to join the other\u2019s wars.' : 'You are at peace.') + (E.masterOf(o.id) != null && !vas ? ' They are vassals of the ' + esc(E.civ(o.master).name) + '.' : '') + ' They have ' + o.gold + ' gold and know ' + theirs.length + ' technolog' + (theirs.length === 1 ? 'y' : 'ies') + ' you lack.</p>';
+      h += '<p style="color:var(--mute);margin:4px 0 0;font-size:14px">' + (war ? 'You are at war.' : vas ? 'They are your vassal: they pay you ' + E.tributeOf(o.id) + ' gold a turn and fight your wars.' : mymaster ? 'You are their vassal: you pay them ' + E.tributeOf(me) + ' gold a turn and fight their wars.' : ally ? 'You are allies: each will be asked to join the other\u2019s wars.' : 'You are at peace.') + (E.masterOf(o.id) != null && !vas ? ' They are vassals of the ' + esc(E.civ(o.master).name) + '.' : '') + ' They have ' + o.gold + ' gold and know ' + theirs.length + ' technolog' + (theirs.length === 1 ? 'y' : 'ies') + ' you lack.' + (E.nukesOf(o.id) || E.nukesOf(me) ? ' <b style="color:#ffb070">\u2622 Nuclear missiles: they have ' + E.nukesOf(o.id) + ', you have ' + E.nukesOf(me) + '.</b>' + (E.nukesOf(me) && !E.nukesOf(o.id) ? ' They are much less willing to cross you.' : '') : '') + '</p>';
       if (msg) h += '<p style="font-size:15.5px;margin:10px 0 0;padding:8px 12px;border-radius:10px;background:#222a26;border:1px solid var(--line)">' + msg + '</p>';
       h += opinionHtml(o);
       if (E.embargoed(me, o.id)) h += '<p style="margin:8px 0 0;font-size:14px;color:#f0b050">A World Congress embargo is in force: no technologies or resources can change hands with them.</p>';
@@ -3055,19 +3062,19 @@
     return '<div class="lbl">Recent autosaves</div>' + l.map(function (q) { return '<div class="row" style="padding:5px 0;border-bottom:1px solid var(--line)"><span>' + esc(q[1].civ) + ', ' + esc(q[1].year) + ' (turn ' + q[1].turn + ')</span><button class="btn" data-aload="' + q[0] + '" style="min-height:30px">Load</button></div>'; }).join('');
   }
   function openMenu() {
-    var slots = [1, 2, 3].map(function (n) {
+    var slots = [1, 2, 3, 4, 5, 6].map(function (n) {
       var meta = null; try { meta = JSON.parse(localStorage.getItem(SAVE + '-meta-' + n) || 'null'); } catch (e) { }
-      return '<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line)"><span>Slot ' + n + ': ' + (meta ? esc(meta.civ) + ', ' + esc(meta.year) + ' (turn ' + meta.turn + ')' : '<span style="color:var(--mute)">empty</span>') + '</span><span style="display:flex;gap:6px"><button class="btn" data-save="' + n + '" style="min-height:32px">Save</button>' + (meta ? '<button class="btn" data-load="' + n + '" style="min-height:32px">Load</button>' : '') + '</span></div>';
+      return '<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line)"><span>Slot ' + n + ': ' + (meta ? esc(meta.civ) + ', ' + esc(meta.year) + ' (turn ' + meta.turn + ')' : '<span style="color:var(--mute)">empty</span>') + '</span><span style="display:flex;gap:6px"><button class="btn" data-save="' + n + '" style="min-height:32px">Save</button>' + (meta ? '<button class="btn" data-load="' + n + '" style="min-height:32px">Load</button><button class="btn" data-sdel="' + n + '" style="min-height:32px" title="Empty this slot">\u00d7</button>' : '') + '</span></div>';
     }).join('');
     var artOn = Render.art.on;
     var h = '<div class="row" style="margin-bottom:10px;font-size:15px"><span>Graphics: <b>' + (artOn ? 'Freeciv Amplio2 artwork' : 'Hand-drawn') + '</b></span><button class="btn" id="mArt">' + (artOn ? 'Use hand-drawn art' : 'Use Freeciv artwork') + '</button></div>' +
-      '<div class="go" style="margin-top:0"><button class="btn" id="mSave">Quick save</button><button class="btn" id="mLoad">Load autosave</button><button class="btn" id="mExport">Export save</button><button class="btn" id="mImport">Import save</button><button class="btn primary" id="mNew">New game</button></div>' +
+      '<div class="go" style="margin-top:0"><button class="btn" id="mSave">Quick save</button><button class="btn" id="mLoad">Load autosave</button><button class="btn" id="mFileSave" title="Download this game as a file you can keep or move to another browser">Download save file</button><button class="btn" id="mFileLoad" title="Load a game from a .chron save file">Load save file</button><button class="btn" id="mExport">Export save</button><button class="btn" id="mImport">Import save</button><button class="btn primary" id="mNew">New game</button></div>' +
       '<div class="lbl">Save slots</div>' + slots + autoList() + '<div id="mIO"></div>' +
       '<div class="lbl">Sound</div><div class="audrow"><label><input type="checkbox" id="auM"' + (Sound.prefs.music ? ' checked' : '') + '> Music</label><input type="range" id="auMv" min="0" max="1" step="0.05" value="' + Sound.prefs.mv + '" aria-label="Music volume">' +
       '<label><input type="checkbox" id="auS"' + (Sound.prefs.sfx ? ' checked' : '') + '> Sound effects</label><input type="range" id="auSv" min="0" max="1" step="0.05" value="' + Sound.prefs.sv + '" aria-label="Effects volume"></div>' +
       '<label style="display:flex;gap:8px;align-items:center;font-size:14.5px;margin:0 0 10px"><input type="checkbox" id="mSeasons"' + (seasonsOn() ? ' checked' : '') + '> Seasons and weather on the map</label>' +
       '<label style="display:flex;gap:8px;align-items:center;font-size:14.5px;margin:0 0 10px"><input type="checkbox" id="mWater"' + (prefOn('con.water') ? ' checked' : '') + '> Moving water, surf and idle units (turn off if the map feels slow)</label>' +
-      '<div class="lbl">Pace and view</div><div class="row" style="font-size:14.5px;margin:0 0 10px;justify-content:flex-start;gap:8px">Animation speed <select id="mSpeed">' + [['normal', 'Normal'], ['fast', 'Fast'], ['instant', 'Instant (no animation)']].map(function (o) { return '<option value="' + o[0] + '"' + (prefGet('speed', 'normal') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></div>' +
+      a11yHtml() + '<div class="lbl">Pace and view</div><div class="row" style="font-size:14.5px;margin:0 0 10px;justify-content:flex-start;gap:8px">Animation speed <select id="mSpeed">' + [['normal', 'Normal'], ['fast', 'Fast'], ['instant', 'Instant (no animation)']].map(function (o) { return '<option value="' + o[0] + '"' + (prefGet('speed', 'normal') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></div>' +
       '<div class="row" style="font-size:14.5px;margin:0 0 10px;justify-content:flex-start;gap:8px">Map sharpness <select id="mQuality">' + [['auto', 'Auto (sharp, softer when the map is slow)'], ['sharp', 'Always sharp'], ['fast', 'Fast (normal density)']].map(function (o) { return '<option value="' + o[0] + '"' + (prefGet('quality', 'auto') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></div>' +
       '<label style="display:flex;gap:8px;align-items:center;font-size:14.5px;margin:0 0 10px"><input type="checkbox" id="mReplay"' + (prefGet('replay', 'on') === 'on' ? ' checked' : '') + '> Replay the moves of foreign units you can see at the start of each turn</label>' +
       '<label style="display:flex;gap:8px;align-items:center;font-size:14.5px;margin:0 0 10px"><input type="checkbox" id="mAutoEnd"' + (prefGet('autoend', 'off') === 'on' ? ' checked' : '') + '> End the turn by itself when no unit or city needs orders</label>' +
@@ -3076,7 +3083,7 @@
       '<label style="display:flex;gap:8px;align-items:center;font-size:14.5px;margin:0 0 10px"><input type="checkbox" id="mGrid"' + (Render.isGrid() ? ' checked' : '') + '> Grid lines (Shift G)</label>' +
       '<label style="display:flex;gap:8px;align-items:center;font-size:14.5px;margin:0 0 10px"><input type="checkbox" id="mDay"' + (prefOn('con.daynight') ? ' checked' : '') + '> Day and night (a gentle dusk and night every few turns, with lamps in the cities)</label>' +
       '<div class="lbl">Wonder announcements</div><div class="seg" id="wfxSeg" style="margin-bottom:10px">' + [['all', 'Every wonder'], ['mine', 'Mine and lost races'], ['off', 'Short notes only']].map(function (o) { return '<button data-v="' + o[0] + '"' + (wfxMode() === o[0] ? ' class="on"' : '') + '>' + o[1] + '</button>'; }).join('') + '</div>' +
-      '<div class="go" style="margin:0 0 10px"><button class="btn" id="mAdv">Advisors and tutorial</button><button class="btn" id="mPedia">Open the Civilopedia (F1)</button><button class="btn" id="mReports">Reports and world replay</button><button class="btn" id="mHall">Hall of Fame</button></div>' +
+      '<div class="go" style="margin:0 0 10px"><button class="btn" id="mAdv">Advisors and tutorial</button><button class="btn" id="mMods">Rules and mods</button><button class="btn" id="mPedia">Open the Civilopedia (F1)</button><button class="btn" id="mReports">Reports and world replay</button><button class="btn" id="mHall">Hall of Fame</button></div>' +
       '<div class="lbl">How to play</div><div style="font-size:14.5px;line-height:1.6">' +
       '<p style="margin:0 0 8px">Found cities with Settlers on grassland or plains near food. Cities grow, work the land around them (food, shields, trade), and build units, buildings and wonders. Trade becomes science and gold; set the split in the top bar.</p>' +
       '<p style="margin:0 0 8px"><b>Map:</b> drag to pan, scroll to zoom, click the minimap to jump. <b>Units:</b> click a unit, then click a neighbouring tile to move or attack, or a distant tile to march there. Right-click sends the selected unit. Hovering shows routes and battle odds.</p>' +
@@ -3104,9 +3111,11 @@
     $('mSave').onclick = function () { autosave(); toast('Game saved.'); closeModal(); };
     $('mPedia').onclick = function () { closeModal(); setTimeout(openPedia, 80); };
     $('mAdv').onclick = function () { closeModal(); setTimeout(openAdvisors, 80); };
+    $('mMods').onclick = function () { closeModal(); setTimeout(openMods, 80); };
     $('mHall').onclick = function () { closeModal(); setTimeout(function () { openHall(); }, 80); };
     $('auM').onchange = function () { Sound.init(); Sound.set('music', this.checked); };
     $('mSpeed').onchange = function () { prefSet('speed', this.value); applySpeed(); };
+    bindA11y();
     $('mQuality').onchange = function () { prefSet('quality', this.value); lowRes = false; resize(); };
     $('mReplay').onchange = function () { prefSet('replay', this.checked ? 'on' : 'off'); };
     $('mAutoEnd').onchange = function () { prefSet('autoend', this.checked ? 'on' : 'off'); };
@@ -3146,6 +3155,9 @@
       unpack(raw.data).then(function (txt) { E.load(txt); me = E.S.civs.filter(function (c) { return c.human; })[0].id; sel = null; closeModal(); enterGame(); startHumanTurn(); toast('Loaded the autosave from turn ' + E.S.turn + '.', 'good'); })
         .catch(function (e) { console.error(e); toast('Could not load that autosave.', 'alert'); }); }; });
     $('mExport').onclick = function () { pack(E.save()).then(showExport); };
+    $('mFileSave').onclick = function () { downloadSave(); };
+    $('mFileLoad').onclick = function () { pickSaveFile(); };
+    $('mbody').querySelectorAll('[data-sdel]').forEach(function (b) { b.onclick = function () { var n = b.dataset.sdel; try { localStorage.removeItem(SAVE + '-slot-' + n); localStorage.removeItem(SAVE + '-meta-' + n); } catch (e) { } toast('Slot ' + n + ' emptied.'); openMenu(); }; });
     function showExport(txt) {
       $('mIO').innerHTML = '<div class="lbl">Your save (' + Math.round(txt.length / 1024) + ' KB)</div><textarea id="ioText" readonly style="width:100%;height:120px;background:#0f1412;color:var(--ink);border:1px solid var(--line);border-radius:8px;font:12px monospace"></textarea><div class="go" style="margin-top:6px"><button class="btn primary" id="ioCopy">Copy to clipboard</button></div>';
       $('ioText').value = txt;
@@ -3474,6 +3486,164 @@
     if ($('hintGo')) $('hintGo').onclick = function () { if (h.overlay) setOverlay(h.overlay); else if (h.go.reports) openReports(h.go.reports); else advGo(h.go); };
     return true;
   }
+
+  /* ---------- when something goes wrong ----------
+     Any uncaught error shows a small notice (once per kind of error) with a button that downloads the
+     save and an error report together, and a button that tries to carry on if a turn got stuck. */
+  var errLog = [], errShown = {};
+  function noteError(msg, stack) {
+    var e = { msg: String(msg || 'Unknown error').slice(0, 400), stack: String(stack || '').slice(0, 2000), at: new Date().toISOString(), turn: E.S ? E.S.turn : null };
+    errLog.push(e); if (errLog.length > 20) errLog.shift();
+    var key = e.msg.slice(0, 120); if (errShown[key]) return; errShown[key] = 1;
+    showErrorBar(e);
+  }
+  window.addEventListener('error', function (ev) {
+    if (!ev.error && /^Script error/.test(ev.message || '')) return;          // a browser extension, not the game
+    if (ev.target && ev.target !== window && (ev.target.src || ev.target.href)) return;   // a missing file (fonts, artwork): not a crash
+    noteError(ev.message, ev.error && ev.error.stack);
+  }, true);
+  window.addEventListener('unhandledrejection', function (ev) { var r = ev.reason; noteError(r && r.message || r, r && r.stack); });
+  function showErrorBar(e) {
+    var bar = $('errBar');
+    if (!bar) { bar = document.createElement('div'); bar.id = 'errBar'; document.body.appendChild(bar); }
+    bar.hidden = false;
+    bar.innerHTML = '<b>Something went wrong.</b> <span>' + esc(e.msg) + '</span><div class="go" style="margin:8px 0 0">' +
+      '<button class="btn primary" id="errDl" title="One file with your game and what went wrong, to send with a bug report">Download save and error report</button>' +
+      (inputLock || !$('busy').hidden ? '<button class="btn" id="errGo" title="Unlock the controls if the turn got stuck">Try to carry on</button>' : '') +
+      '<button class="btn" id="errX">Dismiss</button></div>';
+    $('errDl').onclick = downloadReport;
+    if ($('errGo')) $('errGo').onclick = function () { inputLock = false; $('busy').hidden = true; bar.hidden = true; if (E.S && started && !E.S.over) startHumanTurn(); };
+    $('errX').onclick = function () { bar.hidden = true; };
+  }
+  function downloadFile(name, text, type) {
+    var b = new Blob([text], { type: type || 'application/octet-stream' }), a = document.createElement('a');
+    a.href = URL.createObjectURL(b); a.download = name; document.body.appendChild(a); a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  }
+  function stamp() { var d = new Date(); return d.toISOString().slice(0, 16).replace(/[:T]/g, '-'); }
+  function downloadReport() {
+    var rep = { game: 'Chronicle of Nations', when: new Date().toISOString(), agent: navigator.userAgent, screen: innerWidth + 'x' + innerHeight + '@' + (window.devicePixelRatio || 1),
+      errors: errLog, recent: E.S ? (E.S.log || []).slice(-40).map(function (e) { return [e.turn, e.type, e.text]; }) : [], save: null };
+    var done = function (z) { rep.save = z; downloadFile('chronicle-error-report-' + stamp() + '.json', JSON.stringify(rep, null, 1), 'application/json'); toast('Report downloaded. Attach it to a bug report.', 'good'); };
+    if (!E.S) { done(null); return; }
+    var raw = null; try { raw = E.save(); } catch (err) { rep.saveError = String(err && err.message); }
+    if (raw == null) done(null); else pack(raw).then(done, function () { done(raw); });
+  }
+
+  /* ---------- saves as files ----------
+     A save can be downloaded as a .chron file and loaded again from a file, from the menu or the start
+     screen, so games are not tied to one browser. */
+  function saveName() { var c = E.S && myCiv(); return 'chronicle-' + (c ? c.name.toLowerCase().replace(/[^a-z]+/g, '-') + '-' + E.yearOf(E.S.turn).replace(/\s+/g, '').toLowerCase() : 'save') + '.chron'; }
+  function downloadSave() {
+    if (!E.S) return;
+    pack(E.save()).then(function (z) { downloadFile(saveName(), JSON.stringify({ chronicle: 1, me: me, data: z }), 'application/octet-stream'); toast('Save downloaded as ' + saveName() + '.', 'good'); });
+  }
+  /* accepts our file format, an exported save string, or a plain save */
+  function loadSaveText(text, done) {
+    var me0 = null, data = String(text || '').trim();
+    try { var o = JSON.parse(data); if (o && o.chronicle && o.data) { me0 = o.me; data = o.data; } else if (o && o.game === 'Chronicle of Nations' && o.save) { data = o.save; } } catch (e) { }
+    unpack(data).then(function (txt) {
+      var r = E.load(txt); if (r && r.err) throw new Error(r.err);
+      var h = E.S.civs.filter(function (c) { return c.human; })[0];
+      me = me0 != null && E.S.civs[me0] ? me0 : h ? h.id : 0; sel = null;
+      closeModal(); $('start').hidden = true; enterGame(); startHumanTurn();
+      toast('Game loaded: ' + myCiv().name + ', ' + E.yearOf(E.S.turn) + '.', 'good'); if (done) done(true);
+    }).catch(function (err) { console.error(err); toast('That file is not a Chronicle of Nations save, or it is damaged.', 'alert'); if (done) done(false); });
+  }
+  function pickSaveFile() {
+    var inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.chron,.json,.txt,application/json,text/plain';
+    inp.onchange = function () { var f = inp.files && inp.files[0]; if (!f) return; if (window.Sound) Sound.init(); var rd = new FileReader(); rd.onload = function () { loadSaveText(rd.result); }; rd.readAsText(f); };
+    inp.click();
+  }
+
+  /* ---------- accessibility ----------
+     A colour-blind-friendly set of nation colours (Okabe-Ito and Paul Tol's palettes), a dash pattern
+     for each nation's borders so they can be told apart without colour, and a size setting for the
+     interface (the map keeps its own zoom). All kept in this browser. */
+  var CB_PAL = ['#E69F00', '#56B4E9', '#009E73', '#F0E442', '#0072B2', '#D55E00', '#CC79A7', '#882255', '#44AA99', '#DDCC77', '#332288', '#BBBBBB', '#AA4499', '#117733', '#EE7733', '#88CCEE'];
+  function applyPalette() {
+    if (!E.S) return;
+    var on = prefGet('cbsafe', 'off') === 'on', n = 0;
+    E.S.civs.forEach(function (c) {
+      if (c.barb) return;
+      if (c.color0 == null) c.color0 = c.color;
+      c.color = on ? CB_PAL[n++ % CB_PAL.length] : c.color0;
+    });
+    Render.setBorderPatterns(prefGet('bpattern', 'off') === 'on');
+    dirty = miniDirty = true;
+  }
+  function applyUiSize() {
+    var z = +prefGet('uisize', '1') || 1;
+    document.documentElement.style.setProperty('--ui', z);
+    document.body.classList.toggle('uiz', z !== 1);
+  }
+  applyUiSize();
+  function a11yHtml() {
+    return '<div class="lbl">Accessibility</div>' +
+      '<label style="display:flex;gap:8px;align-items:center;font-size:14.5px;margin:0 0 10px"><input type="checkbox" id="mCb"' + (prefGet('cbsafe', 'off') === 'on' ? ' checked' : '') + '> Colour-blind-friendly nation colours</label>' +
+      '<label style="display:flex;gap:8px;align-items:center;font-size:14.5px;margin:0 0 10px"><input type="checkbox" id="mBp"' + (prefGet('bpattern', 'off') === 'on' ? ' checked' : '') + '> Patterned borders (each nation\u2019s border line has its own dashes)</label>' +
+      '<div class="row" style="font-size:14.5px;margin:0 0 10px;justify-content:flex-start;gap:8px">Text and interface size <select id="mUi">' + [['0.9', 'Small'], ['1', 'Normal'], ['1.15', 'Large'], ['1.3', 'Larger']].map(function (o) { return '<option value="' + o[0] + '"' + (prefGet('uisize', '1') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></div>';
+  }
+  function bindA11y() {
+    $('mCb').onchange = function () { prefSet('cbsafe', this.checked ? 'on' : 'off'); applyPalette(); renderTop(); };
+    $('mBp').onchange = function () { prefSet('bpattern', this.checked ? 'on' : 'off'); applyPalette(); };
+    $('mUi').onchange = function () { prefSet('uisize', this.value); applyUiSize(); };
+  }
+
+  /* ---------- launching a nuclear missile: aim, see what it would do, confirm ---------- */
+  var nukeAim = null;
+  function aimNuke(x, y) {
+    var u = nukeAim; if (!u || !E.unitById(u.id)) { nukeAim = null; return; }
+    var err = E.canLaunch(u, x, y); if (err) { toast(err, 'bad'); return; }
+    var pv = E.nukePreview(u, x, y), names = pv.civs.map(function (id) { return E.civ(id).name; });
+    var h = '<p style="font-size:16.5px">Launch the missile at this target?</p><ul style="font-size:15px;line-height:1.6">' +
+      '<li>' + pv.units + ' unit' + (pv.units === 1 ? '' : 's') + ' destroyed' + (pv.own ? ', <b style="color:#ff8a70">' + pv.own + ' of them yours</b>' : '') + '</li>' +
+      pv.cities.map(function (q) { return '<li>' + esc(q.city.name) + ' loses ' + q.loss + ' of its ' + q.city.size + ' people, and its walls</li>'; }).join('') +
+      '<li>Fallout pollutes the land around it, and the climate worsens</li>' +
+      (names.length ? '<li>War with the ' + esc(names.join(', ')) + ', and a grievance they will not forget</li>' : '') +
+      '<li>Every nation in the world will think far less of you</li></ul>';
+    showModal('\u2622 Nuclear launch', h + '<div class="go"><button class="btn" data-close>Call it off</button><button class="btn primary" id="nkGo">Launch</button></div>');
+    $('nkGo').onclick = function () {
+      nukeAim = null; closeModal();
+      var r = E.launchNuke(u, x, y); if (r.err) { toast(r.err, 'bad'); return; }
+      Render.nukeFx(x, y); select(null); updateVis(); flushEvents(); renderTop(); dirty = miniDirty = true;
+    };
+  }
+
+  /* ---------- rules and mods ---------- */
+  function rulesTemplate() {
+    var t = { name: 'My mod', _help: 'Change any number or text, delete what you do not change, then load this file from Menu \u2192 Rules and mods. New units and buildings can be added too. See README.md, "Mods".', UNITS: {}, BUILDINGS: {}, TECHS: {}, TECH_COST: R.TECH_COST };
+    Object.keys(U).forEach(function (k) { var u = U[k]; t.UNITS[k] = { name: u.name, tech: u.tech, cost: u.cost, a: u.a, d: u.d, m: u.m }; if (u.res) t.UNITS[k].res = u.res; });
+    Object.keys(B).forEach(function (k) { var b = B[k], o = { name: b.name, tech: b.tech, cost: b.cost }; ['up', 'cult', 'faith', 'calm', 'pm', 'sm', 'gm'].forEach(function (f) { if (b[f] != null) o[f] = b[f]; }); if (b.desc) o.desc = b.desc; t.BUILDINGS[k] = o; });
+    R.TECHS.forEach(function (q) { t.TECHS[q.id] = { name: q.name, era: q.era, req: q.req }; });
+    ['HAPPY', 'CLIMATE', 'GOLDEN_TURNS', 'MAX_TURNS', 'NUKE'].forEach(function (k) { if (R[k] != null) t[k] = R[k]; });
+    return t;
+  }
+  function openMods() {
+    var mods = window.chronicleMods ? chronicleMods() : [], has = false; try { has = !!localStorage.getItem('con.mod'); } catch (e) { }
+    var h = '<p style="margin-top:0">A mod changes the game\u2019s numbers and text \u2014 unit strength and cost, buildings, technologies, research speed, climate \u2014 without changing any code. Download the rules as a file, edit it in any text editor, and load it back here. A mod takes effect when the page next loads, and games played with one are marked in the Hall of Fame.</p>';
+    h += '<div class="lbl">Active now</div>' + (mods.length ? mods.map(function (m) { return '<div style="margin:4px 0"><b>' + esc(m.name) + '</b>' + (m.notes.length ? '<div style="font-size:13px;color:var(--mute)">' + esc(m.notes.slice(0, 8).join(' ')) + '</div>' : '') + '</div>'; }).join('') : '<p style="color:var(--mute)">None: the standard rules.</p>');
+    h += '<div class="go"><button class="btn" id="modTpl">Download the rules as a file</button><button class="btn primary" id="modLoad">Load a mod file</button>' + (has ? '<button class="btn" id="modOff">Remove the mod</button>' : '') + '</div><div id="modNote" style="font-size:14px;color:var(--gold)"></div>';
+    showModal('Rules and mods', h);
+    $('modTpl').onclick = function () { downloadFile('chronicle-rules.json', JSON.stringify(rulesTemplate(), null, 1), 'application/json'); };
+    $('modLoad').onclick = function () {
+      var inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.json,application/json,text/plain';
+      inp.onchange = function () {
+        var f = inp.files && inp.files[0]; if (!f) return; var rd = new FileReader();
+        rd.onload = function () {
+          var m; try { m = JSON.parse(rd.result); } catch (e) { $('modNote').textContent = 'That file is not valid JSON: ' + e.message; return; }
+          if (!m || typeof m !== 'object' || Array.isArray(m)) { $('modNote').textContent = 'A mod file must hold one { ... } object.'; return; }
+          if (!m.name) m.name = f.name.replace(/\.json$/i, '');
+          try { localStorage.setItem('con.mod', JSON.stringify(m)); } catch (e) { $('modNote').textContent = 'Could not keep the mod in this browser.'; return; }
+          $('modNote').innerHTML = '\u201c' + esc(m.name) + '\u201d is ready. <button class="btn" id="modReload">Reload now to use it</button> (save your game first)';
+          $('modReload').onclick = function () { location.reload(); };
+        };
+        rd.readAsText(f);
+      };
+      inp.click();
+    };
+    if ($('modOff')) $('modOff').onclick = function () { try { localStorage.removeItem('con.mod'); } catch (e) { } $('modNote').innerHTML = 'Removed. <button class="btn" id="modReload">Reload now</button>'; $('modReload').onclick = function () { location.reload(); }; };
+  }
   /* ---------- start screen ---------- */
   var MAP_ORDER = ['continents', 'pangaea', 'smallcont', 'archipelago', 'terra', 'inland', 'highlands', 'fractal', 'earth', 'random'];
   var MAP_NAME = { continents: 'Continents', pangaea: 'One landmass', smallcont: 'Small continents', archipelago: 'Archipelago', terra: 'Old & New World', inland: 'Inland sea', highlands: 'Highlands', fractal: 'Fractal', earth: 'Earth', random: 'Random' };
@@ -3558,6 +3728,7 @@
   $('civpick').onclick = function (e) { var b = e.target.closest('[data-civ]'); if (!b) return; opt.civ = +b.dataset.civ; renderStart(); };
   function enterGame() {
     started = true; overShown = false; queue = []; modalQueue = [];
+    applyPalette();
     $('start').hidden = true; $('top').hidden = false; $('panel').hidden = false; $('right').hidden = false;
     $('toasts').innerHTML = '';
     var u = E.unitsOf(me)[0], c = E.citiesOf(me)[0];
@@ -3588,6 +3759,18 @@
     }).catch(function (err) { console.error(err); toast('Could not load the saved game.', 'alert'); });
   }
   $('cont').onclick = loadSaved;
+  $('loadFile').onclick = function () { pickSaveFile(); };
+  // drop a save file anywhere on the page to load it
+  document.addEventListener('dragover', function (e) { if (e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types || [], 'Files') >= 0) e.preventDefault(); });
+  document.addEventListener('drop', function (e) {
+    var f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]; if (!f || !/\.(chron|json|txt)$/i.test(f.name)) return;
+    e.preventDefault(); if (modalOpen && started) return;
+    var rd = new FileReader(); rd.onload = function () {
+      if (!started || !E.S || E.S.over) { loadSaveText(rd.result); return; }
+      showModal('Load this save?', '<p>Load ' + esc(f.name) + '? The game you are playing now will be left without saving.</p><div class="go"><button class="btn" data-close>Keep playing</button><button class="btn primary" id="dropGo">Load it</button></div>');
+      $('dropGo').onclick = function () { loadSaveText(rd.result); };
+    }; rd.readAsText(f);
+  });
   $('hallBtn').onclick = function () { openHall(); };
   /* the Hall of Fame and achievements, from the start screen or the menu */
   function openHall(t) {

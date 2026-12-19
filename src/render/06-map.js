@@ -192,12 +192,44 @@
       });
     }
   }
+  /* one tile of ground: the terrain, its blends with the neighbours, beaches, farms, rivers, and a wash of
+     the owner's colour (through tintTile). Used for drawing straight to the map and into cached chunks. */
+  function groundTile(ctx, S, x, y, i, t, p, seen, exp, fc, tintTile) {
+    var E = Engine, q, NB = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+    function water(X, Y) { return E.inb(X, Y) && T[S.tiles[Engine.idx(X, Y)].t].water; }
+    if (flatOn) {       // the flat map: plain colours, borders and what stands on the land, nothing else
+      ctx.fillStyle = t.pole ? '#e8eef0' : T[t.t].water && !t.deep ? '#2f6f92' : MINI[t.t]; dia(ctx, p[0], p[1], 64.6, 32.6); ctx.fill();
+      if (!seen) { ctx.fillStyle = 'rgba(0,0,0,.3)'; dia(ctx, p[0], p[1], 64, 32); ctx.fill(); }
+      if (t.river) drawRiver(ctx, S, x, y, p, seen);
+      if (t.own >= 0) { var ocf = E.cityById(t.own); if (ocf) tintTile(S.civs[ocf.civ].color, p); }
+      return;
+    }
+    if (fc) {
+      fcGround(ctx, S, x, y, t, p, seen, exp);
+      if (t.own >= 0) { var oc0 = E.cityById(t.own); if (oc0) tintTile(S.civs[oc0.civ].color, p); }
+      return;
+    }
+    var isW = T[t.t].water, shallow = false;
+    if (isW) shallow = !t.deep;
+    var spr = baseSprite(t.t, t.v, shallow);
+    ctx.drawImage(seen ? spr : dim(spr), p[0] - 32, p[1] - 16, 64, 32);
+    if (!isW) for (q = 0; q < 4; q++) {      // neighbouring ground bleeds softly across the edge
+      var bX = x + NB[q][0], bY = y + NB[q][1]; if (!E.inb(bX, bY)) continue;
+      var nt = S.tiles[Engine.idx(bX, bY)].t; if (nt === t.t || T[nt].water || (exp && !exp[Engine.idx(bX, bY)])) continue;
+      var be = blendEdge(nt, q); ctx.drawImage(seen ? be : dim(be), p[0] - 32, p[1] - 16, 64, 32);
+    }
+    if (!isW) for (q = 0; q < 4; q++) if (water(x + NB[q][0], y + NB[q][1])) { var bs = beachSprite(q); ctx.drawImage(seen ? bs : dim(bs), p[0] - 32, p[1] - 16, 64, 32); }
+    if (t.farm) { var fs = farmSprite(); ctx.drawImage(seen ? fs : dim(fs), p[0] - 32, p[1] - 16, 64, 32); }
+    if (t.river) drawRiver(ctx, S, x, y, p, seen);
+    // (pollution is drawn in pass 2, over any farm or mine)
+    if (t.own >= 0) { var oc = E.cityById(t.own); if (oc) tintTile(S.civs[oc.civ].color, p); }
+  }
   function draw(ctx, view, st) {
     var E = Engine, S = E.S, W = view.W, H = view.H, z = view.z, dpr = view.dpr;
     var me = st.me, exp = st.explored, vis = st.vis, now = performance.now();
     var digsOn = !!(S.digs && VIEWER != null && VIEWER >= 0 && Engine.canSeeDigs(VIEWER));
     VIEWER = me;
-    var q, X, Y;
+    var q, X, Y, t, p, seen;
     ctx.setTransform(dpr * z, 0, 0, dpr * z, dpr * (W / 2 - view.cx * z), dpr * (H / 2 - view.cy * z));
     VCX = view.cx;
     if (!cache.parchPat) cache.parchPat = ctx.createPattern(parchment(), 'repeat');
@@ -222,38 +254,15 @@
     function water(X, Y) { return E.inb(X, Y) && T[S.tiles[Engine.idx(X, Y)].t].water; }
     var fc = FC.ready && FC.on;
     var NB = [[1, 0], [0, 1], [-1, 0], [0, -1]];
-    // pass 1: ground (each nation's land gets a faint wash of its colour, filled in one batch per nation)
+    // pass 1: ground (each nation's land gets a faint wash of its colour, filled in one batch per nation).
+    // Away from close zoom the ground comes from cached blocks of tiles, redrawn only when they change.
     var tintB = {}, tintA = flatOn ? 0.16 : fc ? 0.07 : 0.08;
     function tintTile(col, p) { (tintB[col] = tintB[col] || []).push(p[0], p[1]); }
-    for (var k = 0; k < list.length; k++) {
+    var gsc = groundScale(z * dpr);
+    if (gsc) drawGroundCached(ctx, S, list, exp, vis, fc, gsc, me, tintA);
+    else for (var k = 0; k < list.length; k++) {
       i = list[k]; x = LX[k]; y = LY[k];
-      var t = S.tiles[i], p = worldOf(x, y), seen = !vis || vis[i];
-      if (flatOn) {       // the flat map: plain colours, borders and what stands on the land, nothing else
-        ctx.fillStyle = t.pole ? '#e8eef0' : T[t.t].water && !t.deep ? '#2f6f92' : MINI[t.t]; dia(ctx, p[0], p[1], 64.6, 32.6); ctx.fill();
-        if (!seen) { ctx.fillStyle = 'rgba(0,0,0,.3)'; dia(ctx, p[0], p[1], 64, 32); ctx.fill(); }
-        if (t.river) drawRiver(ctx, S, x, y, p, seen);
-        if (t.own >= 0) { var ocf = E.cityById(t.own); if (ocf) tintTile(S.civs[ocf.civ].color, p); }
-        continue;
-      }
-      if (fc) {
-        fcGround(ctx, S, x, y, t, p, seen, exp);
-        if (t.own >= 0) { var oc0 = E.cityById(t.own); if (oc0) tintTile(S.civs[oc0.civ].color, p); }
-        continue;
-      }
-      var isW = T[t.t].water, shallow = false;
-      if (isW) shallow = !t.deep;
-      var spr = baseSprite(t.t, t.v, shallow);
-      ctx.drawImage(seen ? spr : dim(spr), p[0] - 32, p[1] - 16, 64, 32);
-      if (!isW) for (q = 0; q < 4; q++) {      // neighbouring ground bleeds softly across the edge
-        var bX = x + NB[q][0], bY = y + NB[q][1]; if (!E.inb(bX, bY)) continue;
-        var nt = S.tiles[Engine.idx(bX, bY)].t; if (nt === t.t || T[nt].water || (exp && !exp[Engine.idx(bX, bY)])) continue;
-        var be = blendEdge(nt, q); ctx.drawImage(seen ? be : dim(be), p[0] - 32, p[1] - 16, 64, 32);
-      }
-      if (!isW) for (q = 0; q < 4; q++) if (water(x + NB[q][0], y + NB[q][1])) { var bs = beachSprite(q); ctx.drawImage(seen ? bs : dim(bs), p[0] - 32, p[1] - 16, 64, 32); }
-      if (t.farm) { var fs = farmSprite(); ctx.drawImage(seen ? fs : dim(fs), p[0] - 32, p[1] - 16, 64, 32); }
-      if (t.river) drawRiver(ctx, S, x, y, p, seen);
-      // (pollution is drawn in pass 2, over any farm or mine)
-      if (t.own >= 0) { var oc = E.cityById(t.own); if (oc) tintTile(S.civs[oc.civ].color, p); }
+      groundTile(ctx, S, x, y, i, S.tiles[i], worldOf(x, y), !vis || vis[i], exp, fc, tintTile);
     }
     ctx.globalAlpha = tintA;
     Object.keys(tintB).forEach(function (col) { var l = tintB[col]; ctx.fillStyle = col; ctx.beginPath(); for (var n = 0; n < l.length; n += 2) { ctx.moveTo(l[n], l[n + 1] - 16); ctx.lineTo(l[n] + 32, l[n + 1]); ctx.lineTo(l[n], l[n + 1] + 16); ctx.lineTo(l[n] - 32, l[n + 1]); ctx.closePath(); } ctx.fill(); });
@@ -286,14 +295,18 @@
         var e = EDGE[q], ix = 0.92, meet = ow2 >= 0;
         ctx.drawImage(borderGlow(bcol, q), p[0] - 32, p[1] - 16, 64, 32);
         // edges are gathered and stroked together, one path per colour and weight (far fewer canvas calls)
-        var bk = bcol + (meet ? '1' : '0'); (bEdges[bk] = bEdges[bk] || []).push(p[0] + e[0] * ix, p[1] + e[1] * ix, p[0] + e[2] * ix, p[1] + e[3] * ix);
+        var bk = ow + (meet ? '|1' : '|0'); (bEdges[bk] = bEdges[bk] || []).push(p[0] + e[0] * ix, p[1] + e[1] * ix, p[0] + e[2] * ix, p[1] + e[3] * ix);
       }
     }
     Object.keys(bEdges).forEach(function (bk) {
-      var l = bEdges[bk], meet = bk.slice(-1) === '1', col = bk.slice(0, -1);
+      var l = bEdges[bk], meet = bk.slice(-1) === '1', cid = +bk.split('|')[0], col = S.civs[cid].color;
       ctx.beginPath(); for (var n = 0; n < l.length; n += 4) { ctx.moveTo(l[n], l[n + 1]); ctx.lineTo(l[n + 2], l[n + 3]); }
       ctx.globalAlpha = 0.45; ctx.strokeStyle = '#0b0d0c'; ctx.lineWidth = meet ? 4.6 : 3.6; ctx.stroke();
-      ctx.globalAlpha = meet ? 1 : 0.9; ctx.strokeStyle = col; ctx.lineWidth = meet ? 2.8 : 2; ctx.stroke();
+      // patterned borders: each nation's line has its own dash, so borders can be told apart without colour
+      if (borderPat) { var pt = BORDER_PATS[cid % BORDER_PATS.length]; ctx.setLineDash(pt); ctx.lineCap = pt.length ? 'butt' : 'round'; ctx.lineWidth = meet ? 3.4 : 2.8; }
+      else ctx.lineWidth = meet ? 2.8 : 2;
+      ctx.globalAlpha = meet ? 1 : 0.9; ctx.strokeStyle = col; ctx.stroke();
+      if (borderPat) { ctx.setLineDash([]); ctx.lineCap = 'round'; }
     });
     ctx.globalAlpha = 1;
     // roads
@@ -604,6 +617,13 @@
       } else if (fx.k === 'boom') {
         for (var n = 0; n < 3; n++) { var ff = Math.max(0, f - n * 0.12); ctx.globalAlpha = Math.max(0, 1 - ff * 1.3); ctx.fillStyle = n === 0 ? '#fff0b0' : n === 1 ? '#ff9a3c' : '#c8432b'; circ(ctx, p[0] + (n - 1) * 5, p[1] - 10 - n * 3, 4 + ff * 18); ctx.fill(); }
         ctx.globalAlpha = Math.max(0, 0.6 - f * 0.6); ctx.fillStyle = '#6b6560'; circ(ctx, p[0], p[1] - 18 - f * 14, 6 + f * 12); ctx.fill(); ctx.globalAlpha = 1;
+      } else if (fx.k === 'nuke') {      // a blinding flash, a shock ring, then a rising mushroom cloud
+        if (f < 0.12) { ctx.globalAlpha = 1 - f / 0.12; ctx.fillStyle = '#fffbe8'; ctx.fillRect(p[0] - 900, p[1] - 600, 1800, 1200); ctx.globalAlpha = 1; }
+        ctx.globalAlpha = Math.max(0, 1 - f * 1.6); ctx.strokeStyle = '#ffe9b0'; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(p[0], p[1], 20 + f * 220, 10 + f * 110, 0, 0, 7); ctx.stroke();
+        var rise = Math.min(1, f * 1.6), fadeN = f > 0.7 ? (1 - f) / 0.3 : 1, cy0 = p[1] - 10 - rise * 70;
+        ctx.globalAlpha = 0.85 * fadeN; ctx.fillStyle = '#8a6a50'; ctx.fillRect(p[0] - 7, cy0, 14, p[1] - cy0);
+        var mg = ctx.createRadialGradient(p[0], cy0, 4, p[0], cy0, 44); mg.addColorStop(0, '#ffcf7a'); mg.addColorStop(0.45, '#c86a3a'); mg.addColorStop(1, 'rgba(70,50,40,0)');
+        ctx.fillStyle = mg; ctx.beginPath(); ctx.ellipse(p[0], cy0, 30 + rise * 18, 18 + rise * 8, 0, 0, 7); ctx.fill(); ctx.globalAlpha = 1;
       } else if (fx.k === 'glory') {     // a wonder is finished: a golden glow, rising light and fireworks over the city
         var fade = f < 0.15 ? f / 0.15 : f > 0.8 ? (1 - f) / 0.2 : 1, gg = ctx.createRadialGradient(p[0], p[1] - 10, 2, p[0], p[1] - 10, 70);
         gg.addColorStop(0, 'rgba(255,226,140,' + 0.75 * fade + ')'); gg.addColorStop(1, 'rgba(255,200,100,0)');

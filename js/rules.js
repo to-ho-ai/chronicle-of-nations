@@ -186,7 +186,7 @@ var RULES = {
   WORKS: { writing: { name: 'Great Work of Writing', cul: 2, tour: 2 }, art: { name: 'Great Work of Art', cul: 3, tour: 3 }, music: { name: 'Great Work of Music', cul: 4, tour: 4 }, artifact: { name: 'Artifact', cul: 2, tour: 1 } },
   SLOTS: { museum: { artifact: 2 }, palace: { any: 1 }, library: { writing: 1 }, university: { writing: 1 }, cathedral: { art: 1 }, amphitheatre: { music: 1 }, d_theater: { any: 2 },
            greatlib: { writing: 2 }, michelangelo: { art: 2 }, shakespeare: { writing: 2 }, bach: { music: 2 }, artemis: { art: 1 } },
-  TOURISM: { era: [0.25, 0.35, 0.5, 0.75, 1, 1.25], winEra: 5, floor: 4, wonder: 2, nw: 3, techs: { electricity: 0.25, radio: 0.25, computers: 0.5 }, internet: 0.5, mods: { route: 0.25, faith: 0.25, ally: 0.25 }, domestic: 0.25 },
+  TOURISM: { era: [0.25, 0.35, 0.5, 0.75, 1, 1.25], winEra: 5, floor: 4, wonder: 2, nw: 3, techs: { electricity: 0.25, radio: 0.25, computers: 0.5 }, internet: 0.5, mods: { route: 0.25, faith: 0.25, ally: 0.25 }, domestic: 0.5, hold: 10 },
   GOLDEN_TURNS: 8,
   UN: { every: 10, need: 0.66 },
   /* Barbarians. Land raiders come from visible camps: each camp keeps a defender and sends out raiders every so often
@@ -417,6 +417,7 @@ var RULES = {
       heritage: { name: 'World Heritage', desc: 'Natural wonders and world wonders give double culture.', fx: { heritage: 1 } },
       urban: { name: 'Urban Development', desc: '+1 food in every city.', fx: { cityF: 1 } },
       mercs: { name: 'Mercenary Companies', desc: 'Upgrading units costs half, and buying units costs 20% less.', fx: { upgradeCost: 0.5, buyUnitDisc: 0.2 } },
+      nonprolif: { name: 'Nuclear Non-Proliferation', desc: 'No nation may build or launch Nuclear Missiles.', fx: { noNukes: 1 }, minEra: 5 },
       climate: { name: 'Climate Accord', desc: 'Pollution is halved, but every nation gets 5% less production.', fx: { cleanAir: 0.5, prodMul: -0.05 }, minEra: 4 }
     }
   },
@@ -455,7 +456,7 @@ var RULES = {
      At the stages in `drought` farmland and forest dry out; at the stages in `flood` the sea rises over coastal lowlands
      of that level (a share `lowland` of flat coastal land is lowland, levels 1 to 3) unless a Flood Barrier protects the
      city's land. Each stage makes floods, droughts, wildfires and storms `evMul` more likely. */
-  CLIMATE: { stages: [0, 400, 1200, 2400, 4000, 6200, 9000, 13000], perPol: 0.08, power: 1.5, factory: 0.75, polTile: 0.1,
+  CLIMATE: { stages: [0, 400, 1200, 2400, 4000, 6200, 9000, 13000], perPol: 0.08, power: 1.5, factory: 0.75, polTile: 0.1, capture: 2.2, recover: 0.85,
              drought: [2, 4, 6], flood: { 3: 1, 5: 2, 7: 3 }, lowland: 0.5, evMul: 0.35,
              names: ['Stable', 'Warming', 'Hotter summers', 'Rising seas', 'Severe weather', 'Coastal flooding', 'Climate crisis', 'Runaway warming'] },
 
@@ -575,6 +576,8 @@ var RULES = {
      `every` turns it opens a branch in another city within `range` (yours first, then nations at peace with you).
      The owner earns `own` gold per branch at home and `abroad` gold (plus `tour` tourism) per branch abroad; a city
      with a branch gets +`host` trade. A city holds at most `perCity` branches; a nation can own `max` corporations. */
+  TECH_COST: { base: 16, per: 10, sq: 1.75 },     // research cost of the next tech: base + per*n + sq*n*n (n = techs known), scaled by game length
+  NUKE: { radius: 1, fallout: 2, grievance: 120, attitude: -60, co2: 300, cityLoss: 0.5 },
   CORP: { cost: 300, every: 5, range: 12, own: 1, abroad: 2, tour: 0, host: 1, perCity: 2, max: 3 },
   /* Great disasters, announced one turn ahead (`warn`). Each turn there is a `chance` (by the random-events setting)
      that one strikes somewhere near a city. Flood Barriers protect from hurricanes and tsunamis. */
@@ -832,6 +835,7 @@ var RULES = {
     mechinf:    { name: 'Mech. Infantry', res: 'oil', tech: 'mobilewarfare', cost: 50, a: 6, d: 7,  m: 3,  kind: 'tank',  art: 'mech_inf', gun: 1 },
     armor:      { name: 'Armor', res: 'oil',        tech: 'mobilewarfare', cost: 80, a: 12, d: 6,  m: 3,  kind: 'tank',  art: 'armor', gun: 1 },
     paratroopers: { name: 'Paratroopers', tech: 'combinedarms', cost: 60, a: 6, d: 4, m: 1,  kind: 'foot',  art: 'paratroopers', gun: 1 },
+    nuke:       { name: 'Nuclear Missile', tech: 'rocketry', res: 'uranium', cost: 160, a: 0, d: 1, m: 0, kind: 'missile', art: 'nuclear', reqWonder: 'manhattan', range: 12, desc: 'Launched once from the city it stands in at any tile within 12: destroys every unit there and around it, halves a city, and leaves fallout. Needs the Manhattan Project to exist somewhere in the world.' },
     howitzer:   { name: 'Howitzer',     tech: 'robotics',     cost: 70,  a: 14, d: 2,  m: 2,  kind: 'siege', art: 'howitzer', gun: 1, ignoreWalls: 1 },
 
     trireme:    { name: 'Trireme', coast: 1,      tech: 'mapmaking',    cost: 30,  a: 1,  d: 1,  m: 3,  kind: 'ship', art: 'trireme', cap: 2, up: 'caravel' },
@@ -900,6 +904,8 @@ var RULES = {
     university:  { name: 'University', cult: 2,     tech: 'university',     cost: 120, up: 2, sm: 0.5, req: 'library', desc: '+50% science.' },
     bank:        { name: 'Bank',           tech: 'banking',        cost: 90,  up: 1, gm: 0.3, lm: 0.3, req: 'market', desc: '+30% gold and luxuries.' },
     coastalfort: { name: 'Coastal Fortress', tech: 'metallurgy',   cost: 60,  up: 1, coastal: 1, defSea: 2, desc: 'Doubles defence against ships. Coastal cities only.' },
+    broadcast:   { name: 'Broadcast Tower', cult: 3, tech: 'radio', cost: 120, up: 2, desc: '+3 culture, and the city\u2019s tourism counts 50% more.' },
+    carboncap:   { name: 'Carbon Capture', tech: 'recycling', cost: 180, up: 3, req: 'factory', desc: 'Draws carbon out of the air every turn. Enough of them can slowly bring the climate back a stage.' },
     floodbarrier: { name: 'Flood Barrier', tech: 'sanitation', cost: 120, up: 2, desc: 'Protects the city and its land from rising seas.' },
     sewer:       { name: 'Sewer System',   tech: 'sanitation',     cost: 100, up: 2, cap: 99, req: 'aqueduct', desc: 'Lets the city grow past size 16.' },
     stockexchange:{ name: 'Stock Exchange', cult: 1, tech: 'thecorporation', cost: 120, up: 2, gm: 0.4, req: 'bank', desc: '+40% gold.' },
@@ -948,6 +954,7 @@ var RULES = {
     suffrage:    { name: "Women's Suffrage", cult: 3,       tech: 'industrialization', cost: 480, wonder: 1, desc: 'Halves war weariness in all your cities.' },
     hoover:      { name: 'Hoover Dam', cult: 3,             tech: 'electronics',   cost: 550, wonder: 1, desc: '+25% production in every city you own, with no extra pollution.' },
     apollo:      { name: 'Apollo Program', cult: 3,         tech: 'spaceflight',   cost: 600, wonder: 1, desc: 'Reveals the whole map to you and lets every nation build spaceship parts.' },
+    manhattan:   { name: 'The Manhattan Project', cult: 2, tech: 'nuclearfission', cost: 600, wonder: 1, desc: 'Every nation that knows Rocketry and has Uranium can build Nuclear Missiles once this exists.' },
     internet:    { name: 'The Internet', cult: 4,           tech: 'computers',     cost: 600, wonder: 1, desc: '+25% science in every city you own.' },
     un:          { name: 'United Nations',         tech: 'electronics',   cost: 600, wonder: 1, cult: 4, desc: 'Every ' + 10 + ' turns the world votes for a World Leader: you or the most populous rival. A candidate backed by two thirds of the world\u2019s people wins a diplomatic victory.' },
     cancer:      { name: 'Cure for Cancer', cult: 4,        tech: 'geneticeng',    cost: 600, wonder: 1, desc: 'One more content citizen in every city in the world you own.' },
