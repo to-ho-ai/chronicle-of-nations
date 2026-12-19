@@ -4,6 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=1280">
 <title>Chronicle of Nations</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icons/favicon-64.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<meta name="theme-color" content="#14261f">
 <meta name="claude:search" content="A turn-based historical strategy game in the tradition of classic empire builders. Lead one of 24 nations, each with a unique ability, unit and building, through 84 technologies from Bronze Working to Space Flight on maps up to 128x82 with 16 civilizations. Railroads, aircraft, diplomats and spies, pollution, and a race to Alpha Centauri. Freeciv Amplio2 artwork.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700&family=Alegreya+Sans:wght@400;500;700;800&display=swap" rel="stylesheet">
@@ -109,6 +113,8 @@ h1,h2,h3{font-family:Cinzel,Georgia,serif;font-weight:700;margin:0;line-height:1
 
 <style>
 body.uiz #top,body.uiz #panel,body.uiz #right,body.uiz #toasts,body.uiz #tip,body.uiz #modal .sheet,body.uiz #start,body.uiz #errBar,body.uiz #busy{zoom:var(--ui)}
+body.turning #top .btn:not(#bReports):not(#bLog),body.turning #panel,body.turning #endturn{pointer-events:none;opacity:.6}
+.btn:focus-visible,.tab:focus-visible,select:focus-visible,input:focus-visible,[data-hm]:focus-visible{outline:2px solid #e2c060;outline-offset:2px}
 #errBar{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:60;max-width:min(720px,calc(100vw - 24px));background:#2a1512;border:1px solid #b0503a;border-radius:12px;padding:12px 16px;box-shadow:0 6px 24px rgba(0,0,0,.5);font-size:14.5px}#errBar span{color:#f0c0b0}
 #toasts{position:fixed;left:12px;top:86px;display:flex;flex-direction:column;gap:6px;z-index:4;max-width:min(380px,calc(100vw - 24px))}
 .toast{background:var(--chrome);border:1px solid var(--line);border-left:4px solid var(--acc2);border-radius:10px;padding:7px 11px;font-size:14px;cursor:pointer;animation:tin .25s ease-out;transition:opacity .4s}
@@ -299,7 +305,7 @@ td.r,th.r{text-align:right}
       <div id="advnote" style="font-size:13px;color:var(--mute);margin-top:8px"></div>
     </details>
     <label style="display:flex;gap:8px;align-items:center;font-size:15px;margin-top:10px"><input type="checkbox" id="tutOn"> Show the tutorial (recommended for a first game)</label>
-    <div class="go"><button class="btn primary" id="begin">Begin</button><button class="btn" id="cont" hidden>Continue saved game</button><button class="btn" id="loadFile" title="Load a game from a .chron save file">Load save file</button><button class="btn" id="hallBtn">Hall of Fame</button></div>
+    <div class="go"><button class="btn primary" id="begin">Begin</button><button class="btn" id="cont" hidden>Continue saved game</button><button class="btn" id="loadFile" title="Load a game from a .chron save file">Load save file</button><button class="btn" id="hallBtn">Hall of Fame</button><button class="btn" id="installBtn" hidden title="Install the game as a desktop app with its own window; it then works offline">Install as an app</button></div>
     <p class="note">The world also holds independent city-states to befriend and barbarian camps to clear. Win by conquest, by landing the first spaceship on Alpha Centauri, by cultural dominance (tourism), by a United Nations vote, or by holding the highest score in 2000 AD. Huge and Gigantic worlds with many rivals take longer between turns. Your game is saved in this browser at the start of each turn.</p>
   </div>
 </div>
@@ -316,5 +322,9 @@ td.r,th.r{text-align:right}
 <script src="js/wonders.js"></script>
 <script src="js/legacy.js"></script>
 <script src="js/ui.js"></script>
+<script>
+  // offline support and installing as an app (only where the page is served over http(s))
+  if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(function () { });
+</script>
 </body>
 </html>

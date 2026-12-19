@@ -49,7 +49,7 @@
       '<label style="display:flex;gap:8px;align-items:center;font-size:14.5px;margin:0 0 10px"><input type="checkbox" id="mGrid"' + (Render.isGrid() ? ' checked' : '') + '> Grid lines (Shift G)</label>' +
       '<label style="display:flex;gap:8px;align-items:center;font-size:14.5px;margin:0 0 10px"><input type="checkbox" id="mDay"' + (prefOn('con.daynight') ? ' checked' : '') + '> Day and night (a gentle dusk and night every few turns, with lamps in the cities)</label>' +
       '<div class="lbl">Wonder announcements</div><div class="seg" id="wfxSeg" style="margin-bottom:10px">' + [['all', 'Every wonder'], ['mine', 'Mine and lost races'], ['off', 'Short notes only']].map(function (o) { return '<button data-v="' + o[0] + '"' + (wfxMode() === o[0] ? ' class="on"' : '') + '>' + o[1] + '</button>'; }).join('') + '</div>' +
-      '<div class="go" style="margin:0 0 10px"><button class="btn" id="mAdv">Advisors and tutorial</button><button class="btn" id="mMods">Rules and mods</button><button class="btn" id="mPedia">Open the Civilopedia (F1)</button><button class="btn" id="mReports">Reports and world replay</button><button class="btn" id="mHall">Hall of Fame</button></div>' +
+      '<div class="go" style="margin:0 0 10px"><button class="btn" id="mAdv">Advisors and tutorial</button><button class="btn" id="mMods">Rules and mods</button>' + (installed() ? '' : '<button class="btn" id="mInstall">Install as an app</button>') + '<button class="btn" id="mPedia">Open the Civilopedia (F1)</button><button class="btn" id="mReports">Reports and world replay</button><button class="btn" id="mHall">Hall of Fame</button></div>' +
       '<div class="lbl">How to play</div><div style="font-size:14.5px;line-height:1.6">' +
       '<p style="margin:0 0 8px">Found cities with Settlers on grassland or plains near food. Cities grow, work the land around them (food, shields, trade), and build units, buildings and wonders. Trade becomes science and gold; set the split in the top bar.</p>' +
       '<p style="margin:0 0 8px"><b>Map:</b> drag to pan, scroll to zoom, click the minimap to jump. <b>Units:</b> click a unit, then click a neighbouring tile to move or attack, or a distant tile to march there. Right-click sends the selected unit. Hovering shows routes and battle odds.</p>' +
@@ -78,6 +78,7 @@
     $('mPedia').onclick = function () { closeModal(); setTimeout(openPedia, 80); };
     $('mAdv').onclick = function () { closeModal(); setTimeout(openAdvisors, 80); };
     $('mMods').onclick = function () { closeModal(); setTimeout(openMods, 80); };
+    if ($('mInstall')) $('mInstall').onclick = function () { closeModal(); setTimeout(installApp, 80); };
     $('mHall').onclick = function () { closeModal(); setTimeout(function () { openHall(); }, 80); };
     $('auM').onchange = function () { Sound.init(); Sound.set('music', this.checked); };
     $('mSpeed').onchange = function () { prefSet('speed', this.value); applySpeed(); };

@@ -242,3 +242,122 @@
       '<canvas id="goGraph" width="1640" height="700" style="width:100%;max-width:820px;height:auto;aspect-ratio:1640/700;background:#151b19;border-radius:10px"></canvas><div id="goLegend" style="font-size:13.5px;margin-top:8px"></div>';
   }
   function bindStats() { var redraw = function () { drawHistory($('goGraph'), $('goLegend'), histMetric); }; bindMetricBar('goMetric', redraw); redraw(); }
+
+  /* ---------- installing as a desktop app ---------- */
+  var installEv = null;
+  window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); installEv = e; var b = $('installBtn'); if (b) b.hidden = false; });
+  window.addEventListener('appinstalled', function () { installEv = null; var b = $('installBtn'); if (b) b.hidden = true; toast('Installed. Chronicle of Nations now has its own window and works offline.', 'good'); });
+  function installed() { return window.matchMedia && matchMedia('(display-mode: standalone)').matches; }
+  function installApp() {
+    if (installEv) { installEv.prompt(); installEv.userChoice.then(function () { installEv = null; var b = $('installBtn'); if (b) b.hidden = true; }); return; }
+    showModal('Install as an app', '<p>' + (installed() ? 'You are already playing the installed app.' : 'Your browser has not offered to install this page yet. In Chrome or Edge, use the install icon at the right of the address bar (or the browser menu \\u2192 \\u201cInstall Chronicle of Nations\\u201d). In Safari on a Mac, choose File \\u2192 Add to Dock.') + '</p><p style="color:var(--mute);font-size:14px">The app opens in its own window, keeps your saves (they stay in this browser\\u2019s storage) and runs without an internet connection once it has started once.</p><div class="go"><button class="btn primary" data-close>OK</button></div>');
+  }
+
+  /* ---------- keyboard: rebinding keys, and a map cursor ----------
+     Any lettered shortcut in the Keyboard shortcuts sheet can be moved to another key. A moved key's old key
+     then does nothing, unless the two are swapped. Press F2 for a cursor on the map: the arrow keys move it,
+     Enter acts on the tile as a click would, and Esc or F2 puts it away. */
+  function keyRemap() { try { return JSON.parse(localStorage.getItem('con.keys') || '{}'); } catch (e) { return {}; } }
+  function comboOf(e) { var k = e.key === ' ' ? 'Space' : e.key.length === 1 ? e.key.toLowerCase() : e.key; return (e.ctrlKey || e.metaKey ? 'Ctrl+' : '') + (e.shiftKey && k.length === 1 && /[a-z]/.test(k) ? 'Shift+' : '') + k; }
+  function comboLabel(c) { return c.replace('Ctrl+', 'Ctrl ').replace('Shift+', 'Shift ').replace(/(^|\s)([a-z])$/, function (m, a, b) { return a + b.toUpperCase(); }); }
+  function labelCombo(l) { var m = /^(?:(Shift|Ctrl) )?([A-Z0-9])$/.exec(l); return m ? (m[1] ? m[1] + '+' : '') + m[2].toLowerCase() : null; }
+  function remapKey(e) {
+    var tag = (e.target && e.target.tagName) || '';
+    if (/INPUT|TEXTAREA|SELECT/.test(tag) || modalOpen || keyCapture) return keyCapture ? null : e;
+    var map = keyRemap(), c = comboOf(e), to = map[c];
+    if (to == null) return map['!' + c] ? null : e;
+    var m = /^(Ctrl\+)?(Shift\+)?(.+)$/.exec(to), key = m[3] === 'Space' ? ' ' : m[3];
+    if (m[2] && key.length === 1) key = key.toUpperCase();
+    return { key: key, code: key.length === 1 ? 'Key' + key.toUpperCase() : key, shiftKey: !!m[2], ctrlKey: !!m[1], metaKey: false, altKey: false, target: e.target, preventDefault: function () { e.preventDefault(); } };
+  }
+  var keyCapture = null;
+  /* binds the action whose default is `def` to the next key pressed */
+  function captureKey(def, done) {
+    keyCapture = function (e) {
+      e.preventDefault(); e.stopPropagation();
+      document.removeEventListener('keydown', keyCapture, true); keyCapture = null;
+      if (e.key === 'Escape') { done(false); return; }
+      var nk = comboOf(e), map = keyRemap();
+      // undo any earlier binding of this action, then bind it
+      Object.keys(map).forEach(function (k) { if (map[k] === def) delete map[k]; });
+      delete map['!' + nk];
+      if (nk !== def) {
+        map[nk] = def;
+        if (map[def] == null) {
+          var displaced = KEY_ACTIONS.some(function (a) { return a === nk; });
+          if (displaced) map[def] = nk; else map['!' + def] = 1;     // swap with the action that had the key, or free the old key
+        }
+      }
+      try { localStorage.setItem('con.keys', JSON.stringify(map)); } catch (er) { }
+      done(true, nk);
+    };
+    document.addEventListener('keydown', keyCapture, true);
+  }
+  var KEY_ACTIONS = [];
+  function boundTo(def) { var map = keyRemap(), out = def; Object.keys(map).forEach(function (k) { if (map[k] === def && k[0] !== '!') out = k; }); return map['!' + def] && out === def ? null : out; }
+
+  var kbCursor = null;
+  function toggleCursor() {
+    if (kbCursor) { kbCursor = null; hover = null; hideTip(); toast('Map cursor off.'); dirty = true; return; }
+    kbCursor = sel ? [sel.x, sel.y] : (function () { var c = E.citiesOf(me)[0]; return c ? [c.x, c.y] : [0, 0]; })();
+    hover = kbCursor.slice(); centerOn(kbCursor[0], kbCursor[1]); dirty = true;
+    toast('Map cursor: arrow keys move it, Enter acts on the tile, F2 or Esc puts it away.');
+  }
+  function screenOf(x, y) { var w = Render.worldOf(x, y); return [(w[0] - view.cx) * view.z + view.W / 2, (w[1] - view.cy) * view.z + view.H / 2]; }
+  function kbCursorKey(e, k) {
+    var mv = { ArrowUp: [-1, -1], ArrowDown: [1, 1], ArrowLeft: [-1, 1], ArrowRight: [1, -1] }[k];
+    if (mv && !e.shiftKey) {
+      e.preventDefault();
+      var nx = kbCursor[0] + mv[0], ny = kbCursor[1] + mv[1]; if (!E.inb(nx, ny)) return true;
+      var cq = E.canon(nx, ny); kbCursor = cq; hover = cq.slice();
+      var sp = screenOf(cq[0], cq[1]); if (sp[0] < 120 || sp[0] > innerWidth - 120 || sp[1] < 140 || sp[1] > innerHeight - 140) centerOn(cq[0], cq[1]);
+      var tip = sel ? preview(cq[0], cq[1]) : null, who = whoTip(cq[0], cq[1]);
+      var tt = [tip, who].filter(Boolean).join(' \u00b7 '); if (tt) { var p = screenOf(cq[0], cq[1]); showTip(tt, p[0], p[1]); } else hideTip();
+      dirty = true; return true;
+    }
+    if (k === 'Enter') { e.preventDefault(); click(kbCursor.slice(), false, null); dirty = true; return true; }
+    if (k === 'Escape' || k === 'F2') { e.preventDefault(); toggleCursor(); return true; }
+    return false;
+  }
+
+  /* ---------- the end of an era: a front page ----------
+     When you enter a new era, a newspaper front page looks back on the one that ended: its biggest
+     headlines, who rose and who fell, and how your own people fared. */
+  var CHRON_WEIGHT = { coalition: 7, pact: 2, nuke: 10, elim: 9, wonder: 7, captured: 6, space: 8, religion: 6, war: 4, peace: 3, golden: 4, vassal: 6, civilwar: 7, succession: 3, congress: 3, disaster: 5, warming: 5, unvote: 6, razed: 6, flip: 5, nwfound: 2, great: 2, gov: 2, alliance: 3, age: 4, agestart: 3, corp: 3, liberated: 4, monopoly: 3 };
+  function eraReport() {
+    var S = E.S, c = myCiv(), era = E.eraOf(c), at = c.eraAt || {}, t1 = S.turn, t0 = at[era - 1] != null ? at[era - 1] : 0;
+    var prevName = R.ERAS[Math.max(0, era - 1)], nowName = R.ERAS[era];
+    // headlines: the weightiest events of the era that you would have heard of
+    var heard = function (e) { return e.civ == null || e.civ === me || e.civ < 0 || c.met[e.civ] || e.type === 'wonder' || e.type === 'nuke' || e.type === 'elim'; };
+    var news = (S.chron || []).filter(function (e) { return e.t > t0 && e.t <= t1 && heard(e); })
+      .map(function (e, i) { return { e: e, w: (CHRON_WEIGHT[e.type] || 1) + (e.civ === me ? 2 : 0) + i * 0.0001 }; })
+      .sort(function (a, b) { return b.w - a.w; }).slice(0, 7).map(function (q) { return q.e; }).sort(function (a, b) { return a.t - b.t; });
+    // rise and fall among the nations you know, by score rank then and now
+    var hist = S.hist || [], h0 = hist.filter(function (h) { return h.t >= t0; })[0] || hist[0], h1 = hist[hist.length - 1];
+    var known = S.civs.filter(function (k) { return E.isNation(k) && (k.id === me || c.met[k.id]); });
+    function ranks(h) { var o = {}; if (!h) return o; known.slice().sort(function (a, b) { return (h.s[b.id] || 0) - (h.s[a.id] || 0); }).forEach(function (k, i) { o[k.id] = i + 1; }); return o; }
+    var r0 = ranks(h0), r1 = ranks(h1), moves = known.filter(function (k) { return k.alive && r0[k.id] && r1[k.id]; }).map(function (k) { return { k: k, d: r0[k.id] - r1[k.id] }; }).sort(function (a, b) { return b.d - a.d; });
+    var rise = moves[0] && moves[0].d > 0 ? moves[0] : null, fall = moves.length && moves[moves.length - 1].d < 0 ? moves[moves.length - 1] : null;
+    var fallen = known.filter(function (k) { return !k.alive && (S.chron || []).some(function (e) { return e.type === 'elim' && e.civ === k.id && e.t > t0; }); });
+    // your own era
+    var mine = function (key) { return h0 && h1 && h0[key] ? [(h0[key][me] || 0), (h1[key][me] || 0)] : null; };
+    var ct = mine('n'), tt = mine('r'), sc = mine('s');
+    var built = (S.chron || []).filter(function (e) { return e.type === 'wonder' && e.civ === me && e.t > t0; }).length;
+    var h = '<div style="background:#efe6d0;color:#2a2418;border-radius:6px;padding:16px 20px;font-family:Georgia,serif;box-shadow:inset 0 0 40px rgba(120,90,40,.25)">' +
+      '<div style="text-align:center;border-bottom:3px double #2a2418;padding-bottom:6px"><div style="font-size:30px;font-weight:700;letter-spacing:1px">The ' + esc(c.name) + ' Chronicle</div>' +
+      '<div style="font-size:13px;display:flex;justify-content:space-between;margin-top:4px"><span>' + esc(E.yearOf(t1)) + '</span><span>Special edition</span><span>' + esc(c.leader) + ', ruler</span></div></div>' +
+      '<h2 style="font-size:24px;margin:12px 0 4px;text-align:center">The ' + esc(nowName) + ' era begins</h2>' +
+      '<p style="text-align:center;font-style:italic;margin:0 0 12px">Looking back on the ' + esc(prevName) + ' era, ' + esc(E.yearOf(Math.max(1, t0))) + ' to ' + esc(E.yearOf(t1)) + '</p>' +
+      '<div style="display:grid;grid-template-columns:2fr 1fr;gap:18px"><div><div style="font-weight:700;border-bottom:1px solid #2a2418;margin-bottom:6px">The headlines</div>' +
+      (news.length ? news.map(function (e) { return '<p style="margin:0 0 8px;font-size:15px"><b>' + esc(E.yearOf(e.t)) + '.</b> ' + esc(e.text) + '</p>'; }).join('') : '<p>A quiet age, remembered by few.</p>') +
+      '</div><div><div style="font-weight:700;border-bottom:1px solid #2a2418;margin-bottom:6px">Rise and fall</div>' +
+      (rise ? '<p style="font-size:14.5px;margin:0 0 8px"><b>Rising:</b> the ' + esc(rise.k.id === me ? c.name + ' (you)' : rise.k.name) + ', up ' + rise.d + ' place' + (rise.d > 1 ? 's' : '') + ' to ' + ordinal(r1[rise.k.id]) + '.</p>' : '') +
+      (fall ? '<p style="font-size:14.5px;margin:0 0 8px"><b>Falling:</b> the ' + esc(fall.k.id === me ? c.name + ' (you)' : fall.k.name) + ', down ' + (-fall.d) + ' to ' + ordinal(r1[fall.k.id]) + '.</p>' : '') +
+      (fallen.length ? '<p style="font-size:14.5px;margin:0 0 8px"><b>Gone:</b> the ' + esc(fallen.map(function (k) { return k.name; }).join(', the ')) + '.</p>' : '') +
+      '<p style="font-size:14.5px;margin:0 0 8px"><b>Leading the world:</b> ' + known.filter(function (k) { return r1[k.id] && r1[k.id] <= 3; }).sort(function (a, b) { return r1[a.id] - r1[b.id]; }).map(function (k) { return esc(k.id === me ? 'you' : 'the ' + k.name); }).join(', ') + '.</p>' +
+      '<div style="font-weight:700;border-bottom:1px solid #2a2418;margin:12px 0 6px">At home</div>' +
+      '<p style="font-size:14.5px;margin:0">' + (ct ? 'Cities: ' + ct[0] + ' \u2192 ' + ct[1] + '. ' : '') + (tt ? 'Discoveries made: ' + (tt[1] - tt[0]) + '. ' : '') + (sc ? 'Score: ' + sc[0] + ' \u2192 ' + sc[1] + '. ' : '') + (built ? 'Wonders raised: ' + built + '.' : '') + '</p>' +
+      '</div></div></div><div class="go"><button class="btn primary" data-close>Into the ' + esc(nowName) + ' era</button></div>';
+    showModal('A new era', h);
+  }
+  function ordinal(n) { return n + (n % 10 === 1 && n % 100 !== 11 ? 'st' : n % 10 === 2 && n % 100 !== 12 ? 'nd' : n % 10 === 3 && n % 100 !== 13 ? 'rd' : 'th'); }

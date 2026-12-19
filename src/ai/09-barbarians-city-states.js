@@ -88,10 +88,10 @@
     cv.sci = 40; cv.lux = 0;
     if (!cv.research) cv.research = chooseTech(cv);
     if (!c) return;
-    if (!c.build || c.build === 'wealth' || !Engine.canBuild(c, c.build) || (U[c.build] && U[c.build].kind === 'settler')) c.build = csBuild(c);
+    if (!c.build || R.PROJECTS[c.build] || !Engine.canBuild(c, c.build) || (U[c.build] && U[c.build].kind === 'settler')) c.build = csBuild(c);
     var here = Engine.unitsAt(c.x, c.y).filter(function (u) { return u.civ === cv.id && landMil(u); });
     if (U[c.build] && U[c.build].a > 0 && enemyNear(c, 3) && Engine.buyCost(c) <= cv.gold) Engine.buy(c);
-    else if (cv.gold > 160 && !c.bought && c.build !== 'wealth' && Engine.buyCost(c) < cv.gold - 100) Engine.buy(c);
+    else if (cv.gold > 160 && !c.bought && !R.PROJECTS[c.build] && Engine.buyCost(c) < cv.gold - 100) Engine.buy(c);
     if (cv.gold > 120) Engine.unitsOf(cv.id).filter(function (u) { return Engine.isMil(u) && !Engine.canUpgrade(u); }).forEach(function (u) { if (cv.gold - Engine.upgradeCost(u) > 80) Engine.upgrade(u); });
     Engine.unitsOf(cv.id).slice().forEach(function (u) {
       if (!Engine.unitById(u.id)) return;
@@ -181,6 +181,6 @@
     }
   }
 
-  return { balanceDeal: balanceDeal, considerTerms: considerTerms, cancelPlan: function (cv) { if (cv.wp && cv.wp.stage === 'muster') { endPlan(cv); cv.tired = S().turn; return true; } return false; }, considerOpenBorders: considerOpenBorders, joinEmergency: joinEmergency, governors: governors, choosePromotions: choosePromotions, chooseDedications: chooseDedications, congressVote: congressVote, choosePantheon: choosePantheon, polScore: polScore, takeTurn: takeTurn, barbTurn: barbTurn, csTurn: csTurn, csPeace: csPeace, csBuild: csBuild, considerTrade: considerTrade, resValue: resValue, pickResSwap: pickResSwap, considerAlliance: considerAlliance,
+  return { balanceDeal: balanceDeal, considerTerms: considerTerms, considerPact: considerPact, cancelPlan: function (cv) { if (cv.wp && cv.wp.stage === 'muster') { endPlan(cv); cv.tired = S().turn; return true; } return false; }, considerOpenBorders: considerOpenBorders, joinEmergency: joinEmergency, governors: governors, choosePromotions: choosePromotions, chooseDedications: chooseDedications, congressVote: congressVote, choosePantheon: choosePantheon, polScore: polScore, takeTurn: takeTurn, barbTurn: barbTurn, csTurn: csTurn, csPeace: csPeace, csBuild: csBuild, considerTrade: considerTrade, resValue: resValue, pickResSwap: pickResSwap, considerAlliance: considerAlliance,
     considerTribute: considerTribute, tributeRefused: tributeRefused, pickSwap: pickSwap, GOV_RANK: GOV_RANK, workerTurn: workerTurn, chooseBuild: chooseBuild, chooseTech: chooseTech, considerSurrender: considerSurrender, considerResearchDeal: considerResearchDeal, considerPeace: considerPeace, bestUnit: bestUnit };
 })();

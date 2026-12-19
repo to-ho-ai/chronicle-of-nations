@@ -577,6 +577,17 @@ var RULES = {
      The owner earns `own` gold per branch at home and `abroad` gold (plus `tour` tourism) per branch abroad; a city
      with a branch gets +`host` trade. A city holds at most `perCity` branches; a nation can own `max` corporations. */
   /* war: weariness gained per turn at war, per unit and per city lost; winning margin needed to set terms */
+  /* City projects: things a city can work on between normal builds. They never finish; each turn the city's
+     shields are turned into something else at `rate`. Festival also keeps one citizen content while it runs;
+     drills give experience to the units in the city, up to `cap`. */
+  PROJECTS: {
+    wealth: { name: 'Coinage', sub: 'Turn shields into gold', rate: 1 },
+    research: { name: 'Research grants', sub: 'Turn shields into science', tech: 'writing', rate: 0.5 },
+    festival: { name: 'Festival', sub: 'Turn shields into culture; one citizen content', tech: 'mysticism', rate: 0.5, content: 1 },
+    drills: { name: 'Military drills', sub: 'Train the units in this city', tech: 'bronze', rate: 0.25, cap: 10 }
+  },
+  PACT: { turns: 30 },
+  COALITION: { from: 120, near: 0.7, scoreLead: 1.45, lasts: 80 },
   WARPEACE: { perTurn: 0.5, unit: 1, city: 6, fade: 0.9, winBy: 1.6, cedeBy: 2.2, cedeRange: 8, gptMax: 12, gptTurns: 20, cooldown: 30, declMul: 0.6 },
   TECH_COST: { base: 16, per: 10, sq: 1.75 },     // research cost of the next tech: base + per*n + sq*n*n (n = techs known), scaled by game length
   NUKE: { radius: 1, fallout: 2, grievance: 120, attitude: -60, co2: 300, cityLoss: 0.5 },

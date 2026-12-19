@@ -41,4 +41,16 @@ fs.readdirSync(src).filter(function (d) { return fs.statSync(path.join(src, d)).
 });
 
 if (failed) process.exit(1);
+
+// the offline cache (sw.js) is named after the game's files, so players get an update as soon as any file changes
+(function () {
+  var swp = path.join(root, 'sw.js'); if (!fs.existsSync(swp)) return;
+  var h = require('crypto').createHash('sha1');
+  ['index.html', 'manifest.webmanifest'].concat(fs.readdirSync(path.join(root, 'js')).filter(function (f) { return /\.js$/.test(f); }).sort().map(function (f) { return 'js/' + f; }))
+    .forEach(function (f) { h.update(fs.readFileSync(path.join(root, f))); });
+  var ver = 'con-' + h.digest('hex').slice(0, 10), sw = fs.readFileSync(swp, 'utf8'), next = sw.replace(/var VERSION = '[^']*';/, "var VERSION = '" + ver + "';");
+  if (next === sw) return;
+  if (check) { stale.push('sw.js (cache version)'); return; }
+  fs.writeFileSync(swp, next); console.log('sw.js cache version ' + ver);
+})();
 if (stale.length) { console.error('Out of date: ' + stale.join(', ') + '. Run: node tools/build.js'); process.exit(1); }

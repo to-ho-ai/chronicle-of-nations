@@ -72,9 +72,25 @@
       ['Finding things', [['Shift W', 'The race to victory'], ['Ctrl F', 'Find a city'], ['Shift A', 'All your units'], ['Shift P', 'Put a pin on the tile under the mouse'], ['Shift M', 'Your pins and notes'], [', and .', 'Previous / next city on the city screen'], ['Hover an enemy', 'See how far it can move and strike']]],
       ['Screens', [['T', 'Research'], ['V', 'Government'], ['Shift C', 'Cities'], ['Shift D', 'Nations'], ['Shift R', 'Reports'], ['Shift L', 'Chronicle log'], ['Shift N', 'Next city with nothing to build'], ['F1', 'Civilopedia'], ['?', 'This sheet'], ['Enter', 'End turn'], ['Arrows / + / −', 'Pan and zoom']]]
     ];
-    showModal('Keyboard shortcuts', '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:4px 22px">' + K.map(function (g) {
-      return '<div><div class="lbl">' + g[0] + '</div>' + g[1].map(function (r) { return '<div class="row" style="font-size:14px;padding:2px 0"><span>' + esc(r[1]) + '</span><kbd style="font:700 12px monospace;background:#202824;border:1px solid var(--line);border-radius:6px;padding:1px 6px;white-space:nowrap">' + esc(r[0]) + '</kbd></div>'; }).join('') + '</div>';
+    K[0][1].push(['F2', 'Map cursor: arrows move it, Enter acts on the tile']);
+    K[4][1].push(['Enter (in a window)', 'Press the main button'], ['Tab', 'Move between buttons']);
+    KEY_ACTIONS = []; K.forEach(function (g) { g[1].forEach(function (r) { var c = labelCombo(r[0]); if (c) KEY_ACTIONS.push(c); }); });
+    var kmap = keyRemap(), changed = Object.keys(kmap).length > 0;
+    function keyCell(r) {
+      var c = labelCombo(r[0]); if (!c) return '<kbd style="font:700 12px monospace;background:#20282';
+      var b = boundTo(c);
+      return '<button class="btn" data-rebind="' + c + '" title="Click, then press the new key (Esc to cancel)" style="min-height:24px;padding:0 8px;font:700 12px monospace' + (b !== c ? ';color:var(--gold)' : '') + '">' + (b ? esc(comboLabel(b)) : 'none') + '</button><kbd hidden style="font:700 12px monospace;background:#20282';
+    }
+    showModal('Keyboard shortcuts', '<p style="margin-top:0;font-size:14px;color:var(--mute)">Click a key to change it, then press the new key. ' + (changed ? '<button class="btn" id="keysReset" style="min-height:26px">Put every key back</button>' : '') + '</p><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:4px 22px">' + K.map(function (g) {
+      return '<div><div class="lbl">' + g[0] + '</div>' + g[1].map(function (r) { return '<div class="row" style="font-size:14px;padding:2px 0"><span>' + esc(r[1]) + '</span>' + keyCell(r) + '4;border:1px solid var(--line);border-radius:6px;padding:1px 6px;white-space:nowrap">' + esc(r[0]) + '</kbd></div>'; }).join('') + '</div>';
     }).join('') + '</div>');
+    $('mbody').querySelectorAll('[data-rebind]').forEach(function (b) {
+      b.onclick = function () {
+        b.textContent = 'press a key\u2026';
+        captureKey(b.dataset.rebind, function (ok, nk) { if (ok) toast(comboLabel(nk) + ' now does that.', 'good'); openKeys(); });
+      };
+    });
+    if ($('keysReset')) $('keysReset').onclick = function () { try { localStorage.removeItem('con.keys'); } catch (e) { } openKeys(); };
   }
 
   /* ---------- map overlays ---------- */

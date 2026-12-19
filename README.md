@@ -14,6 +14,10 @@ Then open http://localhost:8000. If the artwork can't load, the game falls back 
 
 The game is designed for PC (mouse and keyboard). Press **F1** in game for the Civilopedia, and see **Menu → How to play** for the keys.
 
+**Install as an app:** in Chrome or Edge, use "Install as an app" on the start screen (or in the Menu, or the install icon in the address bar). The game then opens in its own window and plays offline; it updates itself the next time it is opened online.
+
+**Keyboard only:** every key can be changed in **Keys** (press the key's button, then the new key; a key already in use swaps over). **F2** puts a cursor on the map that the arrow keys move and **Enter** clicks, **Tab** moves between buttons, and **Enter** presses the main button of any window.
+
 ## Features
 
 - **Nations:** 24 nations, each with a unique ability, unit and building, and stylised leader portraits.
@@ -80,6 +84,10 @@ The game is designed for PC (mouse and keyboard). Press **F1** in game for the C
 - **Accessibility:** colour-blind-friendly nation colours, patterned borders, and a text and interface size setting (Menu).
 - **War and peace:** wars are rarer (a nation starts at most one new war every 30 turns) but each has a goal; war weariness builds as units and cities are lost, and the side that is clearly winning sets the terms of peace: a city near its border, or gold every turn for 20 turns. You can demand terms from a beaten rival in Talks.
 - **Leaders who speak up:** rivals complain when you settle close to them or mass troops on their border (and remember if you break a promise), warn you before they attack (a gift might change their minds), ask you to join their wars for pay, plead for help when losing, and send gifts to friends.
+- **Defensive pacts and coalitions:** sign a pact for 30 turns and each side defends the other if attacked. When one nation pulls far ahead, others band together against it: no trade, mutual defence, and readier to go to war. You may be invited to join.
+- **City projects:** when there is nothing worth building, a city can run Coinage, Research grants, a Festival (culture and calm) or Military drills (experience for its units).
+- **Era newspaper:** each time you reach a new era a front page sums up the last one: its biggest stories, who rose and fell, and how your nation fared.
+- **Rivals move in the background:** the map stays live while other nations take their turns, with the name of the nation moving shown.
 - **Game pace:** Quick, Standard, Epic and Marathon stretch research, production, growth and improvements together with the length of the game.
 - **First games:** a "Start a first game" button sets up an easy game to learn in, and each main screen explains itself the first time it opens. The end of the game shows statistics: graphs of score, population, technology, military, culture, cities and gold for every nation, and your best and hardest stretches.
 - **Advanced setup:** starting era, game length, barbarians, villages, natural wonders, random events, number of city-states, AI temperament, sea level, climate, rainfall, world age, start distance (close, normal, far or isolated), optional rules, victory conditions and map seed.
@@ -114,6 +122,14 @@ npm test                 # both, and fails if a joined file is out of date
 ```
 
 The joined files are kept in the repository, so the game still runs straight from the folder. To add a topic, add a part with a number that puts it in the right place; a part's code runs in order, so keep `00-head.js` first and `99-exports.js` (or the last part) last. `node tests/run.js borders` runs only the test files whose names contain "borders". GitHub runs `npm test` on every pull request and every push to `main` (`.github/workflows/test.yml`).
+
+### Nightly health check
+
+`node tools/health.js` plays whole games with only computer leaders and reports anything that looks wrong. It fails on a crash, broken game state (a unit off the map, NaN gold, two cities on one tile) or a game that never ends, and warns about collapses, stalls and victory types that no game came close to. Options: `--games 4 --size small --pace 300 --rivals 6 --seed 1`; each game's seed is in the report, so a problem can be replayed exactly. GitHub runs it every night on small and standard maps (`.github/workflows/nightly.yml`, which can also be started by hand from the Actions tab) and puts the report on the run's summary page.
+
+### App icons and offline cache
+
+`python3 tools/make-icons.py` draws the app icons in `icons/`. `sw.js` keeps the game's files for offline play; its version is stamped by `node tools/build.js`, so rebuild after changing any file it caches, and add new files to its `FILES` list (a test checks that every script is listed).
 
 ## Mods
 

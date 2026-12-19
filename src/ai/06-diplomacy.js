@@ -16,6 +16,14 @@
     var cost = (t.cede ? 25 : 0) + (t.gpt || 0) * 1.5;
     return sc >= 1.6 && (tired + (sc - 1) * 20 > cost + 10 || Math.random() < 0.15);
   }
+  /* a defensive pact appeals when both fear the same stronger neighbour, or one is already at war */
+  function considerPact(cv, other) {
+    if (Engine.atWar(cv.id, other) || Engine.allied(cv.id, other) || Engine.hasPact(cv.id, other)) return false;
+    if (Engine.att(cv.id, other) < 12) return false;
+    var me0 = Engine.militaryPower(cv.id), s = S();
+    var feared = s.civs.some(function (t) { return t.alive && Engine.isNation(t) && t.id !== cv.id && t.id !== other && cv.met[t.id] && s.civs[other].met[t.id] && Engine.att(cv.id, t.id) < 10 && Engine.militaryPower(t.id) > me0 * 1.25; });
+    return feared || wars(cv).length > 0 || Engine.coalitionVs() != null && Engine.inCoalition(cv.id) && Engine.inCoalition(other);
+  }
   function considerPeace(cv, other) {
     var mst = Engine.masterOf(cv.id); if (mst != null && mst !== other && Engine.atWar(mst, other)) return false;   // a vassal makes peace only with its master
     var since = Engine.S.turn - (cv.war[other] || Engine.S.turn);
@@ -36,6 +44,7 @@
   }
   function considerTrade(cv, other, offer, ask) {
     if (Engine.atWar(cv.id, other)) return false;
+    if (Engine.coalitionVs() === other && Engine.inCoalition(cv.id)) return false;      // no help for the runaway leader
     if (Engine.embargoed(cv.id, other) && (offer.tech || offer.res || ask.tech || ask.res)) return false;
     var a = Engine.att(cv.id, other);
     if ((ask.tech || ask.res) && a < -30) return false;
@@ -145,11 +154,13 @@
           else if (a >= -10 && Math.random() < 0.04 && ask(cv, 'restrade', 20)) { var rsw = pickResSwap(cv.id, o.id); if (rsw) s.pending.push({ from: cv.id, kind: 'restrade', give: rsw.give, get: rsw.get }); }
           else if (shared && a >= 12 && !Engine.allied(cv.id, o.id) && Math.random() < 0.05 && ask(cv, 'alliance', 30)) s.pending.push({ from: cv.id, kind: 'alliance', vs: sharedEnemy(cv.id, o.id) });
           else if (Engine.opt('borders') && !Engine.bordersOpen(cv.id, o.id) && a >= 15 && Math.random() < 0.03 && ask(cv, 'borders', 30)) s.pending.push({ from: cv.id, kind: 'borders' });
+          else if (a >= 25 && Math.random() < 0.03 && considerPact(cv, o.id) && ask(cv, 'pact', 40)) s.pending.push({ from: cv.id, kind: 'pact' });
         } else if (cv.id < o.id && !Engine.embargoed(cv.id, o.id)) {
           if (Engine.opt('borders') && !Engine.bordersOpen(cv.id, o.id) && a >= 0 && Engine.att(o.id, cv.id) >= 0 && Math.random() < 0.08) Engine.signOB(cv.id, o.id);
           if (a >= 20 && Engine.att(o.id, cv.id) >= 20 && Math.random() < 0.03) { var sw2 = pickSwap(cv.id, o.id); if (sw2) { Engine.giveTech(cv.id, o.id, sw2.give); Engine.giveTech(o.id, cv.id, sw2.get); } }
           if (a >= 0 && Engine.att(o.id, cv.id) >= 0 && Math.random() < 0.12) { var rs = pickResSwap(cv.id, o.id); if (rs) { Engine.giveRes(cv.id, o.id, rs.give); Engine.giveRes(o.id, cv.id, rs.get); } }
           if (shared && a >= 15 && Engine.att(o.id, cv.id) >= 15 && !Engine.allied(cv.id, o.id) && Math.random() < 0.04) Engine.makeAlliance(cv.id, o.id);
+          else if (a >= 20 && Engine.att(o.id, cv.id) >= 20 && Math.random() < 0.04 && considerPact(cv, o.id) && considerPact(o, cv.id)) Engine.signPact(cv.id, o.id);
         }
       }
       if (cv.war[o.id]) {
@@ -196,7 +207,9 @@
       if (Engine.nukesOf(o.id) && !Engine.nukesOf(cv.id)) attMul *= 0.35;       // they have missiles and we do not
       if (Engine.allied(o.id, cv.id) || (cv.betray || {})[o.id] == null && fl(cv, 'loyal') >= 8 && a > 0) attMul *= 0.5;
       var aggrMul = { peaceful: 0.4, normal: 1, aggressive: 1.8 }[s.aggr || 'normal'] || 1;
-      if (ratio > (fl(cv, 'war') <= 3 ? 2 : 1.3) && near < 26 && Math.random() < (0.004 + cv.aggr * 0.045) * diffMul * attMul * aggrMul * R.WARPEACE.declMul) { if (!startPlan(cv, o.id)) Engine.declareWar(cv.id, o.id); }
+      var coTarget = Engine.coalitionVs() === o.id && Engine.inCoalition(cv.id);
+      if (coTarget) attMul *= 2.5;
+      if (ratio > (fl(cv, 'war') <= 3 ? 2 : 1.3) * (coTarget ? 0.75 : 1) && near < 26 && Math.random() < (0.004 + cv.aggr * 0.045) * diffMul * attMul * aggrMul * R.WARPEACE.declMul) { if (!startPlan(cv, o.id)) Engine.declareWar(cv.id, o.id); }
       else if (Engine.emergencyVs(cv.id, o.id) && ratio > 0.7 && near < 30 && Math.random() < 0.08) Engine.declareWar(cv.id, o.id);
     });
   }

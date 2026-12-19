@@ -57,6 +57,17 @@ var AI = (function () {
     return best;
   }
 
+  /* nothing left worth building: pick a city project to suit the moment */
+  function chooseProject(c, cv, war) {
+    var hap = Engine.happiness ? Engine.happiness(c) : null, can = function (id) { return Engine.canBuild(c, id); };
+    if (war && can('drills') && Engine.unitsAt(c.x, c.y).some(function (u) { return u.civ === c.civ && Engine.isMil(u) && (u.xp || 0) < R.PROJECTS.drills.cap; })) return 'drills';
+    if (hap && hap.unhappy >= hap.happy && can('festival')) return 'festival';
+    if (cv.gold < 40 || cv.lastNet < 0) return 'wealth';
+    var fc = fl(cv, 'science') || 5, fcu = fl(cv, 'culture') || 5;
+    if (fcu > fc && can('festival')) return 'festival';
+    if (can('research')) return 'research';
+    return 'wealth';
+  }
   function chooseBuild(c) {
     var s = S(), cv = Engine.civ(c.civ);
     if (cv.cs) return csBuild(c);
@@ -191,7 +202,7 @@ var AI = (function () {
     if (c.loy != null && c.loy < 50 && (c.ld || 0) < 0 && !Engine.unitsAt(c.x, c.y).some(function (u) { return u.civ === c.civ && Engine.isMil(u); })) return bestUnit(c, 'def');
     if (here.length < 2 && c.size >= 6) return bestUnit(c, 'def');
     if (cv.gold > 250 && mil < ncity * 3) return bestUnit(c, mil % 2 ? 'atk' : 'def');
-    return 'wealth';
+    return chooseProject(c, cv, war);
   }
 
   /* the district worth most to this city, weighed by the leader's personality: [item, value] or null */

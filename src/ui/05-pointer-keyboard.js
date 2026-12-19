@@ -62,6 +62,7 @@
   function click(t, touch, ev) {
     var x = t[0], y = t[1];
     if (!E.inb(x, y)) return;
+    if (document.body.classList.contains('turning')) return;          // rivals are moving: look, but do not touch
     if (nukeAim) { aimNuke(x, y); return; }
     if (distPick) {
       var dc0 = E.cityById(distPick.c), dk0 = distPick.k; distPick = null; hideTip(); dirty = true;
@@ -110,10 +111,15 @@
   /* ---------- keyboard ---------- */
   var DIRK = { w: [-1, -1], e: [0, -1], d: [1, -1], c: [1, 0], x: [1, 1], z: [0, 1], a: [-1, 1], q: [-1, 0],
     Numpad8: [-1, -1], Numpad9: [0, -1], Numpad6: [1, -1], Numpad3: [1, 0], Numpad2: [1, 1], Numpad1: [0, 1], Numpad4: [-1, 1], Numpad7: [-1, 0] };
-  document.addEventListener('keydown', function (e) {
+  // the keys are read through keyRemap(): a key the player rebinds arrives here as the key it replaces
+  document.addEventListener('keydown', function (e) { var ev = remapKey(e); if (ev) keyHandler(ev); });
+  function keyHandler(e) {
     if (!started) return;
+    if (document.body.classList.contains('turning') && !modalOpen && !(e.shiftKey && (e.key === 'R' || e.key === 'L')) && e.key !== 'Escape') return;   // rivals moving
     if (e.key === 'F1') { e.preventDefault(); if (!modalOpen) openPedia(); return; }
     if (modalOpen) {
+      var tag0 = (document.activeElement || {}).tagName || '';
+      if (e.key === 'Enter' && !/INPUT|TEXTAREA|BUTTON|SELECT|A/.test(tag0)) { var pb = $('mbody').querySelector('.btn.primary:not([disabled])'); if (pb) { e.preventDefault(); pb.click(); return; } }
       if (e.key === 'Escape') closeModal();
       else if (cityNav && (e.key === ',' || e.key === '.') && !/INPUT|SELECT|TEXTAREA/.test((document.activeElement || {}).tagName || '')) { e.preventDefault(); cityNav(e.key === ',' ? -1 : 1); }
       return;
@@ -122,6 +128,8 @@
     var k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     var dir = DIRK[e.code] || (e.code.indexOf('Numpad') < 0 && DIRK[k]);
     if (dir && sel && !e.metaKey && !e.ctrlKey && !e.shiftKey) { e.preventDefault(); moveSel(sel.x + dir[0], sel.y + dir[1]); return; }
+    if (kbCursor && kbCursorKey(e, k)) return;
+    if (k === 'F2') { e.preventDefault(); toggleCursor(); return; }
     var pan = 90 / view.z;
     if (k === 'ArrowUp') { view.cy -= pan; } else if (k === 'ArrowDown') { view.cy += pan; }
     else if (k === 'ArrowLeft') { view.cx -= pan; } else if (k === 'ArrowRight') { view.cx += pan; }
@@ -165,5 +173,5 @@
     else if (k === '+' || k === '=') zoomAt(1.2); else if (k === '-') zoomAt(1 / 1.2);
     else return;
     clampCam(); dirty = miniDirty = true;
-  });
+  }
 
