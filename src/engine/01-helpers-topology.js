@@ -63,7 +63,7 @@
   /* keep every unit, city and landmark in canonical coordinates on a globe */
   function canonAll() {
     if (!TP.band || !S) return;
-    [S.units, S.cities, S.nws || []].forEach(function (l) { l.forEach(function (o) { var i = idx(o.x, o.y), X = xOf(i), Y = yOf(i); if (X !== o.x || Y !== o.y) { o.x = X; o.y = Y; } }); });
+    UV++; [S.units, S.cities, S.nws || []].forEach(function (l) { l.forEach(function (o) { var i = idx(o.x, o.y), X = xOf(i), Y = yOf(i); if (X !== o.x || Y !== o.y) { o.x = X; o.y = Y; } }); });
   }
   function randomTile() { var i = Math.floor(Math.random() * TP.w * TP.h); return [xOf(i), yOf(i)]; }
   function civ(id) { return S.civs[id]; }
@@ -71,7 +71,18 @@
   function reindex() { cmap = {}; S.cities.forEach(function (c) { cmap[c.id] = c; }); }
   function cityById(id) { return cmap[id] || null; }
   function cityAt(x, y) { var t = tile(x, y); var c = t.own >= 0 ? cmap[t.own] : null; if (!c) return null; if (TP.band) return idx(c.x, c.y) === idx(x, y) ? c : null; return c.x === x && c.y === y ? c : null; }
-  function unitsAt(x, y) { if (TP.band) { var i0 = idx(x, y); x = xOf(i0); y = yOf(i0); } var r = []; for (var i = 0; i < S.units.length; i++) { var u = S.units[i]; if (u.x === x && u.y === y) r.push(u); } return r; }
+  /* units by tile and by id, rebuilt only when units move, appear or go (UV counts those changes) */
+  var UV = 1, UIX = { v: 0, arr: null, n: -1, at: null, id: null };
+  function touchUnits() { UV++; }
+  function unitIndex() {
+    var us = S.units;
+    if (UIX.v === UV && UIX.arr === us && UIX.n === us.length) return UIX;
+    var at = new Map(), byId = new Map();
+    for (var i = 0; i < us.length; i++) { var u = us[i], k = idx(u.x, u.y), l = at.get(k); if (l) l.push(u); else at.set(k, [u]); byId.set(u.id, u); }
+    UIX = { v: UV, arr: us, n: us.length, at: at, id: byId };
+    return UIX;
+  }
+  function unitsAt(x, y) { var l = unitIndex().at.get(idx(x, y)); return l ? l.slice() : []; }
   function citiesOf(cid) { return S.cities.filter(function (c) { return c.civ === cid; }); }
   function unitsOf(cid) { return S.units.filter(function (u) { return u.civ === cid; }); }
   function tileOwner(x, y) { var o = tile(x, y).own; if (o < 0) return -1; var c = cmap[o]; return c ? c.civ : -1; }

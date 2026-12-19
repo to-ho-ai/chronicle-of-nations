@@ -2,7 +2,7 @@
   function openReports(tab) {
     var S = E.S, c = myCiv();
     var alive = S.civs.filter(function (k) { return k.alive && E.isNation(k); });
-    var TABS = [['demo', 'Demographics'], ['graph', 'Score history'], ['culture', 'Culture and tourism'], ['climate', 'Climate'], ['wonders', 'Wonders'], ['res', 'Resources'], ['cities', 'Top cities'], ['chron', 'Chronicle'], ['replay', 'World replay']];
+    var TABS = [['victory', 'Victory'], ['demo', 'Demographics'], ['graph', 'Score history'], ['culture', 'Culture and tourism'], ['climate', 'Climate'], ['wonders', 'Wonders'], ['res', 'Resources'], ['cities', 'Top cities'], ['chron', 'Chronicle'], ['replay', 'World replay']];
     function stat(k) {
       var cs = E.citiesOf(k.id), pop = 0, land = 0, prod = 0, gnp = 0, hap = 0, cits = 0;
       cs.forEach(function (ct) { var y = E.cityYield(ct), h = E.happiness(ct, y); pop += ct.size; prod += y.p; gnp += y.t; hap += h.happy + h.content; cits += ct.size; });
@@ -23,6 +23,8 @@
           h += '<tr><td>' + r[0] + '</td><td class="r num">' + r[2](mine) + '</td><td class="r num">' + rank + ' of ' + alive.length + '</td><td class="r num">' + r[2](best) + '</td><td class="r num">' + r[2](Math.round(avg * 100) / 100) + '</td></tr>';
         });
         h += '</tbody></table><p style="color:var(--mute);font-size:13px">The world best and average include nations you have not met.</p>';
+      } else if (t === 'victory') {
+        h += victoryHtml();
       } else if (t === 'graph') {
         h += '<canvas id="rGraph" width="1640" height="760" style="width:820px;height:380px;max-width:100%;background:#151b19;border-radius:10px"></canvas><div id="rLegend" style="font-size:13.5px;margin-top:8px"></div>';
       } else if (t === 'culture') {
@@ -193,6 +195,7 @@
       governors: ['Governors', 'Seven governors can be appointed to your cities: the Steward (growth), Treasurer (wealth), Marshal (defence), Scholar (learning), Cleric (faith), Architect (production) and Envoy (loyalty). You earn titles from ' + R.GOV_TITLE_TECHS.length + ' technologies and every golden age; each title appoints a governor or buys one of its three promotions. A governor takes ' + R.GOV_ESTABLISH + ' turns to settle into a city, then gives its bonuses and +' + R.LOYALTY.governor + ' loyalty a turn there. Moving it starts the settling over. Open Cities \u2192 Governors.'],
       great: ['Great People', 'Culture and wonders earn Great People points. When enough are gathered a Great Person is born in your most cultured city: a Scientist, Artist, Merchant, Engineer or General, depending on what that city is good at. Each can use a special power once, or start a celebration.'],
       golden: ['Celebrations', 'For ' + R.GOLDEN_TURNS + ' turns every tile that already makes shields or trade makes one more of each, and culture grows 50% faster. Any Great Person can start one.'],
+      armies: ['Corps, armies and supply', 'With Feudalism, two land units of the same type standing on one tile can join into a corps, which fights at +30% strength; with Leadership a corps can take in a third to become an army at +55%. Each counts as one unit on the map, keeps the best experience of those that joined, and costs more to upgrade. Supply lines: troops in the land of a nation you are at war with, more than ' + E.SUPPLY + ' tiles from any of your cities, cannot heal and lose 1 health a turn (never below 2) unless a Great General or a unit with the medic promotion is within 2 tiles. Supply lines can be turned off before the game. Rival leaders now plan their wars too: they gather an army in a city near your border before they declare, and your scouts may warn you when they see it.'],
       victory: ['Victory', 'There are five ways to win: conquer every rival; land a spaceship on Alpha Centauri; dominate every other nation with your culture (tourism; see Reports \u2192 Culture and tourism); be elected World Leader by the United Nations (two thirds of the world’s people); or have the highest score when the age ends in 2000 AD (turn ' + R.MAX_TURNS + ').'],
       diplomacy: ['Diplomacy', 'In Nations you can talk to any leader you have met: exchange technologies, resources and gold, make or break alliances, demand tribute, declare war or ask for peace. Diplomats and Spies can open embassies, steal technology, sabotage and incite revolts.'],
       pollution: ['Pollution', 'Factories, power plants and large industrial cities pollute nearby land, halving its output until Workers clean it. Too much pollution across the world brings global warming, which dries out farmland and forest. Mass Transit, Recycling Centers and Nuclear Plants help.'],
@@ -314,13 +317,35 @@
       }
       return h;
     }
-    var curC = cat || 'concepts', curK = key || list(curC)[0][0];
+    var curC = cat || 'concepts', curK = key || list(curC)[0][0], query = '', textIdx = null;
+    /* search every article: titles first, then words anywhere in the text */
+    function searchHits(q) {
+      q = q.toLowerCase().trim(); if (q.length < 2) return null;
+      if (!textIdx) { textIdx = {}; CATS.forEach(function (c) { list(c[0]).forEach(function (it) { var t = ''; try { t = article(c[0], it[0]).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').toLowerCase(); } catch (e) { } textIdx[c[0] + '|' + it[0]] = t; }); }); }
+      var hits = [];
+      CATS.forEach(function (c) {
+        list(c[0]).forEach(function (it) {
+          var nm = String(it[1]).toLowerCase(), sc = nm === q ? 4 : nm.indexOf(q) === 0 ? 3 : nm.indexOf(q) >= 0 ? 2 : (textIdx[c[0] + '|' + it[0]] || '').indexOf(q) >= 0 ? 1 : 0;
+          if (sc) hits.push({ c: c[0], cn: c[1], k: it[0], n: it[1], s: sc });
+        });
+      });
+      return hits.sort(function (a, b) { return b.s - a.s || (a.n < b.n ? -1 : 1); }).slice(0, 80);
+    }
+    function listHtml() {
+      var hits = searchHits(query);
+      if (!hits) return list(curC).map(function (q) { return '<button class="' + (q[0] === curK ? 'on' : '') + '" data-pk="' + q[0] + '" data-pc="' + curC + '">' + esc(q[1]) + '</button>'; }).join('');
+      if (!hits.length) return '<p style="color:var(--mute);padding:6px">Nothing found for \u201c' + esc(query) + '\u201d.</p>';
+      return hits.map(function (q) { return '<button class="' + (q.c === curC && String(q.k) === String(curK) ? 'on' : '') + '" data-pk="' + q.k + '" data-pc="' + q.c + '">' + esc(q.n) + ' <small style="color:var(--mute)">' + esc(q.cn) + (q.s === 1 ? ' \u00b7 in text' : '') + '</small></button>'; }).join('');
+    }
+    function bindList() { $('mbody').querySelectorAll('[data-pk]').forEach(function (b) { b.onclick = function (ev) { ev.preventDefault(); curC = b.dataset.pc; curK = b.dataset.pk; render(); }; }); }
     function render() {
-      var h = '<div class="tabs">' + CATS.map(function (q) { return '<button class="tab' + (q[0] === curC ? ' on' : '') + '" data-pcat="' + q[0] + '">' + q[1] + '</button>'; }).join('') + '</div>' +
-        '<div class="pedia"><div class="plist">' + list(curC).map(function (q) { return '<button class="' + (q[0] === curK ? 'on' : '') + '" data-pk="' + q[0] + '" data-pc="' + curC + '">' + esc(q[1]) + '</button>'; }).join('') + '</div><div class="part">' + article(curC, curK) + '</div></div>';
+      var h = '<input id="pSearch" type="search" placeholder="Search the Civilopedia\u2026" value="' + esc(query) + '" style="width:100%;margin-bottom:8px;background:rgba(0,0,0,.35);color:inherit;border:1px solid rgba(255,255,255,.18);border-radius:8px;padding:8px 12px;font:inherit;font-size:15px" autocomplete="off">' + '<div class="tabs">' + CATS.map(function (q) { return '<button class="tab' + (q[0] === curC ? ' on' : '') + '" data-pcat="' + q[0] + '">' + q[1] + '</button>'; }).join('') + '</div>' +
+        '<div class="pedia"><div class="plist">' + listHtml() + '</div><div class="part">' + article(curC, curK) + '</div></div>';
       $('mbody').innerHTML = h;
-      $('mbody').querySelectorAll('[data-pcat]').forEach(function (b) { b.onclick = function () { curC = b.dataset.pcat; curK = list(curC)[0][0]; render(); }; });
-      $('mbody').querySelectorAll('[data-pk]').forEach(function (b) { b.onclick = function (ev) { ev.preventDefault(); curC = b.dataset.pc; curK = b.dataset.pk; render(); }; });
+      $('mbody').querySelectorAll('[data-pcat]').forEach(function (b) { b.onclick = function () { curC = b.dataset.pcat; curK = list(curC)[0][0]; query = ''; render(); }; });
+      bindList();
+      $('pSearch').oninput = function () { query = this.value; $('mbody').querySelector('.plist').innerHTML = listHtml(); bindList(); };
+      $('pSearch').onkeydown = function (ev) { ev.stopPropagation(); if (ev.key === 'Enter') { var f = $('mbody').querySelector('.plist [data-pk]'); if (f) f.click(); } if (ev.key === 'Escape') { if (query) { query = ''; this.value = ''; this.oninput(); } else closeModal(); } };
       var ic = $('pIcon');
       if (ic) {
         var g2 = ic.getContext('2d');
@@ -334,5 +359,40 @@
     }
     showModal('Civilopedia', '');
     render();
+    if (!key) setTimeout(function () { var ps = $('pSearch'); if (ps) ps.focus(); }, 30);
   }
 
+
+  /* ---------- the race to victory: every nation's progress on each path, and what you still need ---------- */
+  var VIC_INFO = {
+    conquest: ['Conquest', 'Take or make vassals of every other nation.'],
+    space: ['Space race', 'Build ' + R.SPACE.minS + ' structurals, ' + R.SPACE.minC + ' components and ' + R.SPACE.minM + ' module, launch, and keep your capital until it arrives.'],
+    culture: ['Culture', 'In the Modern era or later, have more of each nation\u2019s people visit you (tourism) than they have culture at home.'],
+    diplo: ['Diplomacy', 'Build the United Nations, then win ' + Math.round(R.UN.need * 100) + '% of the world\u2019s people in its vote for World Leader.'],
+    score: ['Score', 'Have the highest score when the game ends.']
+  };
+  /* "Greeks, Aztecs and 2 nations you have not met" */
+  function nameList(ids) {
+    var known = ids.filter(function (id) { return myCiv().met[id]; }).map(function (id) { return 'the ' + E.civ(id).name; }), unk = ids.length - known.length;
+    if (unk) known.push(unk + (known.length ? ' more' : '') + ' nation' + (unk === 1 ? '' : 's') + ' you have not met');
+    return known.length > 1 ? known.slice(0, -1).join(', ') + ' and ' + known[known.length - 1] : known[0] || '';
+  }
+  function victoryHtml() {
+    var S = E.S, st = E.victoryStatus(), mine = st.filter(function (r) { return r.id === me; })[0], h = '';
+    h += '<p style="color:var(--mute);margin-top:0">How close each nation is to winning. Nations you have not met are shown without their names. Shift W opens this screen.</p>';
+    Object.keys(VIC_INFO).forEach(function (k) {
+      if (mine && !mine.v[k].on) return;
+      var rows = st.slice().sort(function (a, b) { return b.v[k].p - a.v[k].p; });
+      h += '<div style="margin:14px 0 6px"><b style="font-size:16px">' + VIC_INFO[k][0] + '</b> <span style="color:var(--mute);font-size:13px">' + esc(VIC_INFO[k][1]) + '</span></div>';
+      rows.forEach(function (r) {
+        var cv = E.civ(r.id), known = r.id === me || myCiv().met[r.id], v = r.v[k], pc = Math.round(v.p * 100);
+        var col = r.id === me ? 'var(--gold)' : known ? cv.color : '#777';
+        h += '<div style="display:grid;grid-template-columns:150px 1fr 46px;gap:8px;align-items:center;font-size:13.5px;margin:3px 0">' +
+          '<span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis' + (r.id === me ? ';font-weight:700' : '') + '">' + (known ? esc(r.id === me ? 'You' : cv.name) : 'Unknown nation') + '</span>' +
+          '<span title="' + esc(known ? v.note : '') + '" style="position:relative;height:14px;background:rgba(255,255,255,.07);border-radius:7px;overflow:hidden"><span style="position:absolute;left:0;top:0;bottom:0;width:' + Math.max(1, pc) + '%;background:' + col + ';opacity:.85"></span></span>' +
+          '<span class="num" style="text-align:right">' + pc + '%</span></div>';
+        if (r.id === me) h += '<div style="font-size:12.5px;color:var(--mute);margin:-1px 0 4px 158px">' + esc(v.note) + (k === 'conquest' && v.left && v.left.length ? ': ' + esc(nameList(v.left)) : '') + (k === 'culture' && v.left && v.left.length ? '; still to win over: ' + esc(nameList(v.left)) : '') + '</div>';
+      });
+    });
+    return h;
+  }

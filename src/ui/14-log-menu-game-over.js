@@ -41,6 +41,7 @@
       '<label style="display:flex;gap:8px;align-items:center;font-size:14.5px;margin:0 0 10px"><input type="checkbox" id="mSeasons"' + (seasonsOn() ? ' checked' : '') + '> Seasons and weather on the map</label>' +
       '<label style="display:flex;gap:8px;align-items:center;font-size:14.5px;margin:0 0 10px"><input type="checkbox" id="mWater"' + (prefOn('con.water') ? ' checked' : '') + '> Moving water, surf and idle units (turn off if the map feels slow)</label>' +
       '<div class="lbl">Pace and view</div><div class="row" style="font-size:14.5px;margin:0 0 10px;justify-content:flex-start;gap:8px">Animation speed <select id="mSpeed">' + [['normal', 'Normal'], ['fast', 'Fast'], ['instant', 'Instant (no animation)']].map(function (o) { return '<option value="' + o[0] + '"' + (prefGet('speed', 'normal') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></div>' +
+      '<div class="row" style="font-size:14.5px;margin:0 0 10px;justify-content:flex-start;gap:8px">Map sharpness <select id="mQuality">' + [['auto', 'Auto (sharp, softer when the map is slow)'], ['sharp', 'Always sharp'], ['fast', 'Fast (normal density)']].map(function (o) { return '<option value="' + o[0] + '"' + (prefGet('quality', 'auto') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></div>' +
       '<label style="display:flex;gap:8px;align-items:center;font-size:14.5px;margin:0 0 10px"><input type="checkbox" id="mReplay"' + (prefGet('replay', 'on') === 'on' ? ' checked' : '') + '> Replay the moves of foreign units you can see at the start of each turn</label>' +
       '<label style="display:flex;gap:8px;align-items:center;font-size:14.5px;margin:0 0 10px"><input type="checkbox" id="mAutoEnd"' + (prefGet('autoend', 'off') === 'on' ? ' checked' : '') + '> End the turn by itself when no unit or city needs orders</label>' +
       '<label style="display:flex;gap:8px;align-items:center;font-size:14.5px;margin:0 0 10px"><input type="checkbox" id="mTechCard"' + (prefGet('techcard', 'on') === 'on' ? ' checked' : '') + '> Show a card of what each new technology unlocks</label>' +
@@ -79,6 +80,7 @@
     $('mHall').onclick = function () { closeModal(); setTimeout(function () { openHall(); }, 80); };
     $('auM').onchange = function () { Sound.init(); Sound.set('music', this.checked); };
     $('mSpeed').onchange = function () { prefSet('speed', this.value); applySpeed(); };
+    $('mQuality').onchange = function () { prefSet('quality', this.value); lowRes = false; resize(); };
     $('mReplay').onchange = function () { prefSet('replay', this.checked ? 'on' : 'off'); };
     $('mAutoEnd').onchange = function () { prefSet('autoend', this.checked ? 'on' : 'off'); };
     $('mTechCard').onchange = function () { prefSet('techcard', this.checked ? 'on' : 'off'); };

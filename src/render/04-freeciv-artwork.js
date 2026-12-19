@@ -11,7 +11,7 @@
   var VIEWER = -1;   // whose eyes the map is drawn with (hidden resources stay hidden)
   function spv(t) { return Engine.spSeen(t, VIEWER); }
   /* an audience hall behind a leader: their colour, columns, a banner and a soft light; era 0..5 changes the hall */
-  function audience(civName, color, era, mood, w, h) {
+  function audience(civName, color, era, mood, w, h, noBust) {
     var o = mk(w, h), c = o[0], x = o[1], dark = shade(color, -0.55), mid = shade(color, -0.25);
     var g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, dark); g.addColorStop(1, '#0d0f0e'); x.fillStyle = g; x.fillRect(0, 0, w, h);
     var cols = era >= 4 ? '#5a6066' : era >= 2 ? '#6a5a48' : '#8a7a5a';
@@ -21,6 +21,7 @@
     var lg = x.createRadialGradient(w / 2, h * 0.5, 10, w / 2, h * 0.5, w * 0.55);
     lg.addColorStop(0, mood === 'angry' ? 'rgba(255,90,60,.28)' : mood === 'happy' ? 'rgba(255,220,140,.3)' : 'rgba(255,240,210,.16)'); lg.addColorStop(1, 'rgba(0,0,0,0)');
     x.fillStyle = lg; x.fillRect(0, 0, w, h);
+    if (noBust) return c;
     var p = portrait(civName, color, 96, mood); x.save(); x.beginPath(); x.ellipse(w / 2, h * 0.52, h * 0.42, h * 0.46, 0, 0, 7); x.clip(); x.drawImage(p, w / 2 - h * 0.46, h * 0.06, h * 0.92, h * 0.92); x.restore();
     x.strokeStyle = '#c9a24a'; x.lineWidth = 3; x.beginPath(); x.ellipse(w / 2, h * 0.52, h * 0.42, h * 0.46, 0, 0, 7); x.stroke();
     return c;

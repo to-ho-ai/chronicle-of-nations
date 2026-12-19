@@ -16,11 +16,12 @@
   function edgeRing(ctx, set, col, w, dash) {
     var E = Engine, NB = [[1, 0], [0, 1], [-1, 0], [0, -1]];
     ctx.strokeStyle = col; ctx.lineWidth = w; if (dash) ctx.setLineDash(dash);
+    ctx.beginPath();
     Object.keys(set).forEach(function (k) {
       var i = +k, x = E.xOf(i), y = E.yOf(i), p = worldOf(x, y);
-      for (var q = 0; q < 4; q++) { var X = x + NB[q][0], Y = y + NB[q][1]; if (E.inb(X, Y) && set[E.idx(X, Y)]) continue; var e = EDGE[q]; line(ctx, p[0] + e[0], p[1] + e[1], p[0] + e[2], p[1] + e[3]); }
+      for (var q = 0; q < 4; q++) { var X = x + NB[q][0], Y = y + NB[q][1]; if (E.inb(X, Y) && set[E.idx(X, Y)]) continue; var e = EDGE[q]; ctx.moveTo(p[0] + e[0], p[1] + e[1]); ctx.lineTo(p[0] + e[2], p[1] + e[3]); }
     });
-    ctx.setLineDash([]);
+    ctx.stroke(); ctx.setLineDash([]);
   }
   function drawAids(ctx, st, list, exp) {
     var E = Engine, S = E.S, k;
@@ -83,6 +84,11 @@
       ctx.fillStyle = 'rgba(0,0,0,.7)'; ctx.fillRect(up[0] - w / 2 - 1, up[1] + 12, w + 2, 4.4);
       ctx.fillStyle = col; ctx.fillRect(up[0] - w / 2, up[1] + 13, w * f, 2.4);
     }
+    if (u.corps) {   // corps II, army III: a small banner beside the unit
+      var tx = u.corps === 2 ? 'III' : 'II'; ctx.font = '800 9px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillStyle = '#2b1f05'; ctx.fillRect(up[0] - 22, up[1] - 8, 14, 11); ctx.fillStyle = '#ffd34d'; ctx.fillText(tx, up[0] - 15, up[1] + 1);
+    }
+    if (u.nosup) { ctx.fillStyle = '#c0392b'; circ(ctx, up[0] + 16, up[1] - 2, 5); ctx.fill(); ctx.fillStyle = '#fff'; ctx.font = '800 8px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('!', up[0] + 16, up[1] + 1); }
     var n = (u.pr || []).length + (u.vet && !(u.pr || []).length ? 1 : 0);
     if (mil && n) for (var i = 0; i < Math.min(5, n); i++) { var px = up[0] - (Math.min(5, n) - 1) * 3.5 + i * 7, py = up[1] + 20; ctx.fillStyle = '#2b1f05'; circ(ctx, px, py, 2.6); ctx.fill(); ctx.fillStyle = '#ffd34d'; circ(ctx, px, py, 1.8); ctx.fill(); }
   }
@@ -135,5 +141,7 @@
   }
   function drawGrid(ctx, list) {
     ctx.strokeStyle = 'rgba(255,255,255,.16)'; ctx.lineWidth = 0.8;
-    for (var k = 0; k < list.length; k++) { var p = worldOf(LX[k], LY[k]); ctx.beginPath(); ctx.moveTo(p[0], p[1] - 16); ctx.lineTo(p[0] + 32, p[1]); ctx.lineTo(p[0], p[1] + 16); ctx.stroke(); }
+    ctx.beginPath();
+    for (var k = 0; k < list.length; k++) { var p = worldOf(LX[k], LY[k]); ctx.moveTo(p[0], p[1] - 16); ctx.lineTo(p[0] + 32, p[1]); ctx.lineTo(p[0], p[1] + 16); }
+    ctx.stroke();
   }

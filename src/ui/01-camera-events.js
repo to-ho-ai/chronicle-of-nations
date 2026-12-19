@@ -1,6 +1,10 @@
   /* ---------- canvas & camera ---------- */
+  /* map sharpness: on a high-density screen a slow frame drops to normal density (Auto), or always (Fast) */
+  var lowRes = false, qSwitch = 0;
+  function mapQuality() { return prefGet('quality', 'auto'); }
   function resize() {
-    view.dpr = Math.min(2, window.devicePixelRatio || 1); view.W = innerWidth; view.H = innerHeight;
+    var full = Math.min(2, window.devicePixelRatio || 1), q = mapQuality();
+    view.dpr = q === 'fast' || (q === 'auto' && lowRes) ? 1 : full; view.W = innerWidth; view.H = innerHeight;
     cv.width = Math.round(view.W * view.dpr); cv.height = Math.round(view.H * view.dpr);
     cv.style.width = view.W + 'px'; cv.style.height = view.H + 'px'; dirty = miniDirty = true;
   }
@@ -50,7 +54,7 @@
   function drawState() {
     if (sel) Render.waitSince = waitPulse;
     return { me: started ? me : -1, explored: started ? myCiv().explored : null, vis: started ? vis : null, sel: sel, hover: hover,
-             path: pathPrev, pathAttack: pathAttack, showBuild: started, turnsFor: turnsFor, unrest: started ? unrest : null, sites: distPick, overlay: started ? overlayData() : null, multi: multi,
+             path: pathPrev, pathT: pathPrev && sel && pathPrev.length > 1 ? pathTurnList(pathPrev) : null, pathFrom: sel ? [sel.x, sel.y] : null, pathAttack: pathAttack, showBuild: started, turnsFor: turnsFor, unrest: started ? unrest : null, sites: distPick, overlay: started ? overlayData() : null, multi: multi,
              reach: started && reachFor && E.unitById(reachFor.id) ? reachFor.data : null, air: started ? airState() : null, found: started ? foundState() : null, pins: started ? E.pins(me) : null };
   }
   var drawCost = 16;     // how long a frame takes here; slow machines get fewer ambient frames
@@ -61,8 +65,13 @@
       dirty = miniDirty = true;
     }
     if (!started && E.S) { view.cx += 0.12; view.cy += 0.04; dirty = true; if (view.cx > E.S.w * 32 * 0.8) view.cx = -E.S.h * 16; }
-    var want = dirty || Render.busy() || (sel && now - lastDraw > 40) || (started && Render.ambient() && now - lastDraw > Math.max(110, drawCost * 6));
-    if (E.S && want) { Render.draw(ctx, view, drawState()); dirty = false; drawCost = drawCost * 0.8 + (performance.now() - now) * 0.2; lastDraw = now; }
+    var want = dirty || Render.busy() || (sel && now - lastDraw > Math.max(40, drawCost * 2.5)) || (started && Render.ambient() && now - lastDraw > Math.max(110, drawCost * 6));
+    if (E.S && want) { Render.draw(ctx, view, drawState()); dirty = false; drawCost = drawCost * 0.8 + (performance.now() - now) * 0.2; lastDraw = now;
+      if (mapQuality() === 'auto' && (window.devicePixelRatio || 1) > 1.2 && now - qSwitch > 4000) {
+        if (!lowRes && drawCost > 30) { lowRes = true; qSwitch = now; resize(); }
+        else if (lowRes && drawCost < 6) { lowRes = false; qSwitch = now; resize(); }
+      }
+    }
     if (E.S && started && miniDirty) { Render.drawMini(mini, view, { explored: myCiv().explored, vis: vis }); miniDirty = false; }
     requestAnimationFrame(frame);
   }
@@ -125,13 +134,15 @@
       if ((e.type === 'captured' || e.type === 'razed' || e.type === 'sacked') && e.other === me) turnNews.push('<b style="color:#ff8a70">' + esc(e.text) + '</b>');
       if (e.type === 'peace' && (e.civ === me || e.other === me)) turnNews.push(esc(e.text));
       if (e.type === 'hut' && e.civ === me) { toast(e.text, 'good', e); return; }
+      if (e.type === 'muster' && e.civ === me) { turnNews.push('<b style="color:#ffb070">' + esc(e.text) + '</b>'); toast(e.text, 'alert', e); return; }
+      if (e.type === 'vicwarn' && e.civ === me) { turnNews.push('<b style="color:#ffb070">' + esc(e.text) + '</b> <a href="#" onclick="return false" data-vic="1">See the race to victory</a>'); toast(e.text + ' (Shift W: the race to victory)', 'alert', e); return; }
       if (legacyEvent(e)) return;
       if (e.type === 'gov' && e.civ === me) { toast(e.text + (myCiv().polFree ? ' Choose your policies in the Government screen.' : ''), 'good', e); return; }
       if ((e.type === 'landing' || e.type === 'fleet') && e.other === me) { toast(e.text, 'alert', e); centerOn(e.x, e.y); return; }
       if (e.type === 'war' && e.other === me) {
         var foe = E.civ(e.civ);
         var cry = e.cry;
-        modalQueue.push(function () { showModal('War!', '<div class="talkhead"><canvas id="warPortrait" width="192" height="192" style="width:96px;height:96px"></canvas><div><p style="font-size:17px;margin:0">' + esc(foe.leader) + ' of the ' + esc(foe.name) + ' has declared war on you. Guard your cities.</p>' + (cry ? '<p class="greet">\u201c' + esc(cry) + '\u201d</p>' : '') + '</div></div><div class="go"><button class="btn primary" data-close>To arms</button></div>'); var wp = $('warPortrait'); if (wp) wp.getContext('2d').drawImage(Render.audience(foe.name, foe.color, E.eraOf(foe), 'angry', 96, 96), 0, 0, 192, 192); });
+        modalQueue.push(function () { showModal('War!', '<div class="talkhead"><canvas id="warPortrait" width="288" height="288" style="width:144px;height:144px"></canvas><div><p style="font-size:17px;margin:0">' + esc(foe.leader) + ' of the ' + esc(foe.name) + ' has declared war on you. Guard your cities.</p>' + (cry ? '<p class="greet">\u201c' + esc(cry) + '\u201d</p>' : '') + '</div></div><div class="go"><button class="btn primary" data-close>To arms</button></div>'); var wp = $('warPortrait'); if (wp) Render.liveLeader(wp, foe.name, foe.color, E.eraOf(foe), 'war', { talk: cry ? 2600 : 1200 }); });
       }
       if (!relevant(e)) return;
       var kind = '';
@@ -195,8 +206,8 @@
     return false;
   }
   function vassalModal(o) {
-    showModal('A nation surrenders', '<div class="talkhead"><canvas id="vPortrait" width="192" height="192" style="width:96px;height:96px"></canvas><div><p style="font-size:17px;margin:0">' + esc(o.leader) + ' of the ' + esc(o.name) + ' lays down arms and swears to serve you.</p>' +
+    showModal('A nation surrenders', '<div class="talkhead"><canvas id="vPortrait" width="288" height="288"></canvas><div><p style="font-size:17px;margin:0">' + esc(o.leader) + ' of the ' + esc(o.name) + ' lays down arms and swears to serve you.</p>' +
       '<p style="font-size:14.5px;color:var(--mute);margin:8px 0 0">As your vassal they pay you ' + E.tributeOf(o.id) + ' gold a turn (more as they grow), fight at your side in every war, and start no wars of their own. If their army grows close to yours they may break free. You can release them from the Nations screen.</p></div></div>' +
       '<div class="go"><button class="btn primary" data-close>Very well</button></div>');
-    var pc = $('vPortrait'); if (pc) pc.getContext('2d').drawImage(Render.portrait(o.name, o.color, 96, 'sad'), 0, 0, 192, 192);
+    var pc = $('vPortrait'); if (pc) Render.liveLeader(pc, o.name, o.color, E.eraOf(o), 'sad', { talk: 1600 });
   }

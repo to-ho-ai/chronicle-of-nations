@@ -162,7 +162,7 @@
   function undoMove() {
     if (!canUndo()) { toast(undoSnap ? 'That move cannot be undone: it revealed new land, or something happened.' : 'Nothing to undo.', 'alert'); undoSnap = null; renderPanel(); return; }
     var s0 = undoSnap, u = E.unitById(s0.id);
-    u.x = s0.x; u.y = s0.y; u.mv = s0.mv; u.fort = s0.fort; u.sentry = s0.sentry; u.moved = s0.moved; u.job = s0.job; u.heal = s0.heal; u.guard = s0.guard; u.path = null;
+    u.x = s0.x; u.y = s0.y; E.touchUnits(); u.mv = s0.mv; u.fort = s0.fort; u.sentry = s0.sentry; u.moved = s0.moved; u.job = s0.job; u.heal = s0.heal; u.guard = s0.guard; u.path = null;
     undoSnap = null; select(u); updateVis(); renderPanel(); dirty = true; toast('Move undone.');
   }
   function moveMulti(tx, ty) {
@@ -304,11 +304,13 @@
     if (pv.mods.length) t += ' \u00b7 ' + pv.mods.map(function (m) { return m[0] + (m[1] ? ' ' + m[1] : ''); }).join(', ');
     return t;
   }
-  function pathTurns(p) {
-    var full = E.fullMv(sel), mv = sel.mv, turns = 1, px = sel.x, py = sel.y, sea = E.isShip(sel);
-    p.forEach(function (pt) { var c = sea || sel.on ? 3 : E.moveCost(px, py, pt[0], pt[1]); if (mv <= 0 || (mv < c && mv < full)) { turns++; mv = full; } mv -= c; px = pt[0]; py = pt[1]; });
-    return turns;
+  /* the turn (1 = this turn) on which the unit reaches each step of a path */
+  function pathTurnList(p) {
+    var full = E.fullMv(sel), mv = sel.mv, turns = 1, px = sel.x, py = sel.y, sea = E.isShip(sel), out = [];
+    p.forEach(function (pt) { var c = sea || sel.on ? 3 : E.moveCost(px, py, pt[0], pt[1]); if (mv <= 0 || (mv < c && mv < full)) { turns++; mv = full; } mv -= c; px = pt[0]; py = pt[1]; out.push(turns); });
+    return out;
   }
+  function pathTurns(p) { var l = pathTurnList(p); return l.length ? l[l.length - 1] : 1; }
   function showTip(t, x, y) { var tp = $('tip'); tp.textContent = t; tp.hidden = false; tp.style.left = Math.min(x + 16, innerWidth - tp.offsetWidth - 8) + 'px'; tp.style.top = (y + 18) + 'px'; }
   /* "Persian city of Susa" / "Persian Warriors" for anything foreign under the cursor */
   function whoTip(x, y) {

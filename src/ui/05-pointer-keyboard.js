@@ -140,6 +140,7 @@
     else if (e.shiftKey && k === 'c') openCities();
     else if (e.shiftKey && k === 'd') openNations();
     else if (e.shiftKey && k === 'r') openReports('demo');
+    else if (e.shiftKey && k === 'w') openReports('victory');
     else if (e.shiftKey && k === 'l') openLog();
     else if (e.shiftKey && k === 'n') { var ic = idleCities()[0]; if (ic) { centerOn(ic.x, ic.y); openCity(ic); } else toast('Every city has something to build.'); }
     else if (/^[0-5]$/.test(k) && !e.ctrlKey && !e.metaKey) setOverlay(k === '0' ? null : ['yields', 'res', 'borders', 'risk', 'sites'][+k - 1]);

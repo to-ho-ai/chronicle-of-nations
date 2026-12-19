@@ -1,6 +1,6 @@
   /* ---------- military ---------- */
   function garrisonNeed(c) { var cv = Engine.civ(c.civ); return (wars(cv).length ? 2 : 1) + (c.size >= 8 ? 1 : 0); }
-  function garrisonAt(c) { return S().units.filter(function (u) { return u.civ === c.civ && u.x === c.x && u.y === c.y && landMil(u) && u.g === c.id; }); }
+  function garrisonAt(c) { return Engine.unitsAt(c.x, c.y).filter(function (u) { return u.civ === c.civ && landMil(u) && u.g === c.id; }); }
 
   function tryAdjacentAttack(u, minOdds) {
     var best = null, bo = minOdds, ship = Engine.isShip(u);
@@ -40,6 +40,7 @@
     var s = S();
     if (u.inv && invUnitTurn(u, cv)) return;
     if (u.on) { disembark(u); return; }
+    if (u.wp && armyTurn(u, cv)) return;
     if (Engine.rangeOf(u) && tryRangedShot(u)) return;
     var comp = compOf(u.x, u.y);
     // garrison duty
@@ -66,9 +67,13 @@
       if (tryAdjacentAttack(u, 0.55)) { if (!Engine.unitById(u.id) || u.mv <= 0) return; }
       // defend: enemy units near our cities
       var threat = null, td = 99;
-      s.units.forEach(function (v) {
-        if (foes.indexOf(v.civ) < 0 || !landMil(v) || v.on) return;
-        cs.forEach(function (c) { var d = Engine.dist(v.x, v.y, c.x, c.y); if (d <= 3 && d < td) { td = d; threat = v; } });
+      cs.forEach(function (c) {
+        for (var dy = -3; dy <= 3; dy++) for (var dx = -3; dx <= 3; dx++) {
+          var X = c.x + dx, Y = c.y + dy; if (!Engine.inb(X, Y)) continue;
+          var d = Math.max(Math.abs(dx), Math.abs(dy)); if (d >= td) continue;
+          var l = Engine.unitsAt(X, Y);
+          for (var q = 0; q < l.length; q++) { var v = l[q]; if (foes.indexOf(v.civ) >= 0 && landMil(v) && !v.on) { td = d; threat = v; break; } }
+        }
       });
       var tgt = null;
       if (threat && Engine.dist(u.x, u.y, threat.x, threat.y) <= 6) tgt = [threat.x, threat.y];

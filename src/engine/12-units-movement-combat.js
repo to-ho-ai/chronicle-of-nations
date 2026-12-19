@@ -61,7 +61,7 @@
     emit({ type: 'diplo', civ: u.civ, other: act === 'incite' ? undefined : c.civ, text: 'The ' + cv.name + ' ' + text.charAt(0).toLowerCase() + text.slice(1), x: c.x, y: c.y });
     if (spy && Math.random() < 0.66) {
       var home = citiesOf(u.civ).sort(function (a, b) { return dist(a.x, a.y, u.x, u.y) - dist(b.x, b.y, u.x, u.y); })[0];
-      if (home) { u.x = home.x; u.y = home.y; u.mv = 0; u.on = 0; u.vet = 1; text += ' Your spy escaped home to ' + home.name + '.'; }
+      if (home) { u.x = home.x; u.y = home.y; UV++; u.mv = 0; u.on = 0; u.vet = 1; text += ' Your spy escaped home to ' + home.name + '.'; }
       else removeUnit(u);
     } else removeUnit(u);
     return { ok: true, text: text };
@@ -98,13 +98,13 @@
     if (TP.band) { var cq = canon(x, y); x = cq[0]; y = cq[1]; }
     var u = { id: S.nid++, civ: cid, type: type, x: x, y: y, hp: 10, mv: U[type].m * 3, fort: 0, vet: 0, path: null, moved: 0, on: 0, job: null };
     if (U[type].fuel) u.fl = U[type].fuel;
-    S.units.push(u); u.mv = fullMv(u); return u;
+    S.units.push(u); UV++; u.mv = fullMv(u); return u;
   }
   function removeUnit(u) {
-    var i = S.units.indexOf(u); if (i >= 0) S.units.splice(i, 1);
+    var i = S.units.indexOf(u); if (i >= 0) S.units.splice(i, 1); UV++;
     if (isShip(u)) S.units = S.units.filter(function (c) { return c.on !== u.id; });   // cargo (and aircraft) go down with the ship
   }
-  function unitById(id) { for (var i = 0; i < S.units.length; i++) if (S.units[i].id === id) return S.units[i]; return null; }
+  function unitById(id) { return unitIndex().id.get(id) || null; }
   /* cost in thirds of a move; roads (and cities) on both ends cost 1, railroads cost nothing */
   function hasRail(x, y) { var t = tile(x, y); if (t.rail) return true; var c = cityAt(x, y); return !!(c && civ(c.civ).techs.railroad); }
   function moveCost(ax, ay, x, y, u) {
@@ -123,7 +123,7 @@
   function aloft(v) { return isAir(v) && !v.on && U[v.type].fuel > 0 && !cityAt(v.x, v.y); }
 
   function atkStrength(u, foe, x, y) {
-    var ut = U[u.type], a = ut.a * (u.vet ? 1.5 : 1) * attDiff(u.civ), f = fx(u.civ), m = 1;
+    var ut = U[u.type], a = ut.a * (u.vet ? 1.5 : 1) * attDiff(u.civ) * corpsMul(u), f = fx(u.civ), m = 1;
     if (x == null) { x = foe ? foe.x : u.x; y = foe ? foe.y : u.y; }
     m += promoMod(u, foe, x, y, true);
     if (foe) m += emBonus(u.civ, foe.civ);
@@ -133,7 +133,7 @@
     return a * m;
   }
   function defStrength(v, att) {
-    var ut = U[v.type], d = ut.d * (v.vet ? 1.5 : 1), t = tile(v.x, v.y), c = cityAt(v.x, v.y);
+    var ut = U[v.type], d = ut.d * (v.vet ? 1.5 : 1) * corpsMul(v), t = tile(v.x, v.y), c = cityAt(v.x, v.y);
     var ak = att ? U[att.type].kind : 'foot', f = fx(v.civ);
     if (aloft(v)) return d;
     if (!isShip(v)) {
@@ -158,9 +158,10 @@
   }
   function defenderOf(x, y, att) {
     var best = null, bs = -1, ship = null, ss = -1, water = isWater(x, y), a2a = att && U[att.type].a2a;
-    for (var i = 0; i < S.units.length; i++) {
-      var v = S.units[i];
-      if (v.x !== x || v.y !== y || v.civ === att.civ || v.on) continue;
+    var here = unitIndex().at.get(idx(x, y)) || [];
+    for (var i = 0; i < here.length; i++) {
+      var v = here[i];
+      if (v.civ === att.civ || v.on) continue;
       if (aloft(v) && !a2a) continue;
       if (a2a && !aloft(v) && !isAir(att)) continue;
       var s = defStrength(v, att) * v.hp;
@@ -231,7 +232,7 @@
         if (!defenderOf(x, y, u)) return { err: 'Only fighters can attack aircraft in flight.' };
         return attack(u, x, y);
       }
-      u.x = x; u.y = y; u.mv = Math.max(0, u.mv - 3); u.fort = 0; u.moved = 1; u.on = 0; u.sentry = 0;
+      u.x = x; u.y = y; UV++; u.mv = Math.max(0, u.mv - 3); u.fort = 0; u.moved = 1; u.on = 0; u.sentry = 0;
       if (wat) { var cr = shipWithRoom(u.civ, x, y, true); if (cr) u.on = cr.id; }
       return { moved: true };
     }
@@ -247,7 +248,7 @@
       }
       if (!wat && !(city && city.civ === u.civ)) return { err: 'Ships must stay at sea or in your own coastal cities.' };
       if (wat && U[u.type].coast && tile(x, y).deep) return { err: U[u.type].name + 's must keep within two tiles of land. Deep ocean needs a Caravel or better.' };
-      u.x = x; u.y = y; u.mv = Math.max(0, u.mv - 3); u.fort = 0; u.moved = 1;
+      u.x = x; u.y = y; UV++; u.mv = Math.max(0, u.mv - 3); u.fort = 0; u.moved = 1;
       for (i = 0; i < S.units.length; i++) if (S.units[i].on === u.id) { S.units[i].x = x; S.units[i].y = y; }
       return { moved: true };
     }
@@ -255,7 +256,7 @@
       if (foe >= 0) return { err: 'Land units cannot attack ships at sea.' };
       var carrier = shipWithRoom(u.civ, x, y);
       if (!carrier) return { err: 'Land units need a ship with room to cross water.' };
-      u.x = x; u.y = y; u.on = carrier.id; u.mv = 0; u.fort = 0; u.moved = 1; u.job = null;
+      u.x = x; u.y = y; UV++; u.on = carrier.id; u.mv = 0; u.fort = 0; u.moved = 1; u.job = null;
       return { moved: true, boarded: carrier.id };
     }
     if (city && city.civ !== u.civ && !atWar(u.civ, city.civ) && U[u.type].kind === 'caravan') {
@@ -270,7 +271,7 @@
       if (!hasEnemyUnits && isBarb(u.civ)) return sack(u, city);
       if (hasEnemyUnits && rangeOf(u) && defenderOf(x, y, u)) return rangedAttack(u, x, y);
       if (hasEnemyUnits) return attack(u, x, y);
-      u.x = x; u.y = y; u.mv = 0; u.fort = 0; u.moved = 1; u.on = 0;
+      u.x = x; u.y = y; UV++; u.mv = 0; u.fort = 0; u.moved = 1; u.on = 0;
       if (isCS(u.civ)) return { err: 'A city-state does not take cities.' };
       var name = city.name;
       var cr = captureCity(city, u.civ);
@@ -282,7 +283,7 @@
     var cost = u.on ? 3 : moveCost(u.x, u.y, x, y, u);
     if (u.mv < cost && u.mv < fullMv(u)) return { err: 'Not enough movement left.', wait: true };
     if (S.recMoves && !civ(u.civ).human) (u.trail = u.trail || [[u.x, u.y]]).push([x, y]);     // shown to the player as a replay of the moves they saw
-    u.x = x; u.y = y; u.mv = Math.max(0, u.mv - cost); u.fort = 0; u.moved = 1; u.job = null; u.sentry = 0;
+    u.x = x; u.y = y; UV++; u.mv = Math.max(0, u.mv - cost); u.fort = 0; u.moved = 1; u.job = null; u.sentry = 0;
     if (u.on) { u.on = 0; if (!u.mv) u.mv = 0; }
     if (tile(x, y).camp && !isBarb(u.civ)) return { moved: true, camp: clearCamp(u) };
     if (tile(x, y).hut && !isBarb(u.civ) && !isCS(u.civ)) return { moved: true, hut: enterVillage(u) };

@@ -47,17 +47,18 @@
     var food = tileYield(c.x, c.y, c).f - c.size * 2 + bSum(c, 'food');
     var used = {}, worked = [];
     c.ent = Math.max(0, Math.min(c.size, c.ent || 0));
+    var ys = cand.map(function (i) { return tileYield(xOf(i), yOf(i), c); });     // each tile's yield, worked out once
     for (var n = 0; n < c.size - c.ent; n++) {
-      var best = -1, bs = -1e9, fw = food < 1 ? 5 : food < 3 ? 2.6 : 1.4;
+      var best = -1, bq = -1, bs = -1e9, fw = food < 1 ? 5 : food < 3 ? 2.6 : 1.4;
       for (var q = 0; q < cand.length; q++) {
         var i = cand[q]; if (used[i]) continue;
-        var yy = tileYield(xOf(i), yOf(i), c);
+        var yy = ys[q];
         var s = yy.f * fw + yy.p * 1.6 + yy.t * 1.1;
-        if (s > bs) { bs = s; best = i; }
+        if (s > bs) { bs = s; best = i; bq = q; }
       }
       if (best < 0) break;
       used[best] = 1; worked.push(best);
-      food += tileYield(xOf(best), yOf(best), c).f;
+      food += ys[bq].f;
     }
     c.worked = worked;
   }
@@ -160,9 +161,15 @@
     return { happy: happy, content: content, unhappy: unhappy, ent: ent, base: cbase, pen: pen, weary: weary, lux: y.lux, fromLux: fromLux, calm: bc, martial: ml, disorder: unhappy > happy, luxRes: nLux(c.civ) };
   }
   /* use the fewest entertainers that keep the city in order */
+  /* the fewest entertainers that keep the city out of disorder (more entertainers never make it worse,
+     so a binary search finds the same answer as counting up one at a time) */
   function fixOrder(c) {
     c.ent = 0; assign(c);
-    for (var g = 0; g < 20 && c.ent < c.size && happiness(c).disorder; g++) { c.ent++; assign(c); }
+    if (!happiness(c).disorder) return;
+    var lo = 1, hi = Math.min(c.size, 20);
+    c.ent = hi; assign(c); if (happiness(c).disorder) return;      // even the most cannot help
+    while (lo < hi) { var mid = (lo + hi) >> 1; c.ent = mid; assign(c); if (happiness(c).disorder) lo = mid + 1; else hi = mid; }
+    c.ent = lo; assign(c);
   }
   function routeValue(a, b) {
     var v = Math.max(1, Math.round((dist(a.x, a.y, b.x, b.y) + 8) * (a.size + b.size) / 48));
@@ -265,6 +272,7 @@
   }
   function captureCity(c, newCiv) {
     var old = c.civ, ov = civ(old), nv = civ(newCiv), out = null;
+    ov.lostC = (ov.lostC || 0) + 1; nv.tookC = (nv.tookC || 0) + 1;     // for the Hall of Fame
     var wasCap = !!c.b.palace, wasHoly = !!(S.rels || []).some(function (r) { return r.holy === c.id && r.founder === old; });
     var pop = 0; citiesOf(old).forEach(function (k) { pop += k.size; });
     var loot = Math.floor(ov.gold * c.size / Math.max(1, pop));
@@ -496,7 +504,7 @@
     return up;
   }
 
-  function upgradeCost(u) { var to = upgradeOf(u); return to ? Math.max(10, Math.round((fx(u.civ).upgradeCost || 1) * (U[to].cost - U[u.type].cost) * 2 + 10)) : 0; }
+  function upgradeCost(u) { var to = upgradeOf(u); return to ? Math.max(10, Math.round((fx(u.civ).upgradeCost || 1) * (U[to].cost - U[u.type].cost) * 2 * (1 + (u.corps | 0)) + 10)) : 0; }
   function canUpgrade(u) {
     var to = upgradeOf(u); if (!to) return 'There is nothing to upgrade this unit to yet.';
     var c = cityAt(u.x, u.y); if (!c || c.civ !== u.civ) return 'Units upgrade inside your own cities.';

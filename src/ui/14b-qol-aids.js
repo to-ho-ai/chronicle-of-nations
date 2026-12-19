@@ -6,7 +6,7 @@
   var reachFor = null, replayBusy = false, autoEndArmed = false;
 
   /* units: one table of everything you command */
-  function unitName(u) { return u.nick ? u.nick + ' (' + U[u.type].name + ')' : U[u.type].name; }
+  function unitName(u) { return u.nick ? u.nick + ' (' + E.corpsName(u) + ')' : E.corpsName(u); }
   function unitStatus(u) {
     return u.heal ? 'Healing' : u.guard ? 'On guard' : u.explore ? 'Exploring' : u.roadTo ? 'Road to ' + ((E.cityById(u.roadTo) || {}).name || '?') : u.sentry ? 'Sentry' : u.auto ? 'Automated' : u.job ? R.IMPROVE[u.job].name + ' (' + E.jobLeft(u) + ')' :
       u.on ? 'Aboard' : u.fort ? 'Fortified' : u.path && u.path.length ? 'Marching' : needsOrders(u) ? 'Needs orders' : u.mv > 0 ? 'Ready' : 'Done';
@@ -201,3 +201,79 @@
   /* animation speed, flat map and grid, from the Menu (kept in this browser) */
   function applySpeed() { var sp = prefGet('speed', 'normal'); Render.setSpeed(sp === 'instant' ? 0 : sp === 'fast' ? 0.5 : 1); }
   applySpeed(); Render.setFlat(prefGet('flat', 'off') === 'on'); Render.setGrid(prefGet('grid', 'off') === 'on');
+
+  /* ---------- watching a past game from the Hall of Fame ---------- */
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('[data-hofrp]'); if (!b) return;
+    e.preventDefault(); openHofReplay(b.dataset.hofrp);
+  });
+  function openHofReplay(rid) {
+    var d = Legacy.replayOf(rid); if (!d) { toast('That replay is no longer kept.', 'alert'); return; }
+    var band = d.band, cell = band ? Math.max(4, Math.min(24, Math.floor(860 / (d.w + 0.5)), Math.floor(470 * 4 / d.h))) : Math.max(2, Math.min(8, Math.floor(860 / d.w), Math.floor(470 / d.h))), chh = band ? cell / 4 : cell;
+    showModal('Replay', '<div class="row" style="margin-bottom:8px"><b id="hrYear" style="font-size:18px"></b><span><button class="btn" id="hrPlay">Play</button></span></div>' +
+      '<canvas id="hrMap" style="max-width:100%;border-radius:8px;background:#070a0e"></canvas><input type="range" id="hrSlide" min="0" value="0" style="width:100%"><p id="hrNews" style="min-height:2.6em;font-size:14px;color:var(--mute)"></p>' +
+      '<div class="go"><button class="btn" id="hrBack">Back to the Hall of Fame</button></div>', function () { clearInterval(timer); });
+    var cvs = $('hrMap'), x = cvs.getContext('2d'), sl = $('hrSlide'), timer = 0;
+    cvs.width = Math.ceil(band ? (d.w + 0.5) * cell : d.w * cell); cvs.height = Math.ceil(d.h * chh); sl.max = d.snaps.length - 1;
+    function frame(i) {
+      var sn = d.snaps[i], m = E.unRLE(sn[1], d.w * d.h);
+      for (var k = 0; k < m.length; k++) {
+        var ch = m[k], rk = (k / d.w) | 0, X = band ? ((k % d.w) + (rk & 1) * 0.5) * cell : (k % d.w) * cell, Y = rk * chh;
+        x.fillStyle = ch === '.' ? '#123247' : ch === '-' ? '#4c5b45' : d.cols[E.snapId(ch)] || '#888';
+        x.fillRect(X, Y, cell, band ? chh + 0.5 : cell);
+        if (ch !== '.' && ch !== '-' && E.snapCity(ch)) { x.fillStyle = '#fff'; x.fillRect(X + cell * 0.2 - 1, Y + (band ? 0 : cell * 0.2) - 1, cell * 0.6 + 2, (band ? chh : cell * 0.6) + 2); }
+      }
+      $('hrYear').textContent = sn[2] || ('Turn ' + sn[0]);
+      var prev = i ? d.snaps[i - 1][0] : 0, news = d.news.filter(function (n) { return n[0] > prev && n[0] <= sn[0]; });
+      if (news.length) $('hrNews').textContent = news.map(function (n) { return n[1]; }).join('  \u00b7  ');
+    }
+    frame(0);
+    sl.oninput = function () { clearInterval(timer); timer = 0; $('hrPlay').textContent = 'Play'; frame(+sl.value); };
+    $('hrPlay').onclick = function () {
+      if (timer) { clearInterval(timer); timer = 0; this.textContent = 'Play'; return; }
+      var btn = this; btn.textContent = 'Pause'; if (+sl.value >= d.snaps.length - 1) sl.value = 0;
+      timer = setInterval(function () { var v = +sl.value + 1; if (v >= d.snaps.length) { clearInterval(timer); timer = 0; btn.textContent = 'Play'; return; } sl.value = v; frame(v); }, 160);
+    };
+    $('hrBack').onclick = function () { clearInterval(timer); openHall('hof'); };
+  }
+
+  /* ---------- hints for the later systems ----------
+     Once the tutorial is over, a short hint appears in the advisor card the first time each bigger system
+     matters in a game: religion, the World Congress, climate, loyalty, districts, trade routes, spies,
+     corps and supply, city-states, the space race and the race to victory. Each is shown once per browser
+     (Menu \u2192 Advisors and tutorial can bring them back). */
+  var HINTS = [
+    { id: 'religion', t: 'Religion', x: 'You are gathering faith. At ' + R.RELIGION.pantheon + ' faith you can adopt a pantheon, and later a Great Prophet can found a religion that spreads to other cities and pays you back.', when: function (cv) { return (cv.faith || 0) >= Math.max(5, R.RELIGION.pantheon * 0.6) || (E.S.rels || []).length; }, go: { screen: 'religion' }, pedia: 'religion' },
+    { id: 'citystates', t: 'City-states', x: 'You have met a city-state. Send envoys, gifts and caravans to earn influence: as their friend or ally they give you bonuses and their vote in the World Congress.', when: function (cv) { return E.S.civs.some(function (o) { return o.cs && cv.met[o.id]; }); }, pedia: 'citystates' },
+    { id: 'routes', t: 'Trade routes', x: 'You can build Caravans. Take one to a city at least ' + R.TRADE.minDist + ' tiles away to open a trade route: trade every turn for both cities, more with other nations. The caravan panel has a Find a route button.', when: function (cv) { return cv.techs.trade; }, pedia: 'routes' },
+    { id: 'districts', t: 'Districts', x: 'Districts are specialised quarters on a city\u2019s tiles: a Campus for science, a Theater Square for culture and so on. Choose one from a city\u2019s build list and place it; neighbours like mountains or rivers make it yield more.', when: function (cv) { return cv.techs.writing && E.citiesOf(me).some(function (c) { return c.size >= 3; }); }, pedia: 'districts' },
+    { id: 'armies', t: 'Corps and armies', x: 'Two units of the same type on one tile can now join into a corps (+30% strength), and with Leadership three make an army (+55%). Select one and press Form corps.', when: function (cv) { return cv.techs.feudalism; }, pedia: 'armies' },
+    { id: 'loyalty', t: 'Loyalty', x: 'One of your cities is losing loyalty: big foreign cities nearby pull at it. Garrisons, governors, happiness and your own nearby cities hold it. At 0 it rebels. The Loyal overlay (8) shows every city.', when: function () { return E.citiesOf(me).some(function (c) { return c.loy != null && c.loy < 70; }); }, overlay: 'loyalty', pedia: 'loyalty' },
+    { id: 'spies', t: 'Diplomats and spies', x: 'Diplomats and spies can open embassies, steal technology, sabotage production or stir unrest. Rival agents do the same to you, so a spy at home helps.', when: function () { return E.unitsOf(me).some(function (u) { return U[u.type].kind === 'diplomat'; }); }, pedia: 'espionage' },
+    { id: 'congress', t: 'The World Congress', x: 'The nations of the world now meet every few turns to vote on resolutions. Your votes come from your people and your city-state allies. Vote with friends, or bargain for support.', when: function () { return !!E.S.wc; }, pedia: 'congress' },
+    { id: 'climate', t: 'Climate', x: 'Industry is warming the world. Each climate stage brings droughts, storms and rising seas that flood coastal lowland. Clean up pollution with Workers and build Mass Transit and Solar Plants to slow it. The Smog overlay (6) shows how far it has gone.', when: function () { return (E.S.cstage || 0) >= 1 || E.S.tiles.some(function (t) { return t.pol && t.own >= 0 && E.cityById(t.own) && E.cityById(t.own).civ === me; }); }, overlay: 'pollution', pedia: 'climate' },
+    { id: 'victory', t: 'The race to victory', x: 'Reports \u2192 Victory (Shift W) shows how close every nation is to each kind of win, and what you still need. You will be warned when a rival gets close.', when: function () { return E.S.turn >= 120; }, go: { reports: 'victory' }, pedia: 'victory' },
+    { id: 'space', t: 'The space race', x: 'Space Flight lets you build spaceship parts in your best cities. Launch once you have ' + R.SPACE.minS + ' structurals, ' + R.SPACE.minC + ' components and ' + R.SPACE.minM + ' module, then keep your capital safe until it lands.', when: function (cv) { return cv.techs.spaceflight; }, pedia: 'space' }
+  ];
+  function hintsSeen() { try { return JSON.parse(localStorage.getItem('con.hints') || '{}'); } catch (e) { return {}; } }
+  function hintSeen(id) { var s = hintsSeen(); s[id] = 1; try { localStorage.setItem('con.hints', JSON.stringify(s)); } catch (e) { } }
+  function resetHints() { try { localStorage.removeItem('con.hints'); } catch (e) { } }
+  /* the first hint that has become relevant and has not been seen */
+  function nextHint() {
+    if (!started || !E.S || E.S.tutOn || prefGet('hints', 'on') !== 'on') return null;
+    var cv = myCiv(), seen = hintsSeen();
+    for (var i = 0; i < HINTS.length; i++) { var h = HINTS[i]; if (seen[h.id]) continue; var ok = false; try { ok = h.when(cv); } catch (e) { } if (ok) return h; }
+    return null;
+  }
+  /* draws the hint into the advisor card; returns true if it did */
+  function renderHint(box) {
+    var h = nextHint(); if (!h) return false;
+    box.hidden = false;
+    box.innerHTML = '<div class="advhead"><span class="advic" style="background:#2a2a3a;color:#c8b6ff">i</span><b>New: ' + esc(h.t) + '</b><button class="advx" id="hintX" title="Turn hints off (Menu)">\u00d7</button></div>' +
+      '<div class="advt">' + esc(h.x) + '</div><div class="advb">' + (h.go || h.overlay ? '<button class="btn" id="hintGo">Show me</button>' : '') + '<button class="btn" id="hintMore">Read more</button><button class="btn primary" id="hintOk">Got it</button></div>';
+    $('hintOk').onclick = function () { hintSeen(h.id); renderAdvisor(); };
+    $('hintMore').onclick = function () { openPedia('concepts', h.pedia); };
+    $('hintX').onclick = function () { prefSet('hints', 'off'); toast('Hints are off. Turn them back on in Menu \u2192 Advisors and tutorial.'); renderAdvisor(); };
+    if ($('hintGo')) $('hintGo').onclick = function () { if (h.overlay) setOverlay(h.overlay); else if (h.go.reports) openReports(h.go.reports); else advGo(h.go); };
+    return true;
+  }

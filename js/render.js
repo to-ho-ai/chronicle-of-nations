@@ -385,6 +385,8 @@ var Render = (function () {
     French: ['bicorne', '#1d1d24', '#2b3f8f'], Germans: ['pickelhaube', '#2b2b2b', '#5a5f66'], Spanish: ['crown', '#3a1f24', '#e2c045', 1], Indians: ['turban', '#e0a33a', '#7a2a5a'],
     Koreans: ['gat', '#111111', '#3a7a9a'], Babylonians: ['tiara', '#3a5ea0', '#d9b24a'], Americans: ['tophat', '#151515', '#2a2a2a'], Ethiopians: ['crown', '#5a3a22', '#e2c045']
   };
+  var SKIN = { Egyptians: '#b07a4f', Malians: '#6b4428', Zulus: '#5a3a24', Ethiopians: '#6e4a2e', Aztecs: '#a8714a', Incas: '#a8714a', Indians: '#a06e48', Arabs: '#b8875c', Persians: '#c09068', Babylonians: '#b8875c', Ottomans: '#c79a72' };
+  function skinOf(civName) { return SKIN[civName] || '#e0b896'; }
   /* mood: 'happy' | 'neutral' | 'angry' | 'sad' changes the brows and mouth */
   function portrait(civName, color, size, mood) {
     var key = 'pt' + civName + color + size + (mood || ''); if (cache[key]) return cache[key];
@@ -392,7 +394,7 @@ var Render = (function () {
     x.scale(k, k);
     var g = x.createRadialGradient(48, 40, 8, 48, 48, 70); g.addColorStop(0, shade(color, 0.25)); g.addColorStop(1, shade(color, -0.35));
     x.fillStyle = g; x.fillRect(0, 0, 96, 96);
-    var skin = { Egyptians: '#b07a4f', Malians: '#6b4428', Zulus: '#5a3a24', Ethiopians: '#6e4a2e', Aztecs: '#a8714a', Incas: '#a8714a', Indians: '#a06e48', Arabs: '#b8875c', Persians: '#c09068', Babylonians: '#b8875c', Ottomans: '#c79a72' }[civName] || '#e0b896';
+    var skin = skinOf(civName);
     var female = d[3];
     // shoulders and robe
     x.fillStyle = d[2]; x.beginPath(); x.moveTo(8, 96); x.quadraticCurveTo(14, 66, 48, 62); x.quadraticCurveTo(82, 66, 88, 96); x.fill();
@@ -834,7 +836,7 @@ var Render = (function () {
   var VIEWER = -1;   // whose eyes the map is drawn with (hidden resources stay hidden)
   function spv(t) { return Engine.spSeen(t, VIEWER); }
   /* an audience hall behind a leader: their colour, columns, a banner and a soft light; era 0..5 changes the hall */
-  function audience(civName, color, era, mood, w, h) {
+  function audience(civName, color, era, mood, w, h, noBust) {
     var o = mk(w, h), c = o[0], x = o[1], dark = shade(color, -0.55), mid = shade(color, -0.25);
     var g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, dark); g.addColorStop(1, '#0d0f0e'); x.fillStyle = g; x.fillRect(0, 0, w, h);
     var cols = era >= 4 ? '#5a6066' : era >= 2 ? '#6a5a48' : '#8a7a5a';
@@ -844,6 +846,7 @@ var Render = (function () {
     var lg = x.createRadialGradient(w / 2, h * 0.5, 10, w / 2, h * 0.5, w * 0.55);
     lg.addColorStop(0, mood === 'angry' ? 'rgba(255,90,60,.28)' : mood === 'happy' ? 'rgba(255,220,140,.3)' : 'rgba(255,240,210,.16)'); lg.addColorStop(1, 'rgba(0,0,0,0)');
     x.fillStyle = lg; x.fillRect(0, 0, w, h);
+    if (noBust) return c;
     var p = portrait(civName, color, 96, mood); x.save(); x.beginPath(); x.ellipse(w / 2, h * 0.52, h * 0.42, h * 0.46, 0, 0, 7); x.clip(); x.drawImage(p, w / 2 - h * 0.46, h * 0.06, h * 0.92, h * 0.92); x.restore();
     x.strokeStyle = '#c9a24a'; x.lineWidth = 3; x.beginPath(); x.ellipse(w / 2, h * 0.52, h * 0.42, h * 0.46, 0, 0, 7); x.stroke();
     return c;
@@ -1142,6 +1145,85 @@ var Render = (function () {
     if (u.fort) fcBlit(ctx, FC.spr.fortified, up, 19, 18, true);
   }
 
+
+  /* ---------- living leader portraits ----------
+     liveLeader(canvas, civName, color, era, mood, opt) animates a leader on a canvas until the canvas leaves
+     the page: the torch light flickers, the leader breathes, blinks and speaks a greeting, and the mood shows
+     in the light: warm motes when pleased, a red glow when angry, embers and a war-red sky at war.
+     opt: { talk: ms of speaking at the start (default 1800), war: true } */
+  var live = [], liveRaf = 0;
+  function liveLeader(canvas, civName, color, era, mood, opt) {
+    opt = opt || {};
+    var w = canvas.width, h = canvas.height, s = Math.round(h * 0.92), war = !!opt.war;
+    var m = mood === 'war' ? 'angry' : mood;
+    var L = { cv: canvas, w: w, h: h, s: s, t0: performance.now(), talk: opt.talk == null ? 1800 : opt.talk, war: war || mood === 'war', mood: m,
+      bg: audience(civName, color, era, m, w, h, true), bust: portrait(civName, color, s, m), skin: skinOf(civName),
+      seed: Math.random() * 100, blinkAt: 900 + Math.random() * 2000, motes: [] };
+    for (var i = 0; i < 14; i++) L.motes.push([Math.random(), Math.random(), 0.4 + Math.random() * 0.8, Math.random() * 6.3]);
+    live = live.filter(function (l) { return l.cv !== canvas; }); live.push(L);
+    drawLive(performance.now(), L);
+    if (!liveRaf) liveRaf = requestAnimationFrame(liveTick);
+    return L;
+  }
+  /* make an already-running portrait speak again (a new line of dialogue) */
+  function leaderSpeak(canvas, ms) { live.forEach(function (l) { if (l.cv === canvas) { l.talk = (performance.now() - l.t0) + (ms || 1400); } }); }
+  function liveTick(now) {
+    live = live.filter(function (l) { return l.cv.isConnected; });
+    live.forEach(function (l) { drawLive(now, l); });
+    liveRaf = live.length ? requestAnimationFrame(liveTick) : 0;
+  }
+  function drawLive(now, L) {
+    var x = L.cv.getContext('2d'), w = L.w, h = L.h, s = L.s, t = (now - L.t0) / 1000, ms = now - L.t0;
+    x.clearRect(0, 0, w, h);
+    x.drawImage(L.bg, 0, 0);
+    if (L.war) {   // the sky beyond the columns burns
+      var wg = x.createLinearGradient(0, 0, 0, h); wg.addColorStop(0, 'rgba(200,50,20,' + (0.28 + 0.08 * Math.sin(t * 2.1)) + ')'); wg.addColorStop(1, 'rgba(60,10,0,0)');
+      x.fillStyle = wg; x.fillRect(0, 0, w, h);
+    }
+    // torch light: flickers, coloured by mood
+    var fl = 0.82 + 0.1 * Math.sin(t * 7.3 + L.seed) + 0.06 * Math.sin(t * 13.7 + L.seed * 2);
+    var col = L.war ? '255,110,60' : L.mood === 'angry' ? '255,90,60' : L.mood === 'happy' ? '255,214,140' : '255,232,200';
+    var lg = x.createRadialGradient(w * 0.5, h * 0.45, 4, w * 0.5, h * 0.5, w * 0.62);
+    lg.addColorStop(0, 'rgba(' + col + ',' + (0.22 * fl).toFixed(3) + ')'); lg.addColorStop(1, 'rgba(0,0,0,0)');
+    x.fillStyle = lg; x.fillRect(0, 0, w, h);
+    // the bust: breathing, a slight sway, blinking and speaking
+    var breath = Math.sin(t * 1.7) * 0.012, sway = Math.sin(t * 0.6 + L.seed) * s * 0.006;
+    var cx = w / 2, cy = h * 0.52, rx = h * 0.42, ry = h * 0.46;
+    x.save(); x.beginPath(); x.ellipse(cx, cy, rx, ry, 0, 0, 7); x.clip();
+    var ox = w / 2 - s / 2 + sway, oy = h * 0.06 - s * breath * 0.5;
+    x.translate(ox, oy); x.scale(1, 1 + breath); x.drawImage(L.bust, 0, 0, s, s);
+    var k = s / 96;
+    // blink every few seconds (a quick double blink now and then)
+    if (ms > L.blinkAt) { L.blinkEnd = ms + 130; L.blinkAt = ms + 2200 + Math.random() * 3200; if (Math.random() < 0.2) L.blinkAt = ms + 260; }
+    if (L.blinkEnd && ms < L.blinkEnd) {
+      x.fillStyle = L.skin;
+      [42.5, 53.5].forEach(function (ex) { x.beginPath(); x.ellipse(ex * k, 40 * k, 2.7 * k, 2 * k, 0, 0, 7); x.fill(); });
+      x.strokeStyle = 'rgba(40,24,16,.6)'; x.lineWidth = 0.8 * k;
+      [42.5, 53.5].forEach(function (ex) { x.beginPath(); x.moveTo((ex - 2.2) * k, 40.4 * k); x.lineTo((ex + 2.2) * k, 40.4 * k); x.stroke(); });
+    }
+    // speaking: the mouth opens and closes in syllables
+    if (ms < L.talk) {
+      var open = Math.max(0, Math.sin(t * 15) * 0.6 + Math.sin(t * 6.1) * 0.5);
+      if (open > 0.05) {
+        x.fillStyle = L.skin; x.beginPath(); x.ellipse(48 * k, 50.2 * k, 4.2 * k, 2 * k, 0, 0, 7); x.fill();
+        x.fillStyle = 'rgba(60,20,16,.85)'; x.beginPath(); x.ellipse(48 * k, 50.4 * k, 2.8 * k, (0.5 + open * 1.4) * k, 0, 0, 7); x.fill();
+      }
+    }
+    x.restore();
+    // drifting motes: golden when pleased, embers at war
+    if (L.war || L.mood === 'happy') {
+      L.motes.forEach(function (p) {
+        var py = (p[1] - t * 0.05 * p[2]) % 1; if (py < 0) py += 1;
+        var px = p[0] + Math.sin(t * p[2] + p[3]) * 0.02;
+        x.globalAlpha = (L.war ? 0.75 : 0.5) * Math.sin(py * Math.PI);
+        x.fillStyle = L.war ? (p[2] > 0.8 ? '#ffcf6a' : '#ff6a2a') : '#ffe7a0';
+        x.beginPath(); x.arc(px * w, py * h, (L.war ? 1.6 : 1.3) * (w / 140), 0, 7); x.fill();
+      });
+      x.globalAlpha = 1;
+    }
+    x.strokeStyle = L.war ? '#c9502a' : '#c9a24a'; x.lineWidth = Math.max(2, w / 50);
+    x.beginPath(); x.ellipse(cx, cy, rx, ry, 0, 0, 7); x.stroke();
+  }
   /* ---------- frame ---------- */
   var anims = {}, effects = [];
   function animate(u, fx, fy) { if (animSpeed <= 0) return; anims[u.id] = { fx: fx, fy: fy, tx: u.x, ty: u.y, t0: performance.now(), dur: 170 * animSpeed }; }
@@ -1369,14 +1451,16 @@ var Render = (function () {
   }
   /* shallows, surf on the shore and slow glints of light on the open sea */
   function drawWater(ctx, S, list, vis, fc, z, now) {
-    var sd = shoreDist(S), NB4 = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+    var sd = shoreDist(S), NB4 = [[1, 0], [0, 1], [-1, 0], [0, -1]], shoreB = {}, surfB = {};
     for (var k = 0; k < list.length; k++) {
       var i = list[k], t = S.tiles[i]; if (!T[t.t].water) continue;
       var d = sd[i]; if (d > 2) continue;
-      var p = worldOf(LX[k], LY[k]);
-      ctx.globalAlpha = (d === 1 ? 0.26 : 0.12) * (fc ? 0.6 : 1) * (vis && !vis[i] ? 0.6 : 1);
-      ctx.fillStyle = '#6fd6d0'; dia(ctx, p[0], p[1], 64, 32); ctx.fill();
+      var p = worldOf(LX[k], LY[k]), ak = (d === 1 ? 0.26 : 0.12) * (fc ? 0.6 : 1) * (vis && !vis[i] ? 0.6 : 1);
+      (shoreB[ak] = shoreB[ak] || []).push(p[0], p[1]);
     }
+    // shallow water near the shore, filled in a few batches by strength
+    ctx.fillStyle = '#6fd6d0';
+    Object.keys(shoreB).forEach(function (ak) { var l = shoreB[ak]; ctx.globalAlpha = +ak; ctx.beginPath(); for (var n = 0; n < l.length; n += 2) { ctx.moveTo(l[n], l[n + 1] - 16); ctx.lineTo(l[n] + 32, l[n + 1]); ctx.lineTo(l[n], l[n + 1] + 16); ctx.lineTo(l[n] - 32, l[n + 1]); ctx.closePath(); } ctx.fill(); });
     ctx.globalAlpha = 1;
     // surf: a broken white line along the shore, drifting slowly
     ctx.lineCap = 'round'; ctx.setLineDash([5, 6]); ctx.lineDashOffset = waterAnim ? -(now / 160) % 11 : 0;
@@ -1386,13 +1470,17 @@ var Render = (function () {
       for (var q = 0; q < 4; q++) {
         var X = x + NB4[q][0], Y = y + NB4[q][1]; if (!Engine.inb(X, Y) || T[S.tiles[Engine.idx(X, Y)].t].water) continue;
         var e = EDGE[q], in0 = 0.8, pulse = waterAnim ? 0.5 + 0.5 * Math.sin(now / 900 + x * 1.7 + y * 0.9) : 0.6;
-        ctx.globalAlpha = (0.35 + 0.3 * pulse) * (vis && !vis[i] ? 0.5 : 1);
-        ctx.strokeStyle = '#f4fbff'; ctx.lineWidth = 1.4;
-        line(ctx, p[0] + e[0] * in0, p[1] + e[1] * in0, p[0] + e[2] * in0, p[1] + e[3] * in0);
-        ctx.globalAlpha *= 0.5; ctx.lineWidth = 1;
-        line(ctx, p[0] + e[0] * 0.62, p[1] + e[1] * 0.62, p[0] + e[2] * 0.62, p[1] + e[3] * 0.62);
+        // the pulse is rounded to a few steps so the surf can be stroked in batches
+        var sk = (Math.round((0.35 + 0.3 * pulse) * 12) / 12 * (vis && !vis[i] ? 0.5 : 1)).toFixed(3);
+        (surfB[sk] = surfB[sk] || []).push(p[0] + e[0] * in0, p[1] + e[1] * in0, p[0] + e[2] * in0, p[1] + e[3] * in0, p[0] + e[0] * 0.62, p[1] + e[1] * 0.62, p[0] + e[2] * 0.62, p[1] + e[3] * 0.62);
       }
     }
+    ctx.strokeStyle = '#f4fbff';
+    Object.keys(surfB).forEach(function (sk) {
+      var l = surfB[sk], n;
+      ctx.globalAlpha = +sk; ctx.lineWidth = 1.4; ctx.beginPath(); for (n = 0; n < l.length; n += 8) { ctx.moveTo(l[n], l[n + 1]); ctx.lineTo(l[n + 2], l[n + 3]); } ctx.stroke();
+      ctx.globalAlpha = +sk * 0.5; ctx.lineWidth = 1; ctx.beginPath(); for (n = 0; n < l.length; n += 8) { ctx.moveTo(l[n + 4], l[n + 5]); ctx.lineTo(l[n + 6], l[n + 7]); } ctx.stroke();
+    });
     ctx.setLineDash([]); ctx.lineDashOffset = 0; ctx.globalAlpha = 1;
     if (!waterAnim || z < 0.6) return;
     ctx.fillStyle = '#ffffff';
@@ -1522,7 +1610,9 @@ var Render = (function () {
     function water(X, Y) { return E.inb(X, Y) && T[S.tiles[Engine.idx(X, Y)].t].water; }
     var fc = FC.ready && FC.on;
     var NB = [[1, 0], [0, 1], [-1, 0], [0, -1]];
-    // pass 1: ground
+    // pass 1: ground (each nation's land gets a faint wash of its colour, filled in one batch per nation)
+    var tintB = {}, tintA = flatOn ? 0.16 : fc ? 0.07 : 0.08;
+    function tintTile(col, p) { (tintB[col] = tintB[col] || []).push(p[0], p[1]); }
     for (var k = 0; k < list.length; k++) {
       i = list[k]; x = LX[k]; y = LY[k];
       var t = S.tiles[i], p = worldOf(x, y), seen = !vis || vis[i];
@@ -1530,12 +1620,12 @@ var Render = (function () {
         ctx.fillStyle = t.pole ? '#e8eef0' : T[t.t].water && !t.deep ? '#2f6f92' : MINI[t.t]; dia(ctx, p[0], p[1], 64.6, 32.6); ctx.fill();
         if (!seen) { ctx.fillStyle = 'rgba(0,0,0,.3)'; dia(ctx, p[0], p[1], 64, 32); ctx.fill(); }
         if (t.river) drawRiver(ctx, S, x, y, p, seen);
-        if (t.own >= 0) { var ocf = E.cityById(t.own); if (ocf) { ctx.globalAlpha = 0.16; ctx.fillStyle = S.civs[ocf.civ].color; dia(ctx, p[0], p[1], 64, 32); ctx.fill(); ctx.globalAlpha = 1; } }
+        if (t.own >= 0) { var ocf = E.cityById(t.own); if (ocf) tintTile(S.civs[ocf.civ].color, p); }
         continue;
       }
       if (fc) {
         fcGround(ctx, S, x, y, t, p, seen, exp);
-        if (t.own >= 0) { var oc0 = E.cityById(t.own); if (oc0) { ctx.globalAlpha = 0.07; ctx.fillStyle = S.civs[oc0.civ].color; dia(ctx, p[0], p[1], 64, 32); ctx.fill(); ctx.globalAlpha = 1; } }
+        if (t.own >= 0) { var oc0 = E.cityById(t.own); if (oc0) tintTile(S.civs[oc0.civ].color, p); }
         continue;
       }
       var isW = T[t.t].water, shallow = false;
@@ -1551,8 +1641,11 @@ var Render = (function () {
       if (t.farm) { var fs = farmSprite(); ctx.drawImage(seen ? fs : dim(fs), p[0] - 32, p[1] - 16, 64, 32); }
       if (t.river) drawRiver(ctx, S, x, y, p, seen);
       // (pollution is drawn in pass 2, over any farm or mine)
-      if (t.own >= 0) { var oc = E.cityById(t.own); if (oc) { ctx.globalAlpha = 0.08; ctx.fillStyle = S.civs[oc.civ].color; dia(ctx, p[0], p[1], 64, 32); ctx.fill(); ctx.globalAlpha = 1; } }
+      if (t.own >= 0) { var oc = E.cityById(t.own); if (oc) tintTile(S.civs[oc.civ].color, p); }
     }
+    ctx.globalAlpha = tintA;
+    Object.keys(tintB).forEach(function (col) { var l = tintB[col]; ctx.fillStyle = col; ctx.beginPath(); for (var n = 0; n < l.length; n += 2) { ctx.moveTo(l[n], l[n + 1] - 16); ctx.lineTo(l[n] + 32, l[n + 1]); ctx.lineTo(l[n], l[n + 1] + 16); ctx.lineTo(l[n] - 32, l[n + 1]); ctx.closePath(); } ctx.fill(); });
+    ctx.globalAlpha = 1;
     if (gridOn || flatOn) drawGrid(ctx, list);
     // seasons: snow on high ground and far north or south in winter, warm colours in autumn
     if (seasonsOn && !flatOn) {
@@ -1569,7 +1662,7 @@ var Render = (function () {
     }
     drawWater(ctx, S, list, vis, fc, z, now);
     // borders: a soft glow of the nation's colour inside the edge, a crisp line on it, heavier where two nations meet
-    ctx.lineCap = 'round';
+    ctx.lineCap = 'round'; var bEdges = {};
     for (k = 0; k < list.length; k++) {
       i = list[k]; x = LX[k]; y = LY[k];
       var ow = E.tileOwner(x, y); if (ow < 0) continue;
@@ -1580,17 +1673,22 @@ var Render = (function () {
         var ow2 = E.inb(X, Y) ? E.tileOwner(X, Y) : -1; if (ow2 === ow) continue;
         var e = EDGE[q], ix = 0.92, meet = ow2 >= 0;
         ctx.drawImage(borderGlow(bcol, q), p[0] - 32, p[1] - 16, 64, 32);
-        ctx.globalAlpha = 0.45; ctx.strokeStyle = '#0b0d0c'; ctx.lineWidth = meet ? 4.6 : 3.6;
-        line(ctx, p[0] + e[0] * ix, p[1] + e[1] * ix, p[0] + e[2] * ix, p[1] + e[3] * ix);
-        ctx.globalAlpha = meet ? 1 : 0.9; ctx.strokeStyle = bcol; ctx.lineWidth = meet ? 2.8 : 2;
-        line(ctx, p[0] + e[0] * ix, p[1] + e[1] * ix, p[0] + e[2] * ix, p[1] + e[3] * ix);
-        ctx.globalAlpha = 1;
+        // edges are gathered and stroked together, one path per colour and weight (far fewer canvas calls)
+        var bk = bcol + (meet ? '1' : '0'); (bEdges[bk] = bEdges[bk] || []).push(p[0] + e[0] * ix, p[1] + e[1] * ix, p[0] + e[2] * ix, p[1] + e[3] * ix);
       }
     }
+    Object.keys(bEdges).forEach(function (bk) {
+      var l = bEdges[bk], meet = bk.slice(-1) === '1', col = bk.slice(0, -1);
+      ctx.beginPath(); for (var n = 0; n < l.length; n += 4) { ctx.moveTo(l[n], l[n + 1]); ctx.lineTo(l[n + 2], l[n + 3]); }
+      ctx.globalAlpha = 0.45; ctx.strokeStyle = '#0b0d0c'; ctx.lineWidth = meet ? 4.6 : 3.6; ctx.stroke();
+      ctx.globalAlpha = meet ? 1 : 0.9; ctx.strokeStyle = col; ctx.lineWidth = meet ? 2.8 : 2; ctx.stroke();
+    });
+    ctx.globalAlpha = 1;
     // roads
     ctx.lineCap = 'round';
     for (var pass = 0; pass < 2; pass++) {   // bold dirt tracks with a dark edge, easy to spot on any terrain
       ctx.strokeStyle = pass ? '#cfae78' : 'rgba(58,40,20,.8)'; ctx.lineWidth = pass ? 2 : 4.2;
+      var rseg = { 0: [], 1: [] };      // road pieces, stroked in one go per surface (dirt, paved)
       for (k = 0; k < list.length; k++) {
         i = list[k]; x = LX[k]; y = LY[k]; t = S.tiles[i];
         if (!t.road && !E.cityAt(x, y)) continue;
@@ -1602,10 +1700,15 @@ var Render = (function () {
           if (!E.inb(X, Y) || !(S.tiles[Engine.idx(X, Y)].road || E.cityAt(X, Y))) continue;
           if (!t.road && !S.tiles[Engine.idx(X, Y)].road) continue;
           var p2 = worldOf(X, Y); any = true;
-          line(ctx, p[0], p[1], (p[0] + p2[0]) / 2, (p[1] + p2[1]) / 2);
+          rseg[paved ? 1 : 0].push(p[0], p[1], (p[0] + p2[0]) / 2, (p[1] + p2[1]) / 2);
         }
         if (!any && t.road) { ctx.beginPath(); ctx.ellipse(p[0], p[1], pass ? 4 : 5.6, pass ? 2 : 2.8, 0, 0, 7); ctx.fillStyle = ctx.strokeStyle; ctx.fill(); }
       }
+      [0, 1].forEach(function (pv) {
+        var l = rseg[pv]; if (!l.length) return;
+        ctx.strokeStyle = pv ? (pass ? '#a4a39c' : 'rgba(40,40,38,.85)') : (pass ? '#cfae78' : 'rgba(58,40,20,.8)');
+        ctx.beginPath(); for (var n = 0; n < l.length; n += 4) { ctx.moveTo(l[n], l[n + 1]); ctx.lineTo(l[n + 2], l[n + 3]); } ctx.stroke();
+      });
     }
     if (fc) for (k = 0; k < list.length; k++) { i = list[k]; x = LX[k]; y = LY[k]; fcRoads(ctx, S, x, y, S.tiles[i], worldOf(x, y), !vis || vis[i]); }
     if (!fc) for (k = 0; k < list.length; k++) {
@@ -1677,7 +1780,19 @@ var Render = (function () {
     if (st.overlay) { if (/^(religion|loyalty|mood|routes|pollution)$/.test(st.overlay.mode)) drawOverlay2(ctx, st, list, exp); else drawOverlay(ctx, st, list, exp, vis); }
     drawAids(ctx, st, list, exp);
     if (st.multi && st.multi.length > 1) st.multi.forEach(function (id) { var mu = E.unitById(id); if (!mu) return; var mw = worldOf(mu.x, mu.y); ctx.strokeStyle = '#ffd34d'; ctx.lineWidth = 2; ctx.setLineDash([4, 3]); dia(ctx, mw[0], mw[1], 54, 27); ctx.stroke(); ctx.setLineDash([]); });
-    if (st.path) {
+    if (st.path && st.pathT && st.pathFrom) {
+      // the move ruler: a line along the route, with the turn number wherever a turn's move ends
+      var pts = [st.pathFrom].concat(st.path), wp = [worldOf(pts[0][0], pts[0][1])];
+      for (var q = 1; q < pts.length; q++) { var d0 = relD(pts[q][0] - pts[q - 1][0], pts[q][1] - pts[q - 1][1]); wp.push([wp[q - 1][0] + (d0[0] - d0[1]) * TW / 2, wp[q - 1][1] + (d0[0] + d0[1]) * TH / 2]); }
+      ctx.strokeStyle = 'rgba(20,16,8,.55)'; ctx.lineWidth = 4.5; ctx.beginPath(); wp.forEach(function (w, n) { if (n) ctx.lineTo(w[0], w[1]); else ctx.moveTo(w[0], w[1]); }); ctx.stroke();
+      ctx.strokeStyle = st.pathAttack ? 'rgba(255,110,80,.95)' : 'rgba(255,243,196,.95)'; ctx.lineWidth = 2; ctx.setLineDash([6, 4]); ctx.stroke(); ctx.setLineDash([]);
+      st.pathT.forEach(function (tn, n) {
+        var last = n === st.pathT.length - 1; if (!last && st.pathT[n + 1] === tn) return;
+        var w = wp[n + 1]; ctx.fillStyle = last ? (st.pathAttack ? '#c8402a' : '#2a6a3a') : 'rgba(20,16,8,.85)'; circ(ctx, w[0], w[1] - 2, 8); ctx.fill();
+        ctx.strokeStyle = '#fff3c4'; ctx.lineWidth = 1.2; circ(ctx, w[0], w[1] - 2, 8); ctx.stroke();
+        ctx.fillStyle = '#fff'; ctx.font = '800 10px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(tn, w[0], w[1] + 1.5);
+      });
+    } else if (st.path) {
       st.path.forEach(function (pt, n) {
         var w = worldOf(pt[0], pt[1]);
         ctx.fillStyle = n === st.path.length - 1 ? (st.pathAttack ? '#ff5a3c' : '#fff3c4') : 'rgba(255,243,196,.85)';
@@ -1916,11 +2031,12 @@ var Render = (function () {
   function edgeRing(ctx, set, col, w, dash) {
     var E = Engine, NB = [[1, 0], [0, 1], [-1, 0], [0, -1]];
     ctx.strokeStyle = col; ctx.lineWidth = w; if (dash) ctx.setLineDash(dash);
+    ctx.beginPath();
     Object.keys(set).forEach(function (k) {
       var i = +k, x = E.xOf(i), y = E.yOf(i), p = worldOf(x, y);
-      for (var q = 0; q < 4; q++) { var X = x + NB[q][0], Y = y + NB[q][1]; if (E.inb(X, Y) && set[E.idx(X, Y)]) continue; var e = EDGE[q]; line(ctx, p[0] + e[0], p[1] + e[1], p[0] + e[2], p[1] + e[3]); }
+      for (var q = 0; q < 4; q++) { var X = x + NB[q][0], Y = y + NB[q][1]; if (E.inb(X, Y) && set[E.idx(X, Y)]) continue; var e = EDGE[q]; ctx.moveTo(p[0] + e[0], p[1] + e[1]); ctx.lineTo(p[0] + e[2], p[1] + e[3]); }
     });
-    ctx.setLineDash([]);
+    ctx.stroke(); ctx.setLineDash([]);
   }
   function drawAids(ctx, st, list, exp) {
     var E = Engine, S = E.S, k;
@@ -1983,6 +2099,11 @@ var Render = (function () {
       ctx.fillStyle = 'rgba(0,0,0,.7)'; ctx.fillRect(up[0] - w / 2 - 1, up[1] + 12, w + 2, 4.4);
       ctx.fillStyle = col; ctx.fillRect(up[0] - w / 2, up[1] + 13, w * f, 2.4);
     }
+    if (u.corps) {   // corps II, army III: a small banner beside the unit
+      var tx = u.corps === 2 ? 'III' : 'II'; ctx.font = '800 9px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillStyle = '#2b1f05'; ctx.fillRect(up[0] - 22, up[1] - 8, 14, 11); ctx.fillStyle = '#ffd34d'; ctx.fillText(tx, up[0] - 15, up[1] + 1);
+    }
+    if (u.nosup) { ctx.fillStyle = '#c0392b'; circ(ctx, up[0] + 16, up[1] - 2, 5); ctx.fill(); ctx.fillStyle = '#fff'; ctx.font = '800 8px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('!', up[0] + 16, up[1] + 1); }
     var n = (u.pr || []).length + (u.vet && !(u.pr || []).length ? 1 : 0);
     if (mil && n) for (var i = 0; i < Math.min(5, n); i++) { var px = up[0] - (Math.min(5, n) - 1) * 3.5 + i * 7, py = up[1] + 20; ctx.fillStyle = '#2b1f05'; circ(ctx, px, py, 2.6); ctx.fill(); ctx.fillStyle = '#ffd34d'; circ(ctx, px, py, 1.8); ctx.fill(); }
   }
@@ -2035,7 +2156,9 @@ var Render = (function () {
   }
   function drawGrid(ctx, list) {
     ctx.strokeStyle = 'rgba(255,255,255,.16)'; ctx.lineWidth = 0.8;
-    for (var k = 0; k < list.length; k++) { var p = worldOf(LX[k], LY[k]); ctx.beginPath(); ctx.moveTo(p[0], p[1] - 16); ctx.lineTo(p[0] + 32, p[1]); ctx.lineTo(p[0], p[1] + 16); ctx.stroke(); }
+    ctx.beginPath();
+    for (var k = 0; k < list.length; k++) { var p = worldOf(LX[k], LY[k]); ctx.moveTo(p[0], p[1] - 16); ctx.lineTo(p[0] + 32, p[1]); ctx.lineTo(p[0], p[1] + 16); }
+    ctx.stroke();
   }
   /* ---------- minimap ---------- */
   var MINI = { grass: '#6f9a40', plains: '#ad9f55', desert: '#d6c084', tundra: '#9ea493', forest: '#3f6e2d', hills: '#86955a', mountains: '#8a826e', ocean: '#1d4c6e', jungle: '#2f6a25', swamp: '#56705a', glacier: '#e8eef0' };
@@ -2113,7 +2236,7 @@ var Render = (function () {
     x.drawImage(unitSprite(type, color), 0, 0, canvas.width, canvas.height);
   }
 
-  var api = { waitSince: 0, loadArt: loadArt, art: FC, setArt: function (on) { FC.on = !!on; }, draw: draw, pick: pick, worldOf: worldOf, worldRaw: worldRaw, animate: animate, boom: boom, glory: glory, clash: clash, seasonOf: seasonOf, setSeasons: function (on) { seasonsOn = !!on; }, skyline: skyline, audience: audience, floatText: floatText, busy: busy, districtSprite: districtSprite, animPath: animPath, setSpeed: function (m) { animSpeed = m; }, setGrid: function (on) { gridOn = !!on; }, setFlat: function (on) { flatOn = !!on; }, isFlat: function () { return flatOn; }, isGrid: function () { return gridOn; }, parchmentURL: function () { return cache.parchURL || (cache.parchURL = parchment().toDataURL('image/png')); }, setDayNight: function (on) { dayNight = !!on; }, ambient: function () { return waterAnim; }, setWaterAnim: function (on) { waterAnim = !!on; },
+  var api = { waitSince: 0, loadArt: loadArt, art: FC, setArt: function (on) { FC.on = !!on; }, draw: draw, pick: pick, worldOf: worldOf, worldRaw: worldRaw, animate: animate, boom: boom, glory: glory, clash: clash, seasonOf: seasonOf, setSeasons: function (on) { seasonsOn = !!on; }, skyline: skyline, audience: audience, floatText: floatText, busy: busy, districtSprite: districtSprite, animPath: animPath, liveLeader: liveLeader, leaderSpeak: leaderSpeak, setSpeed: function (m) { animSpeed = m; }, setGrid: function (on) { gridOn = !!on; }, setFlat: function (on) { flatOn = !!on; }, isFlat: function () { return flatOn; }, isGrid: function () { return gridOn; }, parchmentURL: function () { return cache.parchURL || (cache.parchURL = parchment().toDataURL('image/png')); }, setDayNight: function (on) { dayNight = !!on; }, ambient: function () { return waterAnim; }, setWaterAnim: function (on) { waterAnim = !!on; },
     drawMini: drawMini, miniToWorld: miniToWorld, paintUnit: paintUnit, portrait: portrait, csEmblem: csEmblem, relGlyph: relGlyph, campSprite: campSprite, nwSprite: nwSprite, specialSprite: specialSprite, lum: lum, unitSprite: unitSprite, citySprite: citySprite };
   return api;
 })();

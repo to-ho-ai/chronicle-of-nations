@@ -39,6 +39,10 @@ var Legacy = (function () {
     { id: 'religion', name: 'Prophet', desc: 'Found a religion.', now: function (E, me) { return (E.S.rels || []).some(function (r) { return r && r.founder === me; }); } },
     { id: 'meetall', name: 'Known World', desc: 'Meet every other nation in a game.', now: function (E, me) { var c = E.civ(me); return E.S.civs.filter(function (o) { return E.isNation(o) && o.id !== me; }).every(function (o) { return c.met[o.id]; }) && E.S.civs.filter(E.isNation).length > 2; } },
     { id: 'golden', name: 'Golden Age', desc: 'Enter a Golden Age.', now: function (E, me) { return E.civ(me).age === 'golden' || E.civ(me).age === 'heroic'; } },
+    { id: 'unbowed', name: 'Unbowed', desc: 'Win without ever losing a city.', end: function (E, me, o) { return o.win && !E.civ(me).lostC; } },
+    { id: 'blitz', name: 'Blitz', desc: 'Capture ten cities in one game.', now: function (E, me) { return (E.civ(me).tookC || 0) >= 10; } },
+    { id: 'army', name: 'Grand Army', desc: 'Form a full army from three units.', now: function (E, me) { return E.unitsOf(me).some(function (u) { return u.corps === 2; }); } },
+    { id: 'green', name: 'Green World', desc: 'Win a game that lasts past turn 250 with the climate no worse than its first stage.', end: function (E, me, o) { return o.win && E.S.turn > 250 && (E.S.cstage || 0) <= 1; } },
     { id: 'launch', name: 'Liftoff', desc: 'Launch a spaceship.', now: function (E, me) { var sp = E.civ(me).ship; return !!(sp && sp.launched); } }
   ];
   var BY = {}; LIST.forEach(function (a) { BY[a.id] = a; });
@@ -58,6 +62,7 @@ var Legacy = (function () {
     var nations = S.civs.filter(function (k) { return E.isNation(k); }).sort(function (a, b) { return E.score(b.id) - E.score(a.id); });
     var entry = { d: new Date().toISOString().slice(0, 10), nation: cv.name, leader: cv.leader, color: cv.color, diff: E.diff().name, map: S.mapType, size: S.size || '', turn: S.turn, year: E.yearOf(S.turn),
       how: o.how, win: !!o.win, score: E.score(cv.id), rank: nations.indexOf(cv) + 1, of: nations.length, cities: E.citiesOf(cv.id).length, wonders: wondersOf(E, cv.id), seed: S.seed };
+    try { entry.rid = keepReplay(E, S); } catch (e) { }
     var H = hof(); H.unshift(entry); if (H.length > MAX) H.length = MAX; save(HOF, H);
     S.hofDone = entry;
     var got = earned(), fresh = [];
@@ -69,6 +74,21 @@ var Legacy = (function () {
     return { entry: entry, fresh: fresh };
   }
 
+  /* a finished game's world history (who owned what, every few turns), kept for the latest RP_MAX games */
+  var RP = 'con.hofrp.', RP_MAX = 5;
+  function keepReplay(E, S) {
+    var snaps = (S.snaps || []).slice(); snaps.push({ t: S.turn, m: E.snapOwners() });
+    while (snaps.length > 70) snaps = snaps.filter(function (s, i) { return i % 2 === 0 || i === snaps.length - 1; });
+    var news = (S.chron || []).filter(function (e) { return /^(wonder|captured|elim|war|flip|space|religion|congress)$/.test(e.type); }).map(function (e) { return [e.t, e.text]; }).slice(-160);
+    var data = { w: S.w, h: S.h, band: S.topo === 'band', cols: S.civs.map(function (k) { return k.color; }), snaps: snaps.map(function (s) { return [s.t, s.m, E.yearOf(s.t)]; }), news: news };
+    var str = JSON.stringify(data); if (str.length > 600000) return null;
+    var rid = String(Date.now()); localStorage.setItem(RP + rid, str);
+    // keep only the newest few replays
+    var ks = []; for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (k && k.indexOf(RP) === 0) ks.push(k); }
+    ks.sort().reverse().slice(RP_MAX).forEach(function (k) { localStorage.removeItem(k); });
+    return rid;
+  }
+  function replayOf(rid) { try { return JSON.parse(localStorage.getItem(RP + rid) || 'null'); } catch (e) { return null; } }
   var MAPN = { continents: 'Continents', pangaea: 'One landmass', smallcont: 'Small continents', archipelago: 'Archipelago', terra: 'Old & New World', inland: 'Inland sea', highlands: 'Highlands', fractal: 'Fractal', earth: 'Earth', islands: 'Islands' };
   var HOWN = { conquest: 'Conquest', culture: 'Culture', space: 'Space', diplomatic: 'Diplomatic', score: 'Score', defeat: 'Defeated' };
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (m) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[m]; }); }
@@ -77,9 +97,9 @@ var Legacy = (function () {
     if (!H.length) return '<p style="color:var(--mute)">No games finished yet. Every game you finish, won or lost, is recorded here.</p>';
     var wins = H.filter(function (g) { return g.win; }).length, best = H.slice().sort(function (a, b) { return b.score - a.score; })[0];
     var h = '<div class="hofsum"><div><b>' + H.length + '</b><small>games</small></div><div><b>' + wins + '</b><small>victories</small></div><div><b>' + best.score + '</b><small>best score (' + esc(best.nation) + ')</small></div></div>';
-    h += '<table class="hof"><thead><tr><th></th><th>Nation</th><th>Result</th><th>Difficulty</th><th>World</th><th class="r">Turn</th><th class="r">Score</th><th>Played</th></tr></thead><tbody>';
+    h += '<table class="hof"><thead><tr><th></th><th>Nation</th><th>Result</th><th>Difficulty</th><th>World</th><th class="r">Turn</th><th class="r">Score</th><th>Played</th><th></th></tr></thead><tbody>';
     H.forEach(function (g, i) {
-      h += '<tr' + (hl && i === 0 ? ' class="hl"' : '') + '><td>' + (g === best ? '★' : '') + '</td><td><span class="sw" style="background:' + esc(g.color) + '"></span>' + esc(g.nation) + '</td><td>' + (g.win ? '<b style="color:var(--gold)">' + esc(HOWN[g.how] || g.how) + ' victory</b>' : g.how === 'defeat' ? '<span style="color:#ff8a70">Defeated</span>' : esc(HOWN[g.how] || g.how) + ' (' + g.rank + ' of ' + g.of + ')') + '</td><td>' + esc(g.diff) + '</td><td>' + esc(MAPN[g.map] || g.map) + '</td><td class="r num">' + g.turn + ' <small style="color:var(--mute)">' + esc(g.year) + '</small></td><td class="r num">' + g.score + '</td><td style="color:var(--mute);font-size:13px">' + esc(g.d) + '</td></tr>';
+      h += '<tr' + (hl && i === 0 ? ' class="hl"' : '') + '><td>' + (g === best ? '★' : '') + '</td><td><span class="sw" style="background:' + esc(g.color) + '"></span>' + esc(g.nation) + '</td><td>' + (g.win ? '<b style="color:var(--gold)">' + esc(HOWN[g.how] || g.how) + ' victory</b>' : g.how === 'defeat' ? '<span style="color:#ff8a70">Defeated</span>' : esc(HOWN[g.how] || g.how) + ' (' + g.rank + ' of ' + g.of + ')') + '</td><td>' + esc(g.diff) + '</td><td>' + esc(MAPN[g.map] || g.map) + '</td><td class="r num">' + g.turn + ' <small style="color:var(--mute)">' + esc(g.year) + '</small></td><td class="r num">' + g.score + '</td><td style="color:var(--mute);font-size:13px">' + esc(g.d) + '</td><td>' + (g.rid && replayOf(g.rid) ? '<button class="btn" data-hofrp="' + esc(g.rid) + '" title="Watch how the world changed in this game">Watch</button>' : '') + '</td></tr>';
     });
     return h + '</tbody></table>';
   }
@@ -109,5 +129,5 @@ var Legacy = (function () {
     if (o) h += '<div class="sto end"><span class="yr">' + esc(E.yearOf(S.turn)) + '</span><i style="background:' + (o.win ? '#f0c860' : '#ff7a5a') + '"></i><div><small>The end</small>' + (o.win ? 'Victory' : o.how === 'defeat' ? 'Defeat' : 'The age ended') + '.</div></div>';
     return h + '</div>';
   }
-  return { LIST: LIST, checkNow: checkNow, finish: finish, hof: hof, earned: earned, hofHtml: hofHtml, achHtml: achHtml, storyHtml: storyHtml };
+  return { LIST: LIST, checkNow: checkNow, finish: finish, replayOf: replayOf, hof: hof, earned: earned, hofHtml: hofHtml, achHtml: achHtml, storyHtml: storyHtml };
 })();

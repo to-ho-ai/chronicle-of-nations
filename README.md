@@ -71,6 +71,10 @@ The game is designed for PC (mouse and keyboard). Press **F1** in game for the C
 - **Finding your way:** a Units list with filters and upgrade-all (Shift A), Find a city (Ctrl F), map pins and notes (Shift P, Shift M), and renaming cities and units. Hover an enemy to see where it could move and strike next turn; hover a tile to see which city works it.
 - **Map views:** overlays for yields, resources, borders, units at risk, city sites, pollution and warming, religion, loyalty, happiness and trade routes; a flat map view and grid lines; health bars, promotion pips and turns left on worker jobs.
 - **Less busywork:** drag to reorder a city's queue, save queue templates and set a build in many cities at once; workers can lay a road to a chosen city, or work on their own without felling forests or changing what you built; caravans list every route they could open; a tech card shows what each discovery unlocks with Build buttons; Talks can suggest a deal the other leader would accept and keep a history between you; war asks for confirmation and lists what it will cost; the Chronicle filters by war, wonders, your cities or a nation; replays of foreign moves, animation speed and auto end turn are under Menu.
+- **War and armies:** rival leaders plan their wars: they gather an army near your border (your scouts may warn you), declare when it is ready, march it together, soften the walls with siege and ranged units, then storm; threatened cities call in defenders and fleets bombard enemy ports. Two units of a type join into a corps (+30%), three into an army (+55%); troops deep in enemy land, far from their cities, run out of supply (an option before the game).
+- **The race to victory:** Reports → Victory (Shift W) shows how close every nation is to each kind of win and what you still need, and you are warned when a rival gets close.
+- **Leaders on screen:** in Talks, first contact and declarations of war the leader breathes, blinks and speaks, with the light and colour of their mood.
+- **Help:** a move ruler shows the turn count along a unit's route; the Civilopedia has a search box; after the tutorial, short hints introduce religion, the World Congress, climate, loyalty, districts and other systems when they first matter. The Hall of Fame keeps a replay of your last five games.
 - **Advanced setup:** starting era, game length, barbarians, villages, natural wonders, random events, number of city-states, AI temperament, sea level, climate, rainfall, world age, start distance (close, normal, far or isolated), optional rules, victory conditions and map seed.
 
 ## Code layout
@@ -102,7 +106,7 @@ node tests/run.js        # rules tests and short simulated games (about 10 secon
 npm test                 # both, and fails if a joined file is out of date
 ```
 
-The joined files are kept in the repository, so the game still runs straight from the folder. To add a topic, add a part with a number that puts it in the right place; a part's code runs in order, so keep `00-head.js` first and `99-exports.js` (or the last part) last. `node tests/run.js borders` runs only the test files whose names contain "borders".
+The joined files are kept in the repository, so the game still runs straight from the folder. To add a topic, add a part with a number that puts it in the right place; a part's code runs in order, so keep `00-head.js` first and `99-exports.js` (or the last part) last. `node tests/run.js borders` runs only the test files whose names contain "borders". GitHub runs `npm test` on every pull request and every push to `main` (`.github/workflows/test.yml`).
 
 ### Rebuilding generated files
 

@@ -127,6 +127,7 @@
     var box = $('advisor'); if (!box || !started || !E.S) return;
     var S = E.S, step = S.tutOn ? Advisor.tutorial(me, tutF()) : null;
     if (S.tutOn && !step) S.tutOn = false;
+    if (!step && renderHint(box)) return;
     if (!step && !advOn()) { box.hidden = true; return; }
     box.hidden = false;
     if (advHidden && !step) { var n0 = advList().length; box.innerHTML = '<button class="btn advmin" id="advShow">Advisors' + (n0 ? ' (' + n0 + ')' : '') + '</button>'; $('advShow').onclick = function () { advHidden = false; renderAdvisor(); }; return; }
@@ -164,10 +165,13 @@
           : '<div style="font-size:14px;color:var(--mute)">Nothing to report.</div>') + '</div>';
     });
     h += '</div><div class="row" style="margin-top:12px;font-size:14px;gap:14px;justify-content:flex-start;flex-wrap:wrap"><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="advTog"' + (advOn() ? ' checked' : '') + '> Show advisor tips beside the minimap</label>' +
-      '<label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="tutTog"' + (E.S.tutOn ? ' checked' : '') + '> Tutorial</label></div>';
+      '<label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="tutTog"' + (E.S.tutOn ? ' checked' : '') + '> Tutorial</label>' +
+      '<label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="hintTog"' + (prefGet('hints', 'on') === 'on' ? ' checked' : '') + '> Hints when new systems appear</label><button class="btn" id="hintReset" title="Show every hint again, in this and later games">Show all hints again</button></div>';
     showModal('Advisors', '<div class="scroll">' + h + '</div>');
     $('mbody').querySelectorAll('[data-ag]').forEach(function (b) { b.onclick = function () { closeModal(); advGo(list[+b.dataset.ag].go); }; });
     $('advTog').onchange = function () { try { localStorage.setItem('con.adv', this.checked ? '1' : '0'); } catch (e) { } advHidden = false; renderAdvisor(); };
+    $('hintTog').onchange = function () { prefSet('hints', this.checked ? 'on' : 'off'); renderAdvisor(); };
+    $('hintReset').onclick = function () { resetHints(); prefSet('hints', 'on'); $('hintTog').checked = true; toast('Hints will show again as each system comes up.'); renderAdvisor(); };
     $('tutTog').onchange = function () { E.S.tutOn = this.checked; if (this.checked) { var f = tutF(); f.tutDoneSeen = 0; } renderAdvisor(); };
   }
 

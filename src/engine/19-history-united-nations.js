@@ -73,6 +73,7 @@
     v.cands.forEach(function (k) { if (total && tally[k] / total >= R.UN.need) winner = k; });
     var txt = 'United Nations vote for World Leader: ' + v.cands.map(function (k) { return civ(k).name + ' ' + Math.round(tally[k] / Math.max(1, total) * 100) + '%'; }).join(', ') + ' (two thirds of the world\u2019s people needed).';
     emit({ type: 'unvote', civ: -1, text: winner != null ? txt + ' The ' + civ(winner).name + ' are elected World Leader!' : txt + ' No one is elected.', tally: tally, total: total });
+    S.unLast = { tally: tally, total: total, turn: S.turn };
     if (winner != null) S.unWinner = winner;
     checkOver();
     return { tally: tally, total: total, winner: winner };

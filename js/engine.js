@@ -86,7 +86,7 @@ var Engine = (function () {
   /* keep every unit, city and landmark in canonical coordinates on a globe */
   function canonAll() {
     if (!TP.band || !S) return;
-    [S.units, S.cities, S.nws || []].forEach(function (l) { l.forEach(function (o) { var i = idx(o.x, o.y), X = xOf(i), Y = yOf(i); if (X !== o.x || Y !== o.y) { o.x = X; o.y = Y; } }); });
+    UV++; [S.units, S.cities, S.nws || []].forEach(function (l) { l.forEach(function (o) { var i = idx(o.x, o.y), X = xOf(i), Y = yOf(i); if (X !== o.x || Y !== o.y) { o.x = X; o.y = Y; } }); });
   }
   function randomTile() { var i = Math.floor(Math.random() * TP.w * TP.h); return [xOf(i), yOf(i)]; }
   function civ(id) { return S.civs[id]; }
@@ -94,7 +94,18 @@ var Engine = (function () {
   function reindex() { cmap = {}; S.cities.forEach(function (c) { cmap[c.id] = c; }); }
   function cityById(id) { return cmap[id] || null; }
   function cityAt(x, y) { var t = tile(x, y); var c = t.own >= 0 ? cmap[t.own] : null; if (!c) return null; if (TP.band) return idx(c.x, c.y) === idx(x, y) ? c : null; return c.x === x && c.y === y ? c : null; }
-  function unitsAt(x, y) { if (TP.band) { var i0 = idx(x, y); x = xOf(i0); y = yOf(i0); } var r = []; for (var i = 0; i < S.units.length; i++) { var u = S.units[i]; if (u.x === x && u.y === y) r.push(u); } return r; }
+  /* units by tile and by id, rebuilt only when units move, appear or go (UV counts those changes) */
+  var UV = 1, UIX = { v: 0, arr: null, n: -1, at: null, id: null };
+  function touchUnits() { UV++; }
+  function unitIndex() {
+    var us = S.units;
+    if (UIX.v === UV && UIX.arr === us && UIX.n === us.length) return UIX;
+    var at = new Map(), byId = new Map();
+    for (var i = 0; i < us.length; i++) { var u = us[i], k = idx(u.x, u.y), l = at.get(k); if (l) l.push(u); else at.set(k, [u]); byId.set(u.id, u); }
+    UIX = { v: UV, arr: us, n: us.length, at: at, id: byId };
+    return UIX;
+  }
+  function unitsAt(x, y) { var l = unitIndex().at.get(idx(x, y)); return l ? l.slice() : []; }
   function citiesOf(cid) { return S.cities.filter(function (c) { return c.civ === cid; }); }
   function unitsOf(cid) { return S.units.filter(function (u) { return u.civ === cid; }); }
   function tileOwner(x, y) { var o = tile(x, y).own; if (o < 0) return -1; var c = cmap[o]; return c ? c.civ : -1; }
@@ -683,7 +694,7 @@ var Engine = (function () {
       unitsAt(x, y).forEach(function (u) {
         if (isShip(u) || isAir(u)) return;
         var dry = DIR8.map(function (d) { return [x + d[0], y + d[1]]; }).filter(function (p) { return inb(p[0], p[1]) && !isWater(p[0], p[1]) && !unitsAt(p[0], p[1]).some(function (v) { return v.civ !== u.civ; }); })[0];
-        if (dry) { dry = canon(dry[0], dry[1]); u.x = dry[0]; u.y = dry[1]; } else removeUnit(u);
+        if (dry) { dry = canon(dry[0], dry[1]); u.x = dry[0]; u.y = dry[1]; UV++; } else removeUnit(u);
       });
       if (t.own >= 0 && cityById(t.own)) assign(cityById(t.own));
     }
@@ -2001,7 +2012,7 @@ var Engine = (function () {
           wonders: {}, log: [], over: null, seed: seed, diff: OLD_DIFF[o.difficulty] || o.difficulty || 'prince', mapType: o.mapType || 'pangaea', size: o.size || 'standard', hist: [],
           maxTurns: adv.turns || R.MAX_TURNS, barbs: adv.barbs || 'normal', aggr: adv.aggr || 'normal', era: adv.era || 0,
           vic: { space: adv.space !== false, culture: adv.culture !== false, diplo: adv.diplo !== false, score: adv.score !== false },
-          topo: globe ? 'band' : undefined, opts: { spy: adv.spy !== false, succession: adv.succession !== false, borders: adv.borders !== false }, startDist: adv.startDist || 'normal', ob: {} };
+          topo: globe ? 'band' : undefined, opts: { spy: adv.spy !== false, succession: adv.succession !== false, borders: adv.borders !== false, supply: adv.supply !== false }, startDist: adv.startDist || 'normal', ob: {} };
     reindex();
     // choose civs
     var pool = R.CIVS.map(function (c, i) { return i; }).filter(function (i) { return i !== o.civ; });
@@ -2202,17 +2213,18 @@ var Engine = (function () {
     var food = tileYield(c.x, c.y, c).f - c.size * 2 + bSum(c, 'food');
     var used = {}, worked = [];
     c.ent = Math.max(0, Math.min(c.size, c.ent || 0));
+    var ys = cand.map(function (i) { return tileYield(xOf(i), yOf(i), c); });     // each tile's yield, worked out once
     for (var n = 0; n < c.size - c.ent; n++) {
-      var best = -1, bs = -1e9, fw = food < 1 ? 5 : food < 3 ? 2.6 : 1.4;
+      var best = -1, bq = -1, bs = -1e9, fw = food < 1 ? 5 : food < 3 ? 2.6 : 1.4;
       for (var q = 0; q < cand.length; q++) {
         var i = cand[q]; if (used[i]) continue;
-        var yy = tileYield(xOf(i), yOf(i), c);
+        var yy = ys[q];
         var s = yy.f * fw + yy.p * 1.6 + yy.t * 1.1;
-        if (s > bs) { bs = s; best = i; }
+        if (s > bs) { bs = s; best = i; bq = q; }
       }
       if (best < 0) break;
       used[best] = 1; worked.push(best);
-      food += tileYield(xOf(best), yOf(best), c).f;
+      food += ys[bq].f;
     }
     c.worked = worked;
   }
@@ -2315,9 +2327,15 @@ var Engine = (function () {
     return { happy: happy, content: content, unhappy: unhappy, ent: ent, base: cbase, pen: pen, weary: weary, lux: y.lux, fromLux: fromLux, calm: bc, martial: ml, disorder: unhappy > happy, luxRes: nLux(c.civ) };
   }
   /* use the fewest entertainers that keep the city in order */
+  /* the fewest entertainers that keep the city out of disorder (more entertainers never make it worse,
+     so a binary search finds the same answer as counting up one at a time) */
   function fixOrder(c) {
     c.ent = 0; assign(c);
-    for (var g = 0; g < 20 && c.ent < c.size && happiness(c).disorder; g++) { c.ent++; assign(c); }
+    if (!happiness(c).disorder) return;
+    var lo = 1, hi = Math.min(c.size, 20);
+    c.ent = hi; assign(c); if (happiness(c).disorder) return;      // even the most cannot help
+    while (lo < hi) { var mid = (lo + hi) >> 1; c.ent = mid; assign(c); if (happiness(c).disorder) lo = mid + 1; else hi = mid; }
+    c.ent = lo; assign(c);
   }
   function routeValue(a, b) {
     var v = Math.max(1, Math.round((dist(a.x, a.y, b.x, b.y) + 8) * (a.size + b.size) / 48));
@@ -2420,6 +2438,7 @@ var Engine = (function () {
   }
   function captureCity(c, newCiv) {
     var old = c.civ, ov = civ(old), nv = civ(newCiv), out = null;
+    ov.lostC = (ov.lostC || 0) + 1; nv.tookC = (nv.tookC || 0) + 1;     // for the Hall of Fame
     var wasCap = !!c.b.palace, wasHoly = !!(S.rels || []).some(function (r) { return r.holy === c.id && r.founder === old; });
     var pop = 0; citiesOf(old).forEach(function (k) { pop += k.size; });
     var loot = Math.floor(ov.gold * c.size / Math.max(1, pop));
@@ -2651,7 +2670,7 @@ var Engine = (function () {
     return up;
   }
 
-  function upgradeCost(u) { var to = upgradeOf(u); return to ? Math.max(10, Math.round((fx(u.civ).upgradeCost || 1) * (U[to].cost - U[u.type].cost) * 2 + 10)) : 0; }
+  function upgradeCost(u) { var to = upgradeOf(u); return to ? Math.max(10, Math.round((fx(u.civ).upgradeCost || 1) * (U[to].cost - U[u.type].cost) * 2 * (1 + (u.corps | 0)) + 10)) : 0; }
   function canUpgrade(u) {
     var to = upgradeOf(u); if (!to) return 'There is nothing to upgrade this unit to yet.';
     var c = cityAt(u.x, u.y); if (!c || c.civ !== u.civ) return 'Units upgrade inside your own cities.';
@@ -2730,7 +2749,7 @@ var Engine = (function () {
     emit({ type: 'diplo', civ: u.civ, other: act === 'incite' ? undefined : c.civ, text: 'The ' + cv.name + ' ' + text.charAt(0).toLowerCase() + text.slice(1), x: c.x, y: c.y });
     if (spy && Math.random() < 0.66) {
       var home = citiesOf(u.civ).sort(function (a, b) { return dist(a.x, a.y, u.x, u.y) - dist(b.x, b.y, u.x, u.y); })[0];
-      if (home) { u.x = home.x; u.y = home.y; u.mv = 0; u.on = 0; u.vet = 1; text += ' Your spy escaped home to ' + home.name + '.'; }
+      if (home) { u.x = home.x; u.y = home.y; UV++; u.mv = 0; u.on = 0; u.vet = 1; text += ' Your spy escaped home to ' + home.name + '.'; }
       else removeUnit(u);
     } else removeUnit(u);
     return { ok: true, text: text };
@@ -2767,13 +2786,13 @@ var Engine = (function () {
     if (TP.band) { var cq = canon(x, y); x = cq[0]; y = cq[1]; }
     var u = { id: S.nid++, civ: cid, type: type, x: x, y: y, hp: 10, mv: U[type].m * 3, fort: 0, vet: 0, path: null, moved: 0, on: 0, job: null };
     if (U[type].fuel) u.fl = U[type].fuel;
-    S.units.push(u); u.mv = fullMv(u); return u;
+    S.units.push(u); UV++; u.mv = fullMv(u); return u;
   }
   function removeUnit(u) {
-    var i = S.units.indexOf(u); if (i >= 0) S.units.splice(i, 1);
+    var i = S.units.indexOf(u); if (i >= 0) S.units.splice(i, 1); UV++;
     if (isShip(u)) S.units = S.units.filter(function (c) { return c.on !== u.id; });   // cargo (and aircraft) go down with the ship
   }
-  function unitById(id) { for (var i = 0; i < S.units.length; i++) if (S.units[i].id === id) return S.units[i]; return null; }
+  function unitById(id) { return unitIndex().id.get(id) || null; }
   /* cost in thirds of a move; roads (and cities) on both ends cost 1, railroads cost nothing */
   function hasRail(x, y) { var t = tile(x, y); if (t.rail) return true; var c = cityAt(x, y); return !!(c && civ(c.civ).techs.railroad); }
   function moveCost(ax, ay, x, y, u) {
@@ -2792,7 +2811,7 @@ var Engine = (function () {
   function aloft(v) { return isAir(v) && !v.on && U[v.type].fuel > 0 && !cityAt(v.x, v.y); }
 
   function atkStrength(u, foe, x, y) {
-    var ut = U[u.type], a = ut.a * (u.vet ? 1.5 : 1) * attDiff(u.civ), f = fx(u.civ), m = 1;
+    var ut = U[u.type], a = ut.a * (u.vet ? 1.5 : 1) * attDiff(u.civ) * corpsMul(u), f = fx(u.civ), m = 1;
     if (x == null) { x = foe ? foe.x : u.x; y = foe ? foe.y : u.y; }
     m += promoMod(u, foe, x, y, true);
     if (foe) m += emBonus(u.civ, foe.civ);
@@ -2802,7 +2821,7 @@ var Engine = (function () {
     return a * m;
   }
   function defStrength(v, att) {
-    var ut = U[v.type], d = ut.d * (v.vet ? 1.5 : 1), t = tile(v.x, v.y), c = cityAt(v.x, v.y);
+    var ut = U[v.type], d = ut.d * (v.vet ? 1.5 : 1) * corpsMul(v), t = tile(v.x, v.y), c = cityAt(v.x, v.y);
     var ak = att ? U[att.type].kind : 'foot', f = fx(v.civ);
     if (aloft(v)) return d;
     if (!isShip(v)) {
@@ -2827,9 +2846,10 @@ var Engine = (function () {
   }
   function defenderOf(x, y, att) {
     var best = null, bs = -1, ship = null, ss = -1, water = isWater(x, y), a2a = att && U[att.type].a2a;
-    for (var i = 0; i < S.units.length; i++) {
-      var v = S.units[i];
-      if (v.x !== x || v.y !== y || v.civ === att.civ || v.on) continue;
+    var here = unitIndex().at.get(idx(x, y)) || [];
+    for (var i = 0; i < here.length; i++) {
+      var v = here[i];
+      if (v.civ === att.civ || v.on) continue;
       if (aloft(v) && !a2a) continue;
       if (a2a && !aloft(v) && !isAir(att)) continue;
       var s = defStrength(v, att) * v.hp;
@@ -2900,7 +2920,7 @@ var Engine = (function () {
         if (!defenderOf(x, y, u)) return { err: 'Only fighters can attack aircraft in flight.' };
         return attack(u, x, y);
       }
-      u.x = x; u.y = y; u.mv = Math.max(0, u.mv - 3); u.fort = 0; u.moved = 1; u.on = 0; u.sentry = 0;
+      u.x = x; u.y = y; UV++; u.mv = Math.max(0, u.mv - 3); u.fort = 0; u.moved = 1; u.on = 0; u.sentry = 0;
       if (wat) { var cr = shipWithRoom(u.civ, x, y, true); if (cr) u.on = cr.id; }
       return { moved: true };
     }
@@ -2916,7 +2936,7 @@ var Engine = (function () {
       }
       if (!wat && !(city && city.civ === u.civ)) return { err: 'Ships must stay at sea or in your own coastal cities.' };
       if (wat && U[u.type].coast && tile(x, y).deep) return { err: U[u.type].name + 's must keep within two tiles of land. Deep ocean needs a Caravel or better.' };
-      u.x = x; u.y = y; u.mv = Math.max(0, u.mv - 3); u.fort = 0; u.moved = 1;
+      u.x = x; u.y = y; UV++; u.mv = Math.max(0, u.mv - 3); u.fort = 0; u.moved = 1;
       for (i = 0; i < S.units.length; i++) if (S.units[i].on === u.id) { S.units[i].x = x; S.units[i].y = y; }
       return { moved: true };
     }
@@ -2924,7 +2944,7 @@ var Engine = (function () {
       if (foe >= 0) return { err: 'Land units cannot attack ships at sea.' };
       var carrier = shipWithRoom(u.civ, x, y);
       if (!carrier) return { err: 'Land units need a ship with room to cross water.' };
-      u.x = x; u.y = y; u.on = carrier.id; u.mv = 0; u.fort = 0; u.moved = 1; u.job = null;
+      u.x = x; u.y = y; UV++; u.on = carrier.id; u.mv = 0; u.fort = 0; u.moved = 1; u.job = null;
       return { moved: true, boarded: carrier.id };
     }
     if (city && city.civ !== u.civ && !atWar(u.civ, city.civ) && U[u.type].kind === 'caravan') {
@@ -2939,7 +2959,7 @@ var Engine = (function () {
       if (!hasEnemyUnits && isBarb(u.civ)) return sack(u, city);
       if (hasEnemyUnits && rangeOf(u) && defenderOf(x, y, u)) return rangedAttack(u, x, y);
       if (hasEnemyUnits) return attack(u, x, y);
-      u.x = x; u.y = y; u.mv = 0; u.fort = 0; u.moved = 1; u.on = 0;
+      u.x = x; u.y = y; UV++; u.mv = 0; u.fort = 0; u.moved = 1; u.on = 0;
       if (isCS(u.civ)) return { err: 'A city-state does not take cities.' };
       var name = city.name;
       var cr = captureCity(city, u.civ);
@@ -2951,7 +2971,7 @@ var Engine = (function () {
     var cost = u.on ? 3 : moveCost(u.x, u.y, x, y, u);
     if (u.mv < cost && u.mv < fullMv(u)) return { err: 'Not enough movement left.', wait: true };
     if (S.recMoves && !civ(u.civ).human) (u.trail = u.trail || [[u.x, u.y]]).push([x, y]);     // shown to the player as a replay of the moves they saw
-    u.x = x; u.y = y; u.mv = Math.max(0, u.mv - cost); u.fort = 0; u.moved = 1; u.job = null; u.sentry = 0;
+    u.x = x; u.y = y; UV++; u.mv = Math.max(0, u.mv - cost); u.fort = 0; u.moved = 1; u.job = null; u.sentry = 0;
     if (u.on) { u.on = 0; if (!u.mv) u.mv = 0; }
     if (tile(x, y).camp && !isBarb(u.civ)) return { moved: true, camp: clearCamp(u) };
     if (tile(x, y).hut && !isBarb(u.civ) && !isCS(u.civ)) return { moved: true, hut: enterVillage(u) };
@@ -3540,7 +3560,7 @@ var Engine = (function () {
     S.units.slice().forEach(function (u) {
       if (u.x !== c.x || u.y !== c.y || u.civ !== by) return;
       if (u.on || isShip(u)) { removeUnit(u); return; }
-      if (spot) { spot = canon(spot[0], spot[1]); u.x = spot[0]; u.y = spot[1]; u.path = null; u.fort = 0; } else removeUnit(u);
+      if (spot) { spot = canon(spot[0], spot[1]); u.x = spot[0]; u.y = spot[1]; UV++; u.path = null; u.fort = 0; } else removeUnit(u);
     });
     c.civ = cs.id; delete c.csOf; c.b.palace = 1; c.riot = 0; c.queue = []; c.rally = null; c.shields = 0;
     cs.alive = true; cs.war[by] = 0; civ(by).war[cs.id] = 0; cs.help = null; cs.q = null;
@@ -3752,6 +3772,7 @@ var Engine = (function () {
   function unload(u) { if (!u.on || isWater(u.x, u.y)) return { err: 'Can only disembark on land.' }; u.on = 0; return { ok: true }; }
 
   /* A* path for a land unit. Enemy units/cities block except the goal tile. */
+  var PF = { g: null };
   function findPath(u, tx, ty, maxNodes) {
     if (!inb(tx, ty)) return null;
     var sea = isShip(u), air = isAir(u), coastOnly = sea && U[u.type].coast;
@@ -3759,45 +3780,52 @@ var Engine = (function () {
     else if (sea) { var gc = cityAt(tx, ty); if (!isWater(tx, ty) && !(gc && gc.civ === u.civ) && !enemyOn(u.civ, tx, ty)) return null; }
     else if (isWater(tx, ty)) return null;
     if (u.x === tx && u.y === ty) return [];
-    var W = S.w, N = S.w * S.h, goal = idx(tx, ty);
-    var block = new Uint8Array(N);
-    for (var i = 0; i < S.units.length; i++) { var v = S.units[i]; if (v.civ !== u.civ) block[idx(v.x, v.y)] = 1; }
-    for (i = 0; i < S.cities.length; i++) { var c = S.cities[i]; if (c.civ !== u.civ) block[idx(c.x, c.y)] = 1; }
+    var W = S.w, N = S.w * S.h, goal = idx(tx, ty), i;
+    // a tile is blocked by another nation's unit or city (looked up only for tiles the search reaches)
+    var uat = unitIndex().at, me0 = u.civ;
+    function blocked(n) {
+      var l = uat.get(n); if (l) for (var q = 0; q < l.length; q++) if (l[q].civ !== me0) return true;
+      var oc = cmap[S.tiles[n].own]; return !!(oc && oc.civ !== me0 && idx(oc.x, oc.y) === n);
+    }
     var shutC = null, here0 = closedTo(u, u.x, u.y);
     if (!air && !sea && !OB_FREE[U[u.type].kind] && opt('borders')) {
       shutC = {};
       for (i = 0; i < S.cities.length; i++) { var sc0 = S.cities[i]; if (sc0.civ !== here0 && !bordersOpen(u.civ, sc0.civ)) shutC[sc0.id] = 1; }
     }
-    var g = new Float32Array(N).fill(1e9), from = new Int32Array(N).fill(-1), closed = new Uint8Array(N);
+    // search buffers are kept between calls; a node counts as touched only if its stamp is this search's
+    if (!PF.g || PF.g.length !== N) { PF.g = new Float32Array(N); PF.from = new Int32Array(N); PF.st = new Uint32Array(N); PF.cl = new Uint32Array(N); PF.gen = 0; }
+    var gen = ++PF.gen; if (gen > 4e9) { PF.st.fill(0); PF.cl.fill(0); gen = PF.gen = 1; }
+    var G = PF.g, F = PF.from, ST = PF.st, CL = PF.cl;
+    function gOf(n) { return ST[n] === gen ? G[n] : 1e9; }
     var heap = [], start = idx(u.x, u.y);
     function push(n, f) { heap.push([f, n]); var k = heap.length - 1; while (k > 0) { var p = (k - 1) >> 1; if (heap[p][0] <= heap[k][0]) break; var t = heap[p]; heap[p] = heap[k]; heap[k] = t; k = p; } }
     function pop() { var top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; var k = 0; for (;;) { var l = 2 * k + 1, r = l + 1, m = k; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === k) break; var t = heap[m]; heap[m] = heap[k]; heap[k] = t; k = m; } } return top; }
-    g[start] = 0; push(start, 0);
+    ST[start] = gen; G[start] = 0; F[start] = -1; push(start, 0);
     var count = 0, limit = maxNodes || 4000;
     while (heap.length && count++ < limit) {
       var cur = pop()[1];
       if (cur === goal) break;
-      if (closed[cur]) continue; closed[cur] = 1;
+      if (CL[cur] === gen) continue; CL[cur] = gen;
       var cx = xOf(cur), cy = yOf(cur);
       for (var d = 0; d < 8; d++) {
         var nx = cx + DIR8[d][0], ny = cy + DIR8[d][1];
         if (!inb(nx, ny)) continue;
         var n = idx(nx, ny);
         if (TP.band) { nx = xOf(n); ny = yOf(n); if (!air && isPole(nx, ny)) continue; }
-        if (closed[n]) continue;
+        if (CL[n] === gen) continue;
         var wn = T[S.tiles[n].t].water;
         if (air) { /* anywhere */ }
         else if (sea) { if (!wn && n !== goal) { var pc = cmap[S.tiles[n].own]; if (!(pc && pc.x === nx && pc.y === ny && pc.civ === u.civ)) continue; } if (wn && coastOnly && S.tiles[n].deep) continue; }
         else if (wn) continue;
         if (shutC && !wn && S.tiles[n].own >= 0 && shutC[S.tiles[n].own]) continue;
-        if (block[n] && n !== goal) continue;
-        var ng = g[cur] + (sea || air ? 3 : Math.max(0.2, moveCost(cx, cy, nx, ny, u))) + (d >= 4 ? 0.001 : 0);
-        if (ng < g[n]) { g[n] = ng; from[n] = cur; push(n, ng + dist(nx, ny, tx, ty) * (air || sea ? 3 : 0.5)); }
+        if (n !== goal && blocked(n)) continue;
+        var ng = G[cur] + (sea || air ? 3 : Math.max(0.2, moveCost(cx, cy, nx, ny, u))) + (d >= 4 ? 0.001 : 0);
+        if (ng < gOf(n)) { ST[n] = gen; G[n] = ng; F[n] = cur; push(n, ng + dist(nx, ny, tx, ty) * (air || sea ? 3 : 0.9)); }
       }
     }
-    if (from[goal] < 0) return null;
+    if (ST[goal] !== gen || goal === start) return null;
     var path = [], k = goal;
-    while (k !== start) { path.push([xOf(k), yOf(k)]); k = from[k]; }
+    while (k !== start) { path.push([xOf(k), yOf(k)]); k = F[k]; }
     return path.reverse();
   }
   /* Follow u.path as far as moves allow. Returns last step result. */
@@ -3912,7 +3940,7 @@ var Engine = (function () {
     }
   }
   function militaryPower(cid) {
-    var s = 0; S.units.forEach(function (u) { if (u.civ === cid && isMil(u)) s += (U[u.type].a + U[u.type].d) * (u.vet ? 1.5 : 1) * u.hp / 10; }); return s;
+    var s = 0; S.units.forEach(function (u) { if (u.civ === cid && isMil(u)) s += (U[u.type].a + U[u.type].d) * (u.vet ? 1.5 : 1) * corpsMul(u) * u.hp / 10; }); return s;
   }
   function updateContacts() {
     // which civs stand on each tile (bitmask), then which pairs come within 3 tiles of each other
@@ -3944,7 +3972,7 @@ var Engine = (function () {
     if (citiesOf(cid).length) return;
     if (S.units.some(function (u) { return u.civ === cid && U[u.type].kind === 'settler'; })) return;
     cv.alive = false;
-    S.units = S.units.filter(function (u) { return u.civ !== cid; });
+    S.units = S.units.filter(function (u) { return u.civ !== cid; }); UV++;
     emit({ type: 'elim', civ: cid, text: cv.cs ? 'The city-state of ' + cv.name + ' is no more.' : 'The ' + cv.name + ' have been wiped from history.' });
     if (cv.cs) { cv.q = null; cv.help = null; cv.csAlly = -1; resChanged(); }
     checkOver();
@@ -4582,12 +4610,12 @@ var Engine = (function () {
         if (!inb(X, Y) || seen[key] || isWater(X, Y)) continue;
         seen[key] = 1;
         var c = cityAt(X, Y);
-        if (closedTo(u, X, Y) < 0 && !(c && c.civ !== u.civ) && !unitsAt(X, Y).some(function (v) { return v.civ !== u.civ; }) && !isPole(X, Y)) { var cq = canon(X, Y); u.x = cq[0]; u.y = cq[1]; u.path = null; u.fort = 0; return true; }
+        if (closedTo(u, X, Y) < 0 && !(c && c.civ !== u.civ) && !unitsAt(X, Y).some(function (v) { return v.civ !== u.civ; }) && !isPole(X, Y)) { var cq = canon(X, Y); u.x = cq[0]; u.y = cq[1]; UV++; u.path = null; u.fort = 0; return true; }
         q.push([X, Y]);
       }
     }
     var cap = citiesOf(u.civ).filter(function (c) { return c.b.palace; })[0] || citiesOf(u.civ)[0];
-    if (cap) { u.x = cap.x; u.y = cap.y; u.path = null; u.fort = 0; return true; }
+    if (cap) { u.x = cap.x; u.y = cap.y; UV++; u.path = null; u.fort = 0; return true; }
     removeUnit(u); return false;
   }
   function obTick() {
@@ -5149,8 +5177,10 @@ var Engine = (function () {
     citadelTick();
     S.turn++;
     var medics = S.units.filter(function (v) { return hasPromo(v, 'medic'); });
+    supplyTick();
+    if (S.turn % 2 === 0) victoryWarnings();
     S.units.forEach(function (u) {
-      if ((!u.moved || hasPromo(u, 'march')) && u.hp < 10) {
+      if ((!u.moved || hasPromo(u, 'march')) && u.hp < 10 && !u.nosup) {
         var c = cityAt(u.x, u.y);
         var hm = fx(u.civ).healFast ? 2 : 1, hp0 = u.hp;
         if (S.nws && S.nws.length && nwHeals(u)) u.hp = 10;
@@ -5324,6 +5354,109 @@ var Engine = (function () {
     if (u.mv > 0) { var t2 = tile(u.x, u.y); if (!t2.road && !cityAt(u.x, u.y) && !canImproveAt(u.civ, u.x, u.y, 'road')) startJob(u, 'road'); }
     return 'moving';
   }
+
+  /* ---------- corps and armies ----------
+     Two land units of the same type on one tile can join into a corps (Feudalism), and a corps can take in
+     a third unit to become an army (Leadership). A corps fights at +30% strength, an army at +55%;
+     each still counts as one unit on the map. */
+  var CORPS = { mul: [1, 1.3, 1.55], tech: ['', 'feudalism', 'leadership'], name: ['', 'Corps', 'Army'] };
+  function corpsMul(u) { return CORPS.mul[u.corps | 0] || 1; }
+  function corpsName(u) { return U[u.type].name + (u.corps ? ' ' + CORPS.name[u.corps] : ''); }
+  /* which unit on this tile could join u, and why not if none */
+  function corpsMate(u) {
+    var ut = U[u.type], next = (u.corps | 0) + 1;
+    if (!isMil(u) || isShip(u) || isAir(u) || ut.kind === 'great') return { err: 'Only land troops can form corps.' };
+    if (next > 2) return { err: 'This is already a full army.' };
+    if (!civ(u.civ).techs[CORPS.tech[next]]) return { err: 'Needs ' + TECH[CORPS.tech[next]].name + ' to form ' + (next === 1 ? 'a corps' : 'an army') + '.' };
+    var mate = unitsAt(u.x, u.y).filter(function (v) { return v !== u && v.civ === u.civ && v.type === u.type && !(v.corps | 0) && !v.on; })
+      .sort(function (a, b) { return (b.xp || 0) - (a.xp || 0); })[0];
+    if (!mate) return { err: 'Needs another ' + ut.name + ' (not already in a corps) on the same tile.' };
+    return { mate: mate, next: next };
+  }
+  function formCorps(u) {
+    var r = corpsMate(u); if (r.err) return r;
+    var m = r.mate;
+    u.corps = r.next;
+    u.hp = Math.min(10, Math.round((u.hp + m.hp) / 2 + 1));
+    u.xp = Math.max(u.xp || 0, m.xp || 0);
+    if (m.vet) u.vet = 1;
+    (m.pr || []).forEach(function (p) { u.pr = u.pr || []; if (u.pr.indexOf(p) < 0 && u.pr.length < (m.pr.length + 1)) u.pr.push(p); });
+    u.mv = Math.min(u.mv, m.mv); u.fort = 0;
+    removeUnit(m);
+    emit({ type: 'corps', civ: u.civ, quiet: true, x: u.x, y: u.y, text: corpsName(u) + ' formed.' });
+    return { ok: 1 };
+  }
+
+  /* ---------- supply lines ----------
+     Land troops deep in the territory of a nation they are at war with, more than SUPPLY tiles from their
+     own cities, cannot heal and lose 1 health a turn (never below 2). A Great General or a medic
+     within 2 tiles keeps them supplied. Can be turned off before the game. */
+  var SUPPLY = 5;
+  function suppliedBy(u) {
+    return S.units.some(function (v) { return v.civ === u.civ && v !== u && (v.type === 'ggeneral' || hasPromo(v, 'medic')) && dist(v.x, v.y, u.x, u.y) <= 2; });
+  }
+  function outOfSupply(u) {
+    if (!opt('supply') || !isMil(u) || isShip(u) || isAir(u) || u.on) return false;
+    var own = tileOwner(u.x, u.y); if (own < 0 || own === u.civ || !atWar(u.civ, own)) return false;
+    if (cityAt(u.x, u.y)) return false;
+    var near = 99; citiesOf(u.civ).forEach(function (c) { near = Math.min(near, dist(c.x, c.y, u.x, u.y)); });
+    if (near <= SUPPLY) return false;
+    return !suppliedBy(u);
+  }
+  function supplyTick() {
+    S.units.forEach(function (u) {
+      var was = u.nosup; u.nosup = outOfSupply(u) ? 1 : 0;
+      if (!u.nosup) return;
+      if (u.hp > 2) u.hp--;
+      if (!was && civ(u.civ).human) emit({ type: 'info', civ: u.civ, x: u.x, y: u.y, text: corpsName(u) + ' are out of supply, deep in enemy land: they lose health each turn and cannot heal until they come within ' + SUPPLY + ' tiles of one of your cities or a Great General.' });
+    });
+  }
+
+  /* ---------- how close each nation is to each kind of victory ----------
+     victoryStatus() gives, for every living nation, a 0-1 progress figure and a short note for
+     conquest, space, culture, diplomacy and score, plus what the human still needs. */
+  function nationsAtStart() { return S.civs.filter(function (c) { return isNation(c); }).length; }
+  function victoryOf(cv) {
+    var alive = S.civs.filter(function (c) { return c.alive && isNation(c); }), V = S.vic || {}, out = {};
+    var n0 = Math.max(2, nationsAtStart());
+    // conquest: every other nation gone or your vassal
+    var left = alive.filter(function (o) { return o.id !== cv.id && o.master !== cv.id; });
+    out.conquest = { on: true, p: Math.max(0, 1 - left.length / (n0 - 1)), note: left.length ? left.length + ' nation' + (left.length === 1 ? '' : 's') + ' still free' : 'all others beaten', left: left.map(function (o) { return o.id; }) };
+    // space: parts, launch, arrival
+    var sp = cv.ship || {}, SP = R.SPACE, parts = Math.min(sp.s || 0, SP.minS) + Math.min(sp.c || 0, SP.minC) + Math.min(sp.m || 0, SP.minM), need = SP.minS + SP.minC + SP.minM;
+    var ps = parts / need * 0.7;
+    if (sp.launched && !sp.lost) ps = 0.75 + 0.25 * Math.min(1, (S.turn - sp.launched) / Math.max(1, sp.arrive - sp.launched));
+    else if (!civ(cv.id).techs.spaceflight && !parts) ps = Math.min(0.35, Object.keys(cv.techs).length / R.TECHS.length * 0.35);
+    out.space = { on: V.space !== false, p: ps, note: sp.launched && !sp.lost ? 'launched, arrives ' + yearOf(sp.arrive) : parts ? (sp.s || 0) + '/' + SP.minS + ' structurals, ' + (sp.c || 0) + '/' + SP.minC + ' components, ' + (sp.m || 0) + '/' + SP.minM + ' module' : 'no spaceship yet' };
+    // culture: more visiting tourists than each rival has home culture, from the Modern era
+    var others = alive.filter(function (o) { return o.id !== cv.id; }), dom = others.filter(function (o) { return dominant(cv.id, o.id); });
+    var eraOk = eraOf(cv) >= TOUR.winEra;
+    out.culture = { on: V.culture !== false, p: others.length ? dom.length / others.length * (eraOk ? 1 : 0.85) : 0, note: 'dominant over ' + dom.length + ' of ' + others.length + (eraOk ? '' : ' (needs the ' + (R.ERAS ? R.ERAS[TOUR.winEra] : 'Modern') + ' era)'), left: others.filter(function (o) { return dom.indexOf(o) < 0; }).map(function (o) { return o.id; }) };
+    // diplomacy: the United Nations vote
+    var un = S.wonders.un != null ? cmap[S.wonders.un] : null, last = S.unLast, share = last && last.total ? (last.tally[cv.id] || 0) / last.total : 0;
+    out.diplo = { on: V.diplo !== false, p: un ? Math.min(1, 0.25 + share / R.UN.need * 0.75) : 0, note: !un ? 'the United Nations is not built' : last && last.tally[cv.id] != null ? Math.round(share * 100) + '% of the last vote (' + Math.round(R.UN.need * 100) + '% needed)' : un.civ === cv.id ? 'hosts the United Nations' : 'not a candidate yet' };
+    // score: the best score when time runs out
+    var sc = score(cv.id), best = 0; alive.forEach(function (o) { best = Math.max(best, score(o.id)); });
+    out.score = { on: V.score !== false, p: best ? sc / best * Math.min(1, S.turn / maxTurns()) : 0, note: sc + ' points' + (sc >= best ? ', the highest' : ' (best ' + best + ')') + '; game ends ' + yearOf(maxTurns()) };
+    return out;
+  }
+  function victoryStatus() {
+    return S.civs.filter(function (c) { return c.alive && isNation(c); }).map(function (c) { return { id: c.id, v: victoryOf(c) }; });
+  }
+  /* warn the player when a rival comes close to winning */
+  function victoryWarnings() {
+    var human = S.civs.filter(function (c) { return c.human && c.alive; })[0]; if (!human) return;
+    S.vwarn = S.vwarn || {};
+    S.civs.forEach(function (cv) {
+      if (cv === human || !cv.alive || !isNation(cv)) return;
+      var v = victoryOf(cv), say = function (k, text) { var key = cv.id + k; if (S.vwarn[key]) return; S.vwarn[key] = S.turn; emit({ type: 'vicwarn', civ: human.id, other: cv.id, text: text }); };
+      var nm0 = human.met[cv.id] ? 'The ' + cv.name : 'A nation you have not met';
+      if (v.culture.on && v.culture.p >= 0.75 && v.culture.left.length <= 1 && v.culture.left.length) say('cul', nm0 + ' dominate the culture of every nation but ' + (v.culture.left[0] === human.id ? 'yours' : 'the ' + civ(v.culture.left[0]).name) + ': a culture victory is near.');
+      if (v.space.on && (cv.ship || {}).s >= R.SPACE.minS) say('sp', nm0 + ' are building a spaceship. If it launches and their capital stands, they win.');
+      if (v.diplo.on && v.diplo.p >= 0.75) say('un', nm0 + ' won more than half of the last United Nations vote: one more good vote makes them World Leader.');
+      if (v.conquest.p >= 0.7 && v.conquest.left.length <= 2) say('con', nm0 + ' have conquered or subdued most of the world.');
+    });
+  }
   /* ---------- history: scores for the graph, map snapshots for the replay ---------- */
   function popOf(cid) { var p = 0; citiesOf(cid).forEach(function (c) { p += c.size; }); return p; }
   function snapOwners() {
@@ -5399,6 +5532,7 @@ var Engine = (function () {
     v.cands.forEach(function (k) { if (total && tally[k] / total >= R.UN.need) winner = k; });
     var txt = 'United Nations vote for World Leader: ' + v.cands.map(function (k) { return civ(k).name + ' ' + Math.round(tally[k] / Math.max(1, total) * 100) + '%'; }).join(', ') + ' (two thirds of the world\u2019s people needed).';
     emit({ type: 'unvote', civ: -1, text: winner != null ? txt + ' The ' + civ(winner).name + ' are elected World Leader!' : txt + ' No one is elected.', tally: tally, total: total });
+    S.unLast = { tally: tally, total: total, turn: S.turn };
     if (winner != null) S.unWinner = winner;
     checkOver();
     return { tally: tally, total: total, winner: winner };
@@ -5458,7 +5592,7 @@ var Engine = (function () {
     nwOfCity: nwOfCity, mainRel: mainRel, tradeLinks: tradeLinks, wonderCount: wonderCount, shipCount: shipCount,
     att: att, adjAtt: adjAtt, allied: allied, makeAlliance: makeAlliance, breakAlliance: breakAlliance,
     giveTech: giveTech, giveGold: giveGold, techsOnlyA: techsOnlyA, techValue: techValue,
-    xOf: xOf, yOf: yOf, canon: canon, latOf: latOf, eastOf: eastOf, isPole: isPole, topo: function () { return TP; }, enterVillage: enterVillage, enemyReach: enemyReach, airReach: airReach, foundPreview: foundPreview, workedBy: workedBy, routeOptions: routeOptions, warCost: warCost, histAdd: histAdd, histOf: histOf, pins: pins, addPin: addPin, removePin: removePin, roadToStep: roadToStep, citySites: citySites, unitsAtRisk: unitsAtRisk, bordersOpen: bordersOpen, closedTo: closedTo, hasOB: hasOB, obLeft: obLeft, signOB: signOB, endOB: endOB, unitClass: unitClass, rangeOf: rangeOf, canRanged: canRanged, rangedAttack: rangedAttack, rangedOdds: rangedOdds, combatPreview: combatPreview, exploreStep: exploreStep, exploreTarget: exploreTarget, expel: expel,
+    xOf: xOf, yOf: yOf, canon: canon, latOf: latOf, eastOf: eastOf, isPole: isPole, topo: function () { return TP; }, enterVillage: enterVillage, enemyReach: enemyReach, airReach: airReach, foundPreview: foundPreview, workedBy: workedBy, routeOptions: routeOptions, warCost: warCost, histAdd: histAdd, histOf: histOf, pins: pins, addPin: addPin, removePin: removePin, roadToStep: roadToStep, emit: emit, touchUnits: touchUnits, corpsMate: corpsMate, formCorps: formCorps, corpsName: corpsName, corpsMul: corpsMul, outOfSupply: outOfSupply, SUPPLY: SUPPLY, victoryOf: victoryOf, victoryStatus: victoryStatus, citySites: citySites, unitsAtRisk: unitsAtRisk, bordersOpen: bordersOpen, closedTo: closedTo, hasOB: hasOB, obLeft: obLeft, signOB: signOB, endOB: endOB, unitClass: unitClass, rangeOf: rangeOf, canRanged: canRanged, rangedAttack: rangedAttack, rangedOdds: rangedOdds, combatPreview: combatPreview, exploreStep: exploreStep, exploreTarget: exploreTarget, expel: expel,
     isBarb: isBarb, govOf: govOf, canGov: canGov, revolution: revolution, wakeSentries: wakeSentries, nextInQueue: nextInQueue,
     canRoute: canRoute, establishRoute: establishRoute, helpWonder: helpWonder, routeValue: routeValue, routeTrade: routeTrade,
     techCost: techCost, researchOptions: researchOptions, setResearch: setResearch, canResearch: canResearch, unlocks: unlocks,
