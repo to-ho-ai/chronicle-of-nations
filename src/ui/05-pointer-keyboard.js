@@ -130,6 +130,7 @@
     if (dir && sel && !e.metaKey && !e.ctrlKey && !e.shiftKey) { e.preventDefault(); moveSel(sel.x + dir[0], sel.y + dir[1]); return; }
     if (kbCursor && kbCursorKey(e, k)) return;
     if (k === 'F2') { e.preventDefault(); toggleCursor(); return; }
+    if (k === 'F3') { e.preventDefault(); Render.strat.on = !Render.strat.on; dirty = true; toast(Render.strat.on ? 'Strategic map: nations, borders, cities and armies. F3 again, or zoom in, for the full map.' : 'Full map.'); return; }
     var pan = 90 / view.z;
     if (k === 'ArrowUp') { view.cy -= pan; } else if (k === 'ArrowDown') { view.cy += pan; }
     else if (k === 'ArrowLeft') { view.cx -= pan; } else if (k === 'ArrowRight') { view.cx += pan; }

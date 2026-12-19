@@ -42,7 +42,15 @@
   /* on a globe the view may not be wider than the world, or the far side would show twice */
   function prefOn(k) { try { return localStorage.getItem(k) !== 'off'; } catch (e) { return true; } }
   Render.setWaterAnim(prefOn('con.water')); Render.setDayNight(prefOn('con.daynight'));
-  function minZoom() { var S = E.S; return S && S.topo === 'band' ? Math.max(0.45, view.W / (S.w * 64 - 160)) : 0.45; }
+  /* Zooming out past the closest whole-map view switches to the strategic (political) map, which can go much
+     further: a globe may then show more than once across the screen, which is fine on a political map. */
+  function detailZoom() { var S = E.S; return S && S.topo === 'band' ? Math.max(0.45, view.W / (S.w * 64 - 160)) : 0.45; }
+  function minZoom() {
+    var S = E.S; if (!S) return 0.45;
+    view.stratZ = detailZoom() - 0.001;
+    var fit = S.topo === 'band' ? Math.min(view.W / (S.w * 64 * 1.6), view.H / (S.h * 16 + 80)) : Math.min(view.W / ((S.w + S.h) * 32 + 200), view.H / ((S.w + S.h) * 16 + 120));
+    return Math.max(0.05, Math.min(0.4, fit));
+  }
   function centerOn(x, y, instant) {
     var w = Render.worldOf(x, y);
     if (instant) { view.cx = w[0]; view.cy = w[1]; camT = null; } else camT = [w[0], w[1]];
@@ -58,6 +66,8 @@
     var wx = (sx - view.W / 2) / z0 + view.cx, wy = (sy - view.H / 2) / z0 + view.cy;
     view.z = z1; view.cx = wx - (sx - view.W / 2) / z1; view.cy = wy - (sy - view.H / 2) / z1;
     camT = null; clampCam(); dirty = miniDirty = true;
+    var thr = view.stratZ || Render.stratZ;
+    if (z0 >= thr && z1 < thr && !Render.strat.on) { var seenS = false; try { seenS = !!localStorage.getItem('con.stratSeen'); localStorage.setItem('con.stratSeen', '1'); } catch (e) { } if (!seenS) toast('The strategic map: nations, borders, cities and armies at a glance. Zoom in for the full map, or press F3 to switch at any zoom.'); }
   }
   /* what a running city project is doing this turn, in words */
   function projectNote(c, y) {
@@ -116,6 +126,7 @@
     if (e.type === 'flip' && (cvm.met[e.civ] || cvm.met[e.other])) return true;
     if (e.type === 'space' && !e.quiet) return true;
     if (e.type === 'coalition' && cvm.met[e.civ]) return true;
+    if ((e.type === 'independence' || e.type === 'dmzbroken') && (cvm.met[e.civ] || cvm.met[e.other])) return true;
     if ((e.type === 'war' || e.type === 'peace' || e.type === 'captured' || e.type === 'razed') && (cvm.met[e.civ] || cvm.met[e.other])) return true;
     return false;
   }
@@ -1053,6 +1064,7 @@
     if (dir && sel && !e.metaKey && !e.ctrlKey && !e.shiftKey) { e.preventDefault(); moveSel(sel.x + dir[0], sel.y + dir[1]); return; }
     if (kbCursor && kbCursorKey(e, k)) return;
     if (k === 'F2') { e.preventDefault(); toggleCursor(); return; }
+    if (k === 'F3') { e.preventDefault(); Render.strat.on = !Render.strat.on; dirty = true; toast(Render.strat.on ? 'Strategic map: nations, borders, cities and armies. F3 again, or zoom in, for the full map.' : 'Full map.'); return; }
     var pan = 90 / view.z;
     if (k === 'ArrowUp') { view.cy -= pan; } else if (k === 'ArrowDown') { view.cy += pan; }
     else if (k === 'ArrowLeft') { view.cx -= pan; } else if (k === 'ArrowRight') { view.cx += pan; }
@@ -1114,7 +1126,7 @@
     var c = myCiv(), sci = 0, gold = 0, cs = E.citiesOf(me);
     cs.forEach(function (k) { var y = E.cityYield(k); if (unrest(k)) { gold -= y.upkeep; return; } sci += y.sci; gold += y.gold - y.upkeep; if (k.build === 'wealth') gold += y.p; else if (k.build === 'research') sci += Math.floor(y.p * R.PROJECTS.research.rate); });
     gold -= Math.max(0, E.unitsOf(me).length - (cs.length * 2 + 2));
-    gold += E.csBonus(me).gold;
+    gold += E.csBonus(me).gold + E.marketIncome(me);
     return { sci: sci, gold: gold };
   }
   function unrest(c) { if (c.autoOrder) return false; return E.happiness(c).disorder; }
@@ -1378,7 +1390,7 @@
       var ucl = E.unitClass(u.type), rng = E.rangeOf(u);
       if (multi.length > 1) h += '<div style="font-size:14px;margin-bottom:8px;padding:6px 9px;border-radius:9px;background:#28322d;border:1px solid var(--gold)"><b>' + multi.length + ' units selected.</b> Click or right-click a destination to send them all. Shift-click units to add or remove; Esc clears.</div>';
       h += '<div class="ucard"><canvas id="ucv" width="128" height="128"></canvas><div><h3>' + (u.nick ? '\u201c' + esc(u.nick) + '\u201d ' : '') + esc(E.corpsName(u)) + (u.vet ? ' <span style="color:#ffd34d">★</span>' : '') + (ucl !== 'civilian' ? ' <span style="font:600 12px var(--sans,sans-serif);color:var(--mute);text-transform:capitalize">' + ucl + (rng ? ', range ' + rng : '') + '</span>' : '') + '</h3>' +
-        '<p>Attack ' + +(ut.a * E.corpsMul(u)).toFixed(1) + ' · Defence ' + +(ut.d * E.corpsMul(u)).toFixed(1) + ' · Moves ' + ut.m + (ut.civ ? ' · <span style="color:var(--gold)">unique</span>' : '') + '</p><p>Health ' + u.hp + '/10 · ' + status + '</p>' + (u.nosup ? '<p style="color:#f07a5a">Out of supply: loses 1 health a turn and cannot heal. Bring it within ' + E.SUPPLY + ' tiles of your cities, or near a Great General.</p>' : '') + xpLine(u) + '</div></div>';
+        '<p>Attack ' + +(ut.a * E.corpsMul(u)).toFixed(1) + ' · Defence ' + +(ut.d * E.corpsMul(u)).toFixed(1) + ' · Moves ' + ut.m + (ut.civ ? ' · <span style="color:var(--gold)">unique</span>' : '') + '</p><p>Health ' + u.hp + '/10 · ' + status + '</p>' + (u.trait && R.GGT[u.trait] ? '<p style="color:var(--gold)">' + esc(R.GGT[u.trait].desc) + ' \u00b7 age ' + E.generalAge(u) + ' \u00b7 ' + (u.wins || 0) + ' battle' + (u.wins === 1 ? '' : 's') + (u.retire ? ' \u00b7 retires in about ' + Math.max(1, u.retire - E.S.turn) + ' turns' : '') + '</p>' : '') + (u.nosup ? '<p style="color:#f07a5a">Out of supply: loses 1 health a turn and cannot heal. Bring it within ' + E.SUPPLY + ' tiles of your cities, or near a Great General.</p>' : '') + xpLine(u) + '</div></div>';
       h += '<div class="acts">';
       if (E.promoPending(u)) h += '<button class="btn primary" data-act="promote" title="This unit has earned a promotion">Promote \u2191</button>';
       if (ut.kind === 'diplomat' && E.opt('spy')) { var oc = E.cityAt(u.x, u.y); if (oc && oc.civ === me && !E.agentsOf(me).some(function (a) { return a.city === oc.id; })) h += '<button class="btn" data-act="counter" title="Stay in ' + esc(oc.name) + ' to catch enemy agents in nearby cities">Station as counter-agent</button>'; }
@@ -1611,7 +1623,7 @@
   function openReports(tab) {
     var S = E.S, c = myCiv();
     var alive = S.civs.filter(function (k) { return k.alive && E.isNation(k); });
-    var TABS = [['victory', 'Victory'], ['demo', 'Demographics'], ['graph', 'History'], ['culture', 'Culture and tourism'], ['climate', 'Climate'], ['wonders', 'Wonders'], ['res', 'Resources'], ['cities', 'Top cities'], ['chron', 'Chronicle'], ['replay', 'World replay']];
+    var TABS = [['victory', 'Victory'], ['demo', 'Demographics'], ['graph', 'History'], ['culture', 'Culture and tourism'], ['climate', 'Climate'], ['wonders', 'Wonders'], ['res', 'Resources'], ['market', 'World market'], ['cities', 'Top cities'], ['chron', 'Chronicle'], ['replay', 'World replay']];
     function stat(k) {
       var cs = E.citiesOf(k.id), pop = 0, land = 0, prod = 0, gnp = 0, hap = 0, cits = 0;
       cs.forEach(function (ct) { var y = E.cityYield(ct), h = E.happiness(ct, y); pop += ct.size; prod += y.p; gnp += y.t; hap += h.happy + h.content; cits += ct.size; });
@@ -1690,6 +1702,14 @@
           var who = hold == null ? '<span style="color:var(--mute)">None</span>' : hold === me ? '<b style="color:var(--gold)">You</b>' : c.met[hold] ? esc(E.civ(hold).name) : 'An unknown nation';
           return '<tr><td><span class="restag luxury">' + esc(R.SPECIALS[r].name) + '</span></td><td class="num">' + tot + '</td><td class="num">' + mine + '</td><td>' + who + '</td><td style="font-size:13px">' + esc(R.MONOPOLY[r].desc) + '</td></tr>';
         }).join('') + '</tbody></table><p style="font-size:13px;color:var(--mute)">Hold at least half of every source of a luxury on the map (at least ' + R.MONOPOLY.min + ', and more than anyone else) to win its monopoly. Counts update each turn.</p>';
+      } else if (t === 'market') {
+        var md = E.marketData(), mine0 = md.copies[me] || {}, inc = E.marketIncome(me);
+        h += '<p style="margin-top:0">Every luxury you hold more than one of is sold on the world market each turn. Prices rise the fewer nations hold a luxury. Your market income: <b class="num" style="color:var(--gold)">' + inc + ' gold a turn</b>' + (inc >= R.MARKET.cap ? ' (the most the market will take)' : '') + '.</p>' +
+          '<table><thead><tr><th>Luxury</th><th class="r">Price</th><th class="r">Nations holding it</th><th class="r">Your sources</th><th class="r">You earn</th></tr></thead><tbody>' +
+          Object.keys(md.price).sort(function (a, b) { return md.price[b] - md.price[a]; }).map(function (r) {
+            var n = mine0[r] || 0, earn = n > 1 ? (n - 1) * md.price[r] : 0;
+            return '<tr><td><span class="restag luxury">' + esc(R.SPECIALS[r].name) + '</span></td><td class="r num">' + md.price[r] + '</td><td class="r num">' + (md.holders[r] || 0) + '</td><td class="r num">' + n + '</td><td class="r num"' + (earn ? ' style="color:var(--gold)"' : '') + '>' + (earn ? '+' + earn : '\u2014') + '</td></tr>';
+          }).join('') + '</tbody></table><p style="font-size:13px;color:var(--mute)">A source counts once it is improved (or is the city tile, or at sea). Prices are in gold a turn for each extra source.</p>';
       } else if (t === 'cities') {
         var all = S.cities.filter(function (ct) { return ct.civ === me || c.met[ct.civ]; });
         function top(title, f, fmt) {
@@ -1703,7 +1723,7 @@
         var ch = (S.chron || []).filter(function (e) { return e.civ === me || e.civ === -1 || e.civ == null || c.met[e.civ] || e.type === 'wonder' || e.type === 'space' || e.type === 'unvote'; });
         h += '<div class="scroll" style="max-height:470px">' + (ch.length ? ch.slice().reverse().map(function (e) { return '<div class="row" style="font-size:14px;justify-content:flex-start;gap:12px"><span class="num" style="color:var(--mute);min-width:76px">' + esc(E.yearOf(e.t)) + '</span><span>' + esc(e.text) + '</span></div>'; }).join('') : '<p style="color:var(--mute)">History has yet to be written.</p>') + '</div>';
       } else if (t === 'replay') {
-        h += '<div style="display:flex;gap:12px;align-items:center;margin-bottom:8px"><button class="btn primary" id="rpPlay">Play</button><input type="range" id="rpSlide" min="0" max="0" value="0" style="flex:1"><b id="rpYear" class="num" style="min-width:90px;text-align:right"></b></div>' +
+        h += '<div style="display:flex;gap:12px;align-items:center;margin-bottom:8px"><button class="btn primary" id="rpPlay">Play</button><span class="seg" id="rpSpeed" style="margin:0"><button data-sp="280">Slow</button><button data-sp="140" class="on">Normal</button><button data-sp="50">Fast</button></span><input type="range" id="rpSlide" min="0" max="0" value="0" style="flex:1"><b id="rpYear" class="num" style="min-width:90px;text-align:right"></b></div>' +
           '<canvas id="rpMap" style="max-width:100%;border-radius:10px;background:#0d1a26;image-rendering:pixelated"></canvas><div id="rpNews" style="font-size:14px;min-height:42px;margin-top:6px;color:#e9e1cc"></div>' +
           '<p style="color:var(--mute);font-size:12.5px;margin:4px 0 0">The world as historians will remember it: every nation’s land, ' + (S.over ? 'from the first cities to the end of the age.' : 'up to today. Only lands you have explored are shown; the whole world is revealed when the game ends.') + '</p>';
       }
@@ -1747,6 +1767,7 @@
       $('rLegend').innerHTML = show.map(function (k) { return '<span style="margin-right:14px"><span class="sw" style="background:' + k.color + '"></span>' + esc(k.name) + (k.id === me ? ' (you)' : '') + '</span>'; }).join('');
     }
     var rpTimer = null;
+    var rpSpeed = 140;
     function stopReplay() { if (rpTimer) { clearInterval(rpTimer); rpTimer = null; } }
     function setupReplay() {
       var snaps = (S.snaps || []).slice(), cvs = $('rpMap');
@@ -1779,7 +1800,12 @@
         if (rpTimer) { stopReplay(); this.textContent = 'Play'; return; }
         this.textContent = 'Pause'; if (+sl.value >= snaps.length - 1) sl.value = 0;
         var btn = this;
-        rpTimer = setInterval(function () { var v = +sl.value + 1; if (v >= snaps.length) { stopReplay(); btn.textContent = 'Play'; return; } sl.value = v; frame(v); }, 140);
+        rpTimer = setInterval(function () { var v = +sl.value + 1; if (v >= snaps.length) { stopReplay(); btn.textContent = 'Play'; return; } sl.value = v; frame(v); }, rpSpeed);
+      };
+      $('rpSpeed').onclick = function (e) {
+        var b = e.target.closest('[data-sp]'); if (!b) return; rpSpeed = +b.dataset.sp;
+        $('rpSpeed').querySelectorAll('button').forEach(function (q) { q.classList.toggle('on', q === b); });
+        if (rpTimer) { stopReplay(); $('rpPlay').textContent = 'Play'; $('rpPlay').click(); }
       };
     }
     showModal('Reports', '', stopReplay);
@@ -1807,6 +1833,12 @@
       nuclear: ['The nuclear age', 'Once any nation builds the Manhattan Project, every nation that knows Rocketry and has Uranium can build Nuclear Missiles. A missile stays in the city where it was built and can be launched once at any tile within ' + U.nuke.range + ' tiles: every unit on and around the target is destroyed, a city there loses half its people and its walls, fallout pollutes the land, and carbon pours into the air. The victims go to war with you and never forget it, and every other nation thinks far less of you. Missiles also deter: a nation that has them is much less likely to be attacked by one that does not, and counts for more when it makes demands. The World Congress can pass Nuclear Non-Proliferation, which forbids building or launching them. Later, Carbon Capture plants (Recycling) draw carbon back out of the air; with enough of them the climate can ease back a stage, though land already lost to the sea stays lost. A Broadcast Tower (Radio) adds culture and makes its city\u2019s tourism count half as much again.'],
       warpeace: ['War weariness and peace terms', 'Every war tires the nations fighting it: weariness grows each turn at war and with every unit and city lost, and fades again in peace. A tired leader looks for peace. The side that is clearly winning (stronger, and less weary) can set terms: the loser gives up a city near the winner\u2019s border, or pays gold every turn for 20 turns. In Talks during a war you see both sides\u2019 weariness, and if you are winning you can demand peace on your terms; if they are winning, they will only make peace on theirs. Rivals start at most one new war every 30 turns, and they come with a goal: once they take the city they wanted, they are ready to talk.'],
       pacts: ['Defensive pacts and coalitions', 'A defensive pact (proposed from a leader\u2019s page in Nations) lasts ' + R.PACT.turns + ' turns: if either side is attacked, the other joins the war on the attacker. A computer leader always honours a pact; you are asked, and breaking your word angers your partner and is remembered as a grievance. Attacking your own pact partner ends the pact. Leaders sign pacts when they share a stronger neighbour they distrust. When one nation pulls far ahead \u2014 close to any victory, or far ahead on score after turn ' + R.COALITION.from + ' \u2014 the leaders who do not love it may form a coalition against it. Coalition members refuse it trade, come to each other\u2019s defence against it and are readier to go to war with it. You may be invited to join. The coalition breaks up once the leader is caught, or after ' + R.COALITION.lasts + ' turns.'],
+      harvests: ['Harvests and famine', 'Every ' + R.HARVEST.every + ' turns or so (longer in longer games) each landmass has a good, normal or poor year. A bountiful harvest gives every city on that land +' + R.HARVEST.food + ' food for a while; a failed one takes ' + R.HARVEST.food + ' away. A Granary keeps its city fed through a bad year, and famine relief (in the city screen, ' + R.HARVEST.relief + ' gold per citizen) feeds a city until the harvest recovers.'],
+      market: ['The world market', 'Every luxury your cities can use is also a trade good. Each luxury has a price, from ' + R.MARKET.min + ' to ' + R.MARKET.max + ' gold, that rises the fewer nations hold it. Every source of a luxury you hold beyond the first is sold on the world market each turn for its price (at most ' + R.MARKET.cap + ' gold a turn in all). A source counts once it is improved, worked by the city itself or at sea. See Reports \u2192 World market.'],
+      freecities: ['Free cities', 'A city left in civil disorder for ' + R.INDEPENDENCE.riot + ' turns in a row throws off its rulers and declares itself a free city: a city-state with its own name and a grudge against its old masters. You are warned after ' + R.INDEPENDENCE.warn + ' turns. Larger empires in long unrest can also split in civil war.'],
+      generalsLife: ['Great Generals as people', 'Each Great General has a name, an age and a trait: the Bold (+10% attack nearby), the Unyielding (+10% defence), the Besieger (+20% attacking cities) or the Teacher (+1 more experience per battle). Generals serve for about ' + R.GG_LIFE + ' turns (longer in longer games) and then retire. The unit panel shows their age, battles and when they will retire.'],
+      dmz: ['Demilitarized borders', 'When a beaten nation\u2019s cities lie close to the winner\u2019s, peace terms include a demilitarized border: for ' + R.DMZ.turns + ' turns the loser must keep its armies (' + R.DMZ.units + ' or more military units) at least ' + R.DMZ.range + ' tiles from the winner\u2019s cities, after ' + R.DMZ.grace + ' turns to withdraw. Troops left inside the zone for two turns, or a declaration of war, break the treaty: the winner gains a grievance and every reason to go back to war. Talks shows any treaty in force.'],
+      strategic: ['The strategic map', 'Zoom out past the whole map, or press F3 at any zoom, for the strategic map: every nation\u2019s land in its colour with bold borders, cities sized by population with their names (capitals ringed in gold), armies as markers showing how many units stand together, and your map pins. Zoom in, or press F3 again, for the full map.'],
       projects: ['City projects', 'When a city has nothing better to build it can run a project instead. Projects never finish: each turn the city\u2019s shields are turned into something else. Coinage turns shields into gold. Research grants (Writing) turn half the shields into science. A festival (Mysticism) turns half into culture and keeps one unhappy citizen content. Military drills (Bronze Working) give experience to the military units standing in the city, up to ' + R.PROJECTS.drills.cap + ' XP. Switching from a project to a normal build loses nothing.'],
       armies: ['Corps, armies and supply', 'With Feudalism, two land units of the same type standing on one tile can join into a corps, which fights at +30% strength; with Leadership a corps can take in a third to become an army at +55%. Each counts as one unit on the map, keeps the best experience of those that joined, and costs more to upgrade. Supply lines: troops in the land of a nation you are at war with, more than ' + E.SUPPLY + ' tiles from any of your cities, cannot heal and lose 1 health a turn (never below 2) unless a Great General or a unit with the medic promotion is within 2 tiles. Supply lines can be turned off before the game. Rival leaders now plan their wars too: they gather an army in a city near your border before they declare, and your scouts may warn you when they see it.'],
       victory: ['Victory', 'There are five ways to win: conquer every rival; land a spaceship on Alpha Centauri; dominate every other nation with your culture (tourism; see Reports \u2192 Culture and tourism); be elected World Leader by the United Nations (two thirds of the world’s people); or have the highest score when the age ends in 2000 AD (turn ' + R.MAX_TURNS + ').'],
@@ -1825,7 +1857,7 @@
       natural: ['Natural wonders', 'Rare landmarks such as Mount Kilimanjaro, the Great Barrier Reef and Uluru (in their real places on the Earth map). A city working one gets extra food, shields or trade, and a city whose borders hold one gains culture every turn. Nothing can be built on them. The first nation to find each one earns gold; city-states sometimes ask you to find one.'],
       camps: ['Barbarian camps', 'Barbarian raiders on land come from camps in unclaimed land. Each camp keeps a guard and every so often sends raiders at the nearest city. Defeat the guard and move a military unit into the camp to destroy it and take its gold (more in later eras). New camps appear in wild land no one is watching; once borders cover the land they stop appearing. Raiders can still arrive by sea. Barbarians arm themselves from the nations around them and lag behind: a camp near you is guarded by units of your era or older (one era behind from the Medieval era on), and they re-arm only slowly. On easier difficulty levels they are weaker too.'],
       difficulty: ['Difficulty levels', 'Seven levels, from Settler to Deity. Prince is even: everyone plays by the same rules. Below Prince your rivals produce, research and grow more slowly, aim for fewer cities, start fewer wars, fight a little weaker, and your units defend more strongly; you get more content citizens per city, and on Settler and Chieftain an extra settler at the start. Above Prince the advantages go to your rivals instead: faster production and research, more cities, extra starting units and more aggression. Barbarians scale with the level too.'],
-      maps: ['World types', 'Continents: two to four large continents and islands. One landmass: a single lobed supercontinent. Small continents: five to nine mid-sized lands. Archipelago: many islands; nations start on their own. Old & New World: all nations start in the Old World, with an empty New World across the deep ocean. Inland sea: a ring of land around a central sea. Highlands: one rugged landmass with mountain chains and many lakes. Lakeland: a broad land riddled with lakes and rivers. Serpent: one long winding continent, so most nations have only two neighbours. Shattered lands: one great land broken into pieces by narrow straits. Mirrored: the east is an exact mirror of the west, land, rivers and starting resources included, and nations start in matching pairs (fairest with an even number of nations). Fractal: shapes straight from the noise. Earth: the real world. Random: any generated kind. Every generated world varies its shapes, coastlines, mountain chains, lakes and rivers; the advanced settings add sea level, climate, rainfall and world age (young worlds are rugged, old ones flat). World sizes run from Small (about 1,300 tiles) to Titanic (about 25,600 tiles, room for every nation in the game). In the advanced settings, Start distance moves you nearer to or further from the rest, and Distance between all nations sets how many tiles apart every nation starts (never nearer; the Menu shows the distance you got).'],
+      maps: ['World types', 'Continents: two to four large continents and islands. One landmass: a single lobed supercontinent. Small continents: five to nine mid-sized lands. Archipelago: many islands; nations start on their own. Old & New World: all nations start in the Old World, with an empty New World across the deep ocean. Inland sea: a ring of land around a central sea. Highlands: one rugged landmass with mountain chains and many lakes. Lakeland: a broad land riddled with lakes and rivers. Serpent: one long winding continent, so most nations have only two neighbours. Shattered lands: one great land broken into pieces by narrow straits. Mirrored: the east is an exact mirror of the west, land, rivers and starting resources included, and nations start in matching pairs (fairest with an even number of nations). Hemispheres: two great continents with an ocean of islands between. Ice age: a cold world with low seas, wide lands joined by land bridges, and broad ice and tundra. Islands and a continent: one great continent amid many islands. Fractal: shapes straight from the noise. Earth: the real world. Random: any generated kind. Every generated world varies its shapes, coastlines, mountain chains, lakes and rivers; the advanced settings add sea level, climate, rainfall and world age (young worlds are rugged, old ones flat). World sizes run from Small (about 1,300 tiles) to Titanic (about 25,600 tiles, room for every nation in the game), or Custom: any width from 30 to 240 and height from 20 to 160. In the advanced settings, Start distance moves you nearer to or further from the rest, and Distance between all nations sets how many tiles apart every nation starts (never nearer; the Menu shows the distance you got).'],
       wonderrace: ['Wonder races', 'Only one nation can build each wonder. When a wonder is finished the world hears of it: a full announcement with a picture, a quotation and a fanfare (Menu → Wonder announcements sets how often). If you can see the city, the camera flies there first. A nation you have not met is named only as an unknown civilization. If a rival finishes a wonder you were building, the shields carry over to that city’s next build, or you can melt them down for the same amount of gold that turn or the next. Your advisors warn you once when a nation you have met is about five turns or less from finishing a wonder you are also building. Reports → Wonders shows a gallery of every finished wonder. Quotations marked historical come from public-domain sources; the others are written for this game.'],
       vassals: ['Vassals', 'A nation losing a war badly can surrender and become a vassal instead of fighting to the end. You can demand surrender from the Talks screen once a war has gone on for a few turns, their army is under ' + Math.round(R.VASSAL.surrender * 100) + '% of yours, and they hold few cities; rivals can demand the same of you. A vassal pays its master ' + R.VASSAL.base + ' gold a turn plus ' + R.VASSAL.perCity + ' per city (never more than a quarter of its treasury), joins every war its master fights, makes peace when its master does, and starts no wars of its own. A master defends its vassals. A vassal breaks free when its army reaches ' + Math.round(R.VASSAL.free * 100) + '% of its master\u2019s, when its master falls, or (if it is you) whenever you declare independence; a master can also release it. A conquest victory counts vassals as conquered.'],
       resources2: ['Strategic amounts and monopolies', 'Each connected source of a strategic resource supports ' + R.STRATEGIC.perSource + ' units that need it (an import or city-state share ' + R.STRATEGIC.perImport + '). When every one is in use you cannot build more of those units, though the ones you have stay. A nation that holds at least half of all the sources of a luxury on the map (at least ' + R.MONOPOLY.min + ', and more than anyone else) has a monopoly: ' + Object.keys(R.SPECIALS).filter(function (k) { return R.SPECIALS[k].kind === 'luxury'; }).map(function (k) { return R.SPECIALS[k].name + ' ' + R.MONOPOLY[k].desc.replace(/\.$/, '').toLowerCase(); }).join('; ') + '. Reports \u2192 Resources shows both.'],
@@ -2084,6 +2116,7 @@
       ['Screens', [['T', 'Research'], ['V', 'Government'], ['Shift C', 'Cities'], ['Shift D', 'Nations'], ['Shift R', 'Reports'], ['Shift L', 'Chronicle log'], ['Shift N', 'Next city with nothing to build'], ['F1', 'Civilopedia'], ['?', 'This sheet'], ['Enter', 'End turn'], ['Arrows / + / −', 'Pan and zoom']]]
     ];
     K[0][1].push(['F2', 'Map cursor: arrows move it, Enter acts on the tile']);
+    K[0][1].push(['F3', 'Strategic map (also: zoom far out)']);
     K[4][1].push(['Enter (in a window)', 'Press the main button'], ['Tab', 'Move between buttons']);
     KEY_ACTIONS = []; K.forEach(function (g) { g[1].forEach(function (r) { var c = labelCombo(r[0]); if (c) KEY_ACTIONS.push(c); }); });
     var kmap = keyRemap(), changed = Object.keys(kmap).length > 0;
@@ -2188,6 +2221,13 @@
       h += '<div class="lbl">Food</div><div class="row"><span class="y-f">' + y.f + ' grown, ' + (c.size * 2) + ' eaten</span><b class="num ' + (y.surplus >= 0 ? 'y-f' : '') + '" style="' + (y.surplus < 0 ? 'color:#ff8a70' : '') + '">' + (y.surplus >= 0 ? '+' : '') + y.surplus + '</b></div>';
       h += '<div class="bar" style="margin:5px 0"><i style="width:' + Math.min(100, c.food / grow * 100) + '%;background:var(--food)"></i></div>';
       h += '<div style="font-size:13px;color:var(--mute)">' + (c.size >= E.sizeCap(c) ? (c.size >= 16 ? 'Needs a Sewer System to grow.' : 'Needs an Aqueduct to grow.') : y.surplus > 0 ? 'Grows in ' + foodTurns + ' turns' : y.surplus < 0 ? 'Starving' : 'Not growing') + ' · store ' + c.food + '/' + grow + '</div>';
+      var hv = E.harvestOf(c);
+      if (hv) {
+        var hf = E.harvestFood(c), hl = hv.until - E.S.turn;
+        h += '<div style="font-size:13px;margin-top:3px;color:' + (hv.k > 0 ? '#9fdc7a' : hf < 0 ? '#ff9f80' : 'var(--mute)') + '">' + (hv.k > 0 ? '\u{1F33E} A bountiful harvest: +' + hf + ' food for ' + hl + ' more turns.' :
+          hf < 0 ? '\u{1F940} The harvest failed: ' + hf + ' food for ' + hl + ' more turns. <button class="btn" id="cRelief" style="min-height:28px;padding:2px 10px"' + (myCiv().gold < E.reliefCost(c) ? ' disabled' : '') + '>Famine relief: ' + E.reliefCost(c) + ' gold</button>' :
+          'The harvest failed on this land, but ' + (E.hasB(c, 'granary') ? 'the Granary' : 'famine relief') + ' keeps ' + esc(c.name) + ' fed.') + '</div>';
+      }
       h += '<div class="lbl">Production</div><div class="row"><span>' + esc(c.build ? E.itemName(c.build) : 'Nothing') + '</span><b class="num y-p">' + y.p + ' shields/turn</b></div>';
       if (!R.PROJECTS[c.build]) {
         h += '<div class="bar" style="margin:5px 0"><i style="width:' + Math.min(100, c.shields / cost * 100) + '%;background:var(--prod)"></i></div>';
@@ -2282,6 +2322,7 @@
       $('autoOrd').onchange = function () { c.autoOrder = this.checked ? 1 : 0; if (c.autoOrder) E.fixOrder(c); render(); };
       $('mbody').querySelectorAll('[data-focus]').forEach(function (b) { b.onclick = function () { var r = E.setFocus(c, b.dataset.focus); if (r.err) toast(r.err, 'alert'); render(); }; });
       if ($('cCorp')) $('cCorp').onclick = function () { var r = E.foundCorp(c, $('cCorpR').value); if (r.err) toast(r.err, 'alert'); else { toast('The ' + r.corp.name + ' is founded. It will open branches in nearby cities.', 'good'); flushEvents(); } renderTop(); render(); };
+      if ($('cRelief')) $('cRelief').onclick = function () { var r = E.famineRelief(c); if (r.err) toast(r.err, 'alert'); else { if (window.Sound) Sound.play('coin'); toast('Grain is on its way to ' + c.name + '.', 'good'); renderTop(); } render(); };
       if ($('cbuy')) $('cbuy').onclick = function () { if (E.buy(c)) { if (window.Sound) Sound.play('coin'); renderTop(); render(); } };
       if ($('cMiss')) $('cMiss').onclick = function () { var mr = E.buyMissionary(c); if (mr.err) toast(mr.err, 'alert'); else toast('A missionary sets out from ' + c.name + '.', 'good'); renderTop(); render(); dirty = true; };
       if ($('cGov')) $('cGov').onclick = function () { closeModal(); openGovernors(c); };
@@ -2862,6 +2903,9 @@
           var pact = E.pactsOf(me).filter(function (p) { return p.a === o.id || p.b === o.id; })[0], ally0 = E.allied(me, o.id);
           h += '<div class="lbl">Defensive pact</div><div class="row" style="font-size:14.5px;align-items:center;margin-top:0"><span>' + (pact ? 'Pact in force: ' + (pact.until - E.S.turn) + ' turns left. If either of you is attacked, the other comes to their defence.' : ally0 ? 'Your alliance already covers defence.' : 'A pact for ' + R.PACT.turns + ' turns: each side defends the other if attacked, and nothing more.') + '</span>' +
             (pact ? '<button class="btn" id="tPactX" style="min-height:32px" title="Ending it early will anger them">End the pact</button>' : ally0 ? '' : '<button class="btn" id="tPact" style="min-height:32px">Propose a defensive pact</button>') + '</div>';
+          var dzA = E.dmzOf(me, o.id), dzB = E.dmzOf(o.id, me);
+          if (dzA) h += '<p style="font-size:14px;margin:6px 0 0">\u{1F6E1} Demilitarized border: the ' + esc(o.name) + ' must keep their armies ' + R.DMZ.range + '+ tiles from your cities for ' + (dzA.until - E.S.turn) + ' more turns' + (E.dmzIntruders(dzA).length >= R.DMZ.units ? ' \u2014 <b style="color:#ff9f80">their troops are inside the zone now</b>' : '') + '.</p>';
+          if (dzB) h += '<p style="font-size:14px;margin:6px 0 0">\u{1F6E1} Demilitarized border: you must keep your armies ' + R.DMZ.range + '+ tiles from their cities for ' + (dzB.until - E.S.turn) + ' more turns' + (E.dmzIntruders(dzB).length >= R.DMZ.units ? ' \u2014 <b style="color:#ff9f80">your troops are inside the zone now</b>' : '') + '.</p>';
           var cov = E.coalitionVs();
           if (cov === o.id) h += '<p style="font-size:14px;color:#ffb070;margin:6px 0 0">A coalition of nations has formed against the ' + esc(o.name) + (E.inCoalition(me) ? ', and you are part of it.' : '.') + '</p>';
           else if (cov != null && E.inCoalition(o.id)) h += '<p style="font-size:14px;color:var(--mute);margin:6px 0 0">The ' + esc(o.name) + ' belong to the coalition against the ' + esc(cov === me ? 'you' : E.civ(cov).name) + '.</p>';
@@ -3079,7 +3123,7 @@
       var ag = E.civ(p.vs); if (!ag || !ag.alive || E.atWar(me, p.vs) || !E.hasPact(me, o.id)) return runModalQueue();
       h = '<p class="greet" style="font-size:17px;margin-top:0">\u201cThe ' + esc(ag.name) + ' have attacked us. You gave your word. Will you keep it?\u201d</p><p style="font-size:14.5px;color:var(--mute)">Honouring the pact means war with the ' + esc(ag.name) + '. Refusing breaks the pact, and the ' + esc(o.name) + ' will not forget.</p>' +
         '<div class="go"><button class="btn primary" id="pYes">Honour the pact</button><button class="btn" id="pNo">Break the pact</button></div>';
-      act0 = function (yes) { if (yes) { E.declareWar(me, p.vs, o.id); E.adjAtt(o.id, me, 15); } else E.endPact(me, o.id, true); };
+      act0 = function (yes) { if (yes) { E.declareWar(me, p.vs, o.id); E.adjAtt(o.id, me, 15); myCiv().honoured = (myCiv().honoured || 0) + 1; } else E.endPact(me, o.id, true); };
       mood0 = 'war';
     } else if (p.kind === 'coalition') {
       var Lc = E.civ(p.vs); if (!Lc || !Lc.alive || E.coalitionVs() !== p.vs || E.inCoalition(me)) return runModalQueue();
@@ -3250,7 +3294,7 @@
       '<p style="margin:8px 0 0"><b>Winning:</b> conquer every rival, or be first to land a spaceship on Alpha Centauri: once anyone builds the Apollo Program, nations with Space Flight build Structurals, Components and Modules and launch from the Nations screen. Otherwise the highest score in 2000 AD wins.</p>' +
       '<p style="margin:8px 0 0"><b>Happiness:</b> each city has a few content citizens (4 on Normal, fewer as your empire grows); the rest are unhappy. When unhappy citizens outnumber happy ones the city falls into civil disorder and produces nothing. Temples, Amphitheatres and Cathedrals calm citizens, up to two garrisoned units each calm one, luxuries (set in the top bar, 2 per citizen) make citizens happy, and entertainers trade a worked tile for 2 luxuries.</p></div>' +
       '<p style="color:var(--mute);font-size:13px;margin-top:14px">Artwork: the Amplio2 tileset and nation flags from <a href="https://www.freeciv.org/" style="color:var(--acc2)">Freeciv</a>, by Hogne H\u00e5skjold, Peter Arbor, CapTVK, Eleazar and many other artists (full list in art/CREDITS.txt); the Earth maps come from Freeciv\u2019s scenarios by Daniel Gudlat and Daniel Markstedt, used under the GNU General Public License v2. Chronicle of Nations is likewise free software under the GNU GPL, version 2 or later.</p>' +
-      '<p style="color:var(--mute);font-size:13px;margin-top:6px">Saves live in this browser only. World ' + (E.S.topo === 'band' ? 'globe, ' + E.S.w + ' tiles round × ' + E.S.h + ' rows' : E.S.w + '×' + E.S.h) + ' · ' + esc(MAP_NAME[E.S.mapType] || E.S.mapType) + (E.S.size ? ' · ' + esc(SIZE_NAME[E.S.size] || E.S.size) : '') + (E.S.startGap && E.S.startGap < 999 ? ' · nations started ' + E.S.startGap + '+ tiles apart' + (E.S.gap && E.S.startGap < E.S.gap ? ' (you asked for ' + E.S.gap + '; the map had no more room)' : '') : '') + ' · difficulty ' + esc(E.diff().name) + '.</p>';
+      '<p style="color:var(--mute);font-size:13px;margin-top:6px">Saves live in this browser only. World ' + (E.S.topo === 'band' ? 'globe, ' + E.S.w + ' tiles round × ' + E.S.h + ' rows' : E.S.w + '×' + E.S.h) + ' · ' + esc(MAP_NAME[E.S.mapType] || E.S.mapType) + (E.S.size ? ' · ' + (E.S.size === 'custom' ? 'custom size' : esc(SIZE_NAME[E.S.size] || E.S.size)) : '') + (E.S.startGap && E.S.startGap < 999 ? ' · nations started ' + E.S.startGap + '+ tiles apart' + (E.S.gap && E.S.startGap < E.S.gap ? ' (you asked for ' + E.S.gap + '; the map had no more room)' : '') : '') + ' · difficulty ' + esc(E.diff().name) + '.</p>';
     showModal('Menu', h);
     $('mSave').onclick = function () { autosave(); toast('Game saved.'); closeModal(); };
     $('mPedia').onclick = function () { closeModal(); setTimeout(openPedia, 80); };
@@ -3333,9 +3377,10 @@
       return '<tr><td><span class="sw" style="background:' + k.color + '"></span>' + esc(k.name) + (k.id === me ? ' (you)' : '') + (k.alive ? '' : ' — destroyed') + '</td><td class="r num">' + E.score(k.id) + '</td></tr>';
     }).join('');
     var fin = Legacy.finish(), fresh = fin.fresh;
-    var tabs = [['sum', 'Result'], ['stats', 'Statistics'], ['story', 'Your story'], ['ach', 'Achievements' + (fresh.length ? ' (+' + fresh.length + ')' : '')], ['hof', 'Hall of Fame']];
+    var tabs = [['sum', 'Result'], ['verdict', 'The historians\u2019 verdict'], ['stats', 'Statistics'], ['story', 'Your story'], ['ach', 'Achievements' + (fresh.length ? ' (+' + fresh.length + ')' : '')], ['hof', 'Hall of Fame']];
     function body(t) {
       if (t === 'stats') return statsHtml();
+      if (t === 'verdict') return verdictHtml();
       if (t === 'story') return '<p style="margin:0 0 8px;color:var(--mute)">The ' + esc(c.name) + ' from their first city to the end.</p>' + Legacy.storyHtml(E);
       if (t === 'ach') return (fresh.length ? '<p style="margin:0 0 8px"><b style="color:var(--gold)">New this game:</b> ' + fresh.map(function (a) { return esc(a.name); }).join(', ') + '</p>' : '') + Legacy.achHtml(fresh);
       if (t === 'hof') return Legacy.hofHtml(true);
@@ -3958,7 +4003,7 @@
   /* ---------- the end of an era: a front page ----------
      When you enter a new era, a newspaper front page looks back on the one that ended: its biggest
      headlines, who rose and who fell, and how your own people fared. */
-  var CHRON_WEIGHT = { coalition: 7, pact: 2, nuke: 10, elim: 9, wonder: 7, captured: 6, space: 8, religion: 6, war: 4, peace: 3, golden: 4, vassal: 6, civilwar: 7, succession: 3, congress: 3, disaster: 5, warming: 5, unvote: 6, razed: 6, flip: 5, nwfound: 2, great: 2, gov: 2, alliance: 3, age: 4, agestart: 3, corp: 3, liberated: 4, monopoly: 3 };
+  var CHRON_WEIGHT = { independence: 6, dmzbroken: 5, coalition: 7, pact: 2, nuke: 10, elim: 9, wonder: 7, captured: 6, space: 8, religion: 6, war: 4, peace: 3, golden: 4, vassal: 6, civilwar: 7, succession: 3, congress: 3, disaster: 5, warming: 5, unvote: 6, razed: 6, flip: 5, nwfound: 2, great: 2, gov: 2, alliance: 3, age: 4, agestart: 3, corp: 3, liberated: 4, monopoly: 3 };
   function eraReport() {
     var S = E.S, c = myCiv(), era = E.eraOf(c), at = c.eraAt || {}, t1 = S.turn, t0 = at[era - 1] != null ? at[era - 1] : 0;
     var prevName = R.ERAS[Math.max(0, era - 1)], nowName = R.ERAS[era];
@@ -3996,13 +4041,89 @@
     showModal('A new era', h);
   }
   function ordinal(n) { return n + (n % 10 === 1 && n % 100 !== 11 ? 'st' : n % 10 === 2 && n % 100 !== 12 ? 'nd' : n % 10 === 3 && n % 100 !== 13 ? 'rd' : 'th'); }
+
+  /* ---------- the historians' verdict ----------
+     At the end of a game, a short written history of your nation, built from what actually happened: how it
+     began, how it rose (or did not), its wars and works, how it ended, and a closing judgement. */
+  function verdictHtml() {
+    var S = E.S, c = myCiv(), H = S.hist || [], ERAS = R.ERAS, o = S.over || {};
+    var nations = S.civs.filter(function (k) { return E.isNation(k); });
+    var mine = function (e) { return e.civ === me || e.other === me; };
+    var chron = (S.chron || []).filter(mine), story = S.story || [];
+    var yr = function (t) { return E.yearOf(t); };
+    var myCities = S.cities.filter(function (k) { return k.civ === me; });
+    var allMine = S.cities.filter(function (k) { return k.founder === me || k.civ === me; });
+    var cap = myCities.filter(function (k) { return k.b.palace; })[0];
+    var firstCity = story.filter(function (e) { return e.type === 'city' && e.k === 'me'; })[0];
+    // rank over time, from the score history
+    var ranks = H.map(function (h) { var s = h.s || [], mineS = s[me] || 0; return { t: h.t, r: 1 + s.filter(function (v, i) { return v > mineS && i !== me; }).length, n: s.filter(function (v) { return v > 0; }).length }; }).filter(function (q) { return q.n; });
+    var best = ranks.reduce(function (a, q) { return !a || q.r < a.r ? q : a; }, null), worst = ranks.reduce(function (a, q) { return !a || q.r > a.r ? q : a; }, null);
+    var last = ranks[ranks.length - 1];
+    var peakCities = H.reduce(function (m, h) { return Math.max(m, (h.n || [])[me] || 0); }, 0);
+    var wonders = Object.keys(S.wonders).filter(function (w) { var wc = E.cityById(S.wonders[w]); return wc && wc.civ === me && B[w]; }).map(function (w) { return B[w].name; });
+    var wars = chron.filter(function (e) { return e.type === 'war'; }), peaces = chron.filter(function (e) { return e.type === 'peace' || e.type === 'peaceterms'; });
+    var foes = {}; wars.forEach(function (e) { var f = e.civ === me ? e.other : e.civ; if (f != null && E.civ(f)) foes[f] = (foes[f] || 0) + 1; });
+    var archFoe = Object.keys(foes).sort(function (a, b) { return foes[b] - foes[a]; })[0];
+    var rel = (S.rels || []).filter(function (r) { return r && r.founder === me; })[0];
+    var took = c.tookC || 0, lost = c.lostC || 0, started = c.warsStarted || 0;
+    var greats = story.filter(function (e) { return e.type === 'great' && e.k === 'me'; }).length;
+    var eraT = c.eraAt || {}, eraList = Object.keys(eraT).map(Number).sort(function (a, b) { return a - b; });
+    var p = [];
+
+    // 1. beginnings
+    p.push('The ' + esc(c.name) + ' entered history in ' + esc(yr(firstCity ? firstCity.t : 1)) + ' under ' + esc(c.leader) + (cap ? ', with ' + esc(cap.name) + ' as the heart of a new nation' : '') + '. ' +
+      (peakCities >= 12 ? 'They spread quickly and far, until at their height they held ' + peakCities + ' cities.' : peakCities >= 6 ? 'They grew steadily, to ' + peakCities + ' cities at their height.' : peakCities <= 1 ? 'They remained a small people, never holding more than a single city.' : 'They remained a small people, never holding more than ' + peakCities + ' cities.'));
+
+    // 2. the rise, era by era
+    if (eraList.length) {
+      var fast = eraList.slice(-2).map(function (e) { return (ERAS[e] || 'Atomic') + ' in ' + yr(eraT[e]); });
+      p.push('Their scholars carried them through ' + eraList.length + ' new era' + (eraList.length > 1 ? 's' : '') + ', reaching the ' + esc(fast.join(' and the ')) + '. ' +
+        (best ? (best.r === 1 ? 'By ' + esc(yr(best.t)) + ' they stood first among the nations of the world' : 'At their best, around ' + esc(yr(best.t)) + ', they ranked ' + ordinal(best.r) + ' among ' + best.n + ' nations') + (worst && worst.r > best.r + 2 ? ', though there were darker years around ' + esc(yr(worst.t)) + ' when they fell to ' + ordinal(worst.r) : '') + '.' : ''));
+    }
+
+    // 3. war
+    if (wars.length || took || lost) {
+      var wtxt = wars.length ? 'The ' + esc(c.name) + ' knew ' + (wars.length >= 8 ? 'almost constant war' : wars.length >= 4 ? 'many wars' : wars.length >= 2 ? 'war more than once' : 'war once') : 'Though they rarely declared war';
+      wtxt += started ? ', ' + (started >= wars.length * 0.6 ? 'most of it of their own choosing' : 'some of it of their own choosing') : wars.length ? ', none of it of their own choosing' : '';
+      wtxt += '. ' + (took ? 'Their armies took ' + took + ' cit' + (took > 1 ? 'ies' : 'y') : 'Their armies took no cities') + (lost ? ', and ' + lost + ' of their own fell to enemies.' : ', and they never lost one of their own.');
+      if (archFoe != null) wtxt += ' Their oldest enemy was the ' + esc(E.civ(+archFoe).name) + (foes[archFoe] > 1 ? ', with whom they fought ' + foes[archFoe] + ' times' : '') + '.';
+      p.push(wtxt);
+    } else p.push('Remarkably, the ' + esc(c.name) + ' never fought a war against another nation. Their borders were kept by diplomacy, distance or luck.');
+
+    // 4. works: wonders, faith, great people
+    var w = [];
+    if (wonders.length) w.push(wonders.length === 1 ? 'they raised the ' + esc(wonders[0]) : 'they raised ' + wonders.length + ' wonders, among them the ' + esc(wonders.slice(0, 3).join(', the ')));
+    if (rel) w.push('their prophets founded ' + esc(rel.name || 'a faith') + ', which spread to ' + (rel.nf || 0) + ' cit' + ((rel.nf || 0) === 1 ? 'y' : 'ies'));
+    if (greats) w.push(greats + ' great ' + (greats > 1 ? 'figures' : 'figure') + ' rose among them');
+    if (w.length) p.push('In peace ' + w.join('; ') + '.');
+
+    // 5. the end
+    var endTxt = o.win ? (o.how === 'space' ? 'In the end it was the ' + esc(c.name) + ' who reached the stars first.' : o.how === 'culture' ? 'In the end their culture outshone every other.' : o.how === 'diplomatic' ? 'In the end the nations of the world chose them to lead.' : o.how === 'conquest' ? 'In the end every rival bowed before them.' : 'When the age closed, they stood first among the nations.')
+      : o.how === 'defeat' ? 'In the end their last city fell, and the ' + esc(c.name) + ' passed into memory.' : 'When the age closed, the ' + esc(E.civ(o.leader != null ? o.leader : me).name) + ' were the greatest power in the world' + (last ? ', and the ' + esc(c.name) + ' stood ' + ordinal(last.r) + ' of ' + last.n : '') + '.';
+    p.push(endTxt);
+
+    // 6. the verdict
+    var builder = wonders.length >= 4, warrior = took >= 5 || started >= 3, survivor = lost >= 3 && c.alive, peaceful = !wars.length;
+    var label = o.win ? (warrior && !builder ? 'a conqueror\u2019s empire' : builder ? 'a builders\u2019 golden age' : 'a quiet triumph')
+      : o.how === 'defeat' ? 'a cautionary tale' : survivor ? 'a story of survival' : peaceful ? 'a peaceful people' : best && best.r === 1 ? 'a great power that slipped' : 'a nation of the second rank';
+    var stars = o.win ? (E.diffKey && ['emperor', 'deity'].indexOf(E.diffKey()) >= 0 ? 5 : 4) : o.how === 'defeat' ? 1 : last && last.r <= 2 ? 3 : last && last.r <= Math.ceil(last.n / 2) ? 2 : 1;
+    var judge = { 5: 'Historians count the ' + esc(c.name) + ' among the very greatest peoples who ever lived.', 4: 'Historians remember the ' + esc(c.name) + ' as one of the great nations of their age.', 3: 'Historians give the ' + esc(c.name) + ' an honoured place, if not the first.', 2: 'Historians mention the ' + esc(c.name) + ' with respect, but briefly.', 1: 'Historians write of the ' + esc(c.name) + ' mostly in the margins of other peoples\u2019 stories.' }[stars];
+
+    return '<div class="verdict"><h3 style="margin:0 0 2px;font-family:var(--serif,serif);font-size:24px">The ' + esc(c.name) + ': ' + esc(label) + '</h3>' +
+      '<div style="color:var(--gold);font-size:20px;letter-spacing:3px;margin-bottom:10px" title="The historians\u2019 rating">' + '\u2605\u2605\u2605\u2605\u2605'.slice(0, stars) + '<span style="color:#5a5446">' + '\u2605\u2605\u2605\u2605\u2605'.slice(stars) + '</span></div>' +
+      p.map(function (t) { return '<p style="font-size:16px;line-height:1.55;margin:0 0 10px">' + t + '</p>'; }).join('') +
+      '<p style="font-size:16px;line-height:1.55;font-style:italic;margin:12px 0 0">' + judge + '</p></div>';
+  }
   /* ---------- start screen ---------- */
-  var MAP_ORDER = ['continents', 'pangaea', 'smallcont', 'archipelago', 'terra', 'inland', 'highlands', 'lakes', 'serpent', 'shattered', 'mirror', 'fractal', 'earth', 'random'];
-  var MAP_NAME = { continents: 'Continents', pangaea: 'One landmass', smallcont: 'Small continents', archipelago: 'Archipelago', terra: 'Old & New World', inland: 'Inland sea', highlands: 'Highlands', fractal: 'Fractal', lakes: 'Lakeland', serpent: 'Serpent', shattered: 'Shattered lands', mirror: 'Mirrored', earth: 'Earth', random: 'Random' };
-  var SIZE_ORDER = ['small', 'standard', 'large', 'huge', 'gigantic', 'colossal', 'titanic'];
-  var SIZE_NAME = { small: 'Small', standard: 'Standard', large: 'Large', huge: 'Huge', gigantic: 'Gigantic', colossal: 'Colossal', titanic: 'Titanic' };
+  var MAP_ORDER = ['continents', 'pangaea', 'smallcont', 'archipelago', 'terra', 'inland', 'highlands', 'lakes', 'serpent', 'shattered', 'mirror', 'hemispheres', 'iceage', 'islandcont', 'fractal', 'earth', 'random'];
+  var MAP_NAME = { continents: 'Continents', pangaea: 'One landmass', smallcont: 'Small continents', archipelago: 'Archipelago', terra: 'Old & New World', inland: 'Inland sea', highlands: 'Highlands', fractal: 'Fractal', lakes: 'Lakeland', serpent: 'Serpent', shattered: 'Shattered lands', mirror: 'Mirrored', hemispheres: 'Hemispheres', iceage: 'Ice age', islandcont: 'Islands and a continent', earth: 'Earth', random: 'Random' };
+  var SIZE_ORDER = ['small', 'standard', 'large', 'huge', 'gigantic', 'colossal', 'titanic', 'custom'];
+  var SIZE_NAME = { small: 'Small', standard: 'Standard', large: 'Large', huge: 'Huge', gigantic: 'Gigantic', colossal: 'Colossal', titanic: 'Titanic', custom: 'Custom\u2026' };
   var SIZE_NOTE = { gigantic: 'About 10,000 tiles, up to 15 rivals.', colossal: 'About 16,600 tiles, up to 19 rivals. Late-game turns take a second or two.', titanic: 'About 25,600 tiles, up to 23 rivals: every nation in the game. Late-game turns can take a few seconds; the map stays live meanwhile.' };
   var MAP_DESC = {
+    hemispheres: 'Two great continents, east and west, with a wide ocean between them scattered with islands. Nations are split between the two; crossing over takes ships.',
+    iceage: 'A cold world with low seas: wide lands joined by narrow land bridges, broad ice caps and tundra, and little warm farmland. Every good river valley is worth fighting for.',
+    islandcont: 'One great continent in the middle of an ocean full of islands. Most nations share the continent; a few begin on the larger islands.',
     lakes: 'A broad land riddled with lakes, large and small, and more rivers than anywhere else: rich farmland, and short sea trips between lakeside cities.',
     serpent: 'One long, winding continent from one side of the world to the other. Nations line up along it, so most have only two neighbours, and the ends are far apart.',
     shattered: 'One great land broken into many pieces by narrow straits. Neighbours are close but across the water: early boats matter, and every strait is a border.',
@@ -4019,7 +4140,7 @@
   };
   var opt = { civ: Math.floor(Math.random() * R.CIVS.length), rivals: 4, size: 'standard', difficulty: 'prince', mapType: 'continents' };
   var adv = { era: 0, turns: 400, barbs: 'normal', huts: 'normal', nw: 'normal', events: 'normal', cs: 'auto', aggr: 'normal', sea: 'normal', temp: 'normal', rain: 'normal', age: 'normal', space: true, culture: true, diplo: true, score: true, spy: true, succession: true, borders: true, supply: true, startDist: 'normal', gap: 'auto', shape: 'globe' };
-  function csSuggested() { var big = opt.size === 'large' || opt.size === 'huge' || opt.size === 'gigantic'; return opt.mapType === 'earth' ? R.CS.earthCount[big ? 'large' : 'small'] : R.CS.count[opt.size] || 6; }
+  function csSuggested() { var nt = opt.size === 'custom' ? (adv.cw || 60) * (adv.ch || 40) : 0, big = opt.size === 'custom' ? nt > 2600 : opt.size !== 'small' && opt.size !== 'standard'; return opt.mapType === 'earth' ? R.CS.earthCount[big ? 'large' : 'small'] : opt.size === 'custom' ? Math.max(2, Math.min(18, Math.round(nt / 900))) : R.CS.count[opt.size] || 6; }
   function renderCS() {
     var sug = csSuggested(), n = adv.cs === 'auto' ? sug : adv.cs;
     $('aCS').value = n;
@@ -4072,13 +4193,19 @@
     var pc = R.CIVS[opt.civ];
     $('civinfo').innerHTML = '<b>' + esc(pc.ability.name) + '</b>: ' + esc(pc.ability.desc) + '<br><span style="color:var(--mute)">Unique unit</span> <b>' + esc(U[pc.uu].name) + '</b> (replaces ' + esc(U[U[pc.uu].replaces].name) + ') \u00b7 <span style="color:var(--mute)">Unique building</span> <b>' + esc(B[pc.ub].name) + '</b> (replaces ' + esc(B[B[pc.ub].replaces].name) + ')';
     var maxR = { small: 4, standard: 6, large: 9, huge: 12, gigantic: 15, colossal: 19, titanic: 23 }[opt.size];
-    var bigEarth = opt.size !== 'small' && opt.size !== 'standard';
+    if (opt.size === 'custom') { var ntl = (adv.cw || 60) * (adv.ch || 40); maxR = ntl < 1500 ? 4 : ntl < 2400 ? 6 : ntl < 3600 ? 9 : ntl < 6500 ? 12 : ntl < 11500 ? 15 : ntl < 18000 ? 19 : 23; }
+    var bigEarth = opt.size === 'custom' ? (adv.cw || 60) * (adv.ch || 40) > 2600 : opt.size !== 'small' && opt.size !== 'standard';
     if (opt.mapType === 'earth') maxR = bigEarth ? 15 : 9;
     $('earthnote').textContent = opt.mapType === 'earth' ? 'The real world, ' + (bigEarth ? '160×90' : '80×50') + ' tiles (map size ' + (bigEarth ? 'Large or bigger' : 'Standard or smaller') + '). Every nation starts in its historical homeland, and city-states sit in their real places; nations crowded too close together sit this one out.' : MAP_DESC[opt.mapType] || '';
     if (opt.rivals > maxR) opt.rivals = maxR;
     seg('segR', [2, 3, 4, 5, 6, 7, 9, 11, 13, 15, 19, 23].filter(function (n) { return n <= maxR; }), 'rivals');
     seg('segS', SIZE_ORDER, 'size', SIZE_ORDER.map(function (k) { return SIZE_NAME[k]; }));
-    $('sizenote').textContent = SIZE_NOTE[opt.size] || '';
+    if (opt.size === 'custom') {
+      $('sizenote').innerHTML = '<label>Width <input type="number" id="cW" min="30" max="240" value="' + (adv.cw || 60) + '" style="width:70px"></label> <label>Height <input type="number" id="cH" min="20" max="160" value="' + (adv.ch || 40) + '" style="width:70px"></label> tiles <span id="cInfo" style="color:var(--mute)"></span>';
+      var cinfo = function () { var n = (adv.cw || 60) * (adv.ch || 40); $('cInfo').textContent = '\u00b7 ' + n.toLocaleString() + ' tiles (30\u2013240 wide, 20\u2013160 high). A globe keeps the same number of tiles in its own shape.'; };
+      cinfo();
+      ['cW', 'cH'].forEach(function (id) { $(id).onchange = function () { var lo = id === 'cW' ? 30 : 20, hi = id === 'cW' ? 240 : 160, v = Math.max(lo, Math.min(hi, Math.round(+this.value || lo))); this.value = v; adv[id === 'cW' ? 'cw' : 'ch'] = v; renderStart(); }; $(id).onkeydown = function (e) { e.stopPropagation(); }; });
+    } else $('sizenote').textContent = SIZE_NOTE[opt.size] || '';
     var DF = R.DIFFICULTY;
     seg('segD', DF.order, 'difficulty', DF.order.map(function (k) { return DF[k].name; }));
     $('diffnote').textContent = (DF[opt.difficulty] || DF.prince).desc;

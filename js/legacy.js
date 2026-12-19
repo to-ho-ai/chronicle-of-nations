@@ -43,6 +43,18 @@ var Legacy = (function () {
     { id: 'blitz', name: 'Blitz', desc: 'Capture ten cities in one game.', now: function (E, me) { return (E.civ(me).tookC || 0) >= 10; } },
     { id: 'army', name: 'Grand Army', desc: 'Form a full army from three units.', now: function (E, me) { return E.unitsOf(me).some(function (u) { return u.corps === 2; }); } },
     { id: 'green', name: 'Green World', desc: 'Win a game that lasts past turn 250 with the climate no worse than its first stage.', end: function (E, me, o) { return o.win && E.S.turn > 250 && (E.S.cstage || 0) <= 1; } },
+    { id: 'titanic', name: 'Titan', desc: 'Win on a Titanic world.', end: function (E, me, o) { return o.win && E.S.size === 'titanic'; } },
+    { id: 'bigworld', name: 'Wide World', desc: 'Win on a Colossal or Titanic world.', end: function (E, me, o) { return o.win && (E.S.size === 'colossal' || E.S.size === 'titanic'); } },
+    { id: 'fullhouse', name: 'Full House', desc: 'Win against 19 or more rivals.', end: function (E, me, o) { return o.win && E.S.civs.filter(function (k) { return E.isNation(k) && k.id !== me && !k.rebelOf; }).length >= 19; } },
+    { id: 'mirror', name: 'Even Ground', desc: 'Win on a Mirrored world.', end: function (E, me, o) { return o.win && E.S.mapType === 'mirror'; } },
+    { id: 'serpent', name: 'Head of the Serpent', desc: 'Win on a Serpent world.', end: function (E, me, o) { return o.win && E.S.mapType === 'serpent'; } },
+    { id: 'iceage', name: 'Through the Ice', desc: 'Win on an Ice age world.', end: function (E, me, o) { return o.win && E.S.mapType === 'iceage'; } },
+    { id: 'newworlds', name: 'New Horizons', desc: 'Win on four of the newer kinds of world (Lakeland, Serpent, Shattered lands, Mirrored, Hemispheres, Ice age, Islands and a continent).', end: function (E, me, o, H) { var nw = { lakes: 1, serpent: 1, shattered: 1, mirror: 1, hemispheres: 1, iceage: 1, islandcont: 1 }, k = {}; H.forEach(function (g) { if (g.win && nw[g.map]) k[g.map] = 1; }); return Object.keys(k).length >= 4; } },
+    { id: 'elbows', name: 'Elbow Room', desc: 'Win a game where nations started 7 or fewer tiles apart.', end: function (E, me, o) { return o.win && E.S.gap && E.S.gap <= 7; } },
+    { id: 'coalition', name: 'The World Against You', desc: 'Win after a coalition formed against you.', end: function (E, me, o) { return o.win && !!E.civ(me).coalVs; } },
+    { id: 'word', name: 'True to Your Word', desc: 'Honour a defensive pact when your partner is attacked.', now: function (E, me) { return !!E.civ(me).honoured; } },
+    { id: 'merchant', name: 'Merchant Prince', desc: 'Earn the most the world market will pay for your luxuries.', now: function (E, me) { return E.marketIncome && E.marketIncome(me) >= E.RULES_MARKET_CAP; } },
+    { id: 'oldsoldier', name: 'Old Soldiers Never Die', desc: 'See one of your Great Generals retire.', now: function (E, me) { return (E.civ(me).ggRet || 0) >= 1; } },
     { id: 'launch', name: 'Liftoff', desc: 'Launch a spaceship.', now: function (E, me) { var sp = E.civ(me).ship; return !!(sp && sp.launched); } }
   ];
   var BY = {}; LIST.forEach(function (a) { BY[a.id] = a; });
@@ -89,7 +101,7 @@ var Legacy = (function () {
     return rid;
   }
   function replayOf(rid) { try { return JSON.parse(localStorage.getItem(RP + rid) || 'null'); } catch (e) { return null; } }
-  var MAPN = { continents: 'Continents', pangaea: 'One landmass', smallcont: 'Small continents', archipelago: 'Archipelago', terra: 'Old & New World', inland: 'Inland sea', highlands: 'Highlands', fractal: 'Fractal', earth: 'Earth', islands: 'Islands' };
+  var MAPN = { continents: 'Continents', pangaea: 'One landmass', smallcont: 'Small continents', archipelago: 'Archipelago', terra: 'Old & New World', inland: 'Inland sea', highlands: 'Highlands', fractal: 'Fractal', earth: 'Earth', islands: 'Islands', lakes: 'Lakeland', serpent: 'Serpent', shattered: 'Shattered lands', mirror: 'Mirrored', hemispheres: 'Hemispheres', iceage: 'Ice age', islandcont: 'Islands and a continent' };
   var HOWN = { conquest: 'Conquest', culture: 'Culture', space: 'Space', diplomatic: 'Diplomatic', score: 'Score', defeat: 'Defeated' };
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (m) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[m]; }); }
   function hofHtml(hl) {

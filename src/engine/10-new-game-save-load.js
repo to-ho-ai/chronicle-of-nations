@@ -28,7 +28,14 @@
   }
   function newGame(o) {
     var sizes = { small: [44, 30], standard: [58, 38], large: [72, 46], huge: [96, 62], gigantic: [128, 82], colossal: [160, 104], titanic: [200, 128] };
-    var wh = sizes[o.size] || sizes.standard;
+    var adv0 = o.adv || {}, wh = sizes[o.size] || sizes.standard;
+    // a custom size: any width and height within limits; counts of city-states and wonders follow the nearest preset
+    if (o.size === 'custom') {
+      wh = [Math.max(30, Math.min(240, Math.round(+adv0.cw || 60))), Math.max(20, Math.min(160, Math.round(+adv0.ch || 40)))];
+      var nt = wh[0] * wh[1], bestK = 'standard', bd0 = 1e9;
+      Object.keys(sizes).forEach(function (k) { var d = Math.abs(Math.log(sizes[k][0] * sizes[k][1] / nt)); if (d < bd0) { bd0 = d; bestK = k; } });
+      o = Object.assign({}, o, { size: bestK, sizeLabel: 'custom' });
+    }
     var seed = o.seed || Math.floor(Math.random() * 1e9);
     var adv = o.adv || {};
     GEN.sea = { low: -0.08, normal: 0, high: 0.07 }[adv.sea || 'normal'] || 0;
@@ -47,10 +54,10 @@
       g = genMap(wh[0], wh[1], seed + attempt * 7919, o.mapType);
       var big = g.sizes.filter(function (n) { return n >= g.landCount * 0.15; }).length;
       var mt = o.mapType;
-      if (mt === 'mirror' ? true : mt === 'continents' || mt === 'terra' ? big >= 2 : mt === 'smallcont' || mt === 'archipelago' || mt === 'fractal' || mt === 'shattered' ? g.sizes.filter(function (n) { return n >= 20; }).length >= (o.rivals || 3) + 1 : g.sizes[g.main] > g.landCount * 0.6) break;
+      if (mt === 'mirror' || mt === 'iceage' ? true : mt === 'islandcont' ? g.sizes[g.main] > g.landCount * 0.35 : mt === 'continents' || mt === 'terra' || mt === 'hemispheres' ? big >= 2 : mt === 'smallcont' || mt === 'archipelago' || mt === 'fractal' || mt === 'shattered' ? g.sizes.filter(function (n) { return n >= 20; }).length >= (o.rivals || 3) + 1 : g.sizes[g.main] > g.landCount * 0.6) break;
     }
     S = { v: 1, w: wh[0], h: wh[1], turn: 1, tiles: g.tiles, civs: [], units: [], cities: [], nid: 1,
-          wonders: {}, log: [], over: null, seed: seed, diff: OLD_DIFF[o.difficulty] || o.difficulty || 'prince', mapType: o.mapType || 'pangaea', size: o.size || 'standard', hist: [],
+          wonders: {}, log: [], over: null, seed: seed, diff: OLD_DIFF[o.difficulty] || o.difficulty || 'prince', mapType: o.mapType || 'pangaea', size: o.sizeLabel || o.size || 'standard', sizeKey: o.size || 'standard', hist: [],
           maxTurns: adv.turns || R.MAX_TURNS, barbs: adv.barbs || 'normal', aggr: adv.aggr || 'normal', era: adv.era || 0,
           vic: { space: adv.space !== false, culture: adv.culture !== false, diplo: adv.diplo !== false, score: adv.score !== false },
           topo: globe ? 'band' : undefined, opts: { spy: adv.spy !== false, succession: adv.succession !== false, borders: adv.borders !== false, supply: adv.supply !== false }, startDist: adv.startDist || 'normal', ob: {} };
@@ -85,7 +92,7 @@
     });
     else {
     // island worlds start nations on smaller lands; elsewhere only on a sizeable landmass
-    var minStart = { archipelago: 18, fractal: 25, smallcont: 30, shattered: 25 }[S.mapType] || Math.max(40, g.landCount * 0.12);
+    var minStart = { archipelago: 18, fractal: 25, smallcont: 30, shattered: 25, islandcont: 25 }[S.mapType] || Math.max(40, g.landCount * 0.12);
     for (var si = 0; si < S.tiles.length; si++) {
       var x = xOf(si), y = yOf(si); if (TP.band ? Math.abs(latOf(x, y)) > 0.8 : (x < 2 || y < 2 || x >= S.w - 2 || y >= S.h - 2)) continue;
       var t = tile(x, y);

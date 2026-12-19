@@ -7,7 +7,7 @@
       return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
     };
   }
-  var CHRON = { coalition: 1, pact: 1, nuke: 1, civilwar: 1, succession: 1, disaster: 1, corp: 1, vassal: 1, monopoly: 1, age: 1, agestart: 1, congress: 1, religion: 1, nwfound: 1, liberated: 1, disaster: 1, wonder: 1, captured: 1, razed: 1, elim: 1, war: 1, peace: 1, alliance: 1, flip: 1, unvote: 1, warming: 1, space: 1, golden: 1, great: 1, gov: 1 };
+  var CHRON = { independence: 1, dmzbroken: 1, coalition: 1, pact: 1, nuke: 1, civilwar: 1, succession: 1, disaster: 1, corp: 1, vassal: 1, monopoly: 1, age: 1, agestart: 1, congress: 1, religion: 1, nwfound: 1, liberated: 1, disaster: 1, wonder: 1, captured: 1, razed: 1, elim: 1, war: 1, peace: 1, alliance: 1, flip: 1, unvote: 1, warming: 1, space: 1, golden: 1, great: 1, gov: 1 };
   function emit(e) {
     e.turn = S.turn;
     if (S.age) momentOf(e);
@@ -81,6 +81,16 @@
     for (var i = 0; i < us.length; i++) { var u = us[i], k = idx(u.x, u.y), l = at.get(k); if (l) l.push(u); else at.set(k, [u]); byId.set(u.id, u); }
     UIX = { v: UV, arr: us, n: us.length, at: at, id: byId };
     return UIX;
+  }
+  /* move a unit and keep the index up to date in place, rather than rebuilding it for every step */
+  function uixLive() { return UIX.v === UV && UIX.arr === S.units && UIX.n === S.units.length; }
+  function uixDrop(u) { var k = idx(u.x, u.y), l = UIX.at.get(k); if (!l) return; var j = l.indexOf(u); if (j >= 0) l.splice(j, 1); if (!l.length) UIX.at.delete(k); }
+  function uixPut(u) { var k = idx(u.x, u.y), l = UIX.at.get(k); if (l) l.push(u); else UIX.at.set(k, [u]); }
+  function relocate(u, x, y) {
+    var live = uixLive();
+    if (live) uixDrop(u);
+    u.x = x; u.y = y; UV++;
+    if (live) { uixPut(u); UIX.v = UV; }
   }
   function unitsAt(x, y) { var l = unitIndex().at.get(idx(x, y)); return l ? l.slice() : []; }
   function citiesOf(cid) { return S.cities.filter(function (c) { return c.civ === cid; }); }

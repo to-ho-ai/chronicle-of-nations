@@ -21,6 +21,7 @@
     var wasAlly = allied(a, b), just = justified(a, b) || join != null || isCS(b) || isBarb(b);
     if (wasAlly) breakAlliance(a, b);
     if (hasPact(a, b)) endPact(a, b, true);
+    if (dmzOf(b, a)) { var dz0 = dmzOf(b, a); S.dmz.splice(S.dmz.indexOf(dz0), 1); breakDmz(dz0); }
     civ(a).war[b] = S.turn; civ(b).war[a] = S.turn;
     civ(a).met[b] = 1; civ(b).met[a] = 1;
     if (civ(a).human && isNation(civ(b))) civ(a).warsStarted = (civ(a).warsStarted || 0) + 1;

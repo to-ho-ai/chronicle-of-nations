@@ -46,7 +46,7 @@ The game is designed for PC (mouse and keyboard). Press **F1** in game for the C
 - **Hall of Fame:** finished games and 25 achievements are kept in your browser, and each game ends with your nation's story as a timeline.
 - **Maps:**
   - Worlds are globes by default: the map wraps east to west, so you can sail round the world, and the poles are closed by ice that nothing can cross (choose a flat world in Advanced settings; old saves stay flat).
-  - Generated worlds from Small to Titanic (200×128, about 25,600 tiles) with up to 24 nations: Continents, One landmass, Small continents, Archipelago, Old & New World, Inland sea, Highlands, Lakeland, Serpent (one long winding continent), Shattered lands (one land cut by narrow straits), Mirrored (an exact mirror image east and west, with nations in matching pairs), Fractal or Random. Every world varies its shapes, mountain chains, lakes and rivers.
+  - Generated worlds from Small to Titanic (200×128, about 25,600 tiles) with up to 24 nations: Continents, One landmass, Small continents, Archipelago, Old & New World, Inland sea, Highlands, Lakeland, Serpent (one long winding continent), Shattered lands (one land cut by narrow straits), Mirrored (an exact mirror image east and west, with nations in matching pairs), Hemispheres, Ice age, Islands and a continent, Fractal or Random, or a custom size (any width 30–240 and height 20–160). Every world varies its shapes, mountain chains, lakes and rivers.
   - The real Earth (80×50 or 160×90), with every nation starting in its historical homeland.
 - **Terrain and resources:** rivers, jungle, swamp, glacier and deep ocean. Strategic resources gate units, luxuries make citizens content, and nations can trade them.
 - **Workers:** roads, railroads, farms, mines, fortresses and airbases. Engineers can transform terrain.
@@ -85,6 +85,11 @@ The game is designed for PC (mouse and keyboard). Press **F1** in game for the C
 - **War and peace:** wars are rarer (a nation starts at most one new war every 30 turns) but each has a goal; war weariness builds as units and cities are lost, and the side that is clearly winning sets the terms of peace: a city near its border, or gold every turn for 20 turns. You can demand terms from a beaten rival in Talks.
 - **Leaders who speak up:** rivals complain when you settle close to them or mass troops on their border (and remember if you break a promise), warn you before they attack (a gift might change their minds), ask you to join their wars for pay, plead for help when losing, and send gifts to friends.
 - **Defensive pacts and coalitions:** sign a pact for 30 turns and each side defends the other if attacked. When one nation pulls far ahead, others band together against it: no trade, mutual defence, and readier to go to war. You may be invited to join.
+- **The strategic map:** zoom out past the whole map (or press F3) for a political map of borders, cities, armies and pins; much faster on huge worlds.
+- **Harvests and the world market:** good and bad harvests on each landmass (Granaries and famine relief help); surplus luxuries sell on a world market whose prices rise when a luxury is scarce.
+- **Free cities and named generals:** a city left in disorder too long declares itself a free city-state. Great Generals have names, ages and traits, and retire after a career.
+- **Demilitarized borders:** peace terms between close neighbours keep the loser's armies away from the winner's cities for 20 turns; breaking that is cause for war.
+- **The historians' verdict:** at the end of a game, a written history of your nation with a rating, next to the statistics and your story.
 - **City projects:** when there is nothing worth building, a city can run Coinage, Research grants, a Festival (culture and calm) or Military drills (experience for its units).
 - **Era newspaper:** each time you reach a new era a front page sums up the last one: its biggest stories, who rose and fell, and how your nation fared.
 - **Rivals move in the background:** the map stays live while other nations take their turns, with the name of the nation moving shown.

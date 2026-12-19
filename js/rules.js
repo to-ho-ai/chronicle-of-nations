@@ -586,6 +586,28 @@ var RULES = {
     festival: { name: 'Festival', sub: 'Turn shields into culture; one citizen content', tech: 'mysticism', rate: 0.5, content: 1 },
     drills: { name: 'Military drills', sub: 'Train the units in this city', tech: 'bronze', rate: 0.25, cap: 10 }
   },
+  /* Harvests: every `every` turns each landmass has a good, normal or poor year for `lasts` turns. A good year adds
+     `food` food to every city on it, a poor one takes it away (a Granary keeps its city fed). Famine relief costs
+     `relief` gold per city size and ends a poor harvest in that city. */
+  HARVEST: { every: 10, lasts: 10, good: 0.15, poor: 0.18, food: 2, relief: 4 },
+  /* The world market for luxuries: each luxury has a price that rises the fewer nations hold it; every copy a
+     nation holds beyond the first is sold there each turn (income capped at `cap` gold a turn). */
+  MARKET: { base: 2, min: 1, max: 8, cap: 25 },
+  /* A city left in disorder for `riot` turns in a row declares itself a free city (a city-state); a warning comes at `warn`. */
+  INDEPENDENCE: { riot: 8, warn: 5 },
+  /* Great Generals have names, a trait and a working life of about `life` turns (scaled by game length). */
+  GGT: {
+    bold: { name: 'the Bold', desc: '+10% attack for units nearby', atk: 0.1 },
+    stubborn: { name: 'the Unyielding', desc: '+10% defence for units nearby', def: 0.1 },
+    siege: { name: 'the Besieger', desc: '+20% for units nearby attacking a city', city: 0.2 },
+    teacher: { name: 'the Teacher', desc: '+1 more experience per battle for units nearby', xp: 1 }
+  },
+  GG_LIFE: 60,
+  GG_NAMES: ['Aldric', 'Bertran', 'Casimir', 'Darius', 'Edmund', 'Faro', 'Gaius', 'Hakon', 'Idris', 'Jorund', 'Kasim', 'Leontes', 'Marek', 'Nikolai', 'Osric', 'Pyrrhus', 'Quintus', 'Rurik', 'Sancho', 'Tariq',
+    'Ulric', 'Valens', 'Wenceslas', 'Xian', 'Yusuf', 'Zoran', 'Ansgar', 'Brennus', 'Corvin', 'Daumantas', 'Eamon', 'Florian', 'Galen', 'Hamid', 'Ingvar', 'Jaromir', 'Kenji', 'Lucan', 'Mateus', 'Nestor', 'Orhan', 'Piet', 'Radu', 'Stellan', 'Tomas', 'Vidar'],
+  /* A demilitarized border, part of peace terms: for `turns` turns the loser keeps its armies (`units` or more
+     military units) at least `range` tiles from the winner's cities, after `grace` turns to withdraw. */
+  DMZ: { turns: 20, range: 4, units: 2, grace: 2 },
   PACT: { turns: 30 },
   COALITION: { from: 120, near: 0.7, scoreLead: 1.45, lasts: 80 },
   WARPEACE: { perTurn: 0.5, unit: 1, city: 6, fade: 0.9, winBy: 1.6, cedeBy: 2.2, cedeRange: 8, gptMax: 12, gptTurns: 20, cooldown: 30, declMul: 0.6 },

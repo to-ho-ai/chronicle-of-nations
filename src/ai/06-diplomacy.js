@@ -13,7 +13,7 @@
   function considerTerms(cv, winner, t) {
     if (!t) return false;
     var tired = Engine.weary(cv.id, winner), sc = Engine.warScore(winner, cv.id);
-    var cost = (t.cede ? 25 : 0) + (t.gpt || 0) * 1.5;
+    var cost = (t.cede ? 25 : 0) + (t.gpt || 0) * 1.5 + (t.dmz ? 4 : 0);
     return sc >= 1.6 && (tired + (sc - 1) * 20 > cost + 10 || Math.random() < 0.15);
   }
   /* a defensive pact appeals when both fear the same stronger neighbour, or one is already at war */

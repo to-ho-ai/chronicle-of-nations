@@ -32,8 +32,10 @@
       if (d < bd && d <= WP.cedeRange) { bd = d; best = c; }
     });
     var gpt = Math.max(2, Math.min(WP.gptMax, Math.round(citiesOf(b).length * 1.5)));
-    if (best && sc >= WP.cedeBy && citiesOf(b).length >= 3) return { cede: best.id, cityName: best.name, gpt: 0 };
-    return { cede: null, gpt: gpt };
+    // neighbours with cities close together: the loser also keeps its armies away from the winner's cities
+    var near = citiesOf(b).some(function (c) { return citiesOf(a).some(function (k) { return dist(k.x, k.y, c.x, c.y) <= 10; }); });
+    if (best && sc >= WP.cedeBy && citiesOf(b).length >= 3) return { cede: best.id, cityName: best.name, gpt: 0, dmz: near };
+    return { cede: null, gpt: gpt, dmz: near };
   }
   /* peace with terms: b gives a the city and/or pays gold every turn */
   function acceptTerms(a, b, t) {
@@ -41,10 +43,11 @@
     if (t && t.cede) { var c = cityById(t.cede); if (c && c.civ === b && !c.b.palace) flipCity(c, a); }
     makePeace(a, b);
     if (t && t.gpt) addDeal({ a: b, b: a, k: 'gpt', amt: t.gpt, until: S.turn + WP.gptTurns });
-    if (t && (t.cede || t.gpt)) emit({ type: 'peaceterms', civ: a, other: b, text: Nm(civ(b)) + ' accepted peace on the terms of ' + nm(civ(a)) + ': ' + termText(t) + '.' });
+    if (t && t.dmz) addDmz(a, b);
+    if (t && (t.cede || t.gpt || t.dmz)) emit({ type: 'peaceterms', civ: a, other: b, text: Nm(civ(b)) + ' accepted peace on the terms of ' + nm(civ(a)) + ': ' + termText(t) + '.' });
     return { ok: 1 };
   }
   function termText(t) {
-    var p = []; if (t.cede) { var c = cityById(t.cede); p.push('giving up ' + (c ? c.name : 'a city')); } if (t.gpt) p.push(t.gpt + ' gold a turn for ' + WP.gptTurns + ' turns');
+    var p = []; if (t.cede) { var c = cityById(t.cede); p.push('giving up ' + (c ? c.name : 'a city')); } if (t.gpt) p.push(t.gpt + ' gold a turn for ' + WP.gptTurns + ' turns'); if (t.dmz) p.push('keeping armies ' + R.DMZ.range + '+ tiles from the winner\u2019s cities for ' + R.DMZ.turns + ' turns');
     return p.join(' and ') || 'no terms';
   }

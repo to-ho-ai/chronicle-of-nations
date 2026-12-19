@@ -54,6 +54,13 @@
       h += '<div class="lbl">Food</div><div class="row"><span class="y-f">' + y.f + ' grown, ' + (c.size * 2) + ' eaten</span><b class="num ' + (y.surplus >= 0 ? 'y-f' : '') + '" style="' + (y.surplus < 0 ? 'color:#ff8a70' : '') + '">' + (y.surplus >= 0 ? '+' : '') + y.surplus + '</b></div>';
       h += '<div class="bar" style="margin:5px 0"><i style="width:' + Math.min(100, c.food / grow * 100) + '%;background:var(--food)"></i></div>';
       h += '<div style="font-size:13px;color:var(--mute)">' + (c.size >= E.sizeCap(c) ? (c.size >= 16 ? 'Needs a Sewer System to grow.' : 'Needs an Aqueduct to grow.') : y.surplus > 0 ? 'Grows in ' + foodTurns + ' turns' : y.surplus < 0 ? 'Starving' : 'Not growing') + ' · store ' + c.food + '/' + grow + '</div>';
+      var hv = E.harvestOf(c);
+      if (hv) {
+        var hf = E.harvestFood(c), hl = hv.until - E.S.turn;
+        h += '<div style="font-size:13px;margin-top:3px;color:' + (hv.k > 0 ? '#9fdc7a' : hf < 0 ? '#ff9f80' : 'var(--mute)') + '">' + (hv.k > 0 ? '\u{1F33E} A bountiful harvest: +' + hf + ' food for ' + hl + ' more turns.' :
+          hf < 0 ? '\u{1F940} The harvest failed: ' + hf + ' food for ' + hl + ' more turns. <button class="btn" id="cRelief" style="min-height:28px;padding:2px 10px"' + (myCiv().gold < E.reliefCost(c) ? ' disabled' : '') + '>Famine relief: ' + E.reliefCost(c) + ' gold</button>' :
+          'The harvest failed on this land, but ' + (E.hasB(c, 'granary') ? 'the Granary' : 'famine relief') + ' keeps ' + esc(c.name) + ' fed.') + '</div>';
+      }
       h += '<div class="lbl">Production</div><div class="row"><span>' + esc(c.build ? E.itemName(c.build) : 'Nothing') + '</span><b class="num y-p">' + y.p + ' shields/turn</b></div>';
       if (!R.PROJECTS[c.build]) {
         h += '<div class="bar" style="margin:5px 0"><i style="width:' + Math.min(100, c.shields / cost * 100) + '%;background:var(--prod)"></i></div>';
@@ -148,6 +155,7 @@
       $('autoOrd').onchange = function () { c.autoOrder = this.checked ? 1 : 0; if (c.autoOrder) E.fixOrder(c); render(); };
       $('mbody').querySelectorAll('[data-focus]').forEach(function (b) { b.onclick = function () { var r = E.setFocus(c, b.dataset.focus); if (r.err) toast(r.err, 'alert'); render(); }; });
       if ($('cCorp')) $('cCorp').onclick = function () { var r = E.foundCorp(c, $('cCorpR').value); if (r.err) toast(r.err, 'alert'); else { toast('The ' + r.corp.name + ' is founded. It will open branches in nearby cities.', 'good'); flushEvents(); } renderTop(); render(); };
+      if ($('cRelief')) $('cRelief').onclick = function () { var r = E.famineRelief(c); if (r.err) toast(r.err, 'alert'); else { if (window.Sound) Sound.play('coin'); toast('Grain is on its way to ' + c.name + '.', 'good'); renderTop(); } render(); };
       if ($('cbuy')) $('cbuy').onclick = function () { if (E.buy(c)) { if (window.Sound) Sound.play('coin'); renderTop(); render(); } };
       if ($('cMiss')) $('cMiss').onclick = function () { var mr = E.buyMissionary(c); if (mr.err) toast(mr.err, 'alert'); else toast('A missionary sets out from ' + c.name + '.', 'good'); renderTop(); render(); dirty = true; };
       if ($('cGov')) $('cGov').onclick = function () { closeModal(); openGovernors(c); };

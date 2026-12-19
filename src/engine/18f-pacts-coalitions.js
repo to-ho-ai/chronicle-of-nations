@@ -70,6 +70,7 @@
     }).map(function (c) { return c.id; });
     if (members.length < 2) return;
     S.coalition = { vs: L2.id, members: members, since: S.turn, why: r.why };
+    L2.coalVs = (L2.coalVs || 0) + 1;
     members.forEach(function (m) { members.forEach(function (n) { if (m !== n) adjAtt(m, n, 10); }); adjAtt(m, L2.id, -12); });
     emit({ type: 'coalition', civ: L2.id, others: members, text: 'Alarmed by the ' + L2.name + (r.why === 'near victory' ? ', who are close to winning' : ', who have pulled far ahead') + ', the ' + members.map(function (m) { return civ(m).name; }).join(', the ') + ' have formed a coalition against them.' });
     var hu = S.civs.filter(function (c) { return c.human && c.alive; })[0];

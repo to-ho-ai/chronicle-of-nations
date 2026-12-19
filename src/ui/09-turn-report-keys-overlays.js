@@ -73,6 +73,7 @@
       ['Screens', [['T', 'Research'], ['V', 'Government'], ['Shift C', 'Cities'], ['Shift D', 'Nations'], ['Shift R', 'Reports'], ['Shift L', 'Chronicle log'], ['Shift N', 'Next city with nothing to build'], ['F1', 'Civilopedia'], ['?', 'This sheet'], ['Enter', 'End turn'], ['Arrows / + / −', 'Pan and zoom']]]
     ];
     K[0][1].push(['F2', 'Map cursor: arrows move it, Enter acts on the tile']);
+    K[0][1].push(['F3', 'Strategic map (also: zoom far out)']);
     K[4][1].push(['Enter (in a window)', 'Press the main button'], ['Tab', 'Move between buttons']);
     KEY_ACTIONS = []; K.forEach(function (g) { g[1].forEach(function (r) { var c = labelCombo(r[0]); if (c) KEY_ACTIONS.push(c); }); });
     var kmap = keyRemap(), changed = Object.keys(kmap).length > 0;
