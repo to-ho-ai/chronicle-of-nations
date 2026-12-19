@@ -93,7 +93,7 @@
     }
   }
   function militaryPower(cid) {
-    var s = 0; S.units.forEach(function (u) { if (u.civ === cid && isMil(u)) s += (U[u.type].a + U[u.type].d) * (u.vet ? 1.5 : 1) * u.hp / 10; }); return s;
+    var s = 0; S.units.forEach(function (u) { if (u.civ === cid && isMil(u)) s += (U[u.type].a + U[u.type].d) * (u.vet ? 1.5 : 1) * corpsMul(u) * u.hp / 10; }); return s;
   }
   function updateContacts() {
     // which civs stand on each tile (bitmask), then which pairs come within 3 tiles of each other
@@ -125,7 +125,7 @@
     if (citiesOf(cid).length) return;
     if (S.units.some(function (u) { return u.civ === cid && U[u.type].kind === 'settler'; })) return;
     cv.alive = false;
-    S.units = S.units.filter(function (u) { return u.civ !== cid; });
+    S.units = S.units.filter(function (u) { return u.civ !== cid; }); UV++;
     emit({ type: 'elim', civ: cid, text: cv.cs ? 'The city-state of ' + cv.name + ' is no more.' : 'The ' + cv.name + ' have been wiped from history.' });
     if (cv.cs) { cv.q = null; cv.help = null; cv.csAlly = -1; resChanged(); }
     checkOver();

@@ -51,6 +51,7 @@ var AI = (function () {
       var s = role === 'def' ? u.d * 1.0 + u.a * 0.15 - u.cost * 0.004 : u.a * 1.0 + u.m * 0.6 + u.d * 0.2 - u.cost * 0.004;
       if (role === 'def' && u.kind === 'siege') s -= 5;
       if (role === 'siege') s = u.a * 1.2 + (u.kind === 'siege' ? 3 : 0) - u.cost * 0.004;
+      if (role === 'melee') s = R.RANGED.units[id] || u.kind === 'siege' ? -1 : u.a * 1.0 + u.m * 0.5 + u.d * 0.3 - u.cost * 0.004;
       if (s > bs) { bs = s; best = id; }
     });
     return best;
@@ -86,6 +87,7 @@ var AI = (function () {
         if (sp.s + partQ('s') < 8) return 'space_s';
       }
     }
+    var pb = !threatened && planBuild(c, cv); if (pb) return pb;
     var inv = cv.inv;
     if (inv && inv.stage === 'gather' && !threatened) {
       var port = Engine.cityById(inv.p);
@@ -237,11 +239,11 @@ var AI = (function () {
   }
 
   function enemyNear(c, r) {
-    var us = S().units, cx = c.x, cy = c.y, cid = c.civ;
-    for (var i = 0; i < us.length; i++) {
-      var u = us[i];
-      if (u.civ === cid || Engine.dist(u.x, u.y, cx, cy) > r) continue;
-      if (Engine.atWar(cid, u.civ) && Engine.isMil(u)) return true;
+    var cx = c.x, cy = c.y, cid = c.civ;
+    for (var dy = -r; dy <= r; dy++) for (var dx = -r; dx <= r; dx++) {
+      if (!Engine.inb(cx + dx, cy + dy)) continue;
+      var l = Engine.unitsAt(cx + dx, cy + dy);
+      for (var i = 0; i < l.length; i++) { var u = l[i]; if (u.civ !== cid && Engine.atWar(cid, u.civ) && Engine.isMil(u)) return true; }
     }
     return false;
   }

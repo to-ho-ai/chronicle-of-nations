@@ -25,9 +25,9 @@
   /* a new leader for the player: pick the heir's strength */
   function heirModal(p) {
     var H = R.SUCCESSION.HEIRS, c = myCiv();
-    showModal('The ' + c.name + ' mourn', '<div class="talkhead"><canvas id="hPortrait" width="192" height="192"></canvas><div><p style="font-size:17px;margin:0">' + esc(p.old) + ' has died after a long reign. <b>' + esc(c.leader) + '</b> takes the throne.</p><p style="color:var(--mute);margin:6px 0 0">The new ruler was raised for a purpose. Choose their strength: it helps for ' + R.SUCCESSION.heirTurns + ' turns.</p></div></div>' +
+    showModal('The ' + c.name + ' mourn', '<div class="talkhead"><canvas id="hPortrait" width="288" height="288"></canvas><div><p style="font-size:17px;margin:0">' + esc(p.old) + ' has died after a long reign. <b>' + esc(c.leader) + '</b> takes the throne.</p><p style="color:var(--mute);margin:6px 0 0">The new ruler was raised for a purpose. Choose their strength: it helps for ' + R.SUCCESSION.heirTurns + ' turns.</p></div></div>' +
       '<div class="opts">' + Object.keys(H).map(function (k) { return '<button class="opt" data-heir="' + k + '"><span>' + esc(H[k].name) + '<small>' + esc(H[k].desc) + '</small></span></button>'; }).join('') + '</div>');
-    var pc = $('hPortrait'); if (pc) pc.getContext('2d').drawImage(Render.audience(c.name, c.color, E.eraOf(c), 'neutral', 96, 96), 0, 0, 192, 192);
+    var pc = $('hPortrait'); if (pc) Render.liveLeader(pc, c.name, c.color, E.eraOf(c), 'neutral', { talk: 1500 });
     $('mbody').querySelectorAll('[data-heir]').forEach(function (b) { b.onclick = function () { E.chooseHeir(me, b.dataset.heir); closeModal(); toast(c.leader + ', ' + H[b.dataset.heir].name + ', rules the ' + c.name + '.', 'good'); }; });
   }
   /* ---------- the world news: a newspaper in the style of its era ---------- */

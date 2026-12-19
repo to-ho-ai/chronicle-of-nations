@@ -195,7 +195,7 @@
     S.units.slice().forEach(function (u) {
       if (u.x !== c.x || u.y !== c.y || u.civ !== by) return;
       if (u.on || isShip(u)) { removeUnit(u); return; }
-      if (spot) { spot = canon(spot[0], spot[1]); u.x = spot[0]; u.y = spot[1]; u.path = null; u.fort = 0; } else removeUnit(u);
+      if (spot) { spot = canon(spot[0], spot[1]); u.x = spot[0]; u.y = spot[1]; UV++; u.path = null; u.fort = 0; } else removeUnit(u);
     });
     c.civ = cs.id; delete c.csOf; c.b.palace = 1; c.riot = 0; c.queue = []; c.rally = null; c.shields = 0;
     cs.alive = true; cs.war[by] = 0; civ(by).war[cs.id] = 0; cs.help = null; cs.q = null;
@@ -407,6 +407,7 @@
   function unload(u) { if (!u.on || isWater(u.x, u.y)) return { err: 'Can only disembark on land.' }; u.on = 0; return { ok: true }; }
 
   /* A* path for a land unit. Enemy units/cities block except the goal tile. */
+  var PF = { g: null };
   function findPath(u, tx, ty, maxNodes) {
     if (!inb(tx, ty)) return null;
     var sea = isShip(u), air = isAir(u), coastOnly = sea && U[u.type].coast;
@@ -414,45 +415,52 @@
     else if (sea) { var gc = cityAt(tx, ty); if (!isWater(tx, ty) && !(gc && gc.civ === u.civ) && !enemyOn(u.civ, tx, ty)) return null; }
     else if (isWater(tx, ty)) return null;
     if (u.x === tx && u.y === ty) return [];
-    var W = S.w, N = S.w * S.h, goal = idx(tx, ty);
-    var block = new Uint8Array(N);
-    for (var i = 0; i < S.units.length; i++) { var v = S.units[i]; if (v.civ !== u.civ) block[idx(v.x, v.y)] = 1; }
-    for (i = 0; i < S.cities.length; i++) { var c = S.cities[i]; if (c.civ !== u.civ) block[idx(c.x, c.y)] = 1; }
+    var W = S.w, N = S.w * S.h, goal = idx(tx, ty), i;
+    // a tile is blocked by another nation's unit or city (looked up only for tiles the search reaches)
+    var uat = unitIndex().at, me0 = u.civ;
+    function blocked(n) {
+      var l = uat.get(n); if (l) for (var q = 0; q < l.length; q++) if (l[q].civ !== me0) return true;
+      var oc = cmap[S.tiles[n].own]; return !!(oc && oc.civ !== me0 && idx(oc.x, oc.y) === n);
+    }
     var shutC = null, here0 = closedTo(u, u.x, u.y);
     if (!air && !sea && !OB_FREE[U[u.type].kind] && opt('borders')) {
       shutC = {};
       for (i = 0; i < S.cities.length; i++) { var sc0 = S.cities[i]; if (sc0.civ !== here0 && !bordersOpen(u.civ, sc0.civ)) shutC[sc0.id] = 1; }
     }
-    var g = new Float32Array(N).fill(1e9), from = new Int32Array(N).fill(-1), closed = new Uint8Array(N);
+    // search buffers are kept between calls; a node counts as touched only if its stamp is this search's
+    if (!PF.g || PF.g.length !== N) { PF.g = new Float32Array(N); PF.from = new Int32Array(N); PF.st = new Uint32Array(N); PF.cl = new Uint32Array(N); PF.gen = 0; }
+    var gen = ++PF.gen; if (gen > 4e9) { PF.st.fill(0); PF.cl.fill(0); gen = PF.gen = 1; }
+    var G = PF.g, F = PF.from, ST = PF.st, CL = PF.cl;
+    function gOf(n) { return ST[n] === gen ? G[n] : 1e9; }
     var heap = [], start = idx(u.x, u.y);
     function push(n, f) { heap.push([f, n]); var k = heap.length - 1; while (k > 0) { var p = (k - 1) >> 1; if (heap[p][0] <= heap[k][0]) break; var t = heap[p]; heap[p] = heap[k]; heap[k] = t; k = p; } }
     function pop() { var top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; var k = 0; for (;;) { var l = 2 * k + 1, r = l + 1, m = k; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === k) break; var t = heap[m]; heap[m] = heap[k]; heap[k] = t; k = m; } } return top; }
-    g[start] = 0; push(start, 0);
+    ST[start] = gen; G[start] = 0; F[start] = -1; push(start, 0);
     var count = 0, limit = maxNodes || 4000;
     while (heap.length && count++ < limit) {
       var cur = pop()[1];
       if (cur === goal) break;
-      if (closed[cur]) continue; closed[cur] = 1;
+      if (CL[cur] === gen) continue; CL[cur] = gen;
       var cx = xOf(cur), cy = yOf(cur);
       for (var d = 0; d < 8; d++) {
         var nx = cx + DIR8[d][0], ny = cy + DIR8[d][1];
         if (!inb(nx, ny)) continue;
         var n = idx(nx, ny);
         if (TP.band) { nx = xOf(n); ny = yOf(n); if (!air && isPole(nx, ny)) continue; }
-        if (closed[n]) continue;
+        if (CL[n] === gen) continue;
         var wn = T[S.tiles[n].t].water;
         if (air) { /* anywhere */ }
         else if (sea) { if (!wn && n !== goal) { var pc = cmap[S.tiles[n].own]; if (!(pc && pc.x === nx && pc.y === ny && pc.civ === u.civ)) continue; } if (wn && coastOnly && S.tiles[n].deep) continue; }
         else if (wn) continue;
         if (shutC && !wn && S.tiles[n].own >= 0 && shutC[S.tiles[n].own]) continue;
-        if (block[n] && n !== goal) continue;
-        var ng = g[cur] + (sea || air ? 3 : Math.max(0.2, moveCost(cx, cy, nx, ny, u))) + (d >= 4 ? 0.001 : 0);
-        if (ng < g[n]) { g[n] = ng; from[n] = cur; push(n, ng + dist(nx, ny, tx, ty) * (air || sea ? 3 : 0.5)); }
+        if (n !== goal && blocked(n)) continue;
+        var ng = G[cur] + (sea || air ? 3 : Math.max(0.2, moveCost(cx, cy, nx, ny, u))) + (d >= 4 ? 0.001 : 0);
+        if (ng < gOf(n)) { ST[n] = gen; G[n] = ng; F[n] = cur; push(n, ng + dist(nx, ny, tx, ty) * (air || sea ? 3 : 0.9)); }
       }
     }
-    if (from[goal] < 0) return null;
+    if (ST[goal] !== gen || goal === start) return null;
     var path = [], k = goal;
-    while (k !== start) { path.push([xOf(k), yOf(k)]); k = from[k]; }
+    while (k !== start) { path.push([xOf(k), yOf(k)]); k = F[k]; }
     return path.reverse();
   }
   /* Follow u.path as far as moves allow. Returns last step result. */

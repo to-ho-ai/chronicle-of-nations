@@ -71,6 +71,7 @@
   function shipTurn(u, cv) {
     var ut = U[u.type], foes = wars(cv);
     if (u.inv && invShipTurn(u, cv)) return;
+    if (foes.length && Engine.rangeOf(u) && !ut.cap && tryRangedShot(u)) return;
     if (ut.a > 0 && foes.length && tryAdjacentAttack(u, 0.6) && (!Engine.unitById(u.id) || u.mv <= 0)) return;
     if (ut.cap > 0) {
       var pax = Engine.cargoOf(u).filter(function (c) { return c.sea; });
@@ -98,6 +99,7 @@
         return;
       }
     }
+    if (navyStrike(u, cv)) return;
     var here = Engine.cityAt(u.x, u.y);
     if (here && here.civ === u.civ) { u.fort = 1; return; }
     var ports = Engine.citiesOf(u.civ).filter(Engine.coastal).sort(function (a, b) { return Engine.dist(a.x, a.y, u.x, u.y) - Engine.dist(b.x, b.y, u.x, u.y); });

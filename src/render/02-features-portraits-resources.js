@@ -87,6 +87,8 @@
     French: ['bicorne', '#1d1d24', '#2b3f8f'], Germans: ['pickelhaube', '#2b2b2b', '#5a5f66'], Spanish: ['crown', '#3a1f24', '#e2c045', 1], Indians: ['turban', '#e0a33a', '#7a2a5a'],
     Koreans: ['gat', '#111111', '#3a7a9a'], Babylonians: ['tiara', '#3a5ea0', '#d9b24a'], Americans: ['tophat', '#151515', '#2a2a2a'], Ethiopians: ['crown', '#5a3a22', '#e2c045']
   };
+  var SKIN = { Egyptians: '#b07a4f', Malians: '#6b4428', Zulus: '#5a3a24', Ethiopians: '#6e4a2e', Aztecs: '#a8714a', Incas: '#a8714a', Indians: '#a06e48', Arabs: '#b8875c', Persians: '#c09068', Babylonians: '#b8875c', Ottomans: '#c79a72' };
+  function skinOf(civName) { return SKIN[civName] || '#e0b896'; }
   /* mood: 'happy' | 'neutral' | 'angry' | 'sad' changes the brows and mouth */
   function portrait(civName, color, size, mood) {
     var key = 'pt' + civName + color + size + (mood || ''); if (cache[key]) return cache[key];
@@ -94,7 +96,7 @@
     x.scale(k, k);
     var g = x.createRadialGradient(48, 40, 8, 48, 48, 70); g.addColorStop(0, shade(color, 0.25)); g.addColorStop(1, shade(color, -0.35));
     x.fillStyle = g; x.fillRect(0, 0, 96, 96);
-    var skin = { Egyptians: '#b07a4f', Malians: '#6b4428', Zulus: '#5a3a24', Ethiopians: '#6e4a2e', Aztecs: '#a8714a', Incas: '#a8714a', Indians: '#a06e48', Arabs: '#b8875c', Persians: '#c09068', Babylonians: '#b8875c', Ottomans: '#c79a72' }[civName] || '#e0b896';
+    var skin = skinOf(civName);
     var female = d[3];
     // shoulders and robe
     x.fillStyle = d[2]; x.beginPath(); x.moveTo(8, 96); x.quadraticCurveTo(14, 66, 48, 62); x.quadraticCurveTo(82, 66, 88, 96); x.fill();

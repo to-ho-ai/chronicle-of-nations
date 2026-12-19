@@ -109,12 +109,12 @@
         if (!inb(X, Y) || seen[key] || isWater(X, Y)) continue;
         seen[key] = 1;
         var c = cityAt(X, Y);
-        if (closedTo(u, X, Y) < 0 && !(c && c.civ !== u.civ) && !unitsAt(X, Y).some(function (v) { return v.civ !== u.civ; }) && !isPole(X, Y)) { var cq = canon(X, Y); u.x = cq[0]; u.y = cq[1]; u.path = null; u.fort = 0; return true; }
+        if (closedTo(u, X, Y) < 0 && !(c && c.civ !== u.civ) && !unitsAt(X, Y).some(function (v) { return v.civ !== u.civ; }) && !isPole(X, Y)) { var cq = canon(X, Y); u.x = cq[0]; u.y = cq[1]; UV++; u.path = null; u.fort = 0; return true; }
         q.push([X, Y]);
       }
     }
     var cap = citiesOf(u.civ).filter(function (c) { return c.b.palace; })[0] || citiesOf(u.civ)[0];
-    if (cap) { u.x = cap.x; u.y = cap.y; u.path = null; u.fort = 0; return true; }
+    if (cap) { u.x = cap.x; u.y = cap.y; UV++; u.path = null; u.fort = 0; return true; }
     removeUnit(u); return false;
   }
   function obTick() {

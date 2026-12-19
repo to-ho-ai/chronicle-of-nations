@@ -63,14 +63,16 @@
   }
   /* shallows, surf on the shore and slow glints of light on the open sea */
   function drawWater(ctx, S, list, vis, fc, z, now) {
-    var sd = shoreDist(S), NB4 = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+    var sd = shoreDist(S), NB4 = [[1, 0], [0, 1], [-1, 0], [0, -1]], shoreB = {}, surfB = {};
     for (var k = 0; k < list.length; k++) {
       var i = list[k], t = S.tiles[i]; if (!T[t.t].water) continue;
       var d = sd[i]; if (d > 2) continue;
-      var p = worldOf(LX[k], LY[k]);
-      ctx.globalAlpha = (d === 1 ? 0.26 : 0.12) * (fc ? 0.6 : 1) * (vis && !vis[i] ? 0.6 : 1);
-      ctx.fillStyle = '#6fd6d0'; dia(ctx, p[0], p[1], 64, 32); ctx.fill();
+      var p = worldOf(LX[k], LY[k]), ak = (d === 1 ? 0.26 : 0.12) * (fc ? 0.6 : 1) * (vis && !vis[i] ? 0.6 : 1);
+      (shoreB[ak] = shoreB[ak] || []).push(p[0], p[1]);
     }
+    // shallow water near the shore, filled in a few batches by strength
+    ctx.fillStyle = '#6fd6d0';
+    Object.keys(shoreB).forEach(function (ak) { var l = shoreB[ak]; ctx.globalAlpha = +ak; ctx.beginPath(); for (var n = 0; n < l.length; n += 2) { ctx.moveTo(l[n], l[n + 1] - 16); ctx.lineTo(l[n] + 32, l[n + 1]); ctx.lineTo(l[n], l[n + 1] + 16); ctx.lineTo(l[n] - 32, l[n + 1]); ctx.closePath(); } ctx.fill(); });
     ctx.globalAlpha = 1;
     // surf: a broken white line along the shore, drifting slowly
     ctx.lineCap = 'round'; ctx.setLineDash([5, 6]); ctx.lineDashOffset = waterAnim ? -(now / 160) % 11 : 0;
@@ -80,13 +82,17 @@
       for (var q = 0; q < 4; q++) {
         var X = x + NB4[q][0], Y = y + NB4[q][1]; if (!Engine.inb(X, Y) || T[S.tiles[Engine.idx(X, Y)].t].water) continue;
         var e = EDGE[q], in0 = 0.8, pulse = waterAnim ? 0.5 + 0.5 * Math.sin(now / 900 + x * 1.7 + y * 0.9) : 0.6;
-        ctx.globalAlpha = (0.35 + 0.3 * pulse) * (vis && !vis[i] ? 0.5 : 1);
-        ctx.strokeStyle = '#f4fbff'; ctx.lineWidth = 1.4;
-        line(ctx, p[0] + e[0] * in0, p[1] + e[1] * in0, p[0] + e[2] * in0, p[1] + e[3] * in0);
-        ctx.globalAlpha *= 0.5; ctx.lineWidth = 1;
-        line(ctx, p[0] + e[0] * 0.62, p[1] + e[1] * 0.62, p[0] + e[2] * 0.62, p[1] + e[3] * 0.62);
+        // the pulse is rounded to a few steps so the surf can be stroked in batches
+        var sk = (Math.round((0.35 + 0.3 * pulse) * 12) / 12 * (vis && !vis[i] ? 0.5 : 1)).toFixed(3);
+        (surfB[sk] = surfB[sk] || []).push(p[0] + e[0] * in0, p[1] + e[1] * in0, p[0] + e[2] * in0, p[1] + e[3] * in0, p[0] + e[0] * 0.62, p[1] + e[1] * 0.62, p[0] + e[2] * 0.62, p[1] + e[3] * 0.62);
       }
     }
+    ctx.strokeStyle = '#f4fbff';
+    Object.keys(surfB).forEach(function (sk) {
+      var l = surfB[sk], n;
+      ctx.globalAlpha = +sk; ctx.lineWidth = 1.4; ctx.beginPath(); for (n = 0; n < l.length; n += 8) { ctx.moveTo(l[n], l[n + 1]); ctx.lineTo(l[n + 2], l[n + 3]); } ctx.stroke();
+      ctx.globalAlpha = +sk * 0.5; ctx.lineWidth = 1; ctx.beginPath(); for (n = 0; n < l.length; n += 8) { ctx.moveTo(l[n + 4], l[n + 5]); ctx.lineTo(l[n + 6], l[n + 7]); } ctx.stroke();
+    });
     ctx.setLineDash([]); ctx.lineDashOffset = 0; ctx.globalAlpha = 1;
     if (!waterAnim || z < 0.6) return;
     ctx.fillStyle = '#ffffff';
@@ -216,7 +222,9 @@
     function water(X, Y) { return E.inb(X, Y) && T[S.tiles[Engine.idx(X, Y)].t].water; }
     var fc = FC.ready && FC.on;
     var NB = [[1, 0], [0, 1], [-1, 0], [0, -1]];
-    // pass 1: ground
+    // pass 1: ground (each nation's land gets a faint wash of its colour, filled in one batch per nation)
+    var tintB = {}, tintA = flatOn ? 0.16 : fc ? 0.07 : 0.08;
+    function tintTile(col, p) { (tintB[col] = tintB[col] || []).push(p[0], p[1]); }
     for (var k = 0; k < list.length; k++) {
       i = list[k]; x = LX[k]; y = LY[k];
       var t = S.tiles[i], p = worldOf(x, y), seen = !vis || vis[i];
@@ -224,12 +232,12 @@
         ctx.fillStyle = t.pole ? '#e8eef0' : T[t.t].water && !t.deep ? '#2f6f92' : MINI[t.t]; dia(ctx, p[0], p[1], 64.6, 32.6); ctx.fill();
         if (!seen) { ctx.fillStyle = 'rgba(0,0,0,.3)'; dia(ctx, p[0], p[1], 64, 32); ctx.fill(); }
         if (t.river) drawRiver(ctx, S, x, y, p, seen);
-        if (t.own >= 0) { var ocf = E.cityById(t.own); if (ocf) { ctx.globalAlpha = 0.16; ctx.fillStyle = S.civs[ocf.civ].color; dia(ctx, p[0], p[1], 64, 32); ctx.fill(); ctx.globalAlpha = 1; } }
+        if (t.own >= 0) { var ocf = E.cityById(t.own); if (ocf) tintTile(S.civs[ocf.civ].color, p); }
         continue;
       }
       if (fc) {
         fcGround(ctx, S, x, y, t, p, seen, exp);
-        if (t.own >= 0) { var oc0 = E.cityById(t.own); if (oc0) { ctx.globalAlpha = 0.07; ctx.fillStyle = S.civs[oc0.civ].color; dia(ctx, p[0], p[1], 64, 32); ctx.fill(); ctx.globalAlpha = 1; } }
+        if (t.own >= 0) { var oc0 = E.cityById(t.own); if (oc0) tintTile(S.civs[oc0.civ].color, p); }
         continue;
       }
       var isW = T[t.t].water, shallow = false;
@@ -245,8 +253,11 @@
       if (t.farm) { var fs = farmSprite(); ctx.drawImage(seen ? fs : dim(fs), p[0] - 32, p[1] - 16, 64, 32); }
       if (t.river) drawRiver(ctx, S, x, y, p, seen);
       // (pollution is drawn in pass 2, over any farm or mine)
-      if (t.own >= 0) { var oc = E.cityById(t.own); if (oc) { ctx.globalAlpha = 0.08; ctx.fillStyle = S.civs[oc.civ].color; dia(ctx, p[0], p[1], 64, 32); ctx.fill(); ctx.globalAlpha = 1; } }
+      if (t.own >= 0) { var oc = E.cityById(t.own); if (oc) tintTile(S.civs[oc.civ].color, p); }
     }
+    ctx.globalAlpha = tintA;
+    Object.keys(tintB).forEach(function (col) { var l = tintB[col]; ctx.fillStyle = col; ctx.beginPath(); for (var n = 0; n < l.length; n += 2) { ctx.moveTo(l[n], l[n + 1] - 16); ctx.lineTo(l[n] + 32, l[n + 1]); ctx.lineTo(l[n], l[n + 1] + 16); ctx.lineTo(l[n] - 32, l[n + 1]); ctx.closePath(); } ctx.fill(); });
+    ctx.globalAlpha = 1;
     if (gridOn || flatOn) drawGrid(ctx, list);
     // seasons: snow on high ground and far north or south in winter, warm colours in autumn
     if (seasonsOn && !flatOn) {
@@ -263,7 +274,7 @@
     }
     drawWater(ctx, S, list, vis, fc, z, now);
     // borders: a soft glow of the nation's colour inside the edge, a crisp line on it, heavier where two nations meet
-    ctx.lineCap = 'round';
+    ctx.lineCap = 'round'; var bEdges = {};
     for (k = 0; k < list.length; k++) {
       i = list[k]; x = LX[k]; y = LY[k];
       var ow = E.tileOwner(x, y); if (ow < 0) continue;
@@ -274,17 +285,22 @@
         var ow2 = E.inb(X, Y) ? E.tileOwner(X, Y) : -1; if (ow2 === ow) continue;
         var e = EDGE[q], ix = 0.92, meet = ow2 >= 0;
         ctx.drawImage(borderGlow(bcol, q), p[0] - 32, p[1] - 16, 64, 32);
-        ctx.globalAlpha = 0.45; ctx.strokeStyle = '#0b0d0c'; ctx.lineWidth = meet ? 4.6 : 3.6;
-        line(ctx, p[0] + e[0] * ix, p[1] + e[1] * ix, p[0] + e[2] * ix, p[1] + e[3] * ix);
-        ctx.globalAlpha = meet ? 1 : 0.9; ctx.strokeStyle = bcol; ctx.lineWidth = meet ? 2.8 : 2;
-        line(ctx, p[0] + e[0] * ix, p[1] + e[1] * ix, p[0] + e[2] * ix, p[1] + e[3] * ix);
-        ctx.globalAlpha = 1;
+        // edges are gathered and stroked together, one path per colour and weight (far fewer canvas calls)
+        var bk = bcol + (meet ? '1' : '0'); (bEdges[bk] = bEdges[bk] || []).push(p[0] + e[0] * ix, p[1] + e[1] * ix, p[0] + e[2] * ix, p[1] + e[3] * ix);
       }
     }
+    Object.keys(bEdges).forEach(function (bk) {
+      var l = bEdges[bk], meet = bk.slice(-1) === '1', col = bk.slice(0, -1);
+      ctx.beginPath(); for (var n = 0; n < l.length; n += 4) { ctx.moveTo(l[n], l[n + 1]); ctx.lineTo(l[n + 2], l[n + 3]); }
+      ctx.globalAlpha = 0.45; ctx.strokeStyle = '#0b0d0c'; ctx.lineWidth = meet ? 4.6 : 3.6; ctx.stroke();
+      ctx.globalAlpha = meet ? 1 : 0.9; ctx.strokeStyle = col; ctx.lineWidth = meet ? 2.8 : 2; ctx.stroke();
+    });
+    ctx.globalAlpha = 1;
     // roads
     ctx.lineCap = 'round';
     for (var pass = 0; pass < 2; pass++) {   // bold dirt tracks with a dark edge, easy to spot on any terrain
       ctx.strokeStyle = pass ? '#cfae78' : 'rgba(58,40,20,.8)'; ctx.lineWidth = pass ? 2 : 4.2;
+      var rseg = { 0: [], 1: [] };      // road pieces, stroked in one go per surface (dirt, paved)
       for (k = 0; k < list.length; k++) {
         i = list[k]; x = LX[k]; y = LY[k]; t = S.tiles[i];
         if (!t.road && !E.cityAt(x, y)) continue;
@@ -296,10 +312,15 @@
           if (!E.inb(X, Y) || !(S.tiles[Engine.idx(X, Y)].road || E.cityAt(X, Y))) continue;
           if (!t.road && !S.tiles[Engine.idx(X, Y)].road) continue;
           var p2 = worldOf(X, Y); any = true;
-          line(ctx, p[0], p[1], (p[0] + p2[0]) / 2, (p[1] + p2[1]) / 2);
+          rseg[paved ? 1 : 0].push(p[0], p[1], (p[0] + p2[0]) / 2, (p[1] + p2[1]) / 2);
         }
         if (!any && t.road) { ctx.beginPath(); ctx.ellipse(p[0], p[1], pass ? 4 : 5.6, pass ? 2 : 2.8, 0, 0, 7); ctx.fillStyle = ctx.strokeStyle; ctx.fill(); }
       }
+      [0, 1].forEach(function (pv) {
+        var l = rseg[pv]; if (!l.length) return;
+        ctx.strokeStyle = pv ? (pass ? '#a4a39c' : 'rgba(40,40,38,.85)') : (pass ? '#cfae78' : 'rgba(58,40,20,.8)');
+        ctx.beginPath(); for (var n = 0; n < l.length; n += 4) { ctx.moveTo(l[n], l[n + 1]); ctx.lineTo(l[n + 2], l[n + 3]); } ctx.stroke();
+      });
     }
     if (fc) for (k = 0; k < list.length; k++) { i = list[k]; x = LX[k]; y = LY[k]; fcRoads(ctx, S, x, y, S.tiles[i], worldOf(x, y), !vis || vis[i]); }
     if (!fc) for (k = 0; k < list.length; k++) {
@@ -371,7 +392,19 @@
     if (st.overlay) { if (/^(religion|loyalty|mood|routes|pollution)$/.test(st.overlay.mode)) drawOverlay2(ctx, st, list, exp); else drawOverlay(ctx, st, list, exp, vis); }
     drawAids(ctx, st, list, exp);
     if (st.multi && st.multi.length > 1) st.multi.forEach(function (id) { var mu = E.unitById(id); if (!mu) return; var mw = worldOf(mu.x, mu.y); ctx.strokeStyle = '#ffd34d'; ctx.lineWidth = 2; ctx.setLineDash([4, 3]); dia(ctx, mw[0], mw[1], 54, 27); ctx.stroke(); ctx.setLineDash([]); });
-    if (st.path) {
+    if (st.path && st.pathT && st.pathFrom) {
+      // the move ruler: a line along the route, with the turn number wherever a turn's move ends
+      var pts = [st.pathFrom].concat(st.path), wp = [worldOf(pts[0][0], pts[0][1])];
+      for (var q = 1; q < pts.length; q++) { var d0 = relD(pts[q][0] - pts[q - 1][0], pts[q][1] - pts[q - 1][1]); wp.push([wp[q - 1][0] + (d0[0] - d0[1]) * TW / 2, wp[q - 1][1] + (d0[0] + d0[1]) * TH / 2]); }
+      ctx.strokeStyle = 'rgba(20,16,8,.55)'; ctx.lineWidth = 4.5; ctx.beginPath(); wp.forEach(function (w, n) { if (n) ctx.lineTo(w[0], w[1]); else ctx.moveTo(w[0], w[1]); }); ctx.stroke();
+      ctx.strokeStyle = st.pathAttack ? 'rgba(255,110,80,.95)' : 'rgba(255,243,196,.95)'; ctx.lineWidth = 2; ctx.setLineDash([6, 4]); ctx.stroke(); ctx.setLineDash([]);
+      st.pathT.forEach(function (tn, n) {
+        var last = n === st.pathT.length - 1; if (!last && st.pathT[n + 1] === tn) return;
+        var w = wp[n + 1]; ctx.fillStyle = last ? (st.pathAttack ? '#c8402a' : '#2a6a3a') : 'rgba(20,16,8,.85)'; circ(ctx, w[0], w[1] - 2, 8); ctx.fill();
+        ctx.strokeStyle = '#fff3c4'; ctx.lineWidth = 1.2; circ(ctx, w[0], w[1] - 2, 8); ctx.stroke();
+        ctx.fillStyle = '#fff'; ctx.font = '800 10px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(tn, w[0], w[1] + 1.5);
+      });
+    } else if (st.path) {
       st.path.forEach(function (pt, n) {
         var w = worldOf(pt[0], pt[1]);
         ctx.fillStyle = n === st.path.length - 1 ? (st.pathAttack ? '#ff5a3c' : '#fff3c4') : 'rgba(255,243,196,.85)';

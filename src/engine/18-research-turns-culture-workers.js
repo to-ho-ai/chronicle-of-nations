@@ -380,8 +380,10 @@
     citadelTick();
     S.turn++;
     var medics = S.units.filter(function (v) { return hasPromo(v, 'medic'); });
+    supplyTick();
+    if (S.turn % 2 === 0) victoryWarnings();
     S.units.forEach(function (u) {
-      if ((!u.moved || hasPromo(u, 'march')) && u.hp < 10) {
+      if ((!u.moved || hasPromo(u, 'march')) && u.hp < 10 && !u.nosup) {
         var c = cityAt(u.x, u.y);
         var hm = fx(u.civ).healFast ? 2 : 1, hp0 = u.hp;
         if (S.nws && S.nws.length && nwHeals(u)) u.hp = 10;

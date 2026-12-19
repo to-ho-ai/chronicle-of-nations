@@ -46,7 +46,7 @@
       unitsAt(x, y).forEach(function (u) {
         if (isShip(u) || isAir(u)) return;
         var dry = DIR8.map(function (d) { return [x + d[0], y + d[1]]; }).filter(function (p) { return inb(p[0], p[1]) && !isWater(p[0], p[1]) && !unitsAt(p[0], p[1]).some(function (v) { return v.civ !== u.civ; }); })[0];
-        if (dry) { dry = canon(dry[0], dry[1]); u.x = dry[0]; u.y = dry[1]; } else removeUnit(u);
+        if (dry) { dry = canon(dry[0], dry[1]); u.x = dry[0]; u.y = dry[1]; UV++; } else removeUnit(u);
       });
       if (t.own >= 0 && cityById(t.own)) assign(cityById(t.own));
     }

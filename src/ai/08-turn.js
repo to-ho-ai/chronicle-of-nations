@@ -15,6 +15,9 @@
     csDiplomacy(cv);
     maybeLaunch(cv);
     planInvasion(cv); manageInvasion(cv);
+    // at war without a plan: gather a counter-offensive against the nearest enemy we can reach by land
+    if (!cv.wp && !cv.cs && wars(cv).length && !(cv.tired && S().turn - cv.tired < 10) && Math.random() < 0.15) { var fo = wars(cv).slice().sort(function (a, b) { return Engine.militaryPower(a) - Engine.militaryPower(b); }); for (var fi = 0; fi < fo.length && !cv.wp; fi++) startPlan(cv, fo[fi]); }
+    planTurn(cv); shoreUp(cv);
     Engine.citiesOf(cv.id).forEach(function (c) {
       var here = Engine.unitsAt(c.x, c.y).filter(function (u) { return u.civ === c.civ && landMil(u) && !u.on; });
       if (!c.build || c.build === 'wealth' || (!here.length && !(U[c.build] && U[c.build].a > 0))) c.build = chooseBuild(c);

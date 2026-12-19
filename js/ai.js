@@ -51,6 +51,7 @@ var AI = (function () {
       var s = role === 'def' ? u.d * 1.0 + u.a * 0.15 - u.cost * 0.004 : u.a * 1.0 + u.m * 0.6 + u.d * 0.2 - u.cost * 0.004;
       if (role === 'def' && u.kind === 'siege') s -= 5;
       if (role === 'siege') s = u.a * 1.2 + (u.kind === 'siege' ? 3 : 0) - u.cost * 0.004;
+      if (role === 'melee') s = R.RANGED.units[id] || u.kind === 'siege' ? -1 : u.a * 1.0 + u.m * 0.5 + u.d * 0.3 - u.cost * 0.004;
       if (s > bs) { bs = s; best = id; }
     });
     return best;
@@ -86,6 +87,7 @@ var AI = (function () {
         if (sp.s + partQ('s') < 8) return 'space_s';
       }
     }
+    var pb = !threatened && planBuild(c, cv); if (pb) return pb;
     var inv = cv.inv;
     if (inv && inv.stage === 'gather' && !threatened) {
       var port = Engine.cityById(inv.p);
@@ -237,11 +239,11 @@ var AI = (function () {
   }
 
   function enemyNear(c, r) {
-    var us = S().units, cx = c.x, cy = c.y, cid = c.civ;
-    for (var i = 0; i < us.length; i++) {
-      var u = us[i];
-      if (u.civ === cid || Engine.dist(u.x, u.y, cx, cy) > r) continue;
-      if (Engine.atWar(cid, u.civ) && Engine.isMil(u)) return true;
+    var cx = c.x, cy = c.y, cid = c.civ;
+    for (var dy = -r; dy <= r; dy++) for (var dx = -r; dx <= r; dx++) {
+      if (!Engine.inb(cx + dx, cy + dy)) continue;
+      var l = Engine.unitsAt(cx + dx, cy + dy);
+      for (var i = 0; i < l.length; i++) { var u = l[i]; if (u.civ !== cid && Engine.atWar(cid, u.civ) && Engine.isMil(u)) return true; }
     }
     return false;
   }
@@ -381,7 +383,7 @@ var AI = (function () {
 
   /* ---------- military ---------- */
   function garrisonNeed(c) { var cv = Engine.civ(c.civ); return (wars(cv).length ? 2 : 1) + (c.size >= 8 ? 1 : 0); }
-  function garrisonAt(c) { return S().units.filter(function (u) { return u.civ === c.civ && u.x === c.x && u.y === c.y && landMil(u) && u.g === c.id; }); }
+  function garrisonAt(c) { return Engine.unitsAt(c.x, c.y).filter(function (u) { return u.civ === c.civ && landMil(u) && u.g === c.id; }); }
 
   function tryAdjacentAttack(u, minOdds) {
     var best = null, bo = minOdds, ship = Engine.isShip(u);
@@ -421,6 +423,7 @@ var AI = (function () {
     var s = S();
     if (u.inv && invUnitTurn(u, cv)) return;
     if (u.on) { disembark(u); return; }
+    if (u.wp && armyTurn(u, cv)) return;
     if (Engine.rangeOf(u) && tryRangedShot(u)) return;
     var comp = compOf(u.x, u.y);
     // garrison duty
@@ -447,9 +450,13 @@ var AI = (function () {
       if (tryAdjacentAttack(u, 0.55)) { if (!Engine.unitById(u.id) || u.mv <= 0) return; }
       // defend: enemy units near our cities
       var threat = null, td = 99;
-      s.units.forEach(function (v) {
-        if (foes.indexOf(v.civ) < 0 || !landMil(v) || v.on) return;
-        cs.forEach(function (c) { var d = Engine.dist(v.x, v.y, c.x, c.y); if (d <= 3 && d < td) { td = d; threat = v; } });
+      cs.forEach(function (c) {
+        for (var dy = -3; dy <= 3; dy++) for (var dx = -3; dx <= 3; dx++) {
+          var X = c.x + dx, Y = c.y + dy; if (!Engine.inb(X, Y)) continue;
+          var d = Math.max(Math.abs(dx), Math.abs(dy)); if (d >= td) continue;
+          var l = Engine.unitsAt(X, Y);
+          for (var q = 0; q < l.length; q++) { var v = l[q]; if (foes.indexOf(v.civ) >= 0 && landMil(v) && !v.on) { td = d; threat = v; break; } }
+        }
       });
       var tgt = null;
       if (threat && Engine.dist(u.x, u.y, threat.x, threat.y) <= 6) tgt = [threat.x, threat.y];
@@ -521,6 +528,195 @@ var AI = (function () {
     return true;
   }
 
+  /* ---------- war plans ----------
+     Instead of declaring war on a whim and trickling units at the enemy, a rival picks a target city,
+     gathers an army in its nearest city, declares when the army is ready, marches it together and
+     softens the walls with siege and ranged units before the assault.
+     cv.wp = { t: target civ, city: target city id, rally: own city id, want, stage: 'muster'|'march', since, warned } */
+
+  function defendersAt(x, y, cid) { return Engine.unitsAt(x, y).filter(function (v) { return v.civ !== cid && Engine.isMil(v) && !Engine.isShip(v); }).length; }
+  function armyOf(cv) { return Engine.unitsOf(cv.id).filter(function (u) { return u.wp; }); }
+  /* an army's size counts a corps as two units and an army as three */
+  function armySize(l) { var n = 0; l.forEach(function (u) { n += 1 + (u.corps | 0); }); return n; }
+
+  /* the best enemy city to aim at, reachable over land from one of our cities */
+  function pickTargetCity(cv, oid) {
+    var mine = Engine.citiesOf(cv.id), best = null, bs = 1e9, rally = null;
+    Engine.citiesOf(oid).forEach(function (tc) {
+      mine.forEach(function (c) {
+        if (compOf(c.x, c.y) !== compOf(tc.x, tc.y)) return;
+        var d = Engine.dist(c.x, c.y, tc.x, tc.y), nd = defendersAt(tc.x, tc.y, cv.id); if (d > 24 || nd >= 6) return;
+        var s = d + defendersAt(tc.x, tc.y, cv.id) * 3 + (Engine.hasWalls(tc) ? 4 : 0) + (tc.b.palace ? 3 : 0) - Math.min(6, tc.size * 0.5);
+        if (s < bs) { bs = s; best = tc; rally = c; }
+      });
+    });
+    return best ? { city: best, rally: rally } : null;
+  }
+
+  /* begin gathering an army against another nation; returns false if there is no land route to them */
+  function startPlan(cv, oid) {
+    if (cv.wp || cv.human) return !!cv.wp;
+    var p = pickTargetCity(cv, oid); if (!p) return false;
+    var era = Engine.eraOf(cv);
+    var want = Math.max(4, Math.min(12, 3 + defendersAt(p.city.x, p.city.y, cv.id) * 2 + (Engine.hasWalls(p.city) ? 1 : 0) + Math.floor(era / 2)));
+    cv.wp = { t: oid, city: p.city.id, rally: p.rally.id, want: want, stage: 'muster', since: S().turn };
+    return true;
+  }
+  function endPlan(cv) {
+    armyOf(cv).forEach(function (u) { u.wp = 0; u.path = null; u.wps = 0; u.wpd = null; });
+    cv.wp = null;
+  }
+  /* can we still go to war with them? (treaties made since the plan began) */
+  function mayDeclare(cv, oid) {
+    var s = S(), o = s.civs[oid];
+    if (!o || !o.alive || Engine.allied(cv.id, oid)) return false;
+    if (cv.peaceAt && cv.peaceAt[oid] && s.turn - cv.peaceAt[oid] < 20) return false;
+    if (Engine.masterOf(cv.id) != null || o.master === cv.id) return false;
+    return true;
+  }
+
+  function planTurn(cv) {
+    var w = cv.wp; if (!w) return;
+    var s = S(), o = s.civs[w.t];
+    if (!o || !o.alive) { endPlan(cv); return; }
+    var rally = Engine.cityById(w.rally);
+    if (!rally || rally.civ !== cv.id) { var p0 = pickTargetCity(cv, w.t); if (!p0) { endPlan(cv); return; } w.rally = p0.rally.id; rally = p0.rally; }
+    var tc = Engine.cityById(w.city);
+    if (!tc || tc.civ !== w.t) {
+      // took it (or someone else did): aim at the next one while the army is still strong
+      var p = pickTargetCity(cv, w.t);
+      if (!p || armyOf(cv).length < 3) { endPlan(cv); return; }
+      w.city = p.city.id; tc = p.city;
+    }
+    var army = armyOf(cv);
+    if (w.stage === 'muster') {
+      // enlist spare troops on the same landmass: anything not needed to hold a city
+      Engine.unitsOf(cv.id).forEach(function (u) {
+        if (armySize(army) >= w.want + 2) return;
+        if (u.wp || !landMil(u) || u.on || u.inv || U[u.type].a <= 0 || compOf(u.x, u.y) !== compOf(rally.x, rally.y)) return;
+        if (u.g) { var gc = Engine.cityById(u.g); if (gc && garrisonAt(gc).length <= garrisonNeed(gc)) return; u.g = 0; }
+        u.wp = 1; u.fort = 0; army.push(u);
+      });
+      var age = s.turn - w.since, atWar = Engine.atWar(cv.id, w.t);
+      // troops waiting in the rally city join up into corps and armies once that is known
+      army.slice().forEach(function (u) { if (Engine.unitById(u.id) && Engine.dist(u.x, u.y, rally.x, rally.y) === 0 && !Engine.corpsMate(u).err) Engine.formCorps(u); });
+      army = armyOf(cv);
+      var n = armySize(army), ready = n >= w.want || ((age > 24 || atWar && age > 4) && n >= Math.ceil(w.want * 0.6));
+      // a nation we are planning against may notice troops piling up near its border
+      if (!w.warned && o.human && armySize(army) >= Math.ceil(w.want * 0.5) && Engine.citiesOf(o.id).some(function (c) { return Engine.dist(c.x, c.y, rally.x, rally.y) <= 10; })) {
+        w.warned = 1;
+        Engine.emit({ type: 'muster', civ: o.id, other: cv.id, quiet: false, x: rally.x, y: rally.y, text: 'Scouts report the ' + cv.name + ' gathering an army at ' + rally.name + ', near our border.' });
+      }
+      if (ready) {
+        if (!Engine.atWar(cv.id, w.t)) { if (!mayDeclare(cv, w.t)) { endPlan(cv); return; } Engine.declareWar(cv.id, w.t); }
+        w.stage = 'march'; w.since = s.turn;
+      } else if (age > 45) endPlan(cv);
+      return;
+    }
+    // marching: stop if peace was made, the army has melted away, or the siege has dragged on with nothing to show
+    if (!Engine.atWar(cv.id, w.t)) { endPlan(cv); return; }
+    if (s.turn - w.since > 30) { endPlan(cv); cv.tired = s.turn; return; }
+    if (armySize(army) < Math.max(2, Math.ceil(w.want * 0.3))) {
+      if (s.turn - w.since > 4) { endPlan(cv); cv.tired = s.turn; }
+    }
+  }
+
+  /* recruit for a plan: the attacking city mixes siege engines in with the line troops */
+  function planBuild(c, cv) {
+    var w = cv.wp; if (!w || w.stage !== 'muster') return null;
+    var rally = Engine.cityById(w.rally); if (!rally || compOf(c.x, c.y) !== compOf(rally.x, rally.y)) return null;
+    var army = armyOf(cv), queued = Engine.citiesOf(cv.id).filter(function (k) { return k !== c && U[k.build] && U[k.build].a > 0 && U[k.build].kind !== 'ship'; }).length;
+    if (armySize(army) + queued >= w.want) return null;
+    if (Math.random() > 0.7) return null;
+    // about a third shooters and siege engines, the rest troops that can take the city
+    var shooters = army.filter(function (u) { return U[u.type].kind === 'siege' || Engine.rangeOf(u); }).length;
+    var role = shooters < Math.ceil(w.want / 3) ? 'siege' : 'melee', id = bestUnit(c, role);
+    if (role === 'melee' && (Engine.rangeOf({ type: id }) || U[id].kind === 'siege')) id = bestUnit(c, 'atk');
+    return id;
+  }
+
+  /* a unit in a war plan: gather, then march with the others and take the city */
+  function armyTurn(u, cv) {
+    var w = cv.wp; if (!w) { u.wp = 0; return false; }
+    if (u.hp <= 3 && !Engine.cityAt(u.x, u.y)) { u.wp = 0; return false; }      // too hurt: fall back and heal
+    if (w.stage === 'muster') {
+      var r = Engine.cityById(w.rally); if (!r) return false;
+      if (Engine.dist(u.x, u.y, r.x, r.y) <= 1) { u.fort = 1; return true; }
+      u.path = Engine.findPath(u, r.x, r.y, 3000);
+      if (u.path) Engine.followPath(u); else { u.wp = 0; return false; }
+      return true;
+    }
+    var tc = Engine.cityById(w.city); if (!tc) return false;
+    // shoot first: ranged and siege units hit the city or whatever stands next to us
+    if (Engine.rangeOf(u) && u.mv > 0) {
+      if (Engine.canRanged(u, tc.x, tc.y)) { Engine.rangedAttack(u, tc.x, tc.y); return true; }
+      if (tryRangedShot(u)) return true;
+    }
+    var d = Engine.dist(u.x, u.y, tc.x, tc.y);
+    // a unit that has made no headway for several turns (blocked by borders or terrain) leaves the army
+    if (d > 2) { u.wps = u.wpd != null && d >= u.wpd ? (u.wps || 0) + 1 : 0; u.wpd = d; if (u.wps >= 4) { u.wp = 0; u.wps = 0; u.wpd = null; return false; } }
+    else { u.wps = 0; u.wpd = d; }
+    // keep together: the front waits for stragglers until close to the walls
+    var army = armyOf(cv), front = 1e9, back = 0;
+    army.forEach(function (v) { var dv = Engine.dist(v.x, v.y, tc.x, tc.y); front = Math.min(front, dv); back = Math.max(back, dv); });
+    var siege = U[u.type].kind === 'siege' || Engine.rangeOf(u);
+    if (d === 1 && !siege) {
+      var defs = defendersAt(tc.x, tc.y, u.civ);
+      var o = defs ? Engine.odds(u, tc.x, tc.y) : 2;
+      // storm once the defenders are worn down, or when the odds are fair and enough of the army is here
+      var here = army.filter(function (v) { return Engine.dist(v.x, v.y, tc.x, tc.y) <= 1; }).length;
+      if (o >= 0.5 || (o >= 0.35 && here >= 3) || !defs) { Engine.step(u, tc.x, tc.y); return true; }
+      if (tryAdjacentAttack(u, 0.6)) return true;
+      u.fort = 1; return true;
+    }
+    if (siege && d <= Engine.rangeOf(u) && d >= 1) { u.fort = 1; return true; }   // in range, already fired or out of moves
+    if (front > 3 && d <= front && back - front > 3) { u.fort = 1; return true; }  // wait at the front for the rest
+    if (tryAdjacentAttack(u, 0.65) && (!Engine.unitById(u.id) || u.mv <= 0)) return true;
+    var stop = siege ? Math.max(1, Engine.rangeOf(u)) : 1;
+    u.path = Engine.findPath(u, tc.x, tc.y, 3000);
+    if (!u.path) { u.wp = 0; return false; }
+    if (u.path.length > stop) { u.path = u.path.slice(0, u.path.length - stop); Engine.followPath(u); }
+    if (Engine.unitById(u.id) && u.mv > 0 && Engine.rangeOf(u) && Engine.canRanged(u, tc.x, tc.y)) Engine.rangedAttack(u, tc.x, tc.y);
+    return true;
+  }
+
+  /* in wartime, cities under threat call in spare defenders from safer cities nearby */
+  function shoreUp(cv) {
+    if (!wars(cv).length) return;
+    var cs = Engine.citiesOf(cv.id);
+    cs.forEach(function (c) {
+      if (!enemyNear(c, 3)) return;
+      var have = garrisonAt(c).length + Engine.unitsAt(c.x, c.y).filter(function (u) { return u.civ === cv.id && landMil(u) && !u.g; }).length;
+      var need = garrisonNeed(c) + 1;
+      for (var n = have; n < need; n++) {
+        var donor = null, dd = 9;
+        cs.forEach(function (k) {
+          if (k === c || enemyNear(k, 4) || compOf(k.x, k.y) !== compOf(c.x, c.y)) return;
+          var g = garrisonAt(k); if (g.length <= 1) return;
+          var d = Engine.dist(k.x, k.y, c.x, c.y); if (d < dd) { dd = d; donor = g[g.length - 1]; }
+        });
+        if (!donor) break;
+        donor.g = c.id; donor.fort = 0; donor.wp = 0;
+      }
+    });
+  }
+
+  /* warships: bombard enemy ports and blockade them when there is no fleet to fight */
+  function navyStrike(u, cv) {
+    var foes = wars(cv); if (!foes.length || U[u.type].a <= 0 || U[u.type].cap) return false;
+    if (Engine.rangeOf(u) && tryRangedShot(u)) return true;
+    var best = null, bd = 16;
+    S().cities.forEach(function (c) {
+      if (foes.indexOf(c.civ) < 0 || !Engine.coastal(c)) return;
+      var d = Engine.dist(u.x, u.y, c.x, c.y); if (d < bd) { bd = d; best = c; }
+    });
+    if (!best) return false;
+    if (bd <= Math.max(1, Engine.rangeOf(u))) { u.fort = 1; return true; }
+    var p = waterNear(u, [best.x, best.y]); if (!p) return false;
+    u.path = p; Engine.followPath(u);
+    if (Engine.unitById(u.id) && u.mv > 0 && Engine.rangeOf(u)) tryRangedShot(u);
+    return true;
+  }
   /* ---------- workers ---------- */
   /* gentle: the player's own work is left alone (no new farm or mine where they improved by hand) and no forest is felled */
   function jobValue(cid, x, y, c, need, gentle) {
@@ -594,6 +790,7 @@ var AI = (function () {
   function shipTurn(u, cv) {
     var ut = U[u.type], foes = wars(cv);
     if (u.inv && invShipTurn(u, cv)) return;
+    if (foes.length && Engine.rangeOf(u) && !ut.cap && tryRangedShot(u)) return;
     if (ut.a > 0 && foes.length && tryAdjacentAttack(u, 0.6) && (!Engine.unitById(u.id) || u.mv <= 0)) return;
     if (ut.cap > 0) {
       var pax = Engine.cargoOf(u).filter(function (c) { return c.sea; });
@@ -621,6 +818,7 @@ var AI = (function () {
         return;
       }
     }
+    if (navyStrike(u, cv)) return;
     var here = Engine.cityAt(u.x, u.y);
     if (here && here.civ === u.civ) { u.fort = 1; return; }
     var ports = Engine.citiesOf(u.civ).filter(Engine.coastal).sort(function (a, b) { return Engine.dist(a.x, a.y, u.x, u.y) - Engine.dist(b.x, b.y, u.x, u.y); });
@@ -1239,7 +1437,7 @@ var AI = (function () {
       if (Engine.fx(o.id).deter && !Engine.fx(cv.id).deter) attMul *= 0.67;   // nuclear deterrence
       if (Engine.allied(o.id, cv.id) || (cv.betray || {})[o.id] == null && fl(cv, 'loyal') >= 8 && a > 0) attMul *= 0.5;
       var aggrMul = { peaceful: 0.4, normal: 1, aggressive: 1.8 }[s.aggr || 'normal'] || 1;
-      if (ratio > (fl(cv, 'war') <= 3 ? 2 : 1.3) && near < 26 && Math.random() < (0.004 + cv.aggr * 0.045) * diffMul * attMul * aggrMul) Engine.declareWar(cv.id, o.id);
+      if (ratio > (fl(cv, 'war') <= 3 ? 2 : 1.3) && near < 26 && Math.random() < (0.004 + cv.aggr * 0.045) * diffMul * attMul * aggrMul) { if (!startPlan(cv, o.id)) Engine.declareWar(cv.id, o.id); }
       else if (Engine.emergencyVs(cv.id, o.id) && ratio > 0.7 && near < 30 && Math.random() < 0.08) Engine.declareWar(cv.id, o.id);
     });
   }
@@ -1464,6 +1662,9 @@ var AI = (function () {
     csDiplomacy(cv);
     maybeLaunch(cv);
     planInvasion(cv); manageInvasion(cv);
+    // at war without a plan: gather a counter-offensive against the nearest enemy we can reach by land
+    if (!cv.wp && !cv.cs && wars(cv).length && !(cv.tired && S().turn - cv.tired < 10) && Math.random() < 0.15) { var fo = wars(cv).slice().sort(function (a, b) { return Engine.militaryPower(a) - Engine.militaryPower(b); }); for (var fi = 0; fi < fo.length && !cv.wp; fi++) startPlan(cv, fo[fi]); }
+    planTurn(cv); shoreUp(cv);
     Engine.citiesOf(cv.id).forEach(function (c) {
       var here = Engine.unitsAt(c.x, c.y).filter(function (u) { return u.civ === c.civ && landMil(u) && !u.on; });
       if (!c.build || c.build === 'wealth' || (!here.length && !(U[c.build] && U[c.build].a > 0))) c.build = chooseBuild(c);
