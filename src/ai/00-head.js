@@ -88,6 +88,7 @@ var AI = (function () {
       }
     }
     var pb = !threatened && planBuild(c, cv); if (pb) return pb;
+    var nb = !threatened && nukeBuild(c, cv); if (nb) return nb;
     var inv = cv.inv;
     if (inv && inv.stage === 'gather' && !threatened) {
       var port = Engine.cityById(inv.p);

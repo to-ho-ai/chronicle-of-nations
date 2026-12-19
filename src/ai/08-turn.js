@@ -61,6 +61,7 @@
       else if (k === 'great') greatTurn(u, cv);
       else if (k === 'missionary') missionaryTurn(u, cv);
       else if (k === 'archaeologist') archaeologistTurn(u, cv);
+      else if (k === 'missile') nukeTurn(u, cv);
       else milTurn(u, cv);
     });
   }

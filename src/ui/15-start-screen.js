@@ -82,6 +82,7 @@
   $('civpick').onclick = function (e) { var b = e.target.closest('[data-civ]'); if (!b) return; opt.civ = +b.dataset.civ; renderStart(); };
   function enterGame() {
     started = true; overShown = false; queue = []; modalQueue = [];
+    applyPalette();
     $('start').hidden = true; $('top').hidden = false; $('panel').hidden = false; $('right').hidden = false;
     $('toasts').innerHTML = '';
     var u = E.unitsOf(me)[0], c = E.citiesOf(me)[0];
@@ -112,6 +113,18 @@
     }).catch(function (err) { console.error(err); toast('Could not load the saved game.', 'alert'); });
   }
   $('cont').onclick = loadSaved;
+  $('loadFile').onclick = function () { pickSaveFile(); };
+  // drop a save file anywhere on the page to load it
+  document.addEventListener('dragover', function (e) { if (e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types || [], 'Files') >= 0) e.preventDefault(); });
+  document.addEventListener('drop', function (e) {
+    var f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]; if (!f || !/\.(chron|json|txt)$/i.test(f.name)) return;
+    e.preventDefault(); if (modalOpen && started) return;
+    var rd = new FileReader(); rd.onload = function () {
+      if (!started || !E.S || E.S.over) { loadSaveText(rd.result); return; }
+      showModal('Load this save?', '<p>Load ' + esc(f.name) + '? The game you are playing now will be left without saving.</p><div class="go"><button class="btn" data-close>Keep playing</button><button class="btn primary" id="dropGo">Load it</button></div>');
+      $('dropGo').onclick = function () { loadSaveText(rd.result); };
+    }; rd.readAsText(f);
+  });
   $('hallBtn').onclick = function () { openHall(); };
   /* the Hall of Fame and achievements, from the start screen or the menu */
   function openHall(t) {

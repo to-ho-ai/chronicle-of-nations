@@ -75,6 +75,9 @@ The game is designed for PC (mouse and keyboard). Press **F1** in game for the C
 - **The race to victory:** Reports → Victory (Shift W) shows how close every nation is to each kind of win and what you still need, and you are warned when a rival gets close.
 - **Leaders on screen:** in Talks, first contact and declarations of war the leader breathes, blinks and speaks, with the light and colour of their mood.
 - **Help:** a move ruler shows the turn count along a unit's route; the Civilopedia has a search box; after the tutorial, short hints introduce religion, the World Congress, climate, loyalty, districts and other systems when they first matter. The Hall of Fame keeps a replay of your last five games.
+- **The nuclear age:** once the Manhattan Project exists, nations with Rocketry and Uranium can build Nuclear Missiles, launched once at a target within 12 tiles, with a preview of what the strike would do; missiles deter attacks, and the World Congress can ban them. Carbon Capture plants can bring the climate back a stage, and Broadcast Towers spread culture.
+- **Saves and safety:** download a game as a `.chron` file and load it again from the menu or the start screen (or drop the file on the page); six save slots and rolling autosaves. If something goes wrong, a notice offers one download with your save and an error report.
+- **Accessibility:** colour-blind-friendly nation colours, patterned borders, and a text and interface size setting (Menu).
 - **Advanced setup:** starting era, game length, barbarians, villages, natural wonders, random events, number of city-states, AI temperament, sea level, climate, rainfall, world age, start distance (close, normal, far or isolated), optional rules, victory conditions and map seed.
 
 ## Code layout
@@ -107,6 +110,22 @@ npm test                 # both, and fails if a joined file is out of date
 ```
 
 The joined files are kept in the repository, so the game still runs straight from the folder. To add a topic, add a part with a number that puts it in the right place; a part's code runs in order, so keep `00-head.js` first and `99-exports.js` (or the last part) last. `node tests/run.js borders` runs only the test files whose names contain "borders". GitHub runs `npm test` on every pull request and every push to `main` (`.github/workflows/test.yml`).
+
+## Mods
+
+A mod changes the game's numbers and text (unit strength and cost, buildings, technologies, research speed, climate and more) without touching the code. It is a JSON object merged into the rules before the game starts: name only what you change.
+
+```json
+{
+  "name": "Faster ancient age",
+  "UNITS": { "warrior": { "cost": 8 }, "settlers": { "cost": 24 } },
+  "BUILDINGS": { "temple": { "calm": 3 } },
+  "TECHS": { "bronze": { "name": "Bronze Casting" } },
+  "TECH_COST": { "base": 12, "per": 8 }
+}
+```
+
+In the game, Menu → Rules and mods downloads every editable value as `chronicle-rules.json` to start from, and loads a mod file back (kept in the browser, applied on the next load). To ship a mod with your own copy of the game, call `applyChronicleMod({ ... })` in `mods/mod.js`. Games played with a mod are marked in the Hall of Fame. `js/mod-loader.js` explains how parts are merged.
 
 ### Rebuilding generated files
 

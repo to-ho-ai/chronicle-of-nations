@@ -30,7 +30,7 @@ var Engine = (function () {
       return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
     };
   }
-  var CHRON = { civilwar: 1, succession: 1, disaster: 1, corp: 1, vassal: 1, monopoly: 1, age: 1, agestart: 1, congress: 1, religion: 1, nwfound: 1, liberated: 1, disaster: 1, wonder: 1, captured: 1, razed: 1, elim: 1, war: 1, peace: 1, alliance: 1, flip: 1, unvote: 1, warming: 1, space: 1, golden: 1, great: 1, gov: 1 };
+  var CHRON = { nuke: 1, civilwar: 1, succession: 1, disaster: 1, corp: 1, vassal: 1, monopoly: 1, age: 1, agestart: 1, congress: 1, religion: 1, nwfound: 1, liberated: 1, disaster: 1, wonder: 1, captured: 1, razed: 1, elim: 1, war: 1, peace: 1, alliance: 1, flip: 1, unvote: 1, warming: 1, space: 1, golden: 1, great: 1, gov: 1 };
   function emit(e) {
     e.turn = S.turn;
     if (S.age) momentOf(e);
@@ -606,7 +606,7 @@ var Engine = (function () {
   }
   function tourismOf(cid) {
     var cv = civ(cid), v = 0;
-    citiesOf(cid).forEach(function (c) { v += cityTourism(c); });
+    citiesOf(cid).forEach(function (c) { v += cityTourism(c) * (hasB(c, 'broadcast') ? 1.5 : 1); });
     if (S.corps) v += corpTourism(cid);
     var m = 1; for (var t in TOUR.techs) if (cv.techs[t]) m += TOUR.techs[t];
     if (hasWonder(cid, 'internet')) m += TOUR.internet;
@@ -624,6 +624,7 @@ var Engine = (function () {
   function domestic(b) { return Math.round(Math.max((civ(b).culture || 0) * TOUR.domestic, S.turn * TOUR.floor)); }
   function dominant(a, b) { return visitors(a, b) > domestic(b); }
   function tourismTick() {
+    if (TOUR.hold) cultureHoldTick();
     var alive = S.civs.filter(function (o) { return isNation(o) && o.alive; });
     alive.forEach(function (cv) {
       var T0 = tourismOf(cv.id); cv.tpt = T0; if (!T0) return;
@@ -640,10 +641,23 @@ var Engine = (function () {
     });
   }
   /* a nation that dominates every other living nation it has met, and has met them all */
-  function cultureWinner() {
+  /* a culture victory needs dominance over every other nation from the Modern era, held for TOUR.hold turns */
+  function cultureLeads() {
     var alive = S.civs.filter(function (o) { return isNation(o) && o.alive; });
-    if (alive.length < 2) return null;
-    return alive.filter(function (cv) { return eraOf(cv) >= TOUR.winEra && alive.every(function (o) { return o === cv || dominant(cv.id, o.id); }); })[0] || null;
+    if (alive.length < 2) return [];
+    return alive.filter(function (cv) { return eraOf(cv) >= TOUR.winEra && alive.every(function (o) { return o === cv || dominant(cv.id, o.id); }); });
+  }
+  function cultureHoldTick() {
+    var leads = cultureLeads(); S.culHold = S.culHold || {};
+    Object.keys(S.culHold).forEach(function (k) { if (!leads.some(function (c) { return c.id === +k; })) delete S.culHold[k]; });
+    leads.forEach(function (cv) {
+      var n = S.culHold[cv.id] = (S.culHold[cv.id] || 0) + 1;
+      if (n === 1) emit({ type: 'culturewin', civ: cv.id, text: 'The culture of the ' + cv.name + ' now dominates every nation on Earth. If it holds for ' + (TOUR.hold || 10) + ' turns, they win a culture victory.' });
+    });
+  }
+  function cultureWinner() {
+    var hold = TOUR.hold || 0;
+    return cultureLeads().filter(function (cv) { return !hold || ((S.culHold || {})[cv.id] || 0) >= hold; })[0] || null;
   }
 
   /* ---------- climate ----------
@@ -720,6 +734,7 @@ var Engine = (function () {
     S.polCount = pol; total += pol * CL.polTile;
     S.civs.forEach(function (cv) { if (cv.ept) cv.co2 = (cv.co2 || 0) + cv.ept; });
     S.co2 = (S.co2 || 0) + total; S.cpt = total;
+    captureTick();
     var st = S.cstage || 0;
     if (st >= CL.stages.length - 1 || S.co2 < CL.stages[st + 1]) return;
     S.cstage = ++st;
@@ -2512,6 +2527,8 @@ var Engine = (function () {
       if (u.up) { var nu = U[ownU(c.civ, u.up)]; if (knows(cv, nu.tech) && resFree(c.civ, nu.res)) return false; }
       if (u.res && !resFree(c.civ, u.res)) return false;
       if (u.kind === 'ship' && !coastal(c)) return false;
+      if (u.reqWonder && S.wonders[u.reqWonder] == null) return false;
+      if (u.kind === 'missile' && nukeBanned()) return false;
       return true;
     }
     var b = B[id]; if (!b) return false;
@@ -3940,7 +3957,7 @@ var Engine = (function () {
     }
   }
   function militaryPower(cid) {
-    var s = 0; S.units.forEach(function (u) { if (u.civ === cid && isMil(u)) s += (U[u.type].a + U[u.type].d) * (u.vet ? 1.5 : 1) * corpsMul(u) * u.hp / 10; }); return s;
+    var s = 0; S.units.forEach(function (u) { if (u.civ === cid && isMil(u)) s += (U[u.type].a + U[u.type].d) * (u.vet ? 1.5 : 1) * corpsMul(u) * u.hp / 10; else if (u.civ === cid && U[u.type].kind === 'missile') s += 40; }); return s;
   }
   function updateContacts() {
     // which civs stand on each tile (bitmask), then which pairs come within 3 tiles of each other
@@ -4796,7 +4813,7 @@ var Engine = (function () {
   }
 
   /* ---------- research ---------- */
-  function techCost(cv) { var n = Object.keys(cv.techs).length; return Math.round((16 + 10 * n + 1.95 * n * n) * maxTurns() / R.MAX_TURNS); }
+  function techCost(cv) { var n = Object.keys(cv.techs).length, k = R.TECH_COST || { base: 16, per: 10, sq: 1.95 }; return Math.round((k.base + k.per * n + k.sq * n * n) * maxTurns() / R.MAX_TURNS); }
   function canResearch(cv, id) { var t = TECH[id]; return !cv.techs[id] && t.req.every(function (r) { return cv.techs[r]; }); }
   function researchOptions(cv) { return R.TECHS.filter(function (t) { return canResearch(cv, t.id); }).map(function (t) { return t.id; }); }
   function setResearch(cv, id) { if (canResearch(cv, id)) cv.research = id; }
@@ -5457,6 +5474,74 @@ var Engine = (function () {
       if (v.conquest.p >= 0.7 && v.conquest.left.length <= 2) say('con', nm0 + ' have conquered or subdued most of the world.');
     });
   }
+
+  /* ---------- the nuclear age ----------
+     Once anyone builds the Manhattan Project, nations with Rocketry and Uranium can build Nuclear Missiles.
+     A missile stays in its city and can be launched once at any tile within its range: every unit on and
+     around the target is destroyed, a city there loses half its people, the land is left polluted with
+     fallout, carbon is thrown into the air, and every nation thinks far less of whoever launched it.
+     The World Congress can pass Non-Proliferation, which forbids building or launching them. */
+  var NK = R.NUKE;
+  function nukesOf(cid) { var n = 0; for (var i = 0; i < S.units.length; i++) if (S.units[i].civ === cid && U[S.units[i].type].kind === 'missile') n++; return n; }
+  function nukeBanned() { return !!(S.wc && (S.wc.active || []).some(function (r) { return r.id === 'nonprolif'; })); }
+  function canLaunch(u, x, y) {
+    if (!u || U[u.type].kind !== 'missile') return 'Only nuclear missiles can be launched.';
+    if (nukeBanned()) return 'The World Congress has banned nuclear weapons.';
+    if (!inb(x, y)) return 'Off the map.';
+    if (dist(u.x, u.y, x, y) > (U[u.type].range || 12)) return 'Out of range (' + (U[u.type].range || 12) + ' tiles).';
+    if (u.x === x && u.y === y) return 'Not on your own launch site.';
+    return null;
+  }
+  /* what a strike on x,y would do: { units, cities: [{ city, loss }], civs: [ids hit] } */
+  function nukePreview(u, x, y) {
+    var out = { units: 0, own: 0, cities: [], civs: [] }, seenC = {};
+    for (var dy = -NK.radius; dy <= NK.radius; dy++) for (var dx = -NK.radius; dx <= NK.radius; dx++) {
+      var X = x + dx, Y = y + dy; if (!inb(X, Y)) continue;
+      unitsAt(X, Y).forEach(function (v) { if (v === u) return; out.units++; if (v.civ === u.civ) out.own++; else if (!seenC[v.civ]) { seenC[v.civ] = 1; out.civs.push(v.civ); } });
+      var c = cityAt(X, Y); if (c) { out.cities.push({ city: c, loss: Math.max(0, c.size - Math.max(1, Math.floor(c.size * (1 - NK.cityLoss)))) }); if (c.civ !== u.civ && !seenC[c.civ]) { seenC[c.civ] = 1; out.civs.push(c.civ); } }
+      var ow = tileOwner(X, Y); if (ow >= 0 && ow !== u.civ && !seenC[ow]) { seenC[ow] = 1; out.civs.push(ow); }
+    }
+    return out;
+  }
+  function launchNuke(u, x, y) {
+    var err = canLaunch(u, x, y); if (err) return { err: err };
+    var by = u.civ, cv = civ(by), pv = nukePreview(u, x, y);
+    removeUnit(u);
+    for (var dy = -NK.radius; dy <= NK.radius; dy++) for (var dx = -NK.radius; dx <= NK.radius; dx++) {
+      var X = x + dx, Y = y + dy; if (!inb(X, Y)) continue;
+      unitsAt(X, Y).forEach(function (v) { removeUnit(v); });
+      var c = cityAt(X, Y);
+      if (c) { c.size = Math.max(1, Math.floor(c.size * (1 - NK.cityLoss))); c.shields = 0; c.nuked = S.turn; if (c.b.walls) delete c.b.walls; assign(c); }
+    }
+    for (dy = -NK.fallout; dy <= NK.fallout; dy++) for (dx = -NK.fallout; dx <= NK.fallout; dx++) {
+      X = x + dx; Y = y + dy; if (!inb(X, Y) || Math.abs(dx) + Math.abs(dy) > NK.fallout + 1) continue;
+      var t = tile(X, Y); if (!T[t.t].water && !cityAt(X, Y)) { t.pol = 1; t.fallout = S.turn; }
+    }
+    S.co2 = (S.co2 || 0) + NK.co2;
+    S.nukes = (S.nukes || 0) + 1; cv.launched = (cv.launched || 0) + 1;
+    pv.civs.forEach(function (v) {
+      if (!civ(v).alive || civ(v).barb) return;
+      if (!atWar(by, v)) declareWar(by, v);
+      grieve(v, by, NK.grievance, 'used a nuclear weapon on us');
+      var vc = civ(v); vc.nukedBy = vc.nukedBy || {}; vc.nukedBy[by] = S.turn;
+    });
+    S.civs.forEach(function (o) { if (o.id !== by && o.alive && isNation(o)) adjAtt(o.id, by, NK.attitude * (pv.civs.indexOf(o.id) >= 0 ? 1 : 0.5)); });
+    var where = pv.cities.length ? pv.cities.map(function (q) { return q.city.name; }).join(' and ') : 'the ' + (pv.civs.length ? civ(pv.civs[0]).name + ' lands' : 'open country');
+    emit({ type: 'nuke', civ: by, other: pv.civs.length ? pv.civs[0] : -1, x: x, y: y, text: 'The ' + cv.name + ' launched a nuclear missile at ' + where + '. ' + pv.units + ' units were destroyed' + (pv.cities.length ? ', and the city lost half its people' : '') + '. The world is horrified.' });
+    return { ok: 1, units: pv.units, cities: pv.cities.length };
+  }
+
+  /* ---------- Carbon Capture: the climate can recover ---------- */
+  function captureTick() {
+    var n = 0; S.cities.forEach(function (c) { if (hasB(c, 'carboncap')) n++; });
+    if (!n) return;
+    S.co2 = Math.max(0, (S.co2 || 0) - n * CL.capture);
+    var st = S.cstage || 0;
+    if (st > 0 && S.co2 < CL.stages[st] * CL.recover) {
+      S.cstage = st - 1; S.cstageAt = S.turn;
+      emit({ type: 'warming', civ: -1, text: 'Carbon capture is working: the climate eases back to stage ' + (st - 1) + ', ' + CL.names[st - 1] + '. Land already lost to the sea stays lost.' });
+    }
+  }
   /* ---------- history: scores for the graph, map snapshots for the replay ---------- */
   function popOf(cid) { var p = 0; citiesOf(cid).forEach(function (c) { p += c.size; }); return p; }
   function snapOwners() {
@@ -5592,7 +5677,7 @@ var Engine = (function () {
     nwOfCity: nwOfCity, mainRel: mainRel, tradeLinks: tradeLinks, wonderCount: wonderCount, shipCount: shipCount,
     att: att, adjAtt: adjAtt, allied: allied, makeAlliance: makeAlliance, breakAlliance: breakAlliance,
     giveTech: giveTech, giveGold: giveGold, techsOnlyA: techsOnlyA, techValue: techValue,
-    xOf: xOf, yOf: yOf, canon: canon, latOf: latOf, eastOf: eastOf, isPole: isPole, topo: function () { return TP; }, enterVillage: enterVillage, enemyReach: enemyReach, airReach: airReach, foundPreview: foundPreview, workedBy: workedBy, routeOptions: routeOptions, warCost: warCost, histAdd: histAdd, histOf: histOf, pins: pins, addPin: addPin, removePin: removePin, roadToStep: roadToStep, emit: emit, touchUnits: touchUnits, corpsMate: corpsMate, formCorps: formCorps, corpsName: corpsName, corpsMul: corpsMul, outOfSupply: outOfSupply, SUPPLY: SUPPLY, victoryOf: victoryOf, victoryStatus: victoryStatus, citySites: citySites, unitsAtRisk: unitsAtRisk, bordersOpen: bordersOpen, closedTo: closedTo, hasOB: hasOB, obLeft: obLeft, signOB: signOB, endOB: endOB, unitClass: unitClass, rangeOf: rangeOf, canRanged: canRanged, rangedAttack: rangedAttack, rangedOdds: rangedOdds, combatPreview: combatPreview, exploreStep: exploreStep, exploreTarget: exploreTarget, expel: expel,
+    xOf: xOf, yOf: yOf, canon: canon, latOf: latOf, eastOf: eastOf, isPole: isPole, topo: function () { return TP; }, enterVillage: enterVillage, enemyReach: enemyReach, airReach: airReach, foundPreview: foundPreview, workedBy: workedBy, routeOptions: routeOptions, warCost: warCost, histAdd: histAdd, histOf: histOf, pins: pins, addPin: addPin, removePin: removePin, roadToStep: roadToStep, emit: emit, touchUnits: touchUnits, corpsMate: corpsMate, formCorps: formCorps, corpsName: corpsName, corpsMul: corpsMul, outOfSupply: outOfSupply, SUPPLY: SUPPLY, victoryOf: victoryOf, nukesOf: nukesOf, nukeBanned: nukeBanned, canLaunch: canLaunch, nukePreview: nukePreview, launchNuke: launchNuke, victoryStatus: victoryStatus, citySites: citySites, unitsAtRisk: unitsAtRisk, bordersOpen: bordersOpen, closedTo: closedTo, hasOB: hasOB, obLeft: obLeft, signOB: signOB, endOB: endOB, unitClass: unitClass, rangeOf: rangeOf, canRanged: canRanged, rangedAttack: rangedAttack, rangedOdds: rangedOdds, combatPreview: combatPreview, exploreStep: exploreStep, exploreTarget: exploreTarget, expel: expel,
     isBarb: isBarb, govOf: govOf, canGov: canGov, revolution: revolution, wakeSentries: wakeSentries, nextInQueue: nextInQueue,
     canRoute: canRoute, establishRoute: establishRoute, helpWonder: helpWonder, routeValue: routeValue, routeTrade: routeTrade,
     techCost: techCost, researchOptions: researchOptions, setResearch: setResearch, canResearch: canResearch, unlocks: unlocks,

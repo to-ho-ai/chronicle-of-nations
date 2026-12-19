@@ -1,7 +1,8 @@
 
   /* ---------- aids drawn on the map: reach, ranges, the land a new city would claim, pins, pollution,
      overlays for religion, loyalty, mood, trade and pollution, grid lines and the flat map ---------- */
-  var animSpeed = 1, gridOn = false, flatOn = false;
+  var animSpeed = 1, gridOn = false, flatOn = false, borderPat = false;
+  var BORDER_PATS = [[], [12, 5], [3, 4], [12, 4, 3, 4], [7, 3, 2, 3, 2, 3], [18, 6], [2, 6], [9, 3, 9, 7], [5, 5], [14, 3, 3, 3, 3, 3]];
   /* the shortest way from canonical b to canonical a on a globe */
   function relD(dx, dy) { var S = Engine.S; if (S && S.topo === 'band') { var P = S.w, k = Math.round((dy - dx) / (2 * P)); dx += k * P; dy -= k * P; } return [dx, dy]; }
   function animPath(id, pts, dur) { if (!pts || pts.length < 2 || animSpeed <= 0) return; anims[id] = { pts: pts, t0: performance.now(), dur: Math.max(120, dur * animSpeed) }; }
@@ -144,4 +145,64 @@
     ctx.beginPath();
     for (var k = 0; k < list.length; k++) { var p = worldOf(LX[k], LY[k]); ctx.moveTo(p[0], p[1] - 16); ctx.lineTo(p[0] + 32, p[1]); ctx.lineTo(p[0], p[1] + 16); }
     ctx.stroke();
+  }
+
+  /* ---------- cached ground ----------
+     The ground (terrain, blends, beaches, farms, rivers, the owner's wash) is drawn into blocks of 8x8 tiles
+     at a fixed scale and kept. Each frame a block is reused if nothing it shows has changed: a quick
+     fingerprint of its tiles and a ring around them (terrain, works, owner, explored and visible) is
+     compared, and anything that changes the whole map (a new turn, the art set, the flat view, colours)
+     clears the lot. Very close zoom draws straight to the map, where few tiles show anyway. */
+  var GC = { key: '', blocks: new Map(), on: true, built: 0 }, GB = 8, GC_MAX = 90;
+  var TT_ID = {}; Object.keys(T).forEach(function (k, n) { TT_ID[k] = n + 1; });
+  function groundScale(zd) {
+    if (!GC.on || zd > 2.05) return 0;
+    return zd > 1.02 ? 2 : zd > 0.51 ? 1 : 0.5;
+  }
+  function blockSig(S, bx, by, exp, vis) {
+    var E = Engine, h = 2166136261 >>> 0;
+    for (var y = by * GB - 1; y <= by * GB + GB; y++) for (var x = bx * GB - 1; x <= bx * GB + GB; x++) {
+      if (!E.inb(x, y)) { h = Math.imul(h ^ 7, 16777619); continue; }
+      var i = E.idx(x, y), t = S.tiles[i];
+      var v = (TT_ID[t.t] | 0) | ((t.v | 0) << 6) | (t.farm ? 1 << 10 : 0) | (t.mine ? 1 << 11 : 0) | (t.river ? 1 << 12 : 0) | (t.deep ? 1 << 13 : 0) | (t.pol ? 1 << 14 : 0) |
+        (t.road ? 1 << 15 : 0) | (t.dk ? 1 << 16 : 0) | (t.hut ? 1 << 17 : 0) | (exp && exp[i] ? 1 << 18 : 0) | (!vis || vis[i] ? 1 << 19 : 0) | (t.fortress ? 1 << 20 : 0) | (t.camp ? 1 << 21 : 0);
+      h = Math.imul(h ^ v, 16777619); h = Math.imul(h ^ ((t.own + 2) | 0), 16777619);
+      if (t.res) h = Math.imul(h ^ (t.res.length * 31 + t.res.charCodeAt(0)), 16777619);
+    }
+    return h >>> 0;
+  }
+  function drawGroundCached(ctx, S, list, exp, vis, fc, sc, me, tintA) {
+    var E = Engine, cv = S.civs[me] || {}, nt = cv.techs ? Object.keys(cv.techs).length : 0;
+    var key = [S.turn, fc ? 1 : 0, flatOn ? 1 : 0, sc, nt, S.civs.map(function (c) { return c.color; }).join(''), S.cities.length, S.w, S.h, me].join('|');
+    if (key !== GC.key || GC.S !== S) { GC.blocks.clear(); GC.key = key; GC.S = S; }
+    // the blocks the visible tiles fall in, back to front
+    var want = {}, order = [];
+    for (var k = 0; k < list.length; k++) { var bx = Math.floor(LX[k] / GB), by = Math.floor(LY[k] / GB), bk = bx + ',' + by; if (!want[bk]) { want[bk] = 1; order.push([bx, by]); } }
+    order.sort(function (a, b) { return (a[0] + a[1]) - (b[0] + b[1]) || a[0] - b[0]; });
+    var W0 = (GB - 1) * 32 + 64 + 64, H0 = (2 * GB - 2) * 16 + 32 + 96;
+    order.forEach(function (o) {
+      var bx = o[0], by = o[1], bk = bx + ',' + by, sig = blockSig(S, bx, by, exp, vis), b = GC.blocks.get(bk);
+      var ox = ((bx * GB) - (by * GB + GB - 1)) * 32 - 64, oy = (bx * GB + by * GB) * 16 - 16 - 64;
+      if (!b || b.sig !== sig) {
+        var c = b ? b.c : document.createElement('canvas'), w = Math.ceil((2 * GB - 1) * 32 + 128) * sc, h = Math.ceil(H0 * sc);
+        if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+        var g = c.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, w, h); g.setTransform(sc, 0, 0, sc, -ox * sc, -oy * sc);
+        var tints = {};
+        // tiles in painter's order: back rows first
+        for (var s2 = 0; s2 <= 2 * GB - 2; s2++) for (var dx = 0; dx < GB; dx++) {
+          var dy = s2 - dx; if (dy < 0 || dy >= GB) continue;
+          var x = bx * GB + dx, y = by * GB + dy; if (!E.inb(x, y)) continue;
+          var i = E.idx(x, y); if (exp && !exp[i]) continue;
+          groundTile(g, S, x, y, i, S.tiles[i], [(x - y) * 32, (x + y) * 16], !vis || vis[i], exp, fc, function (col, p) { (tints[col] = tints[col] || []).push(p[0], p[1]); });
+        }
+        g.globalAlpha = tintA;
+        Object.keys(tints).forEach(function (col) { var l = tints[col]; g.fillStyle = col; g.beginPath(); for (var n = 0; n < l.length; n += 2) { g.moveTo(l[n], l[n + 1] - 16); g.lineTo(l[n] + 32, l[n + 1]); g.lineTo(l[n], l[n + 1] + 16); g.lineTo(l[n] - 32, l[n + 1]); g.closePath(); } g.fill(); });
+        g.globalAlpha = 1;
+        GC.blocks.delete(bk); b = { c: c, sig: sig }; GC.blocks.set(bk, b); GC.built++;
+        while (GC.blocks.size > Math.max(GC_MAX, order.length * 2)) GC.blocks.delete(GC.blocks.keys().next().value);
+      } else { GC.blocks.delete(bk); GC.blocks.set(bk, b); }       // keep recently used blocks
+      // on a globe the block is shifted by whole turns of the world, like every tile
+      var w0 = worldOf(bx * GB, by * GB), shift = w0[0] - (bx * GB - by * GB) * 32;
+      ctx.drawImage(b.c, ox + shift, oy, b.c.width / sc, b.c.height / sc);
+    });
   }

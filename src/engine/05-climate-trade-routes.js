@@ -72,6 +72,7 @@
     S.polCount = pol; total += pol * CL.polTile;
     S.civs.forEach(function (cv) { if (cv.ept) cv.co2 = (cv.co2 || 0) + cv.ept; });
     S.co2 = (S.co2 || 0) + total; S.cpt = total;
+    captureTick();
     var st = S.cstage || 0;
     if (st >= CL.stages.length - 1 || S.co2 < CL.stages[st + 1]) return;
     S.cstage = ++st;

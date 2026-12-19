@@ -121,7 +121,7 @@
   }
   function tourismOf(cid) {
     var cv = civ(cid), v = 0;
-    citiesOf(cid).forEach(function (c) { v += cityTourism(c); });
+    citiesOf(cid).forEach(function (c) { v += cityTourism(c) * (hasB(c, 'broadcast') ? 1.5 : 1); });
     if (S.corps) v += corpTourism(cid);
     var m = 1; for (var t in TOUR.techs) if (cv.techs[t]) m += TOUR.techs[t];
     if (hasWonder(cid, 'internet')) m += TOUR.internet;
@@ -139,6 +139,7 @@
   function domestic(b) { return Math.round(Math.max((civ(b).culture || 0) * TOUR.domestic, S.turn * TOUR.floor)); }
   function dominant(a, b) { return visitors(a, b) > domestic(b); }
   function tourismTick() {
+    if (TOUR.hold) cultureHoldTick();
     var alive = S.civs.filter(function (o) { return isNation(o) && o.alive; });
     alive.forEach(function (cv) {
       var T0 = tourismOf(cv.id); cv.tpt = T0; if (!T0) return;
@@ -155,9 +156,22 @@
     });
   }
   /* a nation that dominates every other living nation it has met, and has met them all */
-  function cultureWinner() {
+  /* a culture victory needs dominance over every other nation from the Modern era, held for TOUR.hold turns */
+  function cultureLeads() {
     var alive = S.civs.filter(function (o) { return isNation(o) && o.alive; });
-    if (alive.length < 2) return null;
-    return alive.filter(function (cv) { return eraOf(cv) >= TOUR.winEra && alive.every(function (o) { return o === cv || dominant(cv.id, o.id); }); })[0] || null;
+    if (alive.length < 2) return [];
+    return alive.filter(function (cv) { return eraOf(cv) >= TOUR.winEra && alive.every(function (o) { return o === cv || dominant(cv.id, o.id); }); });
+  }
+  function cultureHoldTick() {
+    var leads = cultureLeads(); S.culHold = S.culHold || {};
+    Object.keys(S.culHold).forEach(function (k) { if (!leads.some(function (c) { return c.id === +k; })) delete S.culHold[k]; });
+    leads.forEach(function (cv) {
+      var n = S.culHold[cv.id] = (S.culHold[cv.id] || 0) + 1;
+      if (n === 1) emit({ type: 'culturewin', civ: cv.id, text: 'The culture of the ' + cv.name + ' now dominates every nation on Earth. If it holds for ' + (TOUR.hold || 10) + ' turns, they win a culture victory.' });
+    });
+  }
+  function cultureWinner() {
+    var hold = TOUR.hold || 0;
+    return cultureLeads().filter(function (cv) { return !hold || ((S.culHold || {})[cv.id] || 0) >= hold; })[0] || null;
   }
 

@@ -1,5 +1,5 @@
   /* ---------- research ---------- */
-  function techCost(cv) { var n = Object.keys(cv.techs).length; return Math.round((16 + 10 * n + 1.95 * n * n) * maxTurns() / R.MAX_TURNS); }
+  function techCost(cv) { var n = Object.keys(cv.techs).length, k = R.TECH_COST || { base: 16, per: 10, sq: 1.95 }; return Math.round((k.base + k.per * n + k.sq * n * n) * maxTurns() / R.MAX_TURNS); }
   function canResearch(cv, id) { var t = TECH[id]; return !cv.techs[id] && t.req.every(function (r) { return cv.techs[r]; }); }
   function researchOptions(cv) { return R.TECHS.filter(function (t) { return canResearch(cv, t.id); }).map(function (t) { return t.id; }); }
   function setResearch(cv, id) { if (canResearch(cv, id)) cv.research = id; }
