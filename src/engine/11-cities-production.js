@@ -2,7 +2,7 @@
   function tileYield(x, y, c, cid) {
     var t = tile(x, y), tt = T[t.t], f = tt.f, p = tt.p, tr = tt.t;
     var sp0 = spSeen(t, c ? c.civ : cid);
-    if (sp0) { var s = R.SPECIALS[sp0]; f += s.f; p += s.p; tr += s.t; }
+    if (sp0) { var s = R.SPECIALS[sp0]; f += s.f; p += s.p; tr += s.t; var bt = sp0 === t.sp && boatYield(t); if (bt) { f += bt.f || 0; p += bt.p || 0; tr += bt.t || 0; } }
     if (t.road && (t.t === 'grass' || t.t === 'plains' || t.t === 'desert')) tr += 1;
     if (t.river) tr += 1;
     if (t.farm) f += 1;
@@ -166,7 +166,7 @@
     if (hasWonder(c.civ, 'gardens')) calm += 1;
     if (hasWonder(c.civ, 'bach')) calm += 2;
     if (hasWonder(c.civ, 'cancer')) calm += 1;
-    var lx = nLux(c.civ); calm += lx;
+    var lx = luxContent(nLux(c.civ)); calm += lx;
     if (c.fest > S.turn) calm += 2;            // festival
     if (relB(c, 'ascetic')) calm += 1;
     calm += gvrF(c, 'content');

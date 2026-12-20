@@ -80,7 +80,7 @@
     var D = R.DISTRICTS, have = Object.keys(c.d || {}), h = '<div class="lbl">Districts \u00b7 ' + have.length + ' of ' + E.districtSlots(c) + '</div>';
     if (have.length) h += '<div style="font-size:14px;line-height:1.6">' + have.map(function (k) {
       var i = c.d[k], x = E.xOf(i), y = E.yOf(i), v = E.districtValue(c, k, x, y), a = E.districtAdj(c, k, x, y);
-      return '<div><span style="color:' + D[k].color + '">' + D[k].glyph + '</span> <b>' + esc(D[k].name) + '</b> ' + (D[k].y ? '<span class="' + DYN[D[k].y][1] + '">+' + v + ' ' + DYN[D[k].y][0] + '</span>' : '<span style="color:var(--mute)">' + esc(D[k].desc) + '</span>') +
+      return '<div>' + dIconHtml(k) + ' <b>' + esc(D[k].name) + '</b> ' + (D[k].y ? '<span class="' + DYN[D[k].y][1] + '">+' + v + ' ' + DYN[D[k].y][0] + '</span>' : '<span style="color:var(--mute)">' + esc(D[k].desc) + '</span>') +
         (a.parts.length ? ' <span style="color:var(--mute);font-size:12.5px">(' + a.parts.map(function (p) { return esc(p[0]) + ' +' + p[1]; }).join(', ') + ')</span>' : '') + '</div>';
     }).join('') + '</div>';
     else h += '<div style="font-size:13.5px;color:var(--mute)">None yet. Districts appear in the build list; each stands on one of the city\u2019s tiles and earns more from what is next to it. A new slot opens every ' + R.DISTRICT_RULES.per + ' citizens.</div>';
@@ -97,7 +97,7 @@
     if (!tot && !ws.length && !tp) return '';
     var sl = E.slotsOf(c), kinds = ['writing', 'art', 'music', 'artifact', 'any'].filter(function (k) { return sl[k]; }).map(function (k) { return sl[k] + ' ' + (k === 'any' ? 'any kind' : k === 'artifact' ? 'artifacts' : k); }).join(', ');
     return '<div class="lbl">Great Works \u00b7 ' + ws.length + ' of ' + tot + ' slots' + (kinds ? ' (' + kinds + ')' : '') + ' \u00b7 tourism ' + tp + '</div>' +
-      (ws.length ? '<div style="font-size:13.5px;line-height:1.55">' + ws.map(function (w) { return '<div>\u201c' + esc(w.title) + '\u201d <span style="color:var(--mute)">' + esc(R.WORKS[w.k].name) + ', +' + R.WORKS[w.k].cul + ' culture, +' + R.WORKS[w.k].tour + ' tourism</span></div>'; }).join('') + '</div>' : '<div style="font-size:13px;color:var(--mute)">Empty. Bring a Great Writer, Artist or Musician here.</div>');
+      (ws.length ? '<div style="font-size:13.5px;line-height:1.55">' + ws.map(function (w) { return '<div>\u201c' + esc(w.title) + '\u201d <span style="color:var(--mute)">' + esc(R.WORKS[w.k].name) + ' by ' + esc(E.workBy(w)) + ', +' + R.WORKS[w.k].cul + ' culture, +' + R.WORKS[w.k].tour + ' tourism</span></div>'; }).join('') + '</div>' : '<div style="font-size:13px;color:var(--mute)">Empty. Bring a Great Writer, Artist or Musician here.</div>');
   }
   function startDistrictPick(c, k) {
     var list = E.districtSites(c, k).map(function (p) { return [p[0], p[1], E.districtValue(c, k, p[0], p[1])]; });

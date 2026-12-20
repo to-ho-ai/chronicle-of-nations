@@ -69,3 +69,12 @@
     var t = E.leaderTrait(cv); if (!t) return '';
     return '<div class="trait"><b>' + esc(t.name) + '</b>: ' + esc(t.desc) + '</div>';
   }
+
+  /* ---------- fishing boats, city strikes and who made a work ---------- */
+  function boatText(k) { var b = R.BOATS[k]; if (!b) return 'Fishing boats do not help here.'; var p = []; if (b.f) p.push('+' + b.f + ' food'); if (b.p) p.push('+' + b.p + ' shield' + (b.p > 1 ? 's' : '')); if (b.t) p.push('+' + b.t + ' trade'); return p.join(', '); }
+  function strikeLine(c) {
+    var st = E.cityStrikeOf(c); if (!st) return '<span style="color:var(--mute)">Build City Walls and the city will fire at enemies next to it.</span>';
+    return 'Fires once a turn at enemies ' + (st.r > 1 ? 'up to ' + st.r + ' tiles away' : 'next to it') + ', strength ' + (Math.round(st.a * 10) / 10) + ' (' + esc(B[st.k] ? B[st.k].name : 'City Walls') + ')';
+  }
+  /* a district's drawn icon, inline in text */
+  function dIconHtml(k, px) { px = px || 18; var u = window.Render && Render.districtIconUrl ? Render.districtIconUrl(k) : ''; return u ? '<img class="dicon" src="' + u + '" width="' + px + '" height="' + px + '" alt="" style="vertical-align:-4px">' : '<span style="color:' + R.DISTRICTS[k].color + '">' + R.DISTRICTS[k].glyph + '</span>'; }

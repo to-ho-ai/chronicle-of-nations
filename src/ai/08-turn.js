@@ -53,6 +53,7 @@
       var k = U[u.type].kind;
       if (k === 'settler') settlerTurn(u);
       else if (k === 'worker') workerTurn(u);
+      else if (U[u.type].boat) boatTurn(u, cv);
       else if (k === 'ship') shipTurn(u, cv);
       else if (k === 'caravan') caravanTurn(u, cv);
       else if (k === 'explorer') explorerTurn(u, cv);
@@ -64,6 +65,31 @@
       else if (k === 'missile') nukeTurn(u, cv);
       else milTurn(u, cv);
     });
+  }
+
+  /* sea resources in our borders that want fishing boats, not already someone's goal */
+  function boatSites(cv) {
+    var s = S(), out = [], goals = {};
+    s.units.forEach(function (o) { if (o.civ === cv.id && U[o.type].boat && o.goal) goals[o.goal] = 1; });
+    Engine.citiesOf(cv.id).forEach(function (c) {
+      Engine.RAD.forEach(function (d) {
+        var X = c.x + d[0], Y = c.y + d[1]; if (!Engine.inb(X, Y)) return;
+        var t = Engine.tile(X, Y); if (!t.sp || !RULES.BOATS[t.sp] || t.boats || Engine.tileOwner(X, Y) !== cv.id || Engine.spSeen(t, cv.id) !== t.sp) return;
+        if (!goals[X + ',' + Y]) out.push([X, Y, c]);
+      });
+    });
+    return out;
+  }
+  /* work boats sail to the nearest sea resource without boats and build them */
+  function boatTurn(u, cv) {
+    if (!Engine.canBuildBoats(u)) { Engine.buildBoats(u); return; }
+    var best = null, bd = 1e9;
+    boatSites(cv).concat(u.goal ? [u.goal.split(',').map(Number)] : []).forEach(function (p) { var d = Engine.dist(u.x, u.y, p[0], p[1]); if (d < bd && !Engine.canBuildBoatsAt(u, p[0], p[1])) { bd = d; best = p; } });
+    if (!best) { Engine.removeUnit(u); return; }
+    var g = best[0] + ',' + best[1];
+    if (!u.path || !u.path.length || u.goal !== g) { u.path = Engine.findPath(u, best[0], best[1]); u.goal = g; }
+    if (u.path) Engine.followPath(u); else { u.goal = null; u.mv = 0; }
+    if (Engine.unitById(u.id) && u.mv >= 0 && !Engine.canBuildBoats(u)) Engine.buildBoats(u);
   }
 
   /* archaeologists dig the nearest site in their own or unclaimed land (or a friend's), then retire when done */

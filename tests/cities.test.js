@@ -11,7 +11,8 @@ test('a new city claims the tiles it can work', function () {
   var g = L.game({ human: true }), E = g.Engine, c = settle(g);
   var own = g.S.tiles.filter(function (t) { return t.own === c.id; }).length;
   ok(own >= 9, own + ' tiles');
-  eq(E.canFound({ type: 'settlers', civ: c.civ, x: c.x + 1, y: c.y }), 'Too close to another city.');
+  var nb = L.findTile(E, function (x, y) { return !E.isWater(x, y) && E.dist(x, y, c.x, c.y) === 1; });
+  if (nb) eq(E.canFound({ type: 'settlers', civ: c.civ, x: nb[0], y: nb[1] }), 'Too close to another city.');
 });
 
 test('a city grows when its food store fills', function () {

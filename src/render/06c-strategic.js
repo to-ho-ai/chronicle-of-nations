@@ -49,6 +49,7 @@
     c = cache.strat = { key: key, S: S, cv: cv, g: g };
     return c;
   }
+  var stratDk = { S: null };
   function drawStrategic(ctx, view, st) {
     var S = Engine.S, z = view.z, W = view.W, H = view.H, base = stratBase(S, st), g = base.g, k = g.ks;
     ctx.fillStyle = '#081016'; ctx.fillRect(view.cx - W / 2 / z - 2, view.cy - H / 2 / z - 2, W / z + 4, H / z + 4);
@@ -72,6 +73,16 @@
       ctx.fillStyle = S.civs[s.civ].color; ctx.fillRect(p[0] - r, p[1] - r, 2 * r, 2 * r);
       if (s.mil && s.n > 1) { ctx.fillStyle = '#fff'; ctx.font = 'bold ' + (9 * px) + 'px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(s.n, p[0], p[1] + 0.5 * px); }
     });
+    // districts: their icons, so a city's districts can be told apart from far out
+    if (z > 0.12) {
+      if (stratDk.S !== S || stratDk.t !== S.turn || stratDk.n !== S.cities.length) { stratDk = { S: S, t: S.turn, n: S.cities.length, list: [] }; for (var di = 0; di < S.tiles.length; di++) if (S.tiles[di].dk) stratDk.list.push(di); }
+      var dsz = 20 * px;                                                          // 20 pixels on screen at any zoom
+      stratDk.list.forEach(function (i) {
+        if (ex && !ex[i]) return; var t = S.tiles[i]; if (!t.dk) return;
+        var p = worldOf(Engine.xOf(i), Engine.yOf(i)); if (!inView(p)) return;
+        var ic = districtIcon(t.dk, 32); if (ic) ctx.drawImage(ic, p[0] - dsz / 2, p[1] - dsz / 2, dsz, dsz);
+      });
+    }
     // cities: a dot sized by population, capitals with a ring; names (capitals and big cities first) where they fit
     ctx.textAlign = 'center'; ctx.textBaseline = 'top';
     var boxes = [];

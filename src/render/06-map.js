@@ -432,8 +432,8 @@
         var w0 = worldOf(q0[0], q0[1]), best = q0[0] === st.sites.best[0] && q0[1] === st.sites.best[1];
         ctx.fillStyle = best ? 'rgba(255,215,90,.38)' : 'rgba(255,255,255,.16)'; dia(ctx, w0[0], w0[1], 92, 46); ctx.fill();
         ctx.strokeStyle = best ? '#ffd75a' : SD.color; ctx.lineWidth = best ? 2.4 : 1.6; dia(ctx, w0[0], w0[1], 92, 46); ctx.stroke();
-        ctx.fillStyle = 'rgba(14,18,16,.85)'; circ(ctx, w0[0], w0[1], 11); ctx.fill();
-        ctx.fillStyle = '#fff'; ctx.font = '700 12px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(SD.y ? '+' + q0[2] : SD.glyph, w0[0], w0[1] + 4);
+        if (SD.y) { ctx.fillStyle = 'rgba(14,18,16,.85)'; circ(ctx, w0[0], w0[1], 11); ctx.fill(); ctx.fillStyle = '#fff'; ctx.font = '700 12px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('+' + q0[2], w0[0], w0[1] + 4); }
+        else { var sdi = districtIcon(st.sites.k, 32); if (sdi) ctx.drawImage(sdi, w0[0] - 12, w0[1] - 12, 24, 24); }
       });
     }
     if (st.overlay) { if (/^(religion|loyalty|mood|routes|pollution)$/.test(st.overlay.mode)) drawOverlay2(ctx, st, list, exp); else drawOverlay(ctx, st, list, exp, vis); }
@@ -485,8 +485,9 @@
       if (t.nw && !c) { var nws = nwSprite(t.nw); ctx.drawImage(seen ? nws : dim(nws), p[0] - 32, p[1] - 44, 64, 56); labels.push({ nw: t.nw, at: [p[0], p[1] + 10] }); }
       if (!fc && t.mine && !c) { var ms = mineSprite(); ctx.drawImage(seen ? ms : dim(ms), p[0] - 26, p[1] - 22, 32, 32); }
       if (t.pol && !c) drawPollution(ctx, p, seen, now, x, y);
+      if (t.boats && !c) { var bts = boatsSprite(); ctx.drawImage(seen ? bts : dim(bts), p[0] - 26, p[1] - 14, 28, 20); }
       var svh = spv(t);
-      if (svh && !c && (!fc || DRAWN_SP[svh])) { var sps = specialSprite(svh); ctx.drawImage(seen ? sps : dim(sps), p[0] + 4, p[1] - 16, 24, 24); }
+      if (svh && !c && (!fc || drawnSp(svh))) { var sps = specialSprite(svh); ctx.drawImage(seen ? sps : dim(sps), p[0] + 4, p[1] - 16, 24, 24); }
       if (c && !fc) {
         var cv = S.civs[c.civ];
         var csp = citySprite(c.size, E.eraOf(cv), E.hasWalls(c), cv.color, !!c.b.palace, CULTURE[cv.name]);

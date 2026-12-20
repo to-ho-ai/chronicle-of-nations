@@ -340,8 +340,19 @@
       if (land) delete t.deep; else t.deep = 1;
     }
   }
-  var RES_WEIGHT = { food: 3, luxury: 1.1, strategic: 1 }, RARE = { aluminium: 0.6, uranium: 0.45, oil: 0.8 };
+  var RES_WEIGHT = { food: 3, luxury: 1.1, strategic: 1 }, RARE = { aluminium: 0.6, uranium: 0.45, oil: 0.8, cocoa: 1.4, tea: 1.3, marble: 1.3 };
+  /* each kind of resource keeps its share of the land however many types it has: the weights were set when there were
+     six land types of each kind (`RES_BASE`); luxuries get a little more now that there are many more of them */
+  var RES_BASE = { food: 6, luxury: 6, strategic: 6 }, RES_MORE = { luxury: 1.15 };
+  function resKindWeights() {
+    var n = { food: 0, luxury: 0, strategic: 0 };
+    for (var k in R.SPECIALS) { var sp = R.SPECIALS[k]; if (sp.on.length === 1 && sp.on[0] === 'ocean') continue; n[sp.kind]++; }
+    var o = {}; for (var q in n) o[q] = RES_WEIGHT[q] * (n[q] ? Math.min(1, RES_BASE[q] / n[q]) : 1) * (RES_MORE[q] || 1); return o;
+  }
+  /* sea resources by the coast: warm waters have turtles, pearls and coral; cold ones salmon and amber */
+  var SEA_RES = { any: [['fish', 0.05], ['whales', 0.02], ['crabs', 0.015], ['kelp', 0.015], ['oil', 0.006]], warm: [['turtles', 0.01], ['pearls', 0.015], ['coral', 0.013]], cold: [['salmon', 0.012], ['amber', 0.015], ['pearls', 0.009]] };
   function placeResources(tiles, w, h, r) {
+    var KW = resKindWeights();
     for (var i = 0; i < tiles.length; i++) {
       var tt = tiles[i]; tt.sp = null;
       var x0 = xOf(i), y0 = yOf(i);
@@ -351,13 +362,16 @@
         var nearLand = false;
         for (var d = 0; d < 8; d++) { var X = x0 + DIR8[d][0], Y = y0 + DIR8[d][1]; if (inb(X, Y) && tiles[idx(X, Y)].t !== 'ocean' && !tiles[idx(X, Y)].pole) nearLand = true; }
         // shallow water by the coast: fish, whales, crabs, pearls, coral; now and then oil under the sea bed
-        if (nearLand) { var q = r(); if (q < 0.065) tt.sp = 'fish'; else if (q < 0.09) tt.sp = 'whales'; else if (q < 0.11) tt.sp = 'crabs'; else if (q < 0.122) tt.sp = 'pearls'; else if (q < 0.132) tt.sp = 'coral'; else if (q < 0.138) tt.sp = 'oil'; }
+        if (nearLand) {
+          var cold = Math.abs(latOf(x0, y0)) > 0.45, list = SEA_RES.any.concat(cold ? SEA_RES.cold : SEA_RES.warm), q = r();
+          for (var si = 0; si < list.length; si++) { if (!R.SPECIALS[list[si][0]]) continue; q -= list[si][1]; if (q < 0) { tt.sp = list[si][0]; break; } }
+        }
         else if (r() < 0.012) tt.sp = 'oil';
         continue;
       }
       if (r() >= 0.11) continue;
       var opts = [], tot = 0;
-      for (var k in R.SPECIALS) { var sp = R.SPECIALS[k]; if (sp.on.indexOf(tt.t) < 0 || sp.on.length === 1 && sp.on[0] === 'ocean') continue; var wgt = RES_WEIGHT[sp.kind] * (RARE[k] || 1); opts.push([k, wgt]); tot += wgt; }
+      for (var k in R.SPECIALS) { var sp = R.SPECIALS[k]; if (sp.on.indexOf(tt.t) < 0 || sp.on.length === 1 && sp.on[0] === 'ocean') continue; var wgt = KW[sp.kind] * (RARE[k] || 1); opts.push([k, wgt]); tot += wgt; }
       var pick = r() * tot;
       for (var o = 0; o < opts.length; o++) { pick -= opts[o][1]; if (pick <= 0) { tt.sp = opts[o][0]; break; } }
     }
@@ -397,6 +411,8 @@
     return v;
   }
   function haveRes(cid, r0) { return !r0 || !!resOf(cid)[r0]; }
+  /* content citizens from n luxuries: the first few count fully, then with diminishing returns (R.LUX_CONTENT) */
+  function luxContent(n) { var LC = R.LUX_CONTENT || { full: 99, per: 1 }; return n <= LC.full ? n : LC.full + Math.floor((n - LC.full) / LC.per); }
   function nLux(cid) { var v = resOf(cid), n = 0; for (var k in v) if (R.SPECIALS[k].kind === 'luxury' && !luxBanned(k)) n++; return n + fashionLux(cid); }
   function resChanged() { S.resGen = (S.resGen || 0) + 1; }
   /* a resource deal: `from` gives `to` access to r for RES_TRADE_TURNS turns */
