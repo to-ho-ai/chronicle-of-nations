@@ -63,7 +63,7 @@
           wonders: {}, log: [], over: null, seed: seed, diff: OLD_DIFF[o.difficulty] || o.difficulty || 'prince', mapType: o.mapType || 'pangaea', size: o.sizeLabel || o.size || 'standard', sizeKey: o.size || 'standard', hist: [],
           maxTurns: adv.turns || R.MAX_TURNS, barbs: adv.barbs || 'normal', aggr: adv.aggr || 'normal', era: adv.era || 0,
           vic: { space: adv.space !== false, culture: adv.culture !== false, diplo: adv.diplo !== false, score: adv.score !== false },
-          topo: globe ? 'band' : undefined, opts: { spy: adv.spy !== false, succession: adv.succession !== false, borders: adv.borders !== false, supply: adv.supply !== false, weather: adv.weather !== false, pirates: adv.pirates !== false }, startDist: adv.startDist || 'normal', ob: {} };
+          topo: globe ? 'band' : undefined, opts: { spy: adv.spy !== false, succession: adv.succession !== false, borders: adv.borders !== false, supply: adv.supply !== false, weather: adv.weather !== false, pirates: adv.pirates !== false, paths: adv.paths !== false, fords: adv.fords === true }, startDist: adv.startDist || 'normal', ob: {} };
     reindex();
     // choose civs
     var pool = R.CIVS.map(function (c, i) { return i; }).filter(function (i) { return i !== o.civ && !R.CIVS[i].custom; });     // nations of your own play only when chosen
@@ -94,6 +94,8 @@
         human: !o.allAI && n <= hot.length, gold: 30, beakers: 0, research: null, techs: {}, sci: 60, alive: true,
         explored: (!o.allAI && n <= hot.length) ? new Array(S.w * S.h).fill(0) : null, lux: 0,
         war: {}, met: {}, att: {}, ally: {}, gov: 'despotism', nameIdx: 0, aggr: 0.25 + Math.random() * 0.6, lastNet: 0, lastSci: 0 });
+      var AL = R.ALT_LEADERS[tpl.name];
+      if (AL && !tpl.custom && (n === 0 ? o.alt : n <= hot.length ? (o.hotAlt || [])[n - 1] : !o.noAltRivals && Math.random() < 0.35)) { S.civs[n].alt = 1; S.civs[n].leader = AL.leader; }
       if (tpl.custom) { S.civs[n].cust = tpl.name; (S.custom = S.custom || []).push(JSON.parse(JSON.stringify(tpl))); }
     });
     S.civs.forEach(rollPersonality);
@@ -194,6 +196,7 @@
     if (o.daily) S.daily = { date: o.daily, until: S.turn + R.DAILY.turns };
     if (o.weekly) S.weekly = { week: o.weekly };
     if (hot.length && !o.allAI) { S.hot = 1; S.hotCur = 0; }
+    if (S.opts && S.opts.fords) placeFords();
     placeAncientDigs(Math.random);
     avoid = avoid.concat(S.nws);
     while (nv > 0 && tries++ < 3000) {

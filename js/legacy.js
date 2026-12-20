@@ -12,6 +12,9 @@ var Legacy = (function () {
   function wondersOf(E, cid) { var n = 0; for (var w in E.S.wonders) if (E.hasWonder(cid, w)) n++; return n; }
   function wonderEra(w) { var t = B[w].tech; return t ? E0().TECH[t].era : 0; }
   function E0() { return Engine; }
+  function asN(E, me, n) { var c = E.civ(me); return !!c && c.name === n; }
+  function nB(E, me, k) { return E.citiesOf(me).filter(function (c) { return c.b[k]; }).length; }
+  function nRoutes(E, me) { var n = 0; E.citiesOf(me).forEach(function (c) { n += (c.routes || []).length; }); return n; }
 
   /* achievements: `now` ones can be earned during play, the rest when a game ends (o = S.over) */
   var LIST = [
@@ -37,6 +40,19 @@ var Legacy = (function () {
     { id: 'monopoly2', name: 'Monopolist', desc: 'Hold two luxury monopolies at once.', now: function (E, me) { var n = 0, m = E.S.mono || {}; for (var r in m) if (m[r] === me) n++; return n >= 2; } },
     { id: 'artifacts4', name: 'Curator', desc: 'Display four artifacts.', now: function (E, me) { return (E.S.works || []).filter(function (w) { return w.k === 'artifact' && E.cityById(w.c) && E.cityById(w.c).civ === me; }).length >= 4; } },
     { id: 'religion', name: 'Prophet', desc: 'Found a religion.', now: function (E, me) { return (E.S.rels || []).some(function (r) { return r && r.founder === me; }); } },
+    // one for each of the newest nations
+    { id: 'n_maya', name: 'The Long Count Turns', desc: 'As the Maya, have six E-Groups.', now: function (E, me) { return asN(E, me, 'Maya') && nB(E, me, 'egroup') >= 6; } },
+    { id: 'n_carthage', name: 'Mistress of the Western Sea', desc: 'As the Carthaginians, run six trade routes at once.', now: function (E, me) { return asN(E, me, 'Carthaginians') && nRoutes(E, me) >= 6; } },
+    { id: 'n_vietnam', name: 'The Delta Holds', desc: 'Win as the Vietnamese without ever losing a city.', end: function (E, me, o) { return o.win && asN(E, me, 'Vietnamese') && !E.civ(me).lostC; } },
+    { id: 'n_polynesia', name: 'Wayfinders', desc: 'As the Polynesians, have cities on four different landmasses.', now: function (E, me) { if (!asN(E, me, 'Polynesians')) return false; var k = {}; E.citiesOf(me).forEach(function (c) { k[E.tile(c.x, c.y).c] = 1; }); return Object.keys(k).length >= 4; } },
+    { id: 'n_swahili', name: 'Lords of the Monsoon', desc: 'As the Swahili, run eight trade routes at once.', now: function (E, me) { return asN(E, me, 'Swahili') && nRoutes(E, me) >= 8; } },
+    { id: 'n_hungary', name: 'The Raven King', desc: 'As the Hungarians, have three river cities of size 10 or more.', now: function (E, me) { return asN(E, me, 'Hungarians') && E.citiesOf(me).filter(function (c) { return c.size >= 10 && E.tile(c.x, c.y).river; }).length >= 3; } },
+    { id: 'n_sweden', name: 'Nobel Laureates', desc: 'As the Swedes, gain six great people in one game.', now: function (E, me) { return asN(E, me, 'Swedes') && (E.S.chron || []).filter(function (e) { return e.type === 'great' && e.civ === me; }).length >= 6; } },
+    { id: 'n_mapuche', name: 'Toqui of the Mal\u00f3n', desc: 'As the Mapuche, capture three cities.', now: function (E, me) { return asN(E, me, 'Mapuche') && (E.civ(me).tookC || 0) >= 3; } },
+    { id: 'n_hittites', name: 'Great Kingdom of Hatti', desc: 'As the Hittites, rule ten cities.', now: function (E, me) { return asN(E, me, 'Hittites') && E.citiesOf(me).length >= 10; } },
+    { id: 'n_venice', name: 'Queen of the Adriatic', desc: 'As the Venetians, hold 2,000 gold.', now: function (E, me) { return asN(E, me, 'Venetians') && E.civ(me).gold >= 2000; } },
+    { id: 'n_kush', name: 'Pyramids of Mero\u00eb', desc: 'As the Kush, build five Nubian Pyramids.', now: function (E, me) { return asN(E, me, 'Kush') && nB(E, me, 'nubianpyramid') >= 5; } },
+    { id: 'n_brazil', name: 'Carnival', desc: 'As the Brazilians, enjoy a golden age with four Samba Schools.', now: function (E, me) { return asN(E, me, 'Brazilians') && E.civ(me).golden > 0 && nB(E, me, 'sambaschool') >= 4; } },
     { id: 'meetall', name: 'Known World', desc: 'Meet every other nation in a game.', now: function (E, me) { var c = E.civ(me); return E.S.civs.filter(function (o) { return E.isNation(o) && o.id !== me; }).every(function (o) { return c.met[o.id]; }) && E.S.civs.filter(E.isNation).length > 2; } },
     { id: 'golden', name: 'Golden Age', desc: 'Enter a Golden Age.', now: function (E, me) { return E.civ(me).age === 'golden' || E.civ(me).age === 'heroic'; } },
     { id: 'unbowed', name: 'Unbowed', desc: 'Win without ever losing a city.', end: function (E, me, o) { return o.win && !E.civ(me).lostC; } },

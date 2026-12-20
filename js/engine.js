@@ -30,7 +30,7 @@ var Engine = (function () {
       return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
     };
   }
-  var CHRON = { voyage: 1, memorial: 1, moon: 1, nickname: 1, battle: 1, historic: 1, independence: 1, dmzbroken: 1, coalition: 1, pact: 1, nuke: 1, civilwar: 1, succession: 1, disaster: 1, corp: 1, vassal: 1, monopoly: 1, age: 1, agestart: 1, congress: 1, religion: 1, nwfound: 1, liberated: 1, disaster: 1, wonder: 1, captured: 1, razed: 1, elim: 1, war: 1, peace: 1, alliance: 1, flip: 1, unvote: 1, warming: 1, space: 1, golden: 1, great: 1, gov: 1 };
+  var CHRON = { conference: 1, path: 1, voyage: 1, memorial: 1, moon: 1, nickname: 1, battle: 1, historic: 1, independence: 1, dmzbroken: 1, coalition: 1, pact: 1, nuke: 1, civilwar: 1, succession: 1, disaster: 1, corp: 1, vassal: 1, monopoly: 1, age: 1, agestart: 1, congress: 1, religion: 1, nwfound: 1, liberated: 1, disaster: 1, wonder: 1, captured: 1, razed: 1, elim: 1, war: 1, peace: 1, alliance: 1, flip: 1, unvote: 1, warming: 1, space: 1, golden: 1, great: 1, gov: 1 };
   function emit(e) {
     e.turn = S.turn;
     if (S.age) momentOf(e);
@@ -177,6 +177,7 @@ var Engine = (function () {
     for (var tb in R.TECH_BONUS) if (cv.techs[tb]) fxMerge(o, R.TECH_BONUS[tb].fx);
     // wonders with a nation-wide bonus, while their owner holds them and has not outgrown them
     for (var wd in S.wonders) { var wb = B[wd]; if (wb && wb.fx && hasWonder(cid, wd) && !(wb.obs && cv.techs[wb.obs])) fxMerge(o, wb.fx); }
+    var alt = altOf(cv); if (alt && alt.trait.fx) fxMerge(o, alt.trait.fx);       // an alternative leader's trait
     for (var ci2 = 0; ci2 < S.cities.length; ci2++) { var cc = S.cities[ci2]; if (cc.civ !== cid) continue; for (var nb in cc.b) { var nbb = B[nb]; if (nbb && nbb.national && nbb.fx) fxMerge(o, nbb.fx); } }      // national projects with a nation-wide effect
     fxCache[cid] = { S: S, g: S.fxGen || 0, v: o };
     return o;
@@ -1268,15 +1269,15 @@ var Engine = (function () {
   function mem(a, b) { return (civ(a).att || {})[b] || 0; }
   function persOf(cv) {
     if (cv.pers) return cv.pers;
-    var p = {}, t = R.CIVS[cv.ci], base = (t && R.PERSONALITY[t.name]) || [5, 5, 5, 5, 5, 5, 5, 5];
+    var p = {}, t = R.CIVS[cv.ci], base = (altOf(cv) && altOf(cv).pers) || (t && R.PERSONALITY[t.name]) || [5, 5, 5, 5, 5, 5, 5, 5];
     R.FLAVORS.forEach(function (k, i) { p[k] = base[i]; });
     return p;
   }
   function rollPersonality(cv) {
-    var t = R.CIVS[cv.ci], base = (t && R.PERSONALITY[t.name]) || [5, 5, 5, 5, 5, 5, 5, 5];
+    var t = R.CIVS[cv.ci], base = (altOf(cv) && altOf(cv).pers) || (t && R.PERSONALITY[t.name]) || [5, 5, 5, 5, 5, 5, 5, 5];
     cv.pers = {}; R.FLAVORS.forEach(function (k, i) { cv.pers[k] = Math.max(1, Math.min(10, base[i] + Math.floor(Math.random() * 5) - 2)); });
     cv.aggr = 0.1 + (cv.pers.war - 1) / 9 * 0.8;
-    var keys = Object.keys(AGD), hist = t && R.AGENDA_OF[t.name] ? R.AGENDA_OF[t.name][0] : keys[0];
+    var keys = Object.keys(AGD), hist = altOf(cv) ? altOf(cv).agenda[0] : t && R.AGENDA_OF[t.name] ? R.AGENDA_OF[t.name][0] : keys[0];
     cv.agh = hist;
     var others = keys.filter(function (k) { return k !== hist; });
     cv.agx = others[Math.floor(Math.random() * others.length)];
@@ -1287,7 +1288,7 @@ var Engine = (function () {
     return out;
   }
   function agendaName(cv, which) {
-    if (which === 'h') { var t = R.CIVS[cv.ci], h = t && R.AGENDA_OF[t.name]; return h ? h[1] : AGD[cv.agh].name; }
+    if (which === 'h') { var t = R.CIVS[cv.ci], h = altOf(cv) ? altOf(cv).agenda : t && R.AGENDA_OF[t.name]; return h ? h[1] : AGD[cv.agh].name; }
     return AGD[cv.agx].name;
   }
   function agendaKnown(a, viewer) {
@@ -2025,7 +2026,7 @@ var Engine = (function () {
     return v;
   }
   function haveRes(cid, r0) { return !r0 || !!resOf(cid)[r0]; }
-  function nLux(cid) { var v = resOf(cid), n = 0; for (var k in v) if (R.SPECIALS[k].kind === 'luxury' && !luxBanned(k)) n++; return n; }
+  function nLux(cid) { var v = resOf(cid), n = 0; for (var k in v) if (R.SPECIALS[k].kind === 'luxury' && !luxBanned(k)) n++; return n + fashionLux(cid); }
   function resChanged() { S.resGen = (S.resGen || 0) + 1; }
   /* a resource deal: `from` gives `to` access to r for RES_TRADE_TURNS turns */
   function giveRes(from, to, r0) {
@@ -2166,7 +2167,7 @@ var Engine = (function () {
           wonders: {}, log: [], over: null, seed: seed, diff: OLD_DIFF[o.difficulty] || o.difficulty || 'prince', mapType: o.mapType || 'pangaea', size: o.sizeLabel || o.size || 'standard', sizeKey: o.size || 'standard', hist: [],
           maxTurns: adv.turns || R.MAX_TURNS, barbs: adv.barbs || 'normal', aggr: adv.aggr || 'normal', era: adv.era || 0,
           vic: { space: adv.space !== false, culture: adv.culture !== false, diplo: adv.diplo !== false, score: adv.score !== false },
-          topo: globe ? 'band' : undefined, opts: { spy: adv.spy !== false, succession: adv.succession !== false, borders: adv.borders !== false, supply: adv.supply !== false, weather: adv.weather !== false, pirates: adv.pirates !== false }, startDist: adv.startDist || 'normal', ob: {} };
+          topo: globe ? 'band' : undefined, opts: { spy: adv.spy !== false, succession: adv.succession !== false, borders: adv.borders !== false, supply: adv.supply !== false, weather: adv.weather !== false, pirates: adv.pirates !== false, paths: adv.paths !== false, fords: adv.fords === true }, startDist: adv.startDist || 'normal', ob: {} };
     reindex();
     // choose civs
     var pool = R.CIVS.map(function (c, i) { return i; }).filter(function (i) { return i !== o.civ && !R.CIVS[i].custom; });     // nations of your own play only when chosen
@@ -2197,6 +2198,8 @@ var Engine = (function () {
         human: !o.allAI && n <= hot.length, gold: 30, beakers: 0, research: null, techs: {}, sci: 60, alive: true,
         explored: (!o.allAI && n <= hot.length) ? new Array(S.w * S.h).fill(0) : null, lux: 0,
         war: {}, met: {}, att: {}, ally: {}, gov: 'despotism', nameIdx: 0, aggr: 0.25 + Math.random() * 0.6, lastNet: 0, lastSci: 0 });
+      var AL = R.ALT_LEADERS[tpl.name];
+      if (AL && !tpl.custom && (n === 0 ? o.alt : n <= hot.length ? (o.hotAlt || [])[n - 1] : !o.noAltRivals && Math.random() < 0.35)) { S.civs[n].alt = 1; S.civs[n].leader = AL.leader; }
       if (tpl.custom) { S.civs[n].cust = tpl.name; (S.custom = S.custom || []).push(JSON.parse(JSON.stringify(tpl))); }
     });
     S.civs.forEach(rollPersonality);
@@ -2297,6 +2300,7 @@ var Engine = (function () {
     if (o.daily) S.daily = { date: o.daily, until: S.turn + R.DAILY.turns };
     if (o.weekly) S.weekly = { week: o.weekly };
     if (hot.length && !o.allAI) { S.hot = 1; S.hotCur = 0; }
+    if (S.opts && S.opts.fords) placeFords();
     placeAncientDigs(Math.random);
     avoid = avoid.concat(S.nws);
     while (nv > 0 && tries++ < 3000) {
@@ -2394,7 +2398,7 @@ var Engine = (function () {
   function mapExtras(m) {
     (m.cs || []).forEach(function (p) {
       var usedT = {}; S.civs.forEach(function (c) { if (c.cs) usedT[c.cs.name] = 1; });
-      var free = R.CITY_STATES.map(function (t, i) { return i; }).filter(function (i) { return !usedT[R.CITY_STATES[i].name]; });
+      var free = R.CITY_STATES.map(function (t, i) { return i; }).filter(function (i) { return !usedT[R.CITY_STATES[i].name] && !csNameTaken(i); });
       if (!free.length || !inb(p[0], p[1]) || isWater(p[0], p[1]) || cityAt(p[0], p[1])) return;
       var ti = free[Math.floor(Math.random() * free.length)];
       makeCityState(R.CITY_STATES[ti], ti, p[0], p[1]);
@@ -2668,12 +2672,15 @@ var Engine = (function () {
     if (dy) p += dy.prod;
     f = Math.floor(f * (1 + bSum(c, 'foodPct') + (gf ? gf.foodPct || 0 : 0)));
     if (hasWonder(c.civ, 'eiffel')) t += 2;
+    if (c.path === 'port') t += CPATH.kinds.port.trade;
     var pm = 1 + bSum(c, 'pm') + (f0.prodMul || 0) + (hasWonder(c.civ, 'hoover') ? 0.25 : 0);
     if (S.nws && S.nws.length) pm += nwCityPow(c, 'prodPct');
     if (B[c.build] && B[c.build].wonder) pm += (f0.wonderProd || 0) + (S.nws && S.nws.length ? nwCityPow(c, 'wonderPct') : 0);
     if (U[c.build] && U[c.build].a > 0) pm += (f0.milProd || 0) + (gf ? gf.milPct || 0 : 0) + (fc === 'war' ? 0.2 : 0);
     if (B[c.build] && fc === 'industry') pm += 0.15;
     if (B[c.build] && B[c.build].space) pm += f0.spaceProd || 0;
+    if (c.path === 'port' && U[c.build] && U[c.build].kind === 'ship') pm += CPATH.kinds.port.ships;
+    if (c.path === 'fortress' && U[c.build] && U[c.build].a > 0) pm += CPATH.kinds.fortress.mil;
     if (gf) { pm += gf.prodPct || 0; if (B[c.build] && B[c.build].wonder) pm += gf.wonderPct || 0; }
     var prod = Math.floor(p * pm);
     var gv = govOf(cv), sciPct = Math.min(cv.sci, gv.rate), luxPct = Math.min(cv.lux || 0, gv.rate, 100 - sciPct);
@@ -2681,9 +2688,9 @@ var Engine = (function () {
     var sci = Math.round(t * sciPct / 100), lux = Math.round(t * luxPct / 100), gold = Math.max(0, t - sci - lux);
     if (dy) { sci += dy.sci; gold += dy.gold; }
     lux += specialists * 2;
-    var sm = 1 + bSum(c, 'sm') + (f0.sciMul || 0) + (fc === 'learning' ? 0.15 : 0) + (hasWonder(c.civ, 'internet') ? 0.25 : 0) + (S.nws && S.nws.length ? nwCityPow(c, 'sciPct') : 0);
+    var sm = 1 + bSum(c, 'sm') + (f0.sciMul || 0) + (f0.calendar && longCount() ? 0.5 : 0) + (fc === 'learning' ? 0.15 : 0) + (hasWonder(c.civ, 'internet') ? 0.25 : 0) + (S.nws && S.nws.length ? nwCityPow(c, 'sciPct') : 0);
     if (gf) sm += gf.sciPct || 0;
-    var gm = 1 + bSum(c, 'gm') + (f0.goldMul || 0) + (fc === 'trade' ? 0.15 : 0) + (gf ? gf.goldPct || 0 : 0);
+    var gm = 1 + bSum(c, 'gm') + (f0.goldMul || 0) + (f0.capitalGold && c.b.palace ? f0.capitalGold : 0) + (fc === 'trade' ? 0.15 : 0) + (gf ? gf.goldPct || 0 : 0);
     var lm = 1 + bSum(c, 'lm') + (f0.luxMul || 0);
     sci = Math.floor(sci * sm); gold = Math.floor(gold * gm); lux = Math.floor(lux * lm);
     if (relB(c, 'zakat')) gold += 2;
@@ -2875,7 +2882,7 @@ var Engine = (function () {
       emit({ type: 'razed', civ: newCiv, other: old, text: c.name + ' was destroyed by the ' + nv.name + '.', x: c.x, y: c.y });
       destroyCity(c);
     } else {
-      c.civ = newCiv; delete c.b.palace; delete c.b.barracks;
+      c.civ = newCiv; delete c.b.palace; delete c.b.barracks; c.takenFrom = old; c.takenT = S.turn;
       for (var ub in c.b) if (B[ub] && B[ub].civ && Math.random() < 0.5) delete c.b[ub];
       if (c.b.walls && Math.random() < 0.5) delete c.b.walls;
       c.stolen = {};
@@ -2921,6 +2928,8 @@ var Engine = (function () {
       if (U[id].kind === 'settler' && f.settlerCost) c *= f.settlerCost;
       if (U[id].kind === 'worker' && f.workerCost) c *= f.workerCost;
     } else if ((id === 'walls' || B[id].replaces === 'walls') && f.cheapWalls) c /= 2;
+    else if ((id === 'harbour' || B[id].replaces === 'harbour') && f.cheapHarbour) c /= 2;
+    else if ((id === 'forge' || B[id].replaces === 'forge') && f.cheapForge) c /= 2;
     if (B[id] && B[id].wonder && !S.civs[cid].human && D().wonderCost) c *= D().wonderCost;     // easier levels: wonders cost rivals more
     if (B[id] && B[id].wonder && R.WONDER_SCALE) c *= 1 + R.WONDER_SCALE * Math.max(0, wonderCount(cid) - R.WONDER_FREE);   // each wonder held beyond a few makes the next dearer
     return Math.round(c);
@@ -3257,6 +3266,7 @@ var Engine = (function () {
     if (x === undefined) return T[tile(ax, ay).t].move * 3;
     if (hasRail(ax, ay) && hasRail(x, y)) return 0;
     if (hasRoad(ax, ay) && hasRoad(x, y)) return 1;
+    if (riverBlocks(ax, ay, x, y, u)) return 99;          // a river with no ford or bridge takes all of a unit's moves
     var tt = tile(x, y).t, m = T[tt].move * 3;
     if (u) {
       var ut = U[u.type];
@@ -3276,6 +3286,8 @@ var Engine = (function () {
     if (ut.kind !== 'ship' && ut.kind !== 'air') m += f.attackMul || 0;
     if (ut.mounted) m += f.mountedAtk || 0;
     if (ut.gun) m += f.gunAtk || 0;
+    if (ut.bow) m += f.bowAtk || 0;
+    if (f.goldenFoe && foe && civ(foe.civ) && civ(foe.civ).golden > 0) m += f.goldenFoe;
     return a * m;
   }
   function defStrength(v, att) {
@@ -3285,11 +3297,12 @@ var Engine = (function () {
     if (!isShip(v)) {
       d *= T[t.t].def;
       if (t.river) d *= 1.25;
+      if (f.wildDef && (t.t === 'jungle' || t.t === 'swamp' || t.t === 'forest')) d *= 1 + f.wildDef;
       if (c) {
         if (ak === 'ship') d *= Math.max(1, bMax(c, 'defSea'));
         else if (ak === 'air') d *= Math.max(1, bMax(c, 'defAir'));
         else if (!(att && U[att.type].ignoreWalls)) d *= wallMul(c);
-        d *= 1 + (f.cityDef || 0);
+        d *= 1 + (f.cityDef || 0) + (c.path === 'fortress' && c.civ === v.civ ? CPATH.kinds.fortress.def : 0);
       } else if (t.fortress) d *= 2;
     }
     if (v.fort || c) d *= 1.5;
@@ -4173,7 +4186,8 @@ var Engine = (function () {
   function placeCityStates(want, earthKey, starts, g) {
     var out = [], n = Math.max(0, Math.min(want, 31 - S.civs.length, R.CITY_STATES.length));
     if (!n) return out;
-    var all = R.CITY_STATES.map(function (c, i) { return i; });
+    var all = R.CITY_STATES.map(function (c, i) { return i; }).filter(function (i) { return !csNameTaken(i); });
+    n = Math.min(n, all.length);
     for (var i = all.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), tmp = all[i]; all[i] = all[j]; all[j] = tmp; }
     var used = function (x, y, d1, d2) {
       return starts.some(function (s) { return dist(s.x, s.y, x, y) < d1; }) || out.some(function (s) { return dist(s.x, s.y, x, y) < d2; });
@@ -4323,6 +4337,7 @@ var Engine = (function () {
   function declareWar(a, b, join) {
     if (!join && civ(a) && isNation(civ(a)) && civ(b) && isNation(civ(b))) civ(a).lastDecl = S.turn;
     if (atWar(a, b)) return;
+    S.warT = S.warT || {}; S.warT[Math.min(a, b) + ',' + Math.max(a, b)] = S.turn;
     if (civ(b).master === a) freeVassal(b, 'betrayed');          // a master who attacks its vassal ends the bond
     if (civ(a).master === b) freeVassal(a, 'revolt');            // a vassal who attacks its master breaks free
     var wasAlly = allied(a, b), just = justified(a, b) || join != null || isCS(b) || isBarb(b);
@@ -5457,7 +5472,7 @@ var Engine = (function () {
 
   /* ---------- culture, borders, Great People, celebrations ---------- */
   function cultureYield(c) {
-    var F = fx(c.civ), v = bSum(c, 'cult') + (c.b.palace ? R.CULTURE.palace : 0) + (F.cityCul || 0) + nwCulture(c) + (relB(c, 'choral') ? 2 : 0) + parkCulture(c) + memorialCulture(c);
+    var F = fx(c.civ), v = bSum(c, 'cult') + (c.b.palace ? R.CULTURE.palace : 0) + (F.cityCul || 0) + nwCulture(c) + (relB(c, 'choral') ? 2 : 0) + parkCulture(c) + memorialCulture(c) + (F.jungleCul ? jungleCulture(c) : 0);
     v += gvrF(c, 'cul') + (c.d ? districtYield(c).cul : 0);
     if (S.works && S.works.length) worksIn(c).forEach(function (w) { v += WK[w.k].cul; });
     if (F.heritage) { v += nwCulture(c); for (var wk in c.b) if (B[wk] && B[wk].wonder) v += B[wk].cult || 0; }
@@ -5737,7 +5752,7 @@ var Engine = (function () {
     congressTick();
     wonderRace();
     monoTick(); vassalTick(); migrationTick();
-    spyTick(); dealTick(); corpTick(); cataTick(); civilWarTick(); independenceTick(); regionTick(); livingWorldTick(); weatherTick(); pirateTick(); scenarioTick(); dailyTick(); worldEventTick(); nickTick(); letterTick(); harvestTick(); generalTick(); dmzTick(); successionTick(); newsTick(); obTick(); canonAll();
+    spyTick(); dealTick(); corpTick(); cataTick(); civilWarTick(); independenceTick(); regionTick(); livingWorldTick(); weatherTick(); pirateTick(); scenarioTick(); dailyTick(); worldEventTick(); nickTick(); letterTick(); pathTick(); conferenceTick(); harvestTick(); generalTick(); dmzTick(); successionTick(); newsTick(); obTick(); canonAll();
     checkOver();
   }
 
@@ -6268,7 +6283,7 @@ var Engine = (function () {
   }
   function freeCity(c) {
     var used = {}; S.civs.forEach(function (o) { if (o.cs) used[o.cs.t] = 1; });
-    var free = R.CITY_STATES.map(function (t, i) { return i; }).filter(function (i) { return !used[i]; });
+    var free = R.CITY_STATES.map(function (t, i) { return i; }).filter(function (i) { return !used[i] && !csNameTaken(i); });
     if (!free.length || S.civs.length >= 31) return null;
     var old = c.civ, ocv = civ(old), ti = free[Math.floor(Math.random() * free.length)], tpl = R.CITY_STATES[ti], id = S.civs.length;
     var cv = { id: id, ci: -1, cs: { type: tpl.type, lux: tpl.lux || null, t: ti }, name: c.name, land: c.name, leader: 'the Council of ' + c.name, color: tpl.color, style: tpl.style,
@@ -7458,6 +7473,180 @@ var Engine = (function () {
     S.letters = S.letters || []; S.letters.push(L); if (S.letters.length > R.LETTERS.keep * 4) S.letters.shift();
     return L;
   }
+  /* ---------- abilities of the later nations ---------- */
+  /* the Maya long count: five turns in every twenty */
+  function longCount() { return S.turn % 20 < 5; }
+  /* Brazil: +1 culture for each jungle tile the city works, up to 4 */
+  function jungleCulture(c) {
+    var n = 0; (c.worked || []).forEach(function (i) { if (S.tiles[i] && S.tiles[i].t === 'jungle') n++; });
+    return Math.min(4, n * (fx(c.civ).jungleCul || 0));
+  }
+  /* a city-state that shares its name with a city of a nation in this game does not appear */
+  function csNameTaken(i) {
+    var nm = R.CITY_STATES[i] && R.CITY_STATES[i].name; if (!nm || !S || !S.civs) return false;
+    return S.civs.some(function (cv) { var t = !cv.cs && R.CIVS[cv.ci]; return t && t.cities && t.cities.indexOf(nm) >= 0; });
+  }
+  /* ---------- alternative leaders ---------- */
+  function altOf(cv) { return cv && cv.alt ? R.ALT_LEADERS[cv.name] || null : null; }
+
+  /* ---------- city paths (a game option) ---------- */
+  var CPATH = R.CITYPATH;
+  function pathsOn() { return opt('paths'); }
+  function pathOf(c) { return c && c.path && CPATH.kinds[c.path] ? c.path : null; }
+  function canChoosePath(c, k) {
+    var K = CPATH.kinds[k]; if (!K || !c) return 'No such path.';
+    if (!pathsOn()) return 'City paths are off in this game.';
+    if (pathOf(c)) return c.name + ' has already chosen its path.';
+    if (c.size < CPATH.size) return c.name + ' must reach size ' + CPATH.size + ' first.';
+    if (K.coastal && !coastal(c)) return 'Only a city on the coast can become a port city.';
+    return null;
+  }
+  function choosePath(c, k) {
+    var e = canChoosePath(c, k); if (e) return { err: e };
+    c.path = k; c.b['path_' + k] = 1; delete c.pathAsk;
+    var cv = civ(c.civ);
+    emit({ type: 'path', civ: c.civ, city: c.id, x: c.x, y: c.y, k: k, quiet: !cv.human, text: c.name + ' becomes a ' + CPATH.kinds[k].name.toLowerCase() + '.' });
+    return { ok: true };
+  }
+  function aiPath(c) {
+    var p = persOf(civ(c.civ)), y = cityYield(c), sc = {
+      scholar: p.science * 2 + y.sci / 4, holy: p.faith * 2, fortress: p.war * 1.5 + (borderCity(c) ? 6 : 0),
+      market: p.trade * 2 + y.gold / 5, port: coastal(c) ? p.trade + p.navy * 1.5 : -99, industry: 6 + y.p / 5
+    }, best = 'industry', bs = -1e9;
+    for (var k in sc) if (sc[k] + Math.random() * 3 > bs) { bs = sc[k] + Math.random() * 3; best = k; }
+    return best;
+  }
+  function borderCity(c) { for (var r = 1; r <= 5; r++) for (var dy = -r; dy <= r; dy++) for (var dx = -r; dx <= r; dx++) { var X = c.x + dx, Y = c.y + dy; if (inb(X, Y)) { var o = tileOwner(X, Y); if (o >= 0 && o !== c.civ && isNation(civ(o))) return true; } } return false; }
+  function pathTick() {
+    if (!pathsOn()) return;
+    S.cities.forEach(function (c) {
+      if (c.size < CPATH.size || pathOf(c)) return;
+      var cv = civ(c.civ); if (!cv || !isNation(cv)) return;
+      if (!cv.human) { choosePath(c, aiPath(c)); return; }
+      if (!c.pathAsk) { c.pathAsk = S.turn; emit({ type: 'pathask', civ: c.civ, city: c.id, x: c.x, y: c.y, text: c.name + ' has grown large enough to choose its path.' }); }
+    });
+  }
+
+  /* ---------- trade goods and fashions ---------- */
+  var GD = R.GOODS;
+  function goodOf(c) {
+    return tc('gd' + c.id, function () {
+      var lux = [];
+      RAD.forEach(function (d) { var X = c.x + d[0], Y = c.y + d[1]; if (!inb(X, Y)) return; var t = tile(X, Y); if (t.own === c.id && t.sp && R.SPECIALS[t.sp] && R.SPECIALS[t.sp].kind === 'luxury' && lux.indexOf(t.sp) < 0) lux.push(t.sp); });
+      if (lux.length) { lux.sort(); var k = lux[c.id % lux.length]; return { k: k, name: R.SPECIALS[k].name }; }
+      var cv = civ(c.civ), t0 = cv && R.CIVS[cv.ci], list = GD.culture[(t0 && t0.style) || 'european'] || GD.culture.european;
+      return { k: null, name: list[(c.id + Math.min(3, eraOf(cv))) % list.length] };
+    });
+  }
+  /* the goods in fashion in a nation: foreign goods its trade routes bring that it does not have itself */
+  function fashionsOf(cid) {
+    return tc('fa' + cid, function () {
+      var mine = {}, have = resOf(cid), out = [], seen = {};
+      citiesOf(cid).forEach(function (c) { mine[goodOf(c).name] = 1; });
+      citiesOf(cid).forEach(function (c) {
+        (c.routes || []).forEach(function (id) {
+          var o = cmap[id]; if (!o || o.civ === cid || embargoed(cid, o.civ)) return;
+          var g = goodOf(o); if (seen[g.name] || mine[g.name] || (g.k && have[g.k])) return;
+          seen[g.name] = 1; out.push({ name: g.name, k: g.k, from: o.civ, city: o.id });
+        });
+      });
+      return out;
+    });
+  }
+  function fashionLux(cid) { return Math.min(GD.max, fashionsOf(cid).length); }
+
+  /* ---------- rivers crossed at fords and bridges (a game option) ---------- */
+  function fordsOn() { return !!(S && S.opts && S.opts.fords === true); }
+  function placeFords() {
+    var every = R.FORDS.every;
+    S.tiles.forEach(function (t, i) { if (t.river && t.t !== 'ocean' && ((i * 2654435761) >>> 0) % every === 0) t.ford = 1; });
+  }
+  function riverBlocks(ax, ay, x, y, u) {
+    if (!fordsOn() || !u || isShip(u) || isAir(u)) return false;
+    var to = tile(x, y), from = tile(ax, ay);
+    return !!(to.river && !from.river && !to.ford && !hasRoad(x, y) && !cityAt(x, y));
+  }
+
+  /* ---------- peace conferences ---------- */
+  var CF = R.CONFERENCE;
+  function warKey(a, b) { return Math.min(a, b) + ',' + Math.max(a, b); }
+  function warsNow() {
+    var out = [], ns = S.civs.filter(function (c) { return c.alive && isNation(c); });
+    for (var i = 0; i < ns.length; i++) for (var j = i + 1; j < ns.length; j++) {
+      var a = ns[i].id, b = ns[j].id; if (!atWar(a, b)) continue;
+      var since = (S.warT || {})[warKey(a, b)]; if (since == null) since = -999;
+      out.push({ a: a, b: b, since: since });
+    }
+    return out;
+  }
+  function conferenceTerms(wars) {
+    var give = [];
+    wars.forEach(function (w) {
+      var ab = S.cities.filter(function (c) { return c.civ === w.a && c.takenFrom === w.b && c.takenT >= w.since; });
+      var ba = S.cities.filter(function (c) { return c.civ === w.b && c.takenFrom === w.a && c.takenT >= w.since; });
+      if (ab.length > ba.length) ba.forEach(function (c) { give.push({ city: c.id, from: w.b, to: w.a }); });
+      else if (ba.length > ab.length) ab.forEach(function (c) { give.push({ city: c.id, from: w.a, to: w.b }); });
+      else ab.concat(ba).forEach(function (c) { give.push({ city: c.id, from: c.civ, to: c.takenFrom }); });
+    });
+    return give;
+  }
+  function conferenceTick(force) {     // force (for tests): call it now, and every nation led by the computer signs
+    if (S.conf && S.turn - S.conf.t > 2) {      // a player who never answered has, in effect, refused
+      var cf0 = S.conf, silent = null; S.conf = null;
+      cf0.wars.forEach(function (w) { [w.a, w.b].forEach(function (p) { if (silent == null && civ(p).human && cf0.ans[p] == null) silent = p; }); });
+      finishConference(cf0, false, silent != null ? silent : cf0.wars[0].a);
+    }
+    if (S.conf || S.turn - (S.confAt == null ? -999 : S.confAt) < CF.every) return;
+    var wars = warsNow().filter(function (w) { return S.turn - w.since >= CF.minWar; });
+    var who = {}; wars.forEach(function (w) { who[w.a] = 1; who[w.b] = 1; });
+    if (wars.length < CF.wars || Object.keys(who).length < CF.nations || (!force && Math.random() > 0.5)) return;
+    var host = S.civs.filter(function (c) { return c.alive && isNation(c) && !who[c.id]; }).sort(function (p, q) { return score(q.id) - score(p.id); })[0];
+    S.confAt = S.turn;
+    var conf = { t: S.turn, host: host ? host.id : null, wars: wars.map(function (w) { return { a: w.a, b: w.b, since: w.since }; }), give: conferenceTerms(wars), ans: {} };
+    // the nations led by the computer decide now; players are asked
+    var parties = Object.keys(who).map(Number), refuse = null;
+    parties.forEach(function (cid) {
+      var cv = civ(cid); if (cv.human) return;
+      var gives = conf.give.filter(function (g) { return g.from === cid; }).length, gets = conf.give.filter(function (g) { return g.to === cid; }).length;
+      var tired = wars.some(function (w) { var o = w.a === cid ? w.b : w.a; return (w.a === cid || w.b === cid) && (S.turn - w.since > 40 || ((cv.weary || {})[o] || 0) > 20); });
+      var p = 0.55 + gets * 0.15 - gives * 0.2 + (tired ? 0.25 : 0) - ((persOf(cv).war || 5) - 5) * 0.04;
+      conf.ans[cid] = force ? true : Math.random() < p;
+      if (!conf.ans[cid] && refuse == null) refuse = cid;
+    });
+    var hostName = host ? 'the ' + host.name : 'the nations of the world';
+    var humansIn = parties.filter(function (cid) { return civ(cid).human; });
+    emit({ type: 'conference', civ: -1, quiet: !humansIn.length && !parties.some(function (cid) { return humansAll().some(function (h) { return h.met[cid]; }); }),
+           text: 'A peace conference is called by ' + hostName + ' to end the wars of ' + parties.map(function (cid) { return 'the ' + civ(cid).name; }).join(', ') + '.' });
+    if (refuse != null) { finishConference(conf, false, refuse); return; }
+    if (humansIn.length) { S.conf = conf; humansIn.forEach(function (h) { pendFor({ from: conf.host != null ? conf.host : h, kind: 'conference' }, h); }); return; }
+    finishConference(conf, true);
+  }
+  /* a player's answer to the conference in S.conf */
+  function conferenceAnswer(cid, yes) {
+    var conf = S.conf; if (!conf) return null;
+    conf.ans[cid] = !!yes;
+    var parties = {}; conf.wars.forEach(function (w) { parties[w.a] = 1; parties[w.b] = 1; });
+    if (!yes) { S.conf = null; return finishConference(conf, false, cid); }
+    if (Object.keys(parties).every(function (p) { return conf.ans[p] != null; })) { S.conf = null; return finishConference(conf, true); }
+    return null;
+  }
+  function finishConference(conf, ok, refuser) {
+    if (!ok) {
+      emit({ type: 'conference', civ: -1, text: 'The peace conference fails: the ' + civ(refuser).name + ' will not sign.' });
+      return { ok: false };
+    }
+    var moved = [];
+    conf.give.forEach(function (g) {
+      var c = cmap[g.city]; if (!c || c.civ !== g.from || !civ(g.to) || !civ(g.to).alive) return;
+      var home = citiesOf(g.from).filter(function (k) { return k !== c; }).sort(function (p, q) { return dist(p.x, p.y, c.x, c.y) - dist(q.x, q.y, c.x, c.y); })[0];
+      S.units.filter(function (u) { return u.x === c.x && u.y === c.y && u.civ === g.from; }).forEach(function (u) { if (home) { relocate(u, home.x, home.y); u.path = null; } else removeUnit(u); });
+      flipCity(c, g.to); delete c.takenFrom; delete c.takenT;
+      moved.push(c.name + ' to the ' + civ(g.to).name);
+    });
+    conf.wars.forEach(function (w) { if (atWar(w.a, w.b)) makePeace(w.a, w.b); });
+    emit({ type: 'conference', civ: -1, signed: 1, text: 'Peace is signed at the conference' + (conf.host != null ? ' called by the ' + civ(conf.host).name : '') + '. ' + (moved.length ? 'Cities return: ' + moved.join('; ') + '.' : 'Every side keeps what it holds.') });
+    return { ok: true, moved: moved };
+  }
   /* ---------- history: scores for the graph, map snapshots for the replay ---------- */
   function popOf(cid) { var p = 0; citiesOf(cid).forEach(function (c) { p += c.size; }); return p; }
   function snapOwners() {
@@ -7606,7 +7795,7 @@ var Engine = (function () {
     endTurn: endTurn, visibility: visibility, score: score, yearOf: yearOf, checkOver: checkOver,
     spSeen: spSeen, resOf: resOf, haveRes: haveRes, nLux: nLux, giveRes: giveRes, resOnlyA: resOnlyA, missingRes: missingRes, markDeep: markDeep, placeResources: placeResources,
     fx: fx, isAir: isAir, aloft: aloft, hasB: hasB, ownU: ownU, ownB: ownB, bList: bList, bSum: bSum, hasRail: hasRail, upgradeOf: upgradeOf,
-    maxTurns: maxTurns, finishVote: finishVote, humans: humans, hotseat: hotseat, checkElim: checkElim, voyageOf: voyageOf, voyageStep: voyageStep, memorialFor: memorialFor, memorialCulture: memorialCulture, obituary: obituary, warLetter: warLetter, registerNation: registerNation, unregisterNation: unregisterNation, uniqName: uniqName, BASE_CIVS: BASE_CIVS, parkStats: parkStats, parkCulture: parkCulture, parkContent: parkContent, parksOf: parksOf, nickTick: nickTick, nicksOf: nicksOf, nickOf: nickOf, rivalView: rivalView, letterTick: letterTick, lettersFor: lettersFor, letterBody: letterBody, hotNext: hotNext, hotFirst: hotFirst, pendingFor: pendingFor, congressVote: congressVote, congressWaiting: congressWaiting, unVoteCast: unVoteCast, popOf: popOf, unRLE: unRLE, snapOwners: snapOwners,
+    maxTurns: maxTurns, finishVote: finishVote, humans: humans, hotseat: hotseat, altOf: altOf, choosePath: choosePath, canChoosePath: canChoosePath, pathOf: pathOf, pathsOn: pathsOn, aiPath: aiPath, pathTick: pathTick, goodOf: goodOf, fashionsOf: fashionsOf, fashionLux: fashionLux, fordsOn: fordsOn, placeFords: placeFords, conferenceTick: conferenceTick, conferenceAnswer: conferenceAnswer, conferenceTerms: conferenceTerms, warsNow: warsNow, nLux: nLux, moveCost: moveCost, checkElim: checkElim, voySector: voySector, voyageOf: voyageOf, voyageStep: voyageStep, memorialFor: memorialFor, memorialCulture: memorialCulture, obituary: obituary, warLetter: warLetter, registerNation: registerNation, unregisterNation: unregisterNation, uniqName: uniqName, BASE_CIVS: BASE_CIVS, parkStats: parkStats, parkCulture: parkCulture, parkContent: parkContent, parksOf: parksOf, nickTick: nickTick, nicksOf: nicksOf, nickOf: nickOf, rivalView: rivalView, letterTick: letterTick, lettersFor: lettersFor, letterBody: letterBody, hotNext: hotNext, hotFirst: hotFirst, pendingFor: pendingFor, congressVote: congressVote, congressWaiting: congressWaiting, unVoteCast: unVoteCast, popOf: popOf, unRLE: unRLE, snapOwners: snapOwners,
     cultureYield: cultureYield, cultureLevel: cultureLevel, borderR: borderR, civCulture: civCulture, expandBorders: expandBorders, gpNeed: gpNeed,
     greatActs: greatActs, greatAct: greatAct, GREAT_ACT: GREAT_ACT, startGolden: startGolden,
     upgradeCost: upgradeCost, canUpgrade: canUpgrade, upgrade: upgrade, diploOptions: diploOptions, diploAction: diploAction, inciteCost: inciteCost, canRefuel: canRefuel,

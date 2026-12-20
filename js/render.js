@@ -385,14 +385,25 @@ var Render = (function () {
     French: ['bicorne', '#1d1d24', '#2b3f8f'], Germans: ['pickelhaube', '#2b2b2b', '#5a5f66'], Spanish: ['crown', '#3a1f24', '#e2c045', 1], Indians: ['turban', '#e0a33a', '#7a2a5a'],
     Koreans: ['gat', '#111111', '#3a7a9a'], Babylonians: ['tiara', '#3a5ea0', '#d9b24a'], Americans: ['tophat', '#151515', '#2a2a2a'], Ethiopians: ['crown', '#5a3a22', '#e2c045'],
     Dutch: ['crown', '#e8781e', '#2a2a2a'], Portuguese: ['crown', '#2a5a3a', '#e2c045'], Polish: ['furhat', '#b82a3a', '#e2c045'], Byzantines: ['crown', '#5a2a7a', '#e2c045', 1],
-    Khmer: ['tiara', '#c8963a', '#e2c045'], Celts: ['headband', '#2f6a44', '#c9a040', 1]
+    Khmer: ['tiara', '#c8963a', '#e2c045'], Celts: ['headband', '#2f6a44', '#c9a040', 1],
+    Maya: ['feathers', '#e8c040', '#2a7a6a', 1], Carthaginians: ['tiara', '#d9b24a', '#5a1f5f', 1], Vietnamese: ['headband', '#e8c040', '#c8302a', 1], Polynesians: ['feathers', '#e8d8a0', '#c0582a'],
+    Swahili: ['turban', '#c9a040', '#f0ece0'], Hungarians: ['crown', '#d9b24a', '#3a5a20'], Swedes: ['crown', '#e8c840', '#1a3a7a', 1], Mapuche: ['headband', '#d8d8d8', '#3a4a8a'],
+    Hittites: ['helmet', '#c9a040', '#8a3a10'], Venetians: ['turbancrown', '#e8d8a0', '#b01838'], Kush: ['crown', '#c9a040', '#e0c088', 1], Brazilians: ['tophat', '#1a1a1a', '#1a3a2a']
   };
-  var LEADER_SKIN = { Egyptians: '#b07a4f', Malians: '#6b4428', Zulus: '#5a3a24', Ethiopians: '#6e4a2e', Aztecs: '#a8714a', Incas: '#a8714a', Indians: '#a06e48', Arabs: '#b8875c', Persians: '#c09068', Babylonians: '#b8875c', Ottomans: '#c79a72', Khmer: '#a8714a', Byzantines: '#d0a07a' };
+  var LEADER_SKIN = { Maya: '#a8714a', Polynesians: '#a8714a', Swahili: '#6e4a2e', Kush: '#5a3a24', Vietnamese: '#e0b896', Mapuche: '#a8714a', Carthaginians: '#c09068', Egyptians: '#b07a4f', Malians: '#6b4428', Zulus: '#5a3a24', Ethiopians: '#6e4a2e', Aztecs: '#a8714a', Incas: '#a8714a', Indians: '#a06e48', Arabs: '#b8875c', Persians: '#c09068', Babylonians: '#b8875c', Ottomans: '#c79a72', Khmer: '#a8714a', Byzantines: '#d0a07a' };
   var HATS = ['laurel', 'crown', 'tiara', 'turban', 'turbancrown', 'helmet', 'vhelm', 'furhat', 'feathers', 'headband', 'nemes', 'mianguan', 'eboshi', 'gat', 'keffiyeh', 'llautu', 'bicorne', 'tophat', 'pickelhaube'];
   /* a nation of your own: how its leader looks, and the style of its cities */
+  /* alternative leaders change a nation's portrait for one game; leaderLooks puts every nation back first */
+  var DRESS0 = null, SKIN0 = null;
+  function leaderLooks(list) {
+    if (!DRESS0) { DRESS0 = JSON.parse(JSON.stringify(DRESS)); SKIN0 = JSON.parse(JSON.stringify(LEADER_SKIN)); }
+    for (var k in DRESS0) DRESS[k] = DRESS0[k].slice();
+    (list || []).forEach(function (q) { if (q.look) DRESS[q.name] = q.look.slice(); });
+    for (var c in cache) if (c.indexOf('pt') === 0) delete cache[c];
+  }
   function addLook(name, look, style) {
     look = look || {};
-    DRESS[name] = [HATS.indexOf(look.hat) >= 0 ? look.hat : 'crown', look.robe || '#444444', look.trim || '#c9a040', look.female ? 1 : 0];
+    DRESS[name] = [HATS.indexOf(look.hat) >= 0 ? look.hat : 'crown', look.trim || '#c9a040', look.robe || '#444444', look.female ? 1 : 0];     // [headwear, its colour, robe, long hair]
     if (look.skin) LEADER_SKIN[name] = look.skin; else delete LEADER_SKIN[name];
     if (style) CULTURE[name] = style;
     for (var k in cache) if (k.indexOf('pt' + name) === 0) delete cache[k];
@@ -1322,6 +1333,14 @@ var Render = (function () {
     marks.forEach(function (k, mi) { drawMark(x, k, slots[mi], rowY, era, style, cv.color); });
     // walls in front
     if (c.b.walls || E.hasWonder(c.civ, 'greatwall')) { x.fillStyle = era >= 3 ? '#8a8478' : '#b0a088'; x.fillRect(left, gy - 10, W0 - left, 12); for (var cx0 = left; cx0 < W0; cx0 += 8) x.fillRect(cx0, gy - 14, 4, 4); x.fillStyle = 'rgba(0,0,0,.15)'; x.fillRect(left, gy - 2, W0 - left, 4); }
+    // the city's path shows in its skyline
+    var pth = c.path, px0 = Math.round(W0 * 0.78);
+    if (pth === 'scholar') { x.fillStyle = '#d8d0bc'; x.fillRect(px0 - 10, gy - 26, 20, 26); x.fillStyle = '#9fb7c8'; x.beginPath(); x.arc(px0, gy - 26, 10, Math.PI, 0); x.fill(); x.fillStyle = '#3a3a3a'; x.fillRect(px0 - 1, gy - 40, 2, 6); }
+    else if (pth === 'holy') { x.fillStyle = '#e6dcc4'; x.fillRect(px0 - 6, gy - 40, 12, 40); x.beginPath(); x.moveTo(px0 - 8, gy - 40); x.lineTo(px0, gy - 64); x.lineTo(px0 + 8, gy - 40); x.fill(); x.fillStyle = '#c9a040'; x.fillRect(px0 - 1, gy - 70, 2, 7); x.fillRect(px0 - 3, gy - 68, 6, 2); }
+    else if (pth === 'fortress') { x.fillStyle = '#8f8778'; [px0 - 16, px0 + 8].forEach(function (tx) { x.fillRect(tx, gy - 38, 10, 38); for (var q = 0; q < 3; q++) x.fillRect(tx - 1 + q * 4, gy - 42, 3, 4); }); x.fillRect(px0 - 8, gy - 26, 18, 26); }
+    else if (pth === 'port') { x.strokeStyle = '#5a4630'; x.lineWidth = 2; [px0 - 10, px0 + 6].forEach(function (mx) { x.beginPath(); x.moveTo(mx, gy); x.lineTo(mx, gy - 44); x.stroke(); x.fillStyle = 'rgba(240,236,224,.9)'; x.beginPath(); x.moveTo(mx + 1, gy - 42); x.lineTo(mx + 13, gy - 26); x.lineTo(mx + 1, gy - 14); x.fill(); }); }
+    else if (pth === 'market') { ['#c8432a', '#e2b440', '#2a7a6a'].forEach(function (cl, q) { var ax = px0 - 18 + q * 13; x.fillStyle = cl; x.beginPath(); x.moveTo(ax, gy - 16); x.lineTo(ax + 12, gy - 16); x.lineTo(ax + 14, gy - 10); x.lineTo(ax - 2, gy - 10); x.fill(); x.fillStyle = '#6a5030'; x.fillRect(ax, gy - 10, 1.5, 10); x.fillRect(ax + 10, gy - 10, 1.5, 10); }); }
+    else if (pth === 'industry') { x.fillStyle = '#6a5a50'; x.fillRect(px0 - 14, gy - 22, 28, 22); [px0 - 8, px0 + 6].forEach(function (sx) { x.fillRect(sx, gy - 46, 5, 24); x.fillStyle = 'rgba(120,120,120,.45)'; x.beginPath(); x.arc(sx + 3, gy - 52, 6, 0, 7); x.arc(sx + 9, gy - 60, 8, 0, 7); x.fill(); x.fillStyle = '#6a5a50'; }); }
     // memorials: a statue on a plinth for each great figure the city remembers
     (c.mems || []).slice(-4).forEach(function (m, mi) {
       var sx = W0 - 16 - mi * 20, sy = gy + 16, bronze = m.g === 'war' || m.g === 'navy' ? '#6f7a5a' : '#cfc6b0';
@@ -2242,6 +2261,12 @@ var Render = (function () {
       if (t.fortress) { ctx.strokeStyle = '#8f8778'; ctx.lineWidth = 3; dia(ctx, p[0], p[1], 50, 25); ctx.stroke(); ctx.strokeStyle = '#5b554b'; ctx.lineWidth = 1; dia(ctx, p[0], p[1], 50, 25); ctx.stroke(); }
       if (t.citadel) citadelFlag(ctx, p);
     }
+    // fords: stepping stones across the river (when rivers are crossed at fords and bridges)
+    if (Engine.fordsOn && Engine.fordsOn()) for (k = 0; k < list.length; k++) {
+      i = list[k]; t = S.tiles[i]; if (!t.ford) continue;
+      p = worldOf(LX[k], LY[k]); ctx.fillStyle = 'rgba(214,206,186,.9)';
+      [[-10, 2], [-3, -1], [4, 2], [11, -1]].forEach(function (q) { ctx.beginPath(); ctx.ellipse(p[0] + q[0], p[1] + 8 + q[1], 3, 2, 0, 0, 7); ctx.fill(); });
+    }
     // national parks: a little green sign with a tree
     for (k = 0; k < list.length; k++) {
       i = list[k]; t = S.tiles[i]; if (!t.park) continue;
@@ -2989,7 +3014,7 @@ var Render = (function () {
     x.drawImage(unitSprite(type, color), 0, 0, canvas.width, canvas.height);
   }
 
-  var api = { addLook: addLook, hats: HATS, setCalm: setCalm, calm: function () { return calmFx; }, strat: STRAT, stratZ: STRAT_Z, strategicOn: strategicOn, waitSince: 0, loadArt: loadArt, art: FC, setArt: function (on) { FC.on = !!on; }, draw: draw, pick: pick, worldOf: worldOf, worldRaw: worldRaw, animate: animate, boom: boom, glory: glory, clash: clash, seasonOf: seasonOf, setSeasons: function (on) { seasonsOn = !!on; }, skyline: skyline, audience: audience, floatText: floatText, busy: busy, districtSprite: districtSprite, animPath: animPath, liveLeader: liveLeader, nukeFx: nukeFx, leaderSpeak: leaderSpeak, setSpeed: function (m) { animSpeed = m; }, setGrid: function (on) { gridOn = !!on; }, setFlat: function (on) { flatOn = !!on; }, setBorderPatterns: function (on) { borderPat = !!on; }, setGroundCache: function (on) { GC.on = !!on; GC.blocks.clear(); }, groundStats: function () { return { blocks: GC.blocks.size, built: GC.built, on: GC.on }; }, BORDER_PATS: BORDER_PATS, isFlat: function () { return flatOn; }, isGrid: function () { return gridOn; }, parchmentURL: function () { return cache.parchURL || (cache.parchURL = parchment().toDataURL('image/png')); }, setDayNight: function (on) { dayNight = !!on; }, ambient: function () { return waterAnim || WX.live; }, weatherLive: function () { return WX.live; }, fronts: function () { return Engine.S ? frontsOf(Engine.S) : []; }, setWeather: function (on) { weatherOn = !!on; }, setWildlife: function (on) { wildOn = !!on; }, setWaterAnim: function (on) { waterAnim = !!on; },
+  var api = { leaderLooks: leaderLooks, addLook: addLook, hats: HATS, setCalm: setCalm, calm: function () { return calmFx; }, strat: STRAT, stratZ: STRAT_Z, strategicOn: strategicOn, waitSince: 0, loadArt: loadArt, art: FC, setArt: function (on) { FC.on = !!on; }, draw: draw, pick: pick, worldOf: worldOf, worldRaw: worldRaw, animate: animate, boom: boom, glory: glory, clash: clash, seasonOf: seasonOf, setSeasons: function (on) { seasonsOn = !!on; }, skyline: skyline, audience: audience, floatText: floatText, busy: busy, districtSprite: districtSprite, animPath: animPath, liveLeader: liveLeader, nukeFx: nukeFx, leaderSpeak: leaderSpeak, setSpeed: function (m) { animSpeed = m; }, setGrid: function (on) { gridOn = !!on; }, setFlat: function (on) { flatOn = !!on; }, setBorderPatterns: function (on) { borderPat = !!on; }, setGroundCache: function (on) { GC.on = !!on; GC.blocks.clear(); }, groundStats: function () { return { blocks: GC.blocks.size, built: GC.built, on: GC.on }; }, BORDER_PATS: BORDER_PATS, isFlat: function () { return flatOn; }, isGrid: function () { return gridOn; }, parchmentURL: function () { return cache.parchURL || (cache.parchURL = parchment().toDataURL('image/png')); }, setDayNight: function (on) { dayNight = !!on; }, ambient: function () { return waterAnim || WX.live; }, weatherLive: function () { return WX.live; }, fronts: function () { return Engine.S ? frontsOf(Engine.S) : []; }, setWeather: function (on) { weatherOn = !!on; }, setWildlife: function (on) { wildOn = !!on; }, setWaterAnim: function (on) { waterAnim = !!on; },
     drawMini: drawMini, miniToWorld: miniToWorld, paintUnit: paintUnit, portrait: portrait, csEmblem: csEmblem, relGlyph: relGlyph, campSprite: campSprite, nwSprite: nwSprite, specialSprite: specialSprite, lum: lum, unitSprite: unitSprite, citySprite: citySprite };
   return api;
 })();

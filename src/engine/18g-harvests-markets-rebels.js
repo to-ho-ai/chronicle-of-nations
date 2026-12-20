@@ -76,7 +76,7 @@
   }
   function freeCity(c) {
     var used = {}; S.civs.forEach(function (o) { if (o.cs) used[o.cs.t] = 1; });
-    var free = R.CITY_STATES.map(function (t, i) { return i; }).filter(function (i) { return !used[i]; });
+    var free = R.CITY_STATES.map(function (t, i) { return i; }).filter(function (i) { return !used[i] && !csNameTaken(i); });
     if (!free.length || S.civs.length >= 31) return null;
     var old = c.civ, ocv = civ(old), ti = free[Math.floor(Math.random() * free.length)], tpl = R.CITY_STATES[ti], id = S.civs.length;
     var cv = { id: id, ci: -1, cs: { type: tpl.type, lux: tpl.lux || null, t: ti }, name: c.name, land: c.name, leader: 'the Council of ' + c.name, color: tpl.color, style: tpl.style,

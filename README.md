@@ -20,7 +20,7 @@ The game is designed for PC (mouse and keyboard). Press **F1** in game for the C
 
 ## Features
 
-- **Nations:** 24 nations, each with a unique ability, unit and building, and stylised leader portraits.
+- **Nations:** 42 nations, each with a unique ability, unit and building, and stylised leader portraits. The newest twelve: the Maya, Carthaginians, Vietnamese, Polynesians, Swahili, Hungarians, Swedes, Mapuche, Hittites, Venetians, Kush and Brazilians.
 - **Research:** 98 technologies across six eras, from Bronze Working to Fusion Power, including side branches such as Calendar, Drama and Poetry, Civil Service, Architecture, Guilds, Printing Press, Humanism, Acoustics, Absolutism, Military Science, Natural History, Mass Media, Globalization and Particle Physics. Costs follow a curve tuned to the size of the tree, so new branches (or a mod's) don't make the game longer.
 - **Military:** land, sea and air units, including aircraft with fuel and carriers. Units earn experience and choose from 23 promotions; battles bring Great Generals, who lead armies and build citadels.
 - **Wonders:** 48 wonders (including Stonehenge, the Oracle, the Colosseum, Petra, Angkor Wat, the Forbidden Palace, Notre Dame, Hagia Sophia, the Porcelain Tower, Versailles, the Louvre, the Panama Canal and the Large Hadron Collider), each announced with an original picture drawn in code, a quotation and a fanfare; the camera visits the city when you can see it. Lost races refund shields or gold, advisors warn when a rival is close to finishing a wonder you're building, and Reports has a wonder gallery.
@@ -146,6 +146,13 @@ The game is designed for PC (mouse and keyboard). Press **F1** in game for the C
 - **A rival's view of you:** in the Talk screen, leaders say in their own words what they think of you and what would change their mind.
 - **Ambassadors' letters:** rivals write now and then about what you did lately, warmly or coldly as they feel about you.
 - **City nicknames:** the City of Scholars, the Iron Port, the Eternal City and other titles go to the city in the world that earns each.
+- **Alternative leaders:** sixteen nations can be led by a second leader (Julius Caesar, Victoria, Peter the Great, Saladin...) with a trait, agenda and portrait of their own.
+- **City paths** (option): at size 10 a city becomes a university town, port, holy city, fortress, market or industrial town, and its skyline shows it.
+- **Trade goods and fashions:** trade routes carry named goods; foreign goods you lack come into fashion and count as luxuries.
+- **Fords and bridges** (option): rivers take all of a land unit's moves except at fords, roads and bridges.
+- **Wonders being built now:** Reports → Wonders lists the wonders under way in the nations you know, with rough progress.
+- **Peace conferences:** several wars can be ended at once, with cities going back by the terms.
+- **Achievements for the newest nations:** one each for the Maya, Carthaginians, Vietnamese, Polynesians, Swahili, Hungarians, Swedes, Mapuche, Hittites, Venetians, Kush and Brazilians.
 - **Sailing round the world:** a race for the first ship to pass through every slice of longitude and come home.
 - **Memorials:** great figures who die or are spent get a statue in their home city, and a little culture.
 - **Obituaries and declarations of war:** a newspaper notice when a nation falls; a rival's declaration of war is kept, with its reasons, among its letters.

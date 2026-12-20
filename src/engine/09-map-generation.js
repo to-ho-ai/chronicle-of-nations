@@ -397,7 +397,7 @@
     return v;
   }
   function haveRes(cid, r0) { return !r0 || !!resOf(cid)[r0]; }
-  function nLux(cid) { var v = resOf(cid), n = 0; for (var k in v) if (R.SPECIALS[k].kind === 'luxury' && !luxBanned(k)) n++; return n; }
+  function nLux(cid) { var v = resOf(cid), n = 0; for (var k in v) if (R.SPECIALS[k].kind === 'luxury' && !luxBanned(k)) n++; return n + fashionLux(cid); }
   function resChanged() { S.resGen = (S.resGen || 0) + 1; }
   /* a resource deal: `from` gives `to` access to r for RES_TRADE_TURNS turns */
   function giveRes(from, to, r0) {

@@ -147,15 +147,15 @@
   function mem(a, b) { return (civ(a).att || {})[b] || 0; }
   function persOf(cv) {
     if (cv.pers) return cv.pers;
-    var p = {}, t = R.CIVS[cv.ci], base = (t && R.PERSONALITY[t.name]) || [5, 5, 5, 5, 5, 5, 5, 5];
+    var p = {}, t = R.CIVS[cv.ci], base = (altOf(cv) && altOf(cv).pers) || (t && R.PERSONALITY[t.name]) || [5, 5, 5, 5, 5, 5, 5, 5];
     R.FLAVORS.forEach(function (k, i) { p[k] = base[i]; });
     return p;
   }
   function rollPersonality(cv) {
-    var t = R.CIVS[cv.ci], base = (t && R.PERSONALITY[t.name]) || [5, 5, 5, 5, 5, 5, 5, 5];
+    var t = R.CIVS[cv.ci], base = (altOf(cv) && altOf(cv).pers) || (t && R.PERSONALITY[t.name]) || [5, 5, 5, 5, 5, 5, 5, 5];
     cv.pers = {}; R.FLAVORS.forEach(function (k, i) { cv.pers[k] = Math.max(1, Math.min(10, base[i] + Math.floor(Math.random() * 5) - 2)); });
     cv.aggr = 0.1 + (cv.pers.war - 1) / 9 * 0.8;
-    var keys = Object.keys(AGD), hist = t && R.AGENDA_OF[t.name] ? R.AGENDA_OF[t.name][0] : keys[0];
+    var keys = Object.keys(AGD), hist = altOf(cv) ? altOf(cv).agenda[0] : t && R.AGENDA_OF[t.name] ? R.AGENDA_OF[t.name][0] : keys[0];
     cv.agh = hist;
     var others = keys.filter(function (k) { return k !== hist; });
     cv.agx = others[Math.floor(Math.random() * others.length)];
@@ -166,7 +166,7 @@
     return out;
   }
   function agendaName(cv, which) {
-    if (which === 'h') { var t = R.CIVS[cv.ci], h = t && R.AGENDA_OF[t.name]; return h ? h[1] : AGD[cv.agh].name; }
+    if (which === 'h') { var t = R.CIVS[cv.ci], h = altOf(cv) ? altOf(cv).agenda : t && R.AGENDA_OF[t.name]; return h ? h[1] : AGD[cv.agh].name; }
     return AGD[cv.agx].name;
   }
   function agendaKnown(a, viewer) {

@@ -54,7 +54,8 @@
       var later = S.pending.filter(function (p) { return !E.pendingFor(p, me); });     // hotseat: requests for the other players wait for their turns
       S.pending.filter(function (p) { return E.pendingFor(p, me); }).forEach(function (p) {
         var o = E.civ(p.from);
-        if (!o.alive) return;
+        if (!o || (!o.alive && p.kind !== 'conference')) return;
+        if (p.kind === 'conference') { modalQueue.push(showConference); return; }
         if (p.kind && p.kind !== 'peace') { modalQueue.push(function () { proposal(o, p); }); return; }
         if (!E.atWar(me, p.from)) return;
         modalQueue.push(function () {

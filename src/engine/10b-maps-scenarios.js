@@ -22,7 +22,7 @@
   function mapExtras(m) {
     (m.cs || []).forEach(function (p) {
       var usedT = {}; S.civs.forEach(function (c) { if (c.cs) usedT[c.cs.name] = 1; });
-      var free = R.CITY_STATES.map(function (t, i) { return i; }).filter(function (i) { return !usedT[R.CITY_STATES[i].name]; });
+      var free = R.CITY_STATES.map(function (t, i) { return i; }).filter(function (i) { return !usedT[R.CITY_STATES[i].name] && !csNameTaken(i); });
       if (!free.length || !inb(p[0], p[1]) || isWater(p[0], p[1]) || cityAt(p[0], p[1])) return;
       var ti = free[Math.floor(Math.random() * free.length)];
       makeCityState(R.CITY_STATES[ti], ti, p[0], p[1]);

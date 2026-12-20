@@ -98,7 +98,7 @@
       if (U[c.build]) h += '<label style="display:flex;gap:8px;align-items:center;font-size:14px;margin-top:6px;cursor:pointer"><input type="checkbox" id="cRepeat"' + (c.repeat ? ' checked' : '') + '> Repeat: keep building ' + esc(U[c.build].name) + ' (and the queue) over and over</label>';
       h += '<div class="row" style="margin-top:8px;font-size:14px"><span>Rally point: ' + (c.rally ? '<b>set</b>' : 'none') + '</span><span style="display:flex;gap:6px"><button class="btn" id="cRally" style="min-height:32px">' + (c.rally ? 'Move' : 'Set') + ' rally point</button>' + (c.rally ? '<button class="btn" id="cRallyX" style="min-height:32px">Clear</button>' : '') + '</span></div>';
       h += districtRows(c) + worksRow(c);
-      var routes = (c.routes || []).map(function (id) { var o = E.cityById(id); return o ? esc(o.name) + (E.plundered(c, o) ? ' <b style="color:#ff8a70">(raided)</b>' : ' (+' + E.routeValue(c, o) + ')') : null; }).filter(Boolean);
+      var routes = (c.routes || []).map(function (id) { var o = E.cityById(id); return o ? esc(o.name) + (E.plundered(c, o) ? ' <b style="color:#ff8a70">(raided)</b>' : ' (+' + E.routeValue(c, o) + ')') + ' <small style="color:var(--mute)" title="What the route carries each way">' + esc(E.goodOf(c).name) + ' \u21c4 ' + esc(E.goodOf(o).name) + '</small>' : null; }).filter(Boolean);
       var lvC = E.cultureLevel(c), nextC = R.CULTURE.levels[lvC + 1];
       h += '<div class="row" style="margin-top:6px;font-size:14px"><span>Culture</span><span class="num" style="color:#e0a0d8">' + R.CULTURE.names[lvC] + ' \u00b7 ' + (c.cul || 0) + (nextC ? ' / ' + nextC : '') + ' (+' + E.cultureYield(c) + ' a turn) \u00b7 border ' + E.borderR(c) + ' tiles</span></div>';
       var crel = c.rel != null ? E.S.rels[c.rel] : null, mcost = E.missionaryCost(myCiv()), fbc = E.faithBuyCost(c);
@@ -135,9 +135,11 @@
       h += '</div></div>';
       var i = cs.indexOf(c);
       var nks = E.nicksOf(c), mems = c.mems || [];
-      $('mtitle').innerHTML = esc(c.name) + (c.b.palace ? ' ★' : '') + (nks.length ? ' <i class="nick" title="' + esc(nks.map(function (n) { return n.name + ': ' + n.why; }).join('\n')) + '">' + esc(nks.map(function (n) { return n.name; }).join(', ')) + '</i>' : '') +
+      var cpath = E.pathOf(c);
+      $('mtitle').innerHTML = esc(c.name) + (c.b.palace ? ' ★' : '') + (cpath ? ' <span class="memo" title="' + esc(R.CITYPATH.kinds[cpath].desc) + '">' + esc(R.CITYPATH.kinds[cpath].name) + '</span>' : E.pathsOn() && c.size >= R.CITYPATH.size && c.civ === me ? ' <button class="btn" id="cPath" style="min-height:26px;padding:0 9px;font-size:13px">Choose its path\u2026</button>' : '') + (nks.length ? ' <i class="nick" title="' + esc(nks.map(function (n) { return n.name + ': ' + n.why; }).join('\n')) + '">' + esc(nks.map(function (n) { return n.name; }).join(', ')) + '</i>' : '') +
         (mems.length ? ' <span class="memo" title="' + esc('Memorials in ' + c.name + ' (+' + E.memorialCulture(c) + ' culture):\n' + mems.map(function (m) { return m.n + ', ' + E.yearOf(m.t) + (m.w ? ' (' + m.w + ')' : ''); }).join('\n')) + '">' + mems.length + ' memorial' + (mems.length > 1 ? 's' : '') + '</span>' : '') + ' <button class="btn" id="cRen" style="font:600 12.5px sans-serif;padding:2px 10px;min-height:26px;vertical-align:middle;margin-left:6px" title="Rename this city">Rename</button>';
       $('cRen').onclick = function () { renameThing('city', c, function () { openCity(c); }); };
+      if ($('cPath')) $('cPath').onclick = function () { closeModal(); showPathChooser(c); };
       cityNav = cs.length > 1 ? function (d) { c = cs[(cs.indexOf(c) + d + cs.length) % cs.length]; render(); } : null;
       $('mbody').innerHTML = explainHtml('city') + (cs.length > 1 ? '<div style="display:flex;gap:6px;margin-bottom:12px"><button class="btn" id="cprev">← ' + esc(cs[(i - 1 + cs.length) % cs.length].name) + '</button><button class="btn" id="cnext">' + esc(cs[(i + 1) % cs.length].name) + ' →</button></div>' : '') + h;
       drawCityView(c);

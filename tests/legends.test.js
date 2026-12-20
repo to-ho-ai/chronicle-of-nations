@@ -9,9 +9,9 @@ function settled(opts) {
 test('a ship that sails through every slice of the world and comes home has sailed round it; the first wins most', function () {
   var t = settled(), E = t.E, S = t.S, c = t.c, me = t.me, R = t.R;
   var u = E.addUnit(0, 'trireme', c.x, c.y);
-  u.voy = (1 << R.VOYAGE.sectors) - 1 - 1;          // every slice but one
+  var miss = (E.voySector(c.x, c.y) + 6) % R.VOYAGE.sectors; u.voy = ((1 << R.VOYAGE.sectors) - 1) & ~(1 << miss);          // every slice but one, away from home
   E.voyageStep(u); ok(!S.voyages, 'not yet: one slice is missing');
-  u.voy |= 1; var g0 = me.gold;
+  u.voy |= 1 << miss; var g0 = me.gold;
   E.voyageStep(u);
   ok(S.voyages && S.voyages.length === 1, 'home again: the voyage is done');
   ok(me.gold > g0, 'gold for the first voyage');
