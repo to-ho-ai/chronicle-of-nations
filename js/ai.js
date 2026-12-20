@@ -71,6 +71,20 @@ var AI = (function () {
   /* the build options of the city being decided, worked out once per decision rather than once per question */
   var BO = null;
   function buildOpts(c) { if (BO && BO.c === c) return BO.l || (BO.l = Engine.buildOptions(c)); return Engine.buildOptions(c); }
+  /* on the easier levels a computer nation holds at most wonderCap wonders for each era it has reached */
+  function wonderRoom(cv, dif) {
+    if (!dif.wonderCap) return true;
+    var have = 0, sw = S().wonders;
+    var by = S().wonderBy || {};
+    for (var w in sw) { if (sw[w] == null) continue; if (by[w] != null ? by[w] === cv.id : (function () { var wc = sw[w] >= 0 ? Engine.cityById(sw[w]) : null; return wc && wc.civ === cv.id; })()) have++; }    // the ones it built (not taken in war)
+    return have < Math.floor(dif.wonderCap * (Engine.eraOf(cv) + 1));
+  }
+  /* the wonders human players are building right now */
+  function humanWonders() {
+    var o = {};
+    S().cities.forEach(function (k) { if (k.build && B[k.build] && B[k.build].wonder && S().civs[k.civ].human) o[k.build] = 1; });
+    return o;
+  }
   function chooseBuild(c) {
     var prev = BO; BO = { c: c, l: null };
     try { return chooseBuild0(c); } finally { BO = prev; }
@@ -157,12 +171,13 @@ var AI = (function () {
     var mil = s.units.filter(function (u) { return u.civ === c.civ && Engine.isMil(u); }).length;
     if (war && mil < ncity * 3 && Math.random() < 0.55) return bestUnit(c, Math.random() < 0.7 ? 'atk' : 'def');
     // wonders: best production city sometimes
-    var topCity = prodOrder(c.civ)[0];
-    if (topCity === c && Math.random() < 0.15 + fl(cv, 'wonder') * 0.05) {
+    var topCity = prodOrder(c.civ)[0], dif = Engine.diff();
+    if (topCity === c && Math.random() < (0.15 + fl(cv, 'wonder') * 0.05) * (dif.wonders || 1) && wonderRoom(cv, dif)) {
       var ws = Object.keys(B).filter(function (id) { return B[id].wonder && Engine.canBuild(c, id); });
       if (ws.length && !cs.some(function (k) { return k !== c && B[k.build] && B[k.build].wonder; })) {
-        // each leader leans to the wonders that suit them
-        var wts = ws.map(function (id) { var b = B[id]; return 1 + (b.faith ? fl(cv, 'faith') / 3 : 0) + (b.sm ? fl(cv, 'science') / 3 : 0) + (b.vet ? fl(cv, 'war') / 3 : 0) + (b.cult ? fl(cv, 'wonder') / 5 : 0); });
+        // each leader leans to the wonders that suit them; on the easier levels they mostly leave alone the ones you are building
+        var yours = humanWonders();
+        var wts = ws.map(function (id) { var b = B[id]; return (1 + (b.faith ? fl(cv, 'faith') / 3 : 0) + (b.sm ? fl(cv, 'science') / 3 : 0) + (b.vet ? fl(cv, 'war') / 3 : 0) + (b.cult ? fl(cv, 'wonder') / 5 : 0)) * (yours[id] && (dif.wonders || 1) < 1 ? (dif.wonders || 1) * 0.5 : 1); });
         var tw = wts.reduce(function (a, b) { return a + b; }, 0), rw = Math.random() * tw;
         for (var wi = 0; wi < ws.length; wi++) { rw -= wts[wi]; if (rw <= 0) return ws[wi]; }
         return ws[0];
