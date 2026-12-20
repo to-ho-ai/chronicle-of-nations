@@ -22,7 +22,7 @@ test('a wonder with a nation-wide bonus gives it to its owner, until it is outgr
   eq(E.fx(0).attackMul || 0, 0, 'gone with Gunpowder');
   c.b.forbidden = 1; S.wonders.forbidden = c.id; E.fxChanged();
   eq(E.fx(0).empireFree, 4, 'Forbidden Palace');
-  eq(E.fx(1).empireFree || 0, 0, 'not for anyone else');
+  eq(E.fx(1).empireFree || 0, (g.RULES.CIVS[S.civs[1].ci].ability.fx || {}).empireFree || 0, 'not for anyone else (beyond its own ability)');
 });
 
 test('a bigger tree spreads the same research over more steps', function () {

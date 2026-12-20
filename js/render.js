@@ -385,14 +385,17 @@ var Render = (function () {
     French: ['bicorne', '#1d1d24', '#2b3f8f'], Germans: ['pickelhaube', '#2b2b2b', '#5a5f66'], Spanish: ['crown', '#3a1f24', '#e2c045', 1], Indians: ['turban', '#e0a33a', '#7a2a5a'],
     Koreans: ['gat', '#111111', '#3a7a9a'], Babylonians: ['tiara', '#3a5ea0', '#d9b24a'], Americans: ['tophat', '#151515', '#2a2a2a'], Ethiopians: ['crown', '#5a3a22', '#e2c045'],
     Dutch: ['crown', '#e8781e', '#2a2a2a'], Portuguese: ['crown', '#2a5a3a', '#e2c045'], Polish: ['furhat', '#b82a3a', '#e2c045'], Byzantines: ['crown', '#5a2a7a', '#e2c045', 1],
-    Khmer: ['tiara', '#c8963a', '#e2c045'], Celts: ['headband', '#2f6a44', '#c9a040', 1]
+    Khmer: ['tiara', '#c8963a', '#e2c045'], Celts: ['headband', '#2f6a44', '#c9a040', 1],
+    Maya: ['feathers', '#e8c040', '#2a7a6a', 1], Carthaginians: ['tiara', '#d9b24a', '#5a1f5f', 1], Vietnamese: ['headband', '#e8c040', '#c8302a', 1], Polynesians: ['feathers', '#e8d8a0', '#c0582a'],
+    Swahili: ['turban', '#c9a040', '#f0ece0'], Hungarians: ['crown', '#d9b24a', '#3a5a20'], Swedes: ['crown', '#e8c840', '#1a3a7a', 1], Mapuche: ['headband', '#d8d8d8', '#3a4a8a'],
+    Hittites: ['helmet', '#c9a040', '#8a3a10'], Venetians: ['turbancrown', '#e8d8a0', '#b01838'], Kush: ['crown', '#c9a040', '#e0c088', 1], Brazilians: ['tophat', '#1a1a1a', '#1a3a2a']
   };
-  var LEADER_SKIN = { Egyptians: '#b07a4f', Malians: '#6b4428', Zulus: '#5a3a24', Ethiopians: '#6e4a2e', Aztecs: '#a8714a', Incas: '#a8714a', Indians: '#a06e48', Arabs: '#b8875c', Persians: '#c09068', Babylonians: '#b8875c', Ottomans: '#c79a72', Khmer: '#a8714a', Byzantines: '#d0a07a' };
+  var LEADER_SKIN = { Maya: '#a8714a', Polynesians: '#a8714a', Swahili: '#6e4a2e', Kush: '#5a3a24', Vietnamese: '#e0b896', Mapuche: '#a8714a', Carthaginians: '#c09068', Egyptians: '#b07a4f', Malians: '#6b4428', Zulus: '#5a3a24', Ethiopians: '#6e4a2e', Aztecs: '#a8714a', Incas: '#a8714a', Indians: '#a06e48', Arabs: '#b8875c', Persians: '#c09068', Babylonians: '#b8875c', Ottomans: '#c79a72', Khmer: '#a8714a', Byzantines: '#d0a07a' };
   var HATS = ['laurel', 'crown', 'tiara', 'turban', 'turbancrown', 'helmet', 'vhelm', 'furhat', 'feathers', 'headband', 'nemes', 'mianguan', 'eboshi', 'gat', 'keffiyeh', 'llautu', 'bicorne', 'tophat', 'pickelhaube'];
   /* a nation of your own: how its leader looks, and the style of its cities */
   function addLook(name, look, style) {
     look = look || {};
-    DRESS[name] = [HATS.indexOf(look.hat) >= 0 ? look.hat : 'crown', look.robe || '#444444', look.trim || '#c9a040', look.female ? 1 : 0];
+    DRESS[name] = [HATS.indexOf(look.hat) >= 0 ? look.hat : 'crown', look.trim || '#c9a040', look.robe || '#444444', look.female ? 1 : 0];     // [headwear, its colour, robe, long hair]
     if (look.skin) LEADER_SKIN[name] = look.skin; else delete LEADER_SKIN[name];
     if (style) CULTURE[name] = style;
     for (var k in cache) if (k.indexOf('pt' + name) === 0) delete cache[k];

@@ -350,7 +350,8 @@
   function placeCityStates(want, earthKey, starts, g) {
     var out = [], n = Math.max(0, Math.min(want, 31 - S.civs.length, R.CITY_STATES.length));
     if (!n) return out;
-    var all = R.CITY_STATES.map(function (c, i) { return i; });
+    var all = R.CITY_STATES.map(function (c, i) { return i; }).filter(function (i) { return !csNameTaken(i); });
+    n = Math.min(n, all.length);
     for (var i = all.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), tmp = all[i]; all[i] = all[j]; all[j] = tmp; }
     var used = function (x, y, d1, d2) {
       return starts.some(function (s) { return dist(s.x, s.y, x, y) < d1; }) || out.some(function (s) { return dist(s.x, s.y, x, y) < d2; });
