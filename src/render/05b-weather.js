@@ -185,6 +185,107 @@
     if (drawn) WX.live = true;
   }
 
+  /* ---------- trade traffic ----------
+     Every trade route you can see is a faint track on the map, with caravans on land and merchant ships at sea
+     going back and forth along it. */
+  function strHash(str) { var h = 2166136261; str = String(str); for (var q = 0; q < str.length; q++) { h ^= str.charCodeAt(q); h = Math.imul(h, 16777619); } return (h >>> 0) / 4294967296; }
+  function drawTraffic(ctx, S, exp, vis, now, z, wx0, wx1, wy0, wy1) {
+    if (!wildOn || z < 0.55 || !Engine.routePairs) return;
+    var secs = now / 1000, any = false;
+    Engine.routePairs().forEach(function (r) {
+      var path = r.path; if (!path || path.length < 2) return;
+      if (exp && (!exp[Engine.idx(r.a.x, r.a.y)] || !exp[Engine.idx(r.b.x, r.b.y)])) return;
+      var pts = path.map(function (i) { return worldOf(Engine.xOf(i), Engine.yOf(i)); });
+      var minx = 1e9, maxx = -1e9, miny = 1e9, maxy = -1e9;
+      pts.forEach(function (q) { if (q[0] < minx) minx = q[0]; if (q[0] > maxx) maxx = q[0]; if (q[1] < miny) miny = q[1]; if (q[1] > maxy) maxy = q[1]; });
+      if (maxx < wx0 - 40 || minx > wx1 + 40 || maxy < wy0 - 40 || miny > wy1 + 40) return;
+      ctx.strokeStyle = 'rgba(255,226,150,.22)'; ctx.lineWidth = 1.6; ctx.setLineDash([3, 5]);
+      ctx.beginPath(); pts.forEach(function (q, n) { if (n) ctx.lineTo(q[0], q[1] + 3); else ctx.moveTo(q[0], q[1] + 3); }); ctx.stroke(); ctx.setLineDash([]);
+      var n0 = path.length > 9 ? 2 : 1, h0 = strHash(r.key);
+      for (var m = 0; m < n0; m++) {
+        var ph = (secs / (path.length * 1.8) + h0 + m / n0) % 1, f = ph < 0.5 ? ph * 2 : 2 - ph * 2, back = ph >= 0.5;
+        var fi = f * (path.length - 1), j = Math.min(path.length - 2, Math.floor(fi)), u0 = fi - j;
+        if (vis && !vis[path[j]] && !vis[path[j + 1]]) continue;
+        var A = pts[j], B0 = pts[j + 1], x = A[0] + (B0[0] - A[0]) * u0, y = A[1] + (B0[1] - A[1]) * u0 + 3, dir = (B0[0] - A[0]) * (back ? -1 : 1) >= 0 ? 1 : -1;
+        var tt = S.tiles[path[u0 < 0.5 ? j : j + 1]];
+        any = true;
+        if (T[tt.t].water) {        // a little merchant ship
+          var bob = Math.sin(secs * 2.4 + h0 * 20) * 0.6;
+          ctx.fillStyle = '#5a3a22'; ctx.beginPath(); ctx.moveTo(x - 6 * dir, y - 1 + bob); ctx.lineTo(x + 7 * dir, y - 1 + bob); ctx.lineTo(x + 4 * dir, y + 2 + bob); ctx.lineTo(x - 5 * dir, y + 2 + bob); ctx.closePath(); ctx.fill();
+          ctx.fillStyle = '#f2ead8'; ctx.beginPath(); ctx.moveTo(x, y - 9 + bob); ctx.lineTo(x + 5 * dir, y - 2 + bob); ctx.lineTo(x, y - 2 + bob); ctx.closePath(); ctx.fill();
+          ctx.strokeStyle = '#3a2a1a'; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(x, y - 10 + bob); ctx.lineTo(x, y - 1 + bob); ctx.stroke();
+        } else {                    // a caravan: a wagon and its beasts
+          var step = Math.sin(secs * 8 + h0 * 30) * 0.5;
+          ctx.fillStyle = 'rgba(0,0,0,.2)'; ctx.beginPath(); ctx.ellipse(x, y + 2, 9, 2, 0, 0, 7); ctx.fill();
+          ctx.fillStyle = '#e8dcc0'; ctx.fillRect(x - 4 - 2 * dir, y - 5, 6, 4); ctx.fillStyle = '#6a4a2e'; ctx.fillRect(x - 4 - 2 * dir, y - 1.5, 6, 1.4);
+          ctx.fillStyle = '#7a5a3a'; ctx.beginPath(); ctx.ellipse(x + 5 * dir, y - 2 + step, 2.6, 1.5, 0, 0, 7); ctx.fill(); ctx.fillRect(x + 7 * dir - 0.6, y - 4.4 + step, 1.2, 2);
+        }
+      }
+    });
+    if (any) WX.live = true;
+  }
+
+  /* ---------- suburbs ----------
+     As a city grows, houses spread onto the land around it: a few tiles at size 6, a full ring by size 20, and a
+     second ring beyond that. The houses change with the era: thatch, then tiled roofs, then brick and concrete. */
+  var subCache = { key: null, map: null };
+  function suburbMap(S) {
+    var key = S.turn + ':' + S.cities.length + ':' + S.cities.reduce(function (a, c) { return a + c.size; }, 0);
+    if (subCache.key === key) return subCache.map;
+    var map = {}, E = Engine;
+    S.cities.forEach(function (c) {
+      if (c.size < 6) return;
+      var era = E.eraOf(S.civs[c.civ]), ring = function (d, want, houses) {
+        var cand = [];
+        for (var dy = -d; dy <= d; dy++) for (var dx = -d; dx <= d; dx++) {
+          if (Math.max(Math.abs(dx), Math.abs(dy)) !== d) continue;
+          var x = c.x + dx, y = c.y + dy; if (!E.inb(x, y)) continue;
+          var t = E.tile(x, y), i = E.idx(x, y);
+          if (t.own !== c.id || T[t.t].water || t.pole || t.dk || t.nw || t.canal || /^(mountains|forest|jungle|swamp|glacier)$/.test(t.t) || E.cityAt(x, y) || map[i]) continue;
+          cand.push(i);
+        }
+        cand.sort(function (a, b) { return wildHash(a + c.id) - wildHash(b + c.id); });
+        cand.slice(0, want).forEach(function (i) { map[i] = { n: houses, era: era, c: c.id }; });
+      };
+      ring(1, Math.min(8, Math.floor((c.size - 4) / 2)), Math.min(6, 2 + Math.floor(c.size / 5)));
+      if (c.size >= 18) ring(2, Math.min(14, Math.floor((c.size - 16) / 1.5)), 2 + Math.floor((c.size - 18) / 8));
+    });
+    subCache = { key: key, map: map };
+    return map;
+  }
+  function drawSuburb(ctx, sb, p, seen, i) {
+    var r = lcg(i * 13 + 5), era = sb.era;
+    var wall = era < 2 ? '#9a7a52' : era < 4 ? '#d2bc94' : era < 6 ? '#a8584a' : '#b8b6b0',
+        roof = era < 2 ? '#c2a05a' : era < 4 ? '#a8452e' : era < 6 ? '#4a4a52' : '#6a7686';
+    if (!seen) { wall = '#6a6a6a'; roof = '#555'; }
+    var hs = [];
+    for (var q = 0; q < sb.n; q++) hs.push([p[0] + (r() - 0.5) * 34, p[1] + (r() - 0.5) * 12]);
+    hs.sort(function (a, b) { return a[1] - b[1]; });
+    hs.forEach(function (h, q) {
+      var tall = era >= 6 && q % 3 === 0 ? 7 : 0, w = 6, hh = 4 + tall;
+      ctx.fillStyle = 'rgba(0,0,0,.18)'; ctx.fillRect(h[0] - w / 2 + 1, h[1] + 0.5, w, 1.6);
+      ctx.fillStyle = wall; ctx.fillRect(h[0] - w / 2, h[1] - hh, w, hh);
+      ctx.fillStyle = 'rgba(0,0,0,.18)'; ctx.fillRect(h[0], h[1] - hh, w / 2, hh);
+      ctx.fillStyle = roof;
+      if (tall) ctx.fillRect(h[0] - w / 2 - 0.5, h[1] - hh - 1.2, w + 1, 1.4);
+      else { ctx.beginPath(); ctx.moveTo(h[0] - w / 2 - 1, h[1] - hh); ctx.lineTo(h[0], h[1] - hh - 3.2); ctx.lineTo(h[0] + w / 2 + 1, h[1] - hh); ctx.closePath(); ctx.fill(); }
+    });
+  }
+
+  /* ---------- spring floods: a sheet of water over the river fields ---------- */
+  function drawFloods(ctx, S, list, exp, now) {
+    var secs = now / 1000, any = false;
+    for (var k = 0; k < list.length; k++) {
+      var i = list[k], t = S.tiles[i]; if (!t.flood || t.flood <= S.turn || (exp && !exp[i])) continue;
+      var p = worldOf(LX[k], LY[k]); any = true;
+      ctx.fillStyle = 'rgba(96,150,180,.32)'; dia(ctx, p[0], p[1], 56, 26); ctx.fill();
+      ctx.strokeStyle = 'rgba(230,245,255,.35)'; ctx.lineWidth = 0.8;
+      var sh = Math.sin(secs * 1.5 + i) * 3;
+      ctx.beginPath(); ctx.moveTo(p[0] - 12 + sh, p[1] - 2); ctx.lineTo(p[0] - 2 + sh, p[1] - 2); ctx.moveTo(p[0] + 2 - sh, p[1] + 4); ctx.lineTo(p[0] + 12 - sh, p[1] + 4); ctx.stroke();
+    }
+    if (any) WX.live = true;
+  }
+
   /* ---------- region names on the map ---------- */
   var REG_COL = { mountains: '#efe4cc', desert: '#f6dca6', forest: '#d2ebc2', jungle: '#c8eab8', lake: '#d4ecff', sea: '#cfe4ff', ocean: '#bcd8ff' };
   function drawRegionNames(ctx, S, exp, z, wx0, wx1, wy0, wy1) {
@@ -207,7 +308,7 @@
 
   /* ---------- smoke and scars ---------- */
   function drawScars(ctx, S, exp, vis, now, wx0, wx1, wy0, wy1) {
-    if (!S.scars || !S.scars.length) return;
+    if (!wildOn || !S.scars || !S.scars.length) return;
     var secs = now / 1000, any = false;
     S.scars.forEach(function (q, qi) {
       if (q.until <= S.turn) return;

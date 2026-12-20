@@ -10,13 +10,14 @@
     if (hasPact(a, b) || atWar(a, b) || allied(a, b)) return { err: 'Not possible now.' };
     S.pacts = S.pacts || []; S.pacts.push({ a: a, b: b, until: S.turn + PC.turns });
     adjAtt(a, b, 8); adjAtt(b, a, 8);
+    if (civ(a).human) whyNote(b, a, 'pact'); else whyNote(a, b, 'pact');
     emit({ type: 'pact', civ: a, other: b, quiet: !civ(a).human && !civ(b).human, text: Nm(civ(a)) + ' and ' + nm(civ(b)) + ' signed a defensive pact for ' + PC.turns + ' turns.' });
     return { ok: 1 };
   }
   function endPact(a, b, broken) {
     var had = hasPact(a, b); if (!had) return;
     S.pacts = S.pacts.filter(function (p) { return !((p.a === a && p.b === b) || (p.a === b && p.b === a)); });
-    if (broken) { adjAtt(b, a, -30); grieve(b, a, 20, 'broke our defensive pact'); remember(b, a, -15, 'broke their word to defend us'); witnessed(a, -4, 'broke a defensive pact', 1, b); emit({ type: 'pact', civ: a, other: b, text: Nm(civ(a)) + ' broke their defensive pact with ' + nm(civ(b)) + '.' }); }
+    if (broken) { whyNote(a, b, 'broke'); adjAtt(b, a, -30); grieve(b, a, 20, 'broke our defensive pact'); remember(b, a, -15, 'broke their word to defend us'); witnessed(a, -4, 'broke a defensive pact', 1, b); emit({ type: 'pact', civ: a, other: b, text: Nm(civ(a)) + ' broke their defensive pact with ' + nm(civ(b)) + '.' }); }
   }
   function pactTick() {
     if (!S.pacts || !S.pacts.length) return;

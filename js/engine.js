@@ -30,11 +30,12 @@ var Engine = (function () {
       return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
     };
   }
-  var CHRON = { independence: 1, dmzbroken: 1, coalition: 1, pact: 1, nuke: 1, civilwar: 1, succession: 1, disaster: 1, corp: 1, vassal: 1, monopoly: 1, age: 1, agestart: 1, congress: 1, religion: 1, nwfound: 1, liberated: 1, disaster: 1, wonder: 1, captured: 1, razed: 1, elim: 1, war: 1, peace: 1, alliance: 1, flip: 1, unvote: 1, warming: 1, space: 1, golden: 1, great: 1, gov: 1 };
+  var CHRON = { historic: 1, independence: 1, dmzbroken: 1, coalition: 1, pact: 1, nuke: 1, civilwar: 1, succession: 1, disaster: 1, corp: 1, vassal: 1, monopoly: 1, age: 1, agestart: 1, congress: 1, religion: 1, nwfound: 1, liberated: 1, disaster: 1, wonder: 1, captured: 1, razed: 1, elim: 1, war: 1, peace: 1, alliance: 1, flip: 1, unvote: 1, warming: 1, space: 1, golden: 1, great: 1, gov: 1 };
   function emit(e) {
     e.turn = S.turn;
     if (S.age) momentOf(e);
     if (e.type === 'razed' || e.type === 'nuke' || e.type === 'liberated') deedsFromEvent(e);
+    if (e.type === 'captured') livingFromEvent(e);
     if (e.type === 'captured' || e.type === 'sacked' || e.type === 'razed' || e.type === 'combat') scarsFromEvent(e);
     S.log.push(e); if (S.log.length > 150) S.log.shift();
     if (HIST_TYPES[e.type] && e.other != null && e.civ != null) histAdd(e.civ, e.other, e.text, e.type);
@@ -43,7 +44,7 @@ var Engine = (function () {
     for (var i = 0; i < listeners.length; i++) listeners[i](e);
   }
   /* the player's own story, for the end-of-game timeline: S.story = [{ t, type, text, x, y, k }] */
-  var STORY = { city: 1, wonder: 1, war: 1, peace: 1, captured: 1, razed: 1, age: 1, great: 1, religion: 1, gov: 1, vassal: 1, artifact: 1, monopoly: 1, alliance: 1, contact: 1, elim: 1, nwfound: 1, space: 1, era: 1, golden: 1 };
+  var STORY = { historic: 1, city: 1, wonder: 1, war: 1, peace: 1, captured: 1, razed: 1, age: 1, great: 1, religion: 1, gov: 1, vassal: 1, artifact: 1, monopoly: 1, alliance: 1, contact: 1, elim: 1, nwfound: 1, space: 1, era: 1, golden: 1 };
   function storyOf(e) {
     if (!STORY[e.type] || !S.civs) return;
     var hu = -1; for (var i = 0; i < S.civs.length; i++) if (S.civs[i].human) { hu = i; break; }
@@ -1467,8 +1468,10 @@ var Engine = (function () {
       S.civs.forEach(function (o) {
         if (!isNation(o) || !o.alive) return;
         var d = delegates(o.id), v;
+        var lob = sess.lobby && sess.lobby[ri] && sess.lobby[ri][o.id];
         if (o.human) v = humanVotes ? humanVotes[ri] : null;
-        else { var s = AI.congressVote(o, r); v = s > 0.5 ? 'yes' : s < -0.5 ? 'no' : null; }
+        else if (lob) v = lob;
+        else { var s = wcLean(o, r, ri, sess); v = s > 0.5 ? 'yes' : s < -0.5 ? 'no' : null; }
         votes[o.id] = v;
         if (v === 'yes') yes += d; else if (v === 'no') no += d;
       });
@@ -2336,6 +2339,7 @@ var Engine = (function () {
     if (t.road && (t.t === 'grass' || t.t === 'plains' || t.t === 'desert')) tr += 1;
     if (t.river) tr += 1;
     if (t.farm) f += 1;
+    if (t.flood && t.flood > S.turn) f += t.t === 'desert' ? 2 : 1;
     if (t.mine) p += t.t === 'hills' ? 2 : 1;
     if (t.ash) f += 1;
     var ty0 = c ? fx(c.civ) : null;
@@ -4061,6 +4065,7 @@ var Engine = (function () {
   function makeAlliance(a, b) {
     if (atWar(a, b) || allied(a, b)) return;
     civ(a).ally[b] = S.turn; civ(b).ally[a] = S.turn; adjAtt(a, b, 20); adjAtt(b, a, 20);
+    if (civ(a).human) whyNote(b, a, 'alliance'); else whyNote(a, b, 'alliance');
     emit({ type: 'alliance', civ: a, other: b, text: 'The ' + civ(a).name + ' and the ' + civ(b).name + ' formed an alliance.' });
   }
   function breakAlliance(a, b) {
@@ -4085,6 +4090,8 @@ var Engine = (function () {
     if (join == null) adjAtt(b, a, just ? -30 : -60);
     if (join != null && isNation(civ(join)) && isNation(civ(a))) remember(join, a, 12, 'fought beside us against the ' + civ(b).name);
     if (join == null && !just && isNation(civ(a)) && isNation(civ(b))) witnessed(a, -4, 'started a war without cause', 1, b);
+    if (join == null && !just && isNation(civ(a)) && isNation(civ(b)) && ceasefireOn()) { witnessed(a, -10, 'broke the Global Ceasefire', 1, -1); emit({ type: 'congress', civ: a, other: b, text: 'The ' + civ(a).name + ' broke the Global Ceasefire. Every nation condemns them.' }); }
+    whyNote(a, b, 'war', join != null && civ(join) && isNation(civ(join)) ? 'they came to the aid of the ' + civ(join).name : null);
     if (isNation(civ(a)) && isNation(civ(b))) {
       if (!just) { civ(a).lastWarAt = S.turn; grieve(b, a, R.GRIEVANCE.war, 'declared war on them'); }
       if (wasAlly || mem(b, a) >= 40) { civ(b).betray = civ(b).betray || {}; civ(b).betray[a] = S.turn; }
@@ -4151,6 +4158,7 @@ var Engine = (function () {
     civ(a).war[b] = 0; civ(b).war[a] = 0;
     civ(a).peaceAt = civ(a).peaceAt || {}; civ(b).peaceAt = civ(b).peaceAt || {};
     civ(a).peaceAt[b] = S.turn; civ(b).peaceAt[a] = S.turn;
+    if (civ(a).human) whyNote(b, a, 'peace'); else whyNote(a, b, 'peace');
     emit({ type: 'peace', civ: a, other: b, text: Nm(civ(a)) + ' and ' + nm(civ(b)) + ' made peace.' });
     [[a, b], [b, a]].forEach(function (p) { var cs = civ(p[0]); if (cs.cs) { if (cs.help && cs.help.vs === p[1]) cs.help = null; if (cs.joined) delete cs.joined[p[1]]; csRefresh(cs); } });
     if (isNation(civ(a)) && isNation(civ(b))) {
@@ -5445,7 +5453,7 @@ var Engine = (function () {
     congressTick();
     wonderRace();
     monoTick(); vassalTick(); migrationTick();
-    spyTick(); dealTick(); corpTick(); cataTick(); civilWarTick(); independenceTick(); regionTick(); harvestTick(); generalTick(); dmzTick(); successionTick(); newsTick(); obTick(); canonAll();
+    spyTick(); dealTick(); corpTick(); cataTick(); civilWarTick(); independenceTick(); regionTick(); livingWorldTick(); harvestTick(); generalTick(); dmzTick(); successionTick(); newsTick(); obTick(); canonAll();
     checkOver();
   }
 
@@ -5831,13 +5839,14 @@ var Engine = (function () {
     if (hasPact(a, b) || atWar(a, b) || allied(a, b)) return { err: 'Not possible now.' };
     S.pacts = S.pacts || []; S.pacts.push({ a: a, b: b, until: S.turn + PC.turns });
     adjAtt(a, b, 8); adjAtt(b, a, 8);
+    if (civ(a).human) whyNote(b, a, 'pact'); else whyNote(a, b, 'pact');
     emit({ type: 'pact', civ: a, other: b, quiet: !civ(a).human && !civ(b).human, text: Nm(civ(a)) + ' and ' + nm(civ(b)) + ' signed a defensive pact for ' + PC.turns + ' turns.' });
     return { ok: 1 };
   }
   function endPact(a, b, broken) {
     var had = hasPact(a, b); if (!had) return;
     S.pacts = S.pacts.filter(function (p) { return !((p.a === a && p.b === b) || (p.a === b && p.b === a)); });
-    if (broken) { adjAtt(b, a, -30); grieve(b, a, 20, 'broke our defensive pact'); remember(b, a, -15, 'broke their word to defend us'); witnessed(a, -4, 'broke a defensive pact', 1, b); emit({ type: 'pact', civ: a, other: b, text: Nm(civ(a)) + ' broke their defensive pact with ' + nm(civ(b)) + '.' }); }
+    if (broken) { whyNote(a, b, 'broke'); adjAtt(b, a, -30); grieve(b, a, 20, 'broke our defensive pact'); remember(b, a, -15, 'broke their word to defend us'); witnessed(a, -4, 'broke a defensive pact', 1, b); emit({ type: 'pact', civ: a, other: b, text: Nm(civ(a)) + ' broke their defensive pact with ' + nm(civ(b)) + '.' }); }
   }
   function pactTick() {
     if (!S.pacts || !S.pacts.length) return;
@@ -6254,6 +6263,217 @@ var Engine = (function () {
     else if (e.type === 'razed') scar(e.x, e.y, 'ruin', 12);
     else if (e.type === 'combat' && !e.ranged) scar(e.x, e.y, 'battle', 4);
   }
+  /* ---------- the living world ----------
+     Strategic resources that run out and turn up elsewhere, spring floods along rivers, each nation's historic
+     moment, a record of why rivals went to war or made peace, and the World Congress's lobbying and relief fund. */
+  var DEP = R.DEPLETE, FLD = R.FLOODS;
+
+  /* a name for where a tile is: the nearest named region, or the nearest city */
+  function placeName(x, y) {
+    var best = null, bd = 8;
+    (S.regions || []).forEach(function (rg) { var d = dist(x, y, xOf(rg.i), yOf(rg.i)); if (d < bd) { bd = d; best = rg; } });
+    if (best) return 'the ' + best.n.replace(/^the /i, '');
+    var c = S.cities.slice().sort(function (a, b) { return dist(x, y, a.x, a.y) - dist(x, y, b.x, b.y); })[0];
+    return c ? 'the land near ' + c.name : 'a distant land';
+  }
+
+  /* ---------- resources that run out ---------- */
+  function depleteLife(k) { return DEP.life[k] ? Math.max(30, Math.round(DEP.life[k] * paceMul())) : 0; }
+  function depleteLeft(i) { var t = S.tiles[i], L = t && t.sp ? depleteLife(t.sp) : 0; return L ? Math.max(0, L - (t.use || 0)) : null; }
+  function depleteTick() {
+    var changed = false;
+    S.cities.forEach(function (c) {
+      var cv = civ(c.civ);
+      c.worked.forEach(function (i) {
+        var t = S.tiles[i], L = t.sp ? depleteLife(t.sp) : 0; if (!L) return;
+        t.use = (t.use || 0) + 1;
+        var nm0 = R.SPECIALS[t.sp].name;
+        if (t.use === Math.round(L * DEP.warn)) emit({ type: 'info', civ: c.civ, quiet: !cv.human, x: xOf(i), y: yOf(i), text: 'The ' + nm0 + ' near ' + c.name + ' is running low: about ' + (L - t.use) + ' more turns of work.' });
+        if (t.use >= L) {
+          var k = t.sp; t.sp = null; t.use = 0; changed = true;
+          S.redep = S.redep || []; S.redep.push({ k: k, at: S.turn + DEP.refind, from: i });
+          emit({ type: 'depleted', civ: c.civ, x: xOf(i), y: yOf(i), text: 'The ' + nm0 + ' near ' + c.name + ' is worked out. Prospectors are searching for more.' });
+        }
+      });
+    });
+    if (S.redep && S.redep.length) S.redep = S.redep.filter(function (q) { if (S.turn < q.at) return true; if (placeDeposit(q.k, q.from)) changed = true; return false; });
+    if (changed) turnCache = { S: null };
+  }
+  function placeDeposit(k, from) {
+    var sp = R.SPECIALS[k], fx0 = xOf(from), fy0 = yOf(from), cands = [];
+    for (var i = 0; i < S.tiles.length; i++) {
+      var t = S.tiles[i], x = xOf(i), y = yOf(i);
+      if (t.sp || t.pole || t.canal || sp.on.indexOf(t.t) < 0 || cmap[t.own] && cmap[t.own].x === x && cmap[t.own].y === y) continue;
+      if (dist(x, y, fx0, fy0) < 6) continue;
+      cands.push(i);
+    }
+    if (!cands.length) return false;
+    var i0 = cands[Math.floor(Math.random() * cands.length)], x0 = xOf(i0), y0 = yOf(i0);
+    S.tiles[i0].sp = k; S.tiles[i0].use = 0;
+    var where = placeName(x0, y0);
+    S.civs.forEach(function (cv) {
+      if (!isNation(cv) || !cv.alive || (sp.reveal && !cv.techs[sp.reveal])) return;
+      emit({ type: 'info', civ: cv.id, quiet: !cv.human, x: cv.explored && !cv.explored[i0] ? null : x0, y: cv.explored && !cv.explored[i0] ? null : y0, text: 'Prospectors report new ' + sp.name.toLowerCase() + ' deposits in ' + where + '.' });
+    });
+    return true;
+  }
+
+  /* ---------- spring floods ---------- */
+  function seasonAt(x, y) { var s = Math.floor(S.turn / 2) % 4; return latOf(x, y) < 0 ? s : (s + 2) % 4; }   // 0 spring
+  function flooded(t) { return !!(t.flood && t.flood > S.turn); }
+  function floodTick() {
+    if (S.turn < FLD.startTurn || S.turn % 2) return;
+    S.cities.forEach(function (c) {
+      if (seasonAt(c.x, c.y) !== 0) return;
+      var riv = [];
+      for (var dy = -2; dy <= 2; dy++) for (var dx = -2; dx <= 2; dx++) {
+        var x = c.x + dx, y = c.y + dy; if (!inb(x, y)) continue;
+        var t = tile(x, y); if (t.river && !T[t.t].water && t.t !== 'mountains' && t.t !== 'hills' && !(t.own === c.id && x === c.x && y === c.y)) riv.push(idx(x, y));
+      }
+      if (riv.length < FLD.rivers || riv.every(function (i) { return flooded(S.tiles[i]); }) || Math.random() >= FLD.chance) return;
+      var safe = hasB(c, 'floodbarrier') || hasWonder(c.civ, 'hoover'), lost = 0;
+      riv.forEach(function (i) { var t = S.tiles[i]; t.flood = S.turn + 2; if (!safe && t.farm && Math.random() < FLD.damage) { t.farm = 0; lost++; } });
+      var cv = civ(c.civ);
+      emit({ type: 'flood', civ: c.civ, quiet: !cv.human, x: c.x, y: c.y, text: 'The spring flood spreads over the fields near ' + c.name + ': +1 food on ' + riv.length + ' river tiles this spring' + (lost ? ', but it washed away ' + lost + ' farm' + (lost > 1 ? 's' : '') + '.' : '.') });
+    });
+  }
+
+  /* ---------- historic moments ---------- */
+  function histProgress(cv, h) {
+    switch (h.cond) {
+      case 'cities': return citiesOf(cv.id).length;
+      case 'wonders': return wonderCount(cv.id);
+      case 'techs': return Object.keys(cv.techs).length;
+      case 'gold': return cv.gold;
+      case 'culture': return Math.floor(cv.culture || 0);
+      case 'ships': return unitsOf(cv.id).filter(function (u) { return isShip(u) && isMil(u); }).length;
+      case 'captured': return cv.takenN || 0;
+      case 'size': return citiesOf(cv.id).reduce(function (m, c) { return Math.max(m, c.size); }, 0);
+      case 'routes': return citiesOf(cv.id).reduce(function (s0, c) { return s0 + (c.routes || []).length; }, 0);
+      case 'great': return cv.gpn || 0;
+      case 'followers': { var rel = (S.rels || []).filter(function (r) { return r.founder === cv.id; })[0]; return rel ? S.cities.filter(function (c) { return c.rel === rel.id; }).length : 0; }
+    }
+    return 0;
+  }
+  var HIST_UNIT = { cities: 'cities', wonders: 'wonders', techs: 'technologies', gold: 'gold in the treasury', culture: 'culture', ships: 'warships', captured: 'cities captured', size: 'citizens in one city', routes: 'trade routes', great: 'great people', followers: 'cities following your religion' };
+  function historicOf(cid) {
+    var cv = civ(cid), h = cv && R.HISTORIC[cv.name]; if (!h) return null;
+    return { name: h.name, text: h.text, cond: h.cond, n: h.n, unit: HIST_UNIT[h.cond], have: histProgress(cv, h), done: cv.hist0 || null };
+  }
+  function historicTick() {
+    S.civs.forEach(function (cv) {
+      if (!isNation(cv) || !cv.alive || cv.hist0) return;
+      var h = R.HISTORIC[cv.name]; if (!h || histProgress(cv, h) < h.n) return;
+      cv.hist0 = S.turn;
+      startGolden(cv, Math.max(4, Math.round(R.HISTORIC_TURNS * paceMul())));
+      emit({ type: 'historic', civ: cv.id, name: h.name, flavour: h.text, text: 'History is made: ' + h.name + ' of the ' + cv.name + '. ' + h.text });
+    });
+  }
+
+  /* ---------- why rivals act ----------
+     S.why: [{ t, a, b, act: 'war'|'peace'|'pact'|'alliance'|'broke', r: [{ x, h }] }]; h marks a reason from a
+     hidden agenda, which only shows once the viewer knows that leader's agenda. */
+  var whyHint0 = null;
+  function whyHint(text) { whyHint0 = { x: text, t: S.turn }; }
+  function whyNote(a, b, act, extra) {
+    var A = civ(a), Bc = civ(b);
+    if (whyHint0 && act === 'war') { if (whyHint0.t === S.turn) extra = extra || whyHint0.x; whyHint0 = null; }
+    if (!A || !Bc || !isNation(A) || !isNation(Bc) || A.human) return;
+    var r = [], push = function (x, h) { if (x && r.length < 5 && !r.some(function (q) { return q.x === x; })) r.push({ x: x, h: h ? 1 : 0 }); };
+    if (extra) push(extra);
+    var ratio = milPow(a) / Math.max(1, milPow(b));
+    if (act === 'war') {
+      if (A.wp && A.wp.t === b && cmap[A.wp.city]) push('they had been gathering an army to take ' + cmap[A.wp.city].name);
+      if (inCoalition(a) && coalitionVs() === b) push('they belong to the coalition against the ' + Bc.name);
+      if (emergencyVs(a, b)) push('the world called for action against the ' + Bc.name);
+      if (condemned(b)) push('the World Congress condemned the ' + Bc.name);
+      if (grievances(a, b) >= GR.justify) push('they had grievances against the ' + Bc.name + ' (' + grievances(a, b) + ')');
+      if (ratio >= 1.3) push('their army was ' + (Math.round(ratio * 10) / 10) + ' times as strong');
+    } else if (act === 'peace') {
+      if (weary(a, b) >= 10) push('their people were tired of the war');
+      if (ratio < 0.8) push('they were losing');
+      else if (ratio > 1.4) push('they had won what they wanted');
+    } else if (act === 'broke') {
+      if (ratio > 1.3) push('they no longer needed the ' + Bc.name);
+    }
+    var mods = opinionMods(a, b).filter(function (q) { return act === 'war' || act === 'broke' ? q.v < 0 : q.v > 0; })
+      .sort(function (p, q) { return Math.abs(q.v) - Math.abs(p.v); });
+    mods.slice(0, 2).forEach(function (q) { if (q.k === 'grievance' || q.k === 'congress') return; push(phraseMod(q, Bc), q.k === 'hidden'); });
+    if (!r.length) push(act === 'war' ? 'they saw an opportunity' : 'it suited them');
+    S.why = S.why || []; S.why.push({ t: S.turn, a: a, b: b, act: act, r: r });
+    if (S.why.length > 200) S.why.shift();
+  }
+  /* opinion lines are written to the player ("Big Stick Policy: is a warmonger"); turn them into a reason about b */
+  function plural(rest) {
+    var w = rest.split(' '), v = w[0];
+    w[0] = v === 'is' ? 'are' : v === 'has' ? 'have' : v === 'was' ? 'were' : /ies$/.test(v) ? v.replace(/ies$/, 'y') : /(ss|sh|ch|x)es$/.test(v) ? v.replace(/es$/, '') : /s$/.test(v) && !/ss$/.test(v) ? v.replace(/s$/, '') : v;
+    return w.join(' ');
+  }
+  function phraseMod(q, Bc) {
+    var who = Bc.human ? 'you' : 'the ' + Bc.name, m = /^(.*?):\s*(.*)$/.exec(q.x || '');
+    if (q.k === 'agenda' || q.k === 'hidden') {
+      if (!m) return q.x;
+      var nm0 = m[1].replace(/\s*\(hidden agenda\)/, '');
+      return 'their ' + (q.k === 'hidden' ? 'hidden ' : '') + 'agenda, ' + nm0 + ': ' + who + ' ' + plural(m[2]);
+    }
+    if (q.k === 'memory' && m) return 'they remember that ' + who + ' ' + m[2].replace(/\s*\([^)]*\)\s*$/, '');
+    var x = q.x || '';
+    return Bc.human ? x : x.replace(/\byou\b/g, who).replace(/\byour\b/g, who + '\u2019s');
+  }
+  function whyFor(viewer, n) {
+    var V = civ(viewer);
+    return (S.why || []).filter(function (w) { return (w.a === viewer || V.met[w.a]) && (w.b === viewer || V.met[w.b]); }).slice(-(n || 40)).reverse()
+      .map(function (w) { return { t: w.t, a: w.a, b: w.b, act: w.act, r: w.r.map(function (q) { return q.h && !agendaKnown(w.a, viewer) ? 'a reason they keep to themselves' : q.x; }) }; });
+  }
+
+  /* ---------- the World Congress: the ceasefire, the relief fund and lobbying ---------- */
+  function ceasefireOn() { return !!(S.wc && wcActive('ceasefire').length); }
+  function ceasefireBlocks(a, b) { return ceasefireOn() && isNation(civ(b)) && !justified(a, b); }
+  function reliefTick() {
+    if (!S.wc || !wcActive('relief').length) return;
+    var ns = S.civs.filter(function (o) { return isNation(o) && o.alive; }).sort(function (p, q) { return q.gold - p.gold; });
+    var k = Math.min(3, Math.floor(ns.length / 2)); if (k < 1) return;
+    var pot = 0; ns.slice(0, k).forEach(function (o) { var g = Math.min(2, o.gold); o.gold -= g; pot += g; });
+    var poor = ns.slice(-k); poor.forEach(function (o, i) { o.gold += Math.floor(pot / k) + (i < pot % k ? 1 : 0); });
+  }
+  /* each delegation's leaning is settled once per session, so the forecast, the price of lobbying and the vote agree */
+  function wcLean(o, r, ri, sess) {
+    sess = sess || S.wc && S.wc.sess; if (!sess) return AI.congressVote(o, r);
+    sess.sc = sess.sc || {}; var k = ri + ':' + o.id;
+    if (sess.sc[k] == null) sess.sc[k] = AI.congressVote(o, r);
+    return sess.sc[k];
+  }
+  function congressForecast(ri) {
+    var sess = S.wc && S.wc.sess, r = sess && sess.res[ri]; if (!r) return [];
+    var lob = (sess.lobby || {})[ri] || {};
+    return S.civs.filter(function (o) { return isNation(o) && o.alive && !o.human; }).map(function (o) {
+      var s = wcLean(o, r, ri), v = lob[o.id] || (s > 0.5 ? 'yes' : s < -0.5 ? 'no' : null);
+      return { civ: o.id, d: delegates(o.id), s: s, v: v, lobbied: !!lob[o.id] };
+    });
+  }
+  function lobbyCost(ri, cid, want, by) {
+    var sess = S.wc && S.wc.sess, r = sess && sess.res[ri], o = civ(cid);
+    if (!r || !o || !isNation(o)) return { err: 'There is no vote to lobby for.' };
+    if (r.target === cid) return { err: 'The ' + o.name + ' will not vote on a resolution about themselves.' };
+    if (atWar(cid, by)) return { err: 'The ' + o.name + ' will not listen to an enemy.' };
+    if (att(cid, by) < -25) return { err: 'The ' + o.name + ' dislike you too much to listen.' };
+    var s = wcLean(o, r, ri), against = want === 'yes' ? -s : s;
+    if (against > 4) return { err: 'The ' + o.name + ' feel too strongly about this.' };
+    var cost = Math.round((15 + 10 * eraOf(civ(by))) * delegates(cid) * (1 + Math.max(0, against) / 3));
+    return { cost: cost };
+  }
+  function lobby(ri, cid, want, by) {
+    var lc = lobbyCost(ri, cid, want, by); if (lc.err) return lc;
+    if (civ(by).gold < lc.cost) return { err: 'Not enough gold.' };
+    civ(by).gold -= lc.cost; civ(cid).gold += lc.cost;
+    var sess = S.wc.sess; sess.lobby = sess.lobby || {}; sess.lobby[ri] = sess.lobby[ri] || {}; sess.lobby[ri][cid] = want;
+    return { ok: 1, cost: lc.cost };
+  }
+
+  function livingWorldTick() { depleteTick(); floodTick(); historicTick(); reliefTick(); }
+  function livingFromEvent(e) {
+    if (e.type === 'captured' && e.civ != null && civ(e.civ) && isNation(civ(e.civ))) civ(e.civ).takenN = (civ(e.civ).takenN || 0) + 1;
+  }
   /* ---------- history: scores for the graph, map snapshots for the replay ---------- */
   function popOf(cid) { var p = 0; citiesOf(cid).forEach(function (c) { p += c.size; }); return p; }
   function snapOwners() {
@@ -6394,7 +6614,7 @@ var Engine = (function () {
     nwOfCity: nwOfCity, mainRel: mainRel, tradeLinks: tradeLinks, wonderCount: wonderCount, shipCount: shipCount,
     att: att, adjAtt: adjAtt, allied: allied, makeAlliance: makeAlliance, breakAlliance: breakAlliance,
     giveTech: giveTech, giveGold: giveGold, techsOnlyA: techsOnlyA, techValue: techValue,
-    xOf: xOf, yOf: yOf, canon: canon, latOf: latOf, eastOf: eastOf, isPole: isPole, topo: function () { return TP; }, enterVillage: enterVillage, enemyReach: enemyReach, airReach: airReach, foundPreview: foundPreview, workedBy: workedBy, routeOptions: routeOptions, warCost: warCost, histAdd: histAdd, histOf: histOf, pins: pins, addPin: addPin, removePin: removePin, roadToStep: roadToStep, emit: emit, flipCity: flipCity, makeRegions: makeRegions, wonderRaces: wonderRaces, remember: remember, memoryOf: memoryOf, gwOwner: gwOwner, digCanal: digCanal, mountainBeside: mountainBeside, RULES_MARKET_CAP: R.MARKET.cap, harvestOf: harvestOf, harvestFood: harvestFood, reliefCost: reliefCost, famineRelief: famineRelief, marketData: marketData, marketIncome: marketIncome, freeCity: freeCity, generalNear: generalNear, generalAge: generalAge, nameGeneral: nameGeneral, dmzOf: dmzOf, dmzIntruders: dmzIntruders, addDmz: addDmz, isProject: isProject, hasPact: hasPact, pactsOf: pactsOf, signPact: signPact, endPact: endPact, inCoalition: inCoalition, coalitionVs: coalitionVs, joinCoalition: joinCoalition, runaway: runaway, turnSteps: turnSteps, weary: weary, warScore: warScore, peaceTerms: peaceTerms, acceptTerms: acceptTerms, termText: termText, paceMul: paceMul, touchUnits: touchUnits, corpsMate: corpsMate, formCorps: formCorps, corpsName: corpsName, corpsMul: corpsMul, outOfSupply: outOfSupply, SUPPLY: SUPPLY, victoryOf: victoryOf, nukesOf: nukesOf, nukeBanned: nukeBanned, canLaunch: canLaunch, nukePreview: nukePreview, launchNuke: launchNuke, victoryStatus: victoryStatus, citySites: citySites, unitsAtRisk: unitsAtRisk, bordersOpen: bordersOpen, closedTo: closedTo, hasOB: hasOB, obLeft: obLeft, signOB: signOB, endOB: endOB, unitClass: unitClass, rangeOf: rangeOf, canRanged: canRanged, rangedAttack: rangedAttack, rangedOdds: rangedOdds, combatPreview: combatPreview, exploreStep: exploreStep, exploreTarget: exploreTarget, expel: expel,
+    xOf: xOf, yOf: yOf, canon: canon, latOf: latOf, eastOf: eastOf, isPole: isPole, topo: function () { return TP; }, enterVillage: enterVillage, enemyReach: enemyReach, airReach: airReach, foundPreview: foundPreview, workedBy: workedBy, routeOptions: routeOptions, warCost: warCost, histAdd: histAdd, histOf: histOf, pins: pins, addPin: addPin, removePin: removePin, roadToStep: roadToStep, emit: emit, flipCity: flipCity, makeRegions: makeRegions, placeName: placeName, depleteLeft: depleteLeft, depleteLife: depleteLife, flooded: flooded, seasonAt: seasonAt, historicOf: historicOf, whyFor: whyFor, whyNote: whyNote, whyHint: whyHint, ceasefireOn: ceasefireOn, ceasefireBlocks: ceasefireBlocks, congressForecast: congressForecast, lobbyCost: lobbyCost, lobby: lobby, placeDeposit: placeDeposit, depleteTick: depleteTick, floodTick: floodTick, historicTick: historicTick, reliefTick: reliefTick, wonderRaces: wonderRaces, remember: remember, memoryOf: memoryOf, gwOwner: gwOwner, digCanal: digCanal, mountainBeside: mountainBeside, RULES_MARKET_CAP: R.MARKET.cap, harvestOf: harvestOf, harvestFood: harvestFood, reliefCost: reliefCost, famineRelief: famineRelief, marketData: marketData, marketIncome: marketIncome, freeCity: freeCity, generalNear: generalNear, generalAge: generalAge, nameGeneral: nameGeneral, dmzOf: dmzOf, dmzIntruders: dmzIntruders, addDmz: addDmz, isProject: isProject, hasPact: hasPact, pactsOf: pactsOf, signPact: signPact, endPact: endPact, inCoalition: inCoalition, coalitionVs: coalitionVs, joinCoalition: joinCoalition, runaway: runaway, turnSteps: turnSteps, weary: weary, warScore: warScore, peaceTerms: peaceTerms, acceptTerms: acceptTerms, termText: termText, paceMul: paceMul, touchUnits: touchUnits, corpsMate: corpsMate, formCorps: formCorps, corpsName: corpsName, corpsMul: corpsMul, outOfSupply: outOfSupply, SUPPLY: SUPPLY, victoryOf: victoryOf, nukesOf: nukesOf, nukeBanned: nukeBanned, canLaunch: canLaunch, nukePreview: nukePreview, launchNuke: launchNuke, victoryStatus: victoryStatus, citySites: citySites, unitsAtRisk: unitsAtRisk, bordersOpen: bordersOpen, closedTo: closedTo, hasOB: hasOB, obLeft: obLeft, signOB: signOB, endOB: endOB, unitClass: unitClass, rangeOf: rangeOf, canRanged: canRanged, rangedAttack: rangedAttack, rangedOdds: rangedOdds, combatPreview: combatPreview, exploreStep: exploreStep, exploreTarget: exploreTarget, expel: expel,
     isBarb: isBarb, govOf: govOf, canGov: canGov, revolution: revolution, wakeSentries: wakeSentries, nextInQueue: nextInQueue,
     canRoute: canRoute, establishRoute: establishRoute, helpWonder: helpWonder, routeValue: routeValue, routeTrade: routeTrade,
     techCost: techCost, researchOptions: researchOptions, setResearch: setResearch, canResearch: canResearch, unlocks: unlocks,

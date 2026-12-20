@@ -41,6 +41,32 @@
     if (modalQueue.length) runModalQueue();
   }
   /* Reports \u2192 Rival watch: the nations you have met, the wonders they are racing for and how close each is to winning */
+  /* a leader's open agenda, and the hidden one once you have known them long enough (or have an embassy) */
+  function agendaCell(o) {
+    var h = esc(E.agendaName(o, 'h'));
+    if (o.agx == null || !R.AGENDAS[o.agx]) return h;
+    if (E.agendaKnown(o.id, me)) return h + '<br><span style="color:var(--acc2)">' + esc(R.AGENDAS[o.agx].name) + '</span> <span style="color:var(--mute)">(hidden)</span>';
+    var t = (myCiv().metT || {})[o.id], left = t == null ? null : Math.max(1, R.AGENDA_REVEAL - (E.S.turn - t));
+    return h + '<br><span style="color:var(--mute)" title="An embassy reveals it at once">Hidden agenda: ' + (left ? 'known in ~' + left + ' turns' : 'unknown') + '</span>';
+  }
+  var WHY_ACT = { war: ['declared war on', '#ff9f80'], peace: ['made peace with', 'var(--food)'], pact: ['signed a defensive pact with', 'var(--acc2)'], alliance: ['allied with', 'var(--gold)'], broke: ['broke their pact with', '#ff9f80'] };
+  function whyHtml(n) {
+    var l = E.whyFor(me, n || 25);
+    if (!l.length) return '<p style="color:var(--mute)">No rival has gone to war, made peace or signed a pact with a nation you know yet.</p>';
+    return '<ul style="margin:4px 0 12px;padding-left:18px">' + l.map(function (w) {
+      var A = E.civ(w.a), Bn = w.b === me ? 'you' : 'the ' + esc(E.civ(w.b).name), act = WHY_ACT[w.act] || [w.act, 'inherit'];
+      return '<li style="margin-bottom:5px"><span style="color:var(--mute)">' + E.yearOf(w.t) + ':</span> the <b>' + esc(A.name) + '</b> <b style="color:' + act[1] + '">' + act[0] + '</b> ' + Bn + ', because ' + esc(w.r.join('; ')) + '.</li>';
+    }).join('') + '</ul>';
+  }
+  function historicHtml() {
+    var S = E.S, c0 = myCiv(), list = S.civs.filter(function (k) { return E.isNation(k) && k.alive && (k.id === me || c0.met[k.id]); });
+    return '<table><thead><tr><th>Nation</th><th>Historic moment</th><th>Goal</th><th class="r">Progress</th></tr></thead><tbody>' + list.map(function (o) {
+      var h = E.historicOf(o.id); if (!h) return '';
+      var done = h.done != null, pct = Math.min(100, Math.round(h.have / h.n * 100));
+      return '<tr><td><span class="sw" style="background:' + o.color + '"></span>' + (o.id === me ? '<b>You</b>' : esc(o.name)) + '</td><td><b>' + esc(h.name) + '</b><br><span style="color:var(--mute);font-size:12.5px">' + esc(h.text) + '</span></td><td>' + h.n + ' ' + esc(h.unit) + '</td>' +
+        '<td class="r num">' + (done ? '<b style="color:var(--gold)">' + E.yearOf(h.done) + '</b>' : pct + '%') + '</td></tr>';
+    }).join('') + '</tbody></table><p style="font-size:13px;color:var(--mute)">Reaching its historic moment begins a golden age for that nation.</p>';
+  }
   function rivalWatchHtml() {
     var S = E.S, c0 = myCiv(), races = E.wonderRaces(), vs = {}, mineW = {};
     E.victoryStatus().forEach(function (r) { vs[r.id] = r.v; });
@@ -52,7 +78,7 @@
     // the races you are in
     var clash = races.filter(function (r) { return r.civ !== me && mineW[r.w] && c0.met[r.civ]; });
     if (clash.length) h += '<div class="lbl">Racing you for a wonder</div><ul style="margin:4px 0 12px">' + clash.map(function (r) { var m = mineW[r.w]; return '<li><b>' + esc(B[r.w].name) + '</b>: the ' + esc(S.civs[r.civ].name) + ' in ' + esc(r.name) + ', about ' + r.left + ' turn' + (r.left > 1 ? 's' : '') + ' left (you: ' + m.left + ')' + (r.left < m.left ? ' <b style="color:#ff9f80">\u2014 they are ahead</b>' : '') + '</li>'; }).join('') + '</ul>';
-    h += '<table><thead><tr><th>Nation</th><th>Wonders under way</th><th class="r">Techs</th><th class="r">Army</th><th>Closest to winning</th><th>Mood</th></tr></thead><tbody>';
+    h += '<table><thead><tr><th>Nation</th><th>Wonders under way</th><th class="r">Techs</th><th class="r">Army</th><th>Closest to winning</th><th>Agendas</th><th>Mood</th></tr></thead><tbody>';
     rivals.sort(function (a, b) { return E.score(b.id) - E.score(a.id); }).forEach(function (o) {
       var ws = races.filter(function (r) { return r.civ === o.id; }).map(function (r) { return esc(B[r.w].name) + ' <span style="color:var(--mute)">(' + Math.round(r.pct * 100) + '%, ~' + r.left + 't)</span>'; });
       var v = vs[o.id] || {}, best = null;
@@ -61,9 +87,11 @@
       h += '<tr><td><span class="sw" style="background:' + o.color + '"></span>' + esc(o.name) + (E.atWar(me, o.id) ? ' <b style="color:#ff8a70">at war</b>' : '') + '</td><td>' + (ws.join(', ') || '<span style="color:var(--mute)">none</span>') + '</td>' +
         '<td class="r num"' + (nt > myTech ? ' style="color:#ff9f80"' : '') + '>' + nt + (nt !== myTech ? ' <span style="color:var(--mute)">(' + (nt > myTech ? '+' : '') + (nt - myTech) + ')</span>' : '') + '</td>' +
         '<td class="r num"' + (mil > 1.3 ? ' style="color:#ff9f80"' : '') + '>' + (mil >= 10 ? Math.round(mil) : mil.toFixed(1)) + '\u00d7</td>' +
-        '<td>' + (best ? ({ space: 'Space', culture: 'Culture', diplo: 'Diplomatic', conquest: 'Conquest' })[best] + ' ' + bp + '%' + (bp >= 70 ? ' <b style="color:#ff9f80">!</b>' : '') : '\u2014') + '</td><td>' + mood2(E.att(o.id, me)) + '</td></tr>';
+        '<td>' + (best ? ({ space: 'Space', culture: 'Culture', diplo: 'Diplomatic', conquest: 'Conquest' })[best] + ' ' + bp + '%' + (bp >= 70 ? ' <b style="color:#ff9f80">!</b>' : '') : '\u2014') + '</td><td style="font-size:13px">' + agendaCell(o) + '</td><td>' + mood2(E.att(o.id, me)) + '</td></tr>';
     });
     h += '</tbody></table><p style="font-size:13px;color:var(--mute)">Army is their strength compared with yours (1\u00d7 = equal). Turns left on wonders are estimates at their current production.</p>';
+    h += '<div class="lbl" style="margin-top:14px">Why they did it</div>' + whyHtml(20);
+    h += '<div class="lbl" style="margin-top:14px">Historic moments</div>' + historicHtml();
     return h;
   }
   function verdictHtml() {

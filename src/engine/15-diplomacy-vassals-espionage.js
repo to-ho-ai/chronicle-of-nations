@@ -5,6 +5,7 @@
   function makeAlliance(a, b) {
     if (atWar(a, b) || allied(a, b)) return;
     civ(a).ally[b] = S.turn; civ(b).ally[a] = S.turn; adjAtt(a, b, 20); adjAtt(b, a, 20);
+    if (civ(a).human) whyNote(b, a, 'alliance'); else whyNote(a, b, 'alliance');
     emit({ type: 'alliance', civ: a, other: b, text: 'The ' + civ(a).name + ' and the ' + civ(b).name + ' formed an alliance.' });
   }
   function breakAlliance(a, b) {
@@ -29,6 +30,8 @@
     if (join == null) adjAtt(b, a, just ? -30 : -60);
     if (join != null && isNation(civ(join)) && isNation(civ(a))) remember(join, a, 12, 'fought beside us against the ' + civ(b).name);
     if (join == null && !just && isNation(civ(a)) && isNation(civ(b))) witnessed(a, -4, 'started a war without cause', 1, b);
+    if (join == null && !just && isNation(civ(a)) && isNation(civ(b)) && ceasefireOn()) { witnessed(a, -10, 'broke the Global Ceasefire', 1, -1); emit({ type: 'congress', civ: a, other: b, text: 'The ' + civ(a).name + ' broke the Global Ceasefire. Every nation condemns them.' }); }
+    whyNote(a, b, 'war', join != null && civ(join) && isNation(civ(join)) ? 'they came to the aid of the ' + civ(join).name : null);
     if (isNation(civ(a)) && isNation(civ(b))) {
       if (!just) { civ(a).lastWarAt = S.turn; grieve(b, a, R.GRIEVANCE.war, 'declared war on them'); }
       if (wasAlly || mem(b, a) >= 40) { civ(b).betray = civ(b).betray || {}; civ(b).betray[a] = S.turn; }
@@ -95,6 +98,7 @@
     civ(a).war[b] = 0; civ(b).war[a] = 0;
     civ(a).peaceAt = civ(a).peaceAt || {}; civ(b).peaceAt = civ(b).peaceAt || {};
     civ(a).peaceAt[b] = S.turn; civ(b).peaceAt[a] = S.turn;
+    if (civ(a).human) whyNote(b, a, 'peace'); else whyNote(a, b, 'peace');
     emit({ type: 'peace', civ: a, other: b, text: Nm(civ(a)) + ' and ' + nm(civ(b)) + ' made peace.' });
     [[a, b], [b, a]].forEach(function (p) { var cs = civ(p[0]); if (cs.cs) { if (cs.help && cs.help.vs === p[1]) cs.help = null; if (cs.joined) delete cs.joined[p[1]]; csRefresh(cs); } });
     if (isNation(civ(a)) && isNation(civ(b))) {

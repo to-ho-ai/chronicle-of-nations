@@ -105,6 +105,14 @@ The game is designed for PC (mouse and keyboard). Press **F1** in game for the C
 - **Undo:** undo up to 12 moves in a turn.
 - **Saved setups:** save a game setup on the start screen and start it again with one click.
 - **A living map:** street lamps, lit windows and ship lanterns at night, the Lighthouse beam, birds, whales and herds (can be turned off in the Menu), named seas, mountains, deserts and forests, and battlefields and burned cities that scar the land for a while.
+- **Corps and armies:** two units of the same type on one tile join into a corps (Feudalism), and a third makes an army (Leadership). Corps and armies wear chevrons on the map, and the Units list can form every corps you can in one click.
+- **Resources that run out:** worked iron, saltpetre, coal, oil, aluminium and uranium run out after a long time, with a warning first; prospectors then find new deposits elsewhere.
+- **Spring floods:** rivers may flood the fields in spring for extra food, sometimes washing away farms (a Flood Barrier or the Hoover Dam prevents that).
+- **Historic moments:** each nation has its own moment (the Dutch Golden Age, the Viking Age, Pax Romana and so on) that begins a golden age when reached.
+- **Why rivals act:** every war, peace, pact and broken pact by a rival has its reasons recorded, shown in Rival watch and in any declaration of war on you. Rival watch also shows each leader's agendas, with the hidden one revealed once you have known them long enough.
+- **A livelier World Congress:** see how each nation is expected to vote and pay delegations to vote with you; new resolutions for Freedom of the Seas, a Global Ceasefire and a World Relief Fund.
+- **Trade traffic and suburbs:** caravans and merchant ships travel the trade routes, and houses spread onto the land around growing cities, changing with the era.
+- **Watch a game:** a spectator mode where every nation is played by the computer, with speed control, a camera that follows the action, and the option to take over any nation.
 - **Advanced setup:** starting era, game length, barbarians, villages, natural wonders, random events, number of city-states, AI temperament, sea level, climate, rainfall, world age, start distance (close, normal, far or isolated), distance between all nations (5 to 24 tiles), optional rules, victory conditions and map seed.
 
 ## Code layout

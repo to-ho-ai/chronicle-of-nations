@@ -158,6 +158,15 @@
       }
       case 'urban': v = 0.8 + (fl(cv, 'expand') - 5) / 6; break;
       case 'mercs': v = (wars(cv).length ? 1.2 : -0.3) + (fl(cv, 'war') - 5) / 4; break;
+      case 'seas': { var cst = Engine.citiesOf(me).filter(function (c) { return Engine.coastal(c); }).length; v = cst / Math.max(1, Engine.citiesOf(me).length) * 2 - 0.4 + (fl(cv, 'navy') - 5) / 5; break; }
+      case 'ceasefire': {
+        var avg2 = 0; nations.forEach(function (o) { avg2 += Engine.militaryPower(o.id); }); avg2 /= Math.max(1, nations.length);
+        v = (Engine.militaryPower(me) / Math.max(1, avg2) < 0.9 ? 1.5 : -0.5) - (fl(cv, 'war') - 5) / 2.5 + (cv.wp ? -2 : 0); break;
+      }
+      case 'relief': {
+        var rk = nations.slice().sort(function (p, q) { return q.gold - p.gold; }).indexOf(cv);
+        v = rk < 3 ? -1.5 : rk >= nations.length - 3 ? 2 : 0.2; break;
+      }
       case 'climate': {
         var pol = 0, risk = 0; Engine.citiesOf(me).forEach(function (c) { pol += Engine.pollutionChance(c); var fr = Engine.cityFloodRisk(c); risk += fr[1] + fr[2] + fr[3] + (fr.center ? 3 : 0); });
         v = (pol > 20 ? -2 : 1) + Math.min(3, risk / 6) + Engine.climateStage() * 0.3; break;

@@ -425,6 +425,9 @@ var RULES = {
       urban: { name: 'Urban Development', desc: '+1 food in every city.', fx: { cityF: 1 } },
       mercs: { name: 'Mercenary Companies', desc: 'Upgrading units costs half, and buying units costs 20% less.', fx: { upgradeCost: 0.5, buyUnitDisc: 0.2 } },
       nonprolif: { name: 'Nuclear Non-Proliferation', desc: 'No nation may build or launch Nuclear Missiles.', fx: { noNukes: 1 }, minEra: 5 },
+      seas: { name: 'Freedom of the Seas', desc: '+1 trade in every coastal city, and ships get +1 move.', fx: { coastT: 1, shipMoves: 1 }, minEra: 2 },
+      ceasefire: { name: 'Global Ceasefire', desc: 'No nation may start a new war without cause; one that does is condemned by every other nation.', minEra: 3 },
+      relief: { name: 'World Relief Fund', desc: 'Every turn, the three richest nations each pay 2 gold, shared among the three poorest.', minEra: 3 },
       climate: { name: 'Climate Accord', desc: 'Pollution is halved, but every nation gets 5% less production.', fx: { cleanAir: 0.5, prodMul: -0.05 }, minEra: 4 }
     }
   },
@@ -616,6 +619,47 @@ var RULES = {
      military units) at least `range` tiles from the winner's cities, after `grace` turns to withdraw. */
   DMZ: { turns: 20, range: 4, units: 2, grace: 2 },
   /* What leaders remember of other nations' deeds: each deed fades by half every `half` turns; the total is capped. */
+  /* Strategic resources that are worked run out after `life` turns of work (scaled to game pace); a warning comes at
+     `warn` of the way, and new deposits of the same resource are found somewhere in the world `refind` turns later. */
+  DEPLETE: { life: { iron: 220, saltpeter: 200, coal: 260, oil: 240, aluminium: 260, uranium: 300 }, warn: 0.85, refind: 12 },
+  /* Spring floods: each spring, a city with at least `rivers` river tiles near it may see the river flood (`chance`).
+     Flooded tiles give +1 food (+2 in desert) that spring; `damage` of flooded farms are washed away unless the city
+     has a Flood Barrier or its nation has the Hoover Dam. */
+  FLOODS: { chance: 0.3, rivers: 2, damage: 0.12, startTurn: 20 },
+  /* A historic moment for each nation: when it first meets its goal it begins a golden age of `turns` turns. */
+  HISTORIC_TURNS: 10,
+  HISTORIC: {
+    Romans: { name: 'Pax Romana', cond: 'cities', n: 10, text: 'Roads and legions bind ten cities into one realm.' },
+    Egyptians: { name: 'The Age of the Pyramid Builders', cond: 'wonders', n: 3, text: 'Three great works rise along the river.' },
+    Chinese: { name: 'The Golden Age of the Tang', cond: 'techs', n: 30, text: 'Scholars, printers and inventors make the empire the wonder of the world.' },
+    Persians: { name: 'The King of Kings', cond: 'cities', n: 9, text: 'Satraps govern nine cities in the King\u2019s name.' },
+    Malians: { name: 'The Pilgrimage of Mansa Musa', cond: 'gold', n: 600, text: 'So much gold that its price falls wherever the caravans pass.' },
+    English: { name: 'Rule, Britannia', cond: 'ships', n: 8, text: 'Eight warships fly the flag on every sea.' },
+    Japanese: { name: 'The Meiji Restoration', cond: 'techs', n: 45, text: 'The islands open to the world and learn faster than any.' },
+    Aztecs: { name: 'The Glory of Tenochtitlan', cond: 'size', n: 14, text: 'The island city on the lake grows into one of the greatest in the world.' },
+    Greeks: { name: 'The Age of Pericles', cond: 'culture', n: 1500, text: 'Theatre, philosophy and temples fill the city with glory.' },
+    Mongols: { name: 'The Great Khan\u2019s Empire', cond: 'captured', n: 4, text: 'Riders carry the Khan\u2019s law across the steppe and beyond.' },
+    Vikings: { name: 'The Viking Age', cond: 'ships', n: 6, text: 'Longships sail to every shore.' },
+    Zulus: { name: 'The Rise of Shaka', cond: 'captured', n: 3, text: 'The impis win victory after victory.' },
+    Ottomans: { name: 'The Magnificent Century', cond: 'cities', n: 11, text: 'From the Golden Horn, the Sultan rules three seas.' },
+    Russians: { name: 'From Sea to Sea', cond: 'cities', n: 12, text: 'Twelve cities from the western forests to the eastern ocean.' },
+    Incas: { name: 'The Realm of the Four Parts', cond: 'routes', n: 4, text: 'Roads and runners bind the mountains into one realm.' },
+    Arabs: { name: 'The House of Wisdom', cond: 'great', n: 4, text: 'Scholars gather from every land to translate and discover.' },
+    French: { name: 'La Belle \u00c9poque', cond: 'culture', n: 2500, text: 'Paris is the capital of art and pleasure.' },
+    Germans: { name: 'The Gr\u00fcnderzeit', cond: 'techs', n: 50, text: 'Factories and railways make the nation an industrial giant.' },
+    Spanish: { name: 'The Empire on Which the Sun Never Sets', cond: 'cities', n: 10, text: 'Ten cities across land and sea.' },
+    Indians: { name: 'The Gupta Golden Age', cond: 'followers', n: 8, text: 'Faith, mathematics and art flourish together.' },
+    Koreans: { name: 'The Age of King Sejong', cond: 'great', n: 3, text: 'A new script, new instruments and new learning.' },
+    Babylonians: { name: 'The Code of Hammurabi', cond: 'techs', n: 15, text: 'Laws carved in stone and stars charted by the priests.' },
+    Americans: { name: 'Manifest Destiny', cond: 'cities', n: 12, text: 'Settlers push from coast to coast.' },
+    Ethiopians: { name: 'The Solomonic Dynasty', cond: 'followers', n: 6, text: 'Churches carved from rock, and a faith that holds.' },
+    Dutch: { name: 'The Dutch Golden Age', cond: 'routes', n: 5, text: 'Merchant fleets and painters make the Republic the richest in the world.' },
+    Portuguese: { name: 'The Age of Discovery', cond: 'routes', n: 4, text: 'Navigators chart a way to every coast.' },
+    Polish: { name: 'The Polish Golden Age', cond: 'culture', n: 1800, text: 'A commonwealth of nobles, scholars and astronomers.' },
+    Byzantines: { name: 'The Macedonian Renaissance', cond: 'wonders', n: 3, text: 'Domes of gold rise over the Queen of Cities.' },
+    Khmer: { name: 'The Builders of Angkor', cond: 'size', n: 12, text: 'Reservoirs and temples feed a great city.' },
+    Celts: { name: 'The La T\u00e8ne Age', cond: 'captured', n: 2, text: 'Warriors and smiths win fame across the land.' }
+  },
   MEMORY: { half: 60, cap: 30, keep: 14 },
   PACT: { turns: 30 },
   COALITION: { from: 120, near: 0.7, scoreLead: 1.45, lasts: 80 },

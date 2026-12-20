@@ -42,6 +42,7 @@
     if (!o || !o.alive || Engine.allied(cv.id, oid)) return false;
     if (cv.peaceAt && cv.peaceAt[oid] && s.turn - cv.peaceAt[oid] < 20) return false;
     if (Engine.masterOf(cv.id) != null || o.master === cv.id) return false;
+    if (Engine.ceasefireBlocks(cv.id, oid) && Math.random() < 0.9) return false;
     return true;
   }
 

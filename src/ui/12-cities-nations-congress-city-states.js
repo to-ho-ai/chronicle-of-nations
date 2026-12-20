@@ -293,6 +293,22 @@
     var S = E.S, sess = S.wc && S.wc.sess;
     if (!sess) return runModalQueue();
     var votes = sess.res.map(function () { return null; });
+    /* how each delegation is expected to vote, and what it would cost to win them over to your side */
+    function forecastHtml(i) {
+      var f = E.congressForecast(i), want = votes[i], yes = want === 'yes' ? E.delegates(me) : 0, no = want === 'no' ? E.delegates(me) : 0;
+      f.forEach(function (q) { if (q.v === 'yes') yes += q.d; else if (q.v === 'no') no += q.d; });
+      var h = '<div style="font-size:13.5px;border-top:1px solid var(--line);padding-top:6px"><span style="color:var(--mute)">Expected: <b style="color:' + (yes > no ? 'var(--food)' : '#ff8a70') + '">' + yes + ' for, ' + no + ' against</b>' + (want ? ' with your vote' : '') + '.</span>';
+      h += '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:5px">' + f.map(function (q) {
+        var o = E.civ(q.civ), lab = q.v === 'yes' ? 'for' : q.v === 'no' ? 'against' : 'undecided', col = q.v === 'yes' ? 'var(--food)' : q.v === 'no' ? '#ff8a70' : 'var(--mute)';
+        var chip = '<span class="chip" style="display:inline-flex;gap:6px;align-items:center;padding:3px 8px;border:1px solid var(--line);border-radius:8px"><span class="sw" style="background:' + o.color + '"></span>' + esc(o.name) + ' (' + q.d + ') <b style="color:' + col + '">' + lab + '</b>' + (q.lobbied ? ' <span title="You lobbied them">\u2713</span>' : '');
+        if (want && q.v !== want && !q.lobbied) {
+          var lc = E.lobbyCost(i, q.civ, want, me);
+          chip += lc.err ? ' <span style="color:var(--mute)" title="' + esc(lc.err) + '">\u2014</span>' : ' <button class="btn" style="min-height:24px;padding:1px 8px;font-size:12.5px" data-lob="' + i + ':' + q.civ + ':' + want + '"' + (myCiv().gold < lc.cost ? ' disabled title="Not enough gold"' : ' title="Pay their envoys to vote with you"') + '>Lobby ' + lc.cost + 'g</button>';
+        }
+        return chip + '</span>';
+      }).join('') + '</div>' + (want ? '' : '<span style="color:var(--mute)">Choose your vote to lobby others to join you.</span>') + '</div>';
+      return h;
+    }
     function render() {
       var h = '<p style="font-size:16px;margin-top:0">The World Congress is in session. You have <b>' + E.delegates(me) + '</b> delegate' + (E.delegates(me) === 1 ? '' : 's') + '; every nation votes with all of its delegates. A resolution passes with more votes for than against and lasts until the next session, in ' + E.wcEvery() + ' turns.</p>';
       sess.res.forEach(function (r, i) {
@@ -301,11 +317,16 @@
           '<div style="display:flex;gap:6px;flex-wrap:wrap">' + [['yes', 'Vote for'], ['no', 'Vote against'], ['', 'Abstain']].map(function (q) {
             var on = (votes[i] || '') === q[0];
             return '<button class="btn' + (on ? ' primary' : '') + '" data-v="' + i + ':' + q[0] + '">' + q[1] + '</button>';
-          }).join('') + '</div></div>';
+          }).join('') + '</div>' + forecastHtml(i) + '</div>';
       });
       h += '<div class="go"><button class="btn primary" id="wcCast">Cast your votes</button></div>';
       $('mbody').innerHTML = '<div class="scroll">' + h + '</div>';
       $('mbody').querySelectorAll('[data-v]').forEach(function (b) { b.onclick = function () { var p = b.dataset.v.split(':'); votes[+p[0]] = p[1] || null; render(); }; });
+      $('mbody').querySelectorAll('[data-lob]').forEach(function (b) { b.onclick = function () {
+        var p = b.dataset.lob.split(':'), r0 = E.lobby(+p[0], +p[1], p[2], me);
+        if (r0.err) toast(r0.err, 'bad'); else { if (window.Sound) Sound.play('coin'); toast('The ' + E.civ(+p[1]).name + ' will vote ' + (p[2] === 'yes' ? 'for' : 'against') + ' (' + r0.cost + ' gold).', 'good'); renderTop(); }
+        render();
+      }; });
       $('wcCast').onclick = function () {
         var out = E.finishCongress(votes) || [];
         closeModal(); flushEvents(); renderTop();

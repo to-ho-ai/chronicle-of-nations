@@ -33,6 +33,9 @@ h1,h2,h3{font-family:Cinzel,Georgia,serif;font-weight:700;margin:0;line-height:1
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 .qplan td{vertical-align:middle;padding:6px 6px}.qchip{display:inline-flex;align-items:center;gap:6px;margin:2px 4px 2px 0;padding:3px 8px;border-radius:14px;background:#2a3a2e;border:1px solid #4a6a50;cursor:grab;font-size:13.5px}.qchip b{cursor:pointer;color:#ff9f80;font-weight:700}.qchip.over,.qdrop.over{outline:2px solid var(--gold)}.qnow{display:inline-block;margin-right:8px;padding:3px 8px;border-radius:14px;background:#3a3420;border:1px solid #6a5a30;font-size:13.5px}.qdrop{display:inline-block;padding:3px 8px;border:1px dashed #556;border-radius:14px;color:var(--mute);font-size:12.5px}
 .setups{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:10px;font-size:14px}.setups .lbl{margin:0 4px 0 0}.setups .chipbtn{display:inline-flex;align-items:center;gap:6px;padding:3px 4px 3px 10px;border-radius:16px;border:1px solid var(--line);background:#24221c}.setups .chipbtn button{border:0;background:none;color:inherit;cursor:pointer;font:inherit;padding:2px 6px}.setups .chipbtn .go1{color:var(--gold);font-weight:600}
+#watchbar{position:fixed;left:50%;transform:translateX(-50%);bottom:16px;z-index:40;display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:rgba(24,18,10,.9);border:1px solid var(--line);border-radius:12px;padding:7px 12px;font-size:14px;box-shadow:0 6px 20px rgba(0,0,0,.4)}
+body.watching #endturn,body.watching #advisor,body.watching #panel{display:none!important}
+#watchbar .btn{min-height:30px;padding:2px 10px}#watchbar .wb-turn{color:var(--gold);font-weight:700}#watchbar select{font:inherit;background:var(--panel2,#2a2216);color:inherit;border:1px solid var(--line);border-radius:6px;padding:2px 4px}#watchbar label{display:flex;gap:5px;align-items:center}
 </style>
 </head>
 <body>
@@ -309,7 +312,7 @@ td.r,th.r{text-align:right}
     </details>
     <div id="setups" class="setups"></div>
     <label style="display:flex;gap:8px;align-items:center;font-size:15px;margin-top:10px"><input type="checkbox" id="tutOn"> Show the tutorial (recommended for a first game)</label>
-    <div class="go"><button class="btn primary" id="begin">Begin</button><button class="btn" id="cont" hidden>Continue saved game</button><button class="btn" id="loadFile" title="Load a game from a .chron save file">Load save file</button><button class="btn" id="hallBtn">Hall of Fame</button><button class="btn" id="installBtn" hidden title="Install the game as a desktop app with its own window; it then works offline">Install as an app</button></div>
+    <div class="go"><button class="btn primary" id="begin">Begin</button><button class="btn" id="watchBtn" title="Every nation is played by the computer; watch the world unfold, and take over a nation whenever you like">Watch a game</button><button class="btn" id="cont" hidden>Continue saved game</button><button class="btn" id="loadFile" title="Load a game from a .chron save file">Load save file</button><button class="btn" id="hallBtn">Hall of Fame</button><button class="btn" id="installBtn" hidden title="Install the game as a desktop app with its own window; it then works offline">Install as an app</button></div>
     <p class="note">The world also holds independent city-states to befriend and barbarian camps to clear. Win by conquest, by landing the first spaceship on Alpha Centauri, by cultural dominance (tourism), by a United Nations vote, or by holding the highest score in 2000 AD. Huge and Gigantic worlds with many rivals take longer between turns. Your game is saved in this browser at the start of each turn.</p>
   </div>
 </div>
@@ -330,5 +333,6 @@ td.r,th.r{text-align:right}
   // offline support and installing as an app (only where the page is served over http(s))
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(function () { });
 </script>
+<div id="watchbar" hidden></div>
 </body>
 </html>
