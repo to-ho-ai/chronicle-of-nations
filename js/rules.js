@@ -611,7 +611,7 @@ var RULES = {
   PACT: { turns: 30 },
   COALITION: { from: 120, near: 0.7, scoreLead: 1.45, lasts: 80 },
   WARPEACE: { perTurn: 0.5, unit: 1, city: 6, fade: 0.9, winBy: 1.6, cedeBy: 2.2, cedeRange: 8, gptMax: 12, gptTurns: 20, cooldown: 30, declMul: 0.6 },
-  TECH_COST: { base: 16, per: 10, sq: 1.75 },     // research cost of the next tech: base + per*n + sq*n*n (n = techs known), scaled by game length
+  TECH_COST: { base: 16, per: 10, sq: 1.75, ref: 80 },     // research cost of the next tech: base + per*n + sq*n*n, on a curve for a tree of `ref` techs (spread over however many there are), scaled by game length
   NUKE: { radius: 1, fallout: 2, grievance: 120, attitude: -60, co2: 300, cityLoss: 0.5 },
   CORP: { cost: 300, every: 5, range: 12, own: 1, abroad: 2, tour: 0, host: 1, perCity: 2, max: 3 },
   /* Great disasters, announced one turn ahead (`warn`). Each turn there is a `chance` (by the random-events setting)
@@ -695,7 +695,7 @@ var RULES = {
     { id: 'republic',     name: 'The Republic',      era: 1, req: ['codeoflaws', 'literacy'] },
     { id: 'philosophy',   name: 'Philosophy',        era: 1, req: ['mysticism', 'literacy'] },
     { id: 'polytheism',   name: 'Polytheism',        era: 1, req: ['horse', 'mysticism'] },
-    { id: 'astronomy',    name: 'Astronomy',         era: 1, req: ['mysticism', 'math'] },
+    { id: 'astronomy',    name: 'Astronomy',         era: 1, req: ['mysticism', 'math', 'calendar'] },
     { id: 'construction', name: 'Construction',      era: 1, req: ['pottery', 'currency'] },
     { id: 'engineering',  name: 'Engineering',       era: 1, req: ['wheel', 'construction'] },
     { id: 'bridgebuilding', name: 'Bridge Building', era: 1, req: ['iron', 'construction'] },
@@ -714,15 +714,15 @@ var RULES = {
     { id: 'gunpowder',    name: 'Gunpowder',         era: 3, req: ['invention', 'iron'] },
     { id: 'magnetism',    name: 'Magnetism',         era: 3, req: ['iron', 'physics'] },
     { id: 'theoryofgravity', name: 'Theory of Gravity', era: 3, req: ['astronomy', 'university'] },
-    { id: 'democracy',    name: 'Democracy',         era: 3, req: ['banking', 'invention'] },
-    { id: 'economics',    name: 'Economics',         era: 3, req: ['banking', 'university'] },
+    { id: 'democracy',    name: 'Democracy',         era: 3, req: ['banking', 'invention', 'printingpress'] },
+    { id: 'economics',    name: 'Economics',         era: 3, req: ['banking', 'university', 'guilds'] },
     { id: 'chemistry',    name: 'Chemistry',         era: 3, req: ['university', 'medicine'] },
     { id: 'leadership',   name: 'Leadership',        era: 3, req: ['chivalry', 'gunpowder'] },
     // Industrial
     { id: 'metallurgy',   name: 'Metallurgy',        era: 4, req: ['gunpowder', 'university'] },
     { id: 'steamengine',  name: 'Steam Engine',      era: 4, req: ['physics', 'invention'] },
     { id: 'railroad',     name: 'Railroad',          era: 4, req: ['bridgebuilding', 'steamengine'] },
-    { id: 'conscription', name: 'Conscription',      era: 4, req: ['democracy', 'metallurgy'] },
+    { id: 'conscription', name: 'Conscription',      era: 4, req: ['democracy', 'metallurgy', 'militaryscience'] },
     { id: 'tactics',      name: 'Tactics',           era: 4, req: ['conscription', 'leadership'] },
     { id: 'industrialization', name: 'Industrialization', era: 4, req: ['railroad', 'banking'] },
     { id: 'electricity',  name: 'Electricity',       era: 4, req: ['metallurgy', 'magnetism'] },
@@ -760,7 +760,22 @@ var RULES = {
     { id: 'plastics',     name: 'Plastics',          era: 5, req: ['refining', 'spaceflight'] },
     { id: 'superconductor', name: 'Superconductors', era: 5, req: ['nuclearpower', 'laser'] },
     { id: 'stealth',      name: 'Stealth',           era: 5, req: ['superconductor', 'robotics'] },
-    { id: 'fusionpower',  name: 'Fusion Power',      era: 5, req: ['nuclearpower', 'superconductor'] }
+    { id: 'fusionpower',  name: 'Fusion Power',      era: 5, req: ['nuclearpower', 'superconductor'] },
+    // added with the wider tree: side branches that each bring a wonder or a lasting bonus
+    { id: 'calendar',     name: 'Calendar',          era: 0, req: ['ceremonial', 'pottery'] },
+    { id: 'drama',        name: 'Drama and Poetry',  era: 1, req: ['literacy', 'ceremonial'] },
+    { id: 'civilservice', name: 'Civil Service',     era: 2, req: ['monarchy', 'literacy'] },
+    { id: 'architecture', name: 'Architecture',      era: 2, req: ['construction', 'math'] },
+    { id: 'guilds',       name: 'Guilds',            era: 2, req: ['currency', 'feudalism'] },
+    { id: 'printingpress',name: 'Printing Press',    era: 3, req: ['theology', 'invention'] },
+    { id: 'humanism',     name: 'Humanism',          era: 3, req: ['printingpress', 'philosophy'] },
+    { id: 'acoustics',    name: 'Acoustics',         era: 3, req: ['architecture', 'physics'] },
+    { id: 'absolutism',   name: 'Absolutism',        era: 3, req: ['civilservice', 'banking'] },
+    { id: 'militaryscience', name: 'Military Science', era: 4, req: ['leadership', 'chemistry'] },
+    { id: 'naturalhistory', name: 'Natural History', era: 4, req: ['archaeology', 'humanism'] },
+    { id: 'massmedia',    name: 'Mass Media',        era: 5, req: ['radio', 'electronics'] },
+    { id: 'globalization',name: 'Globalization',     era: 5, req: ['computers', 'thecorporation'] },
+    { id: 'particlephysics', name: 'Particle Physics', era: 5, req: ['nuclearpower', 'computers'] }
   ],
 
   /* What each technology is, in a line, for the tech tree and the Civilopedia. */
@@ -792,7 +807,11 @@ var RULES = {
     miniaturization: 'Ever smaller machines and offshore engineering.', computers: 'Machines that calculate and remember.', rocketry: 'Rockets for missiles, and one day for space.',
     recycling: 'Using things again to cut waste.', geneticeng: 'Rewriting the code of life.', combinedarms: 'Air, land and sea fighting as one.',
     robotics: 'Machines that work on their own.', laser: 'Light, focused into a precise tool.', spaceflight: 'Rockets that reach orbit, and beyond.',
-    plastics: 'Light, strong materials for space.', superconductor: 'Electricity without resistance.', stealth: 'Aircraft that radar cannot see.', fusionpower: 'The power of the sun, harnessed at last.'
+    plastics: 'Light, strong materials for space.', calendar: 'Counting days and seasons: when to sow and when to feast.', drama: 'Plays, poems and festivals that bind a people together.',
+    civilservice: 'Officials chosen for merit run the state.', architecture: 'Domes, arches and buildings meant to last.', guilds: 'Crafts organised, with masters, apprentices and standards.',
+    printingpress: 'Books for everyone: ideas spread faster than ever.', humanism: 'Learning centred on people, art and the classics.', acoustics: 'Halls built to carry music and voices.',
+    absolutism: 'One crown over every court and province.', militaryscience: 'War studied as a science: staffs, maps and drill.', naturalhistory: 'Collecting and ordering the whole of nature.',
+    massmedia: 'Newspapers, radio and film reach every home.', globalization: 'One world market, one web of trade and ideas.', particlephysics: 'Smashing atoms to find what everything is made of.', superconductor: 'Electricity without resistance.', stealth: 'Aircraft that radar cannot see.', fusionpower: 'The power of the sun, harnessed at last.'
   },
   /* A lasting bonus some technologies give, beyond what they unlock (fx keys as for policies). */
   TECH_BONUS: {
@@ -808,7 +827,17 @@ var RULES = {
     chemistry:     { desc: 'Mines give +1 shield.', fx: { mineP: 1 } },
     nuclearfission:{ desc: 'Deterrence: rivals are a third less likely to declare war on you.', fx: { deter: 1 } },
     laser:         { desc: '+5% science in every city.', fx: { sciMul: 0.05 } },
-    fusionpower:   { desc: '+10% shields in every city.', fx: { prodMul: 0.1 } }
+    fusionpower:   { desc: '+10% shields in every city.', fx: { prodMul: 0.1 } },
+    calendar:      { desc: '+1 food in your capital.', fx: { capFood: 1 } },
+    drama:         { desc: '+1 culture in every city.', fx: { cityCul: 1 } },
+    civilservice:  { desc: 'Two more cities before your empire grows unhappy with its size.', fx: { empireFree: 2 } },
+    guilds:        { desc: '+5% gold in every city.', fx: { goldMul: 0.05 } },
+    printingpress: { desc: '+5% science in every city.', fx: { sciMul: 0.05 } },
+    humanism:      { desc: 'Great people come 10% faster.', fx: { gpMul: 0.1 } },
+    absolutism:    { desc: 'Buying costs 10% less.', fx: { buyDisc: 0.1 } },
+    militaryscience: { desc: 'Upgrading units costs a quarter less.', fx: { upgradeCost: 0.75 } },
+    globalization: { desc: 'Trade routes give +1 trade each.', fx: { routeBonus: 1 } },
+    particlephysics: { desc: '+5% science in every city.', fx: { sciMul: 0.05 } }
   },
   /* Other things a technology changes that the tech tree should mention. */
   TECH_NOTES: {
@@ -992,6 +1021,29 @@ var RULES = {
     manhattan:   { name: 'The Manhattan Project', cult: 2, tech: 'nuclearfission', cost: 600, wonder: 1, desc: 'Every nation that knows Rocketry and has Uranium can build Nuclear Missiles once this exists.' },
     internet:    { name: 'The Internet', cult: 4,           tech: 'computers',     cost: 600, wonder: 1, desc: '+25% science in every city you own.' },
     un:          { name: 'United Nations',         tech: 'electronics',   cost: 600, wonder: 1, cult: 4, desc: 'Every ' + 10 + ' turns the world votes for a World Leader: you or the most populous rival. A candidate backed by two thirds of the world\u2019s people wins a diplomatic victory.' },
+    // wonders added with the wider tree. Local effects use the building fields (sm, gm, pm, calm, faith, cult);
+    // fx is a lasting bonus for the owner's whole nation, and stops at `obs` (a technology the owner learns)
+    stonehenge:  { name: 'Stonehenge', cult: 3, faith: 3, tech: 'calendar', cost: 160, wonder: 1, fx: { templeFaith: 1 }, desc: '+3 faith here; every Temple you own gives +1 faith.' },
+    mausoleum:   { name: 'Mausoleum of Halicarnassus', cult: 3, calm: 1, tech: 'masonry', cost: 180, wonder: 1, fx: { cheapWalls: 1 }, desc: 'City Walls cost half as much in all your cities; 1 content citizen here.' },
+    zeus:        { name: 'Statue of Zeus', cult: 2, tech: 'bronze', cost: 180, wonder: 1, fx: { attackMul: 0.05, healPlus: 1 }, obs: 'gunpowder', desc: 'Your land units attack 5% harder and heal 1 more a turn, until you learn Gunpowder.' },
+    oracle:      { name: 'The Oracle', cult: 3, faith: 2, tech: 'philosophy', cost: 220, wonder: 1, fx: { gpMul: 0.25 }, desc: 'Great people come 25% faster in all your cities; +2 faith here.' },
+    colosseum:   { name: 'Colosseum', cult: 3, calm: 4, tech: 'drama', cost: 240, wonder: 1, fx: { luxMul: 0.25 }, desc: '4 content citizens here; luxuries make 25% more happiness in every city.' },
+    terracotta:  { name: 'Terracotta Army', cult: 2, tech: 'monarchy', cost: 240, wonder: 1, fx: { unitFree: 1, landVet: 1 }, obs: 'conscription', desc: 'Every city supports 1 more unit free; new land units start as veterans (until Conscription).' },
+    petra:       { name: 'Petra', cult: 3, gm: 0.25, tech: 'currency', cost: 220, wonder: 1, fx: { routeBonus: 1 }, desc: '+25% gold here; your trade routes give +1 trade each.' },
+    angkor:      { name: 'Angkor Wat', cult: 4, faith: 2, tech: 'civilservice', cost: 300, wonder: 1, fx: { cityF: 1 }, desc: '+1 food in every city you own; +2 faith here.' },
+    forbidden:   { name: 'Forbidden Palace', cult: 3, tech: 'civilservice', cost: 320, wonder: 1, fx: { empireFree: 4, content: 1 }, desc: 'Four more cities before size brings unhappiness, and 1 more content citizen in every city.' },
+    notredame:   { name: 'Notre Dame', cult: 5, faith: 3, tech: 'architecture', cost: 320, wonder: 1, fx: { templeContent: 1 }, desc: 'Temples calm 1 more citizen in all your cities; +3 faith here.' },
+    bazaar:      { name: 'Grand Bazaar', cult: 3, gm: 0.5, tech: 'guilds', cost: 320, wonder: 1, fx: { goldMul: 0.1 }, desc: '+50% gold here and +10% gold in every city you own.' },
+    hagiasophia: { name: 'Hagia Sophia', cult: 5, faith: 5, tech: 'acoustics', cost: 360, wonder: 1, fx: { cityFaith: 1 }, desc: '+1 faith in every city you own; +5 faith here.' },
+    porcelain:   { name: 'Porcelain Tower', cult: 3, sm: 0.25, tech: 'printingpress', cost: 380, wonder: 1, fx: { sciMul: 0.1 }, desc: '+10% science in every city you own and +25% here.' },
+    uffizi:      { name: 'Uffizi Gallery', cult: 8, tech: 'humanism', cost: 400, wonder: 1, fx: { cityCul: 1 }, desc: '+1 culture in every city you own; +8 culture here.' },
+    versailles:  { name: 'Palace of Versailles', cult: 6, calm: 2, tech: 'absolutism', cost: 420, wonder: 1, fx: { buyDisc: 0.15, content: 1 }, desc: 'Buying costs 15% less and 1 more citizen is content in every city.' },
+    brandenburg: { name: 'Brandenburg Gate', cult: 3, tech: 'militaryscience', cost: 480, wonder: 1, fx: { landVet: 1, attackMul: 0.05 }, desc: 'New land units start as veterans and attack 5% harder.' },
+    louvre:      { name: 'The Louvre', cult: 10, tech: 'naturalhistory', cost: 520, wonder: 1, fx: { heritage: 1 }, desc: '+10 culture here; every wonder you own also counts its culture again in its city.' },
+    panama:      { name: 'Panama Canal', cult: 3, tech: 'explosives', cost: 500, wonder: 1, coastal: 1, fx: { shipMoves: 1, coastT: 2 }, desc: 'Your ships get +1 move and coastal cities +2 trade. Must be built on the coast.' },
+    broadway:    { name: 'Broadway', cult: 10, calm: 3, tech: 'massmedia', cost: 580, wonder: 1, fx: { luxMul: 0.25 }, desc: '+10 culture and 3 content here; luxuries make 25% more happiness everywhere.' },
+    exchange:    { name: 'Global Exchange', cult: 4, gm: 0.5, tech: 'globalization', cost: 600, wonder: 1, fx: { goldMul: 0.15, routeBonus: 1 }, desc: '+50% gold here, +15% gold in every city and +1 trade on every trade route.' },
+    cern:        { name: 'Large Hadron Collider', cult: 4, sm: 0.5, tech: 'particlephysics', cost: 620, wonder: 1, fx: { sciMul: 0.15 }, desc: '+15% science in every city you own and +50% here.' },
     cancer:      { name: 'Cure for Cancer', cult: 4,        tech: 'geneticeng',    cost: 600, wonder: 1, desc: 'One more content citizen in every city in the world you own.' },
 
     /* unique buildings */

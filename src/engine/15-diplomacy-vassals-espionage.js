@@ -84,7 +84,7 @@
     };
     return (L[top] || L.war)[n];
   }
-  function giveTech(from, to, t) { if (!civ(to).techs[t]) { civ(to).techs[t] = S.turn; if (civ(to).research === t) civ(to).research = null; if (R.TECH_BONUS[t]) fxChanged(); } }
+  function giveTech(from, to, t) { if (!civ(to).techs[t]) { civ(to).techs[t] = S.turn; if (civ(to).research === t) civ(to).research = null; fxChanged(); } }
   function giveGold(from, to, n) { n = Math.max(0, Math.min(n, civ(from).gold)); civ(from).gold -= n; civ(to).gold += n; return n; }
   function techsOnlyA(a, b) { return Object.keys(civ(a).techs).filter(function (t) { return !civ(b).techs[t] && TECH[t]; }); }
   function techValue(t) { return (TECH[t].era + 1) * 25; }

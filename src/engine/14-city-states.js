@@ -210,7 +210,7 @@
   function csCatchUp(cs) {
     var nations = S.civs.filter(function (o) { return isNation(o) && o.alive; }), cnt = {};
     nations.forEach(function (o) { for (var k in o.techs) if (TECH[k]) cnt[k] = (cnt[k] || 0) + 1; });
-    for (var t in cnt) if (!cs.techs[t] && cnt[t] * 2 >= nations.length) { cs.techs[t] = S.turn; if (cs.research === t) cs.research = null; }
+    for (var t in cnt) if (!cs.techs[t] && cnt[t] * 2 >= nations.length) { cs.techs[t] = S.turn; fxChanged(); if (cs.research === t) cs.research = null; }
   }
   /* militaristic city-states send their friends a trained unit now and then */
   function csGifts(cs, c) {

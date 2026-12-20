@@ -170,6 +170,8 @@ var Engine = (function () {
     }
     if (isNation(cv)) { monopolyFx(o, cid); heirFx(o, cv); }
     for (var tb in R.TECH_BONUS) if (cv.techs[tb]) fxMerge(o, R.TECH_BONUS[tb].fx);
+    // wonders with a nation-wide bonus, while their owner holds them and has not outgrown them
+    for (var wd in S.wonders) { var wb = B[wd]; if (wb && wb.fx && hasWonder(cid, wd) && !(wb.obs && cv.techs[wb.obs])) fxMerge(o, wb.fx); }
     fxCache[cid] = { S: S, g: S.fxGen || 0, v: o };
     return o;
   }
@@ -2407,6 +2409,7 @@ var Engine = (function () {
     f += bSum(c, 'food');
     if (!cv.cs && !cv.barb) { var cb = csBonus(c.civ); f += c.b.palace ? cb.food : cb.foodAll; }   // maritime city-states
     f += f0.cityF || 0; p += f0.cityP || 0; t += f0.cityT || 0;
+    if (f0.capFood && c.b.palace) f += f0.capFood;
     if (S.corps) t += corpTrade(c);
     var fc = c.focus; if (fc === 'trade') t += 1; else if (fc === 'growth') f += 2;
     if (f0.riverCityP && tile(c.x, c.y).river) p += f0.riverCityP;
@@ -2603,7 +2606,7 @@ var Engine = (function () {
     S.cities.forEach(function (k) { if (k.routes) k.routes = k.routes.filter(function (id) { return id !== c.id; }); });
     S.tiles.forEach(function (t) { if (t.own === c.id) t.own = -1; });
     S.cities.splice(S.cities.indexOf(c), 1);
-    for (var w in S.wonders) if (S.wonders[w] === c.id) S.wonders[w] = -1;
+    for (var w in S.wonders) if (S.wonders[w] === c.id) { S.wonders[w] = -1; fxChanged(); }
     reindex();
   }
   function captureCity(c, newCiv) {
@@ -2781,7 +2784,7 @@ var Engine = (function () {
         if (dp) placeDistrict(c, b.district, dp[0], dp[1]); else delete c.b[c.build];
       }
       if (b.wonder) {
-        S.wonders[c.build] = c.id;
+        S.wonders[c.build] = c.id; fxChanged();
         S.wonderT = S.wonderT || {}; S.wonderT[c.build] = { t: S.turn, civ: c.civ, city: c.name };
         emit({ type: 'wonder', civ: c.civ, w: c.build, text: 'The ' + cv.name + ' completed the ' + b.name + ' in ' + c.name + '.', x: c.x, y: c.y, city: c.id });
         wonderLostElsewhere(c, c.build);
@@ -2839,7 +2842,7 @@ var Engine = (function () {
   function wonderBuilt(c, w) {
     var cv = civ(c.civ);
     if (w === 'marcopolo') S.civs.forEach(function (o) { if (o !== cv && o.alive && !o.barb && !cv.met[o.id]) { cv.met[o.id] = 1; o.met[cv.id] = 1; emit({ type: 'contact', civ: cv.id, other: o.id, text: 'Marco Polo brought the ' + cv.name + ' into contact with the ' + o.name + '.' }); } });
-    if (w === 'darwin') for (var i = 0; i < 2; i++) { var o = researchOptions(cv); if (!o.length) break; var t = cv.research && o.indexOf(cv.research) >= 0 ? cv.research : o[Math.floor(Math.random() * o.length)]; cv.techs[t] = S.turn; if (cv.research === t) cv.research = null; emit({ type: 'tech', civ: cv.id, tech: t, text: "Darwin's Voyage revealed " + TECH[t].name + ' to the ' + cv.name + '.', quiet: !cv.human }); }
+    if (w === 'darwin') for (var i = 0; i < 2; i++) { var o = researchOptions(cv); if (!o.length) break; var t = cv.research && o.indexOf(cv.research) >= 0 ? cv.research : o[Math.floor(Math.random() * o.length)]; cv.techs[t] = S.turn; fxChanged(); if (cv.research === t) cv.research = null; emit({ type: 'tech', civ: cv.id, tech: t, text: "Darwin's Voyage revealed " + TECH[t].name + ' to the ' + cv.name + '.', quiet: !cv.human }); }
     if (w === 'apollo' && cv.explored) for (var k = 0; k < cv.explored.length; k++) cv.explored[k] = 1;
     if (w === 'apollo') emit({ type: 'space', civ: cv.id, text: 'The Apollo Program has begun the space race: every nation with Space Flight can now build spaceship parts.' });
     S.civs.forEach(function (cs) {      // a city-state that asked for this wonder
@@ -2940,6 +2943,7 @@ var Engine = (function () {
     return { ok: true, text: text };
   }
   function flipCity(c, newCiv) {
+    fxChanged();
     var old = c.civ;
     c.loy = R.LOYALTY.captured; c.lw = 0;
     S.units.forEach(function (x) { if (x.x === c.x && x.y === c.y && x.civ === old) { x.civ = newCiv; x.home = c.id; x.path = null; } });
@@ -3204,7 +3208,7 @@ var Engine = (function () {
     for (var i = 0; i < W.length; i++) { r -= Math.max(0, W[i][1]); if (r < 0) { pick = W[i][0]; break; } }
     function amt(lo, hi) { return Math.round((lo + Math.floor(Math.random() * (hi - lo + 1))) * es); }
     if (pick === 'gold') { var g = amt(25, 75); cv.gold += g; text = 'The villagers offered ' + g + ' gold.'; }
-    else if (pick === 'tech') { var tk = opts[Math.floor(Math.random() * opts.length)]; cv.techs[tk] = S.turn; if (cv.research === tk) cv.research = null; text = 'The villagers taught your people ' + TECH[tk].name + '.'; }
+    else if (pick === 'tech') { var tk = opts[Math.floor(Math.random() * opts.length)]; cv.techs[tk] = S.turn; fxChanged(); if (cv.research === tk) cv.research = null; text = 'The villagers taught your people ' + TECH[tk].name + '.'; }
     else if (pick === 'unit') { var ty = ['warrior', 'horseman', 'swordsman', 'knight', 'musketman', 'cavalry'][Math.min(5, era)]; if (!knows(cv, U[ty].tech) && U[ty].tech) ty = 'horseman'; addUnit(u.civ, ty, u.x, u.y); text = 'A friendly tribe of ' + U[ty].name + ' joined your cause.'; }
     else if (pick === 'settlers') { addUnit(u.civ, 'settlers', u.x, u.y); text = 'Nomads joined you as Settlers.'; }
     else if (pick === 'worker') { addUnit(u.civ, 'workers', u.x, u.y); text = 'Skilled farmers joined you as Workers.'; }
@@ -3760,7 +3764,7 @@ var Engine = (function () {
   function csCatchUp(cs) {
     var nations = S.civs.filter(function (o) { return isNation(o) && o.alive; }), cnt = {};
     nations.forEach(function (o) { for (var k in o.techs) if (TECH[k]) cnt[k] = (cnt[k] || 0) + 1; });
-    for (var t in cnt) if (!cs.techs[t] && cnt[t] * 2 >= nations.length) { cs.techs[t] = S.turn; if (cs.research === t) cs.research = null; }
+    for (var t in cnt) if (!cs.techs[t] && cnt[t] * 2 >= nations.length) { cs.techs[t] = S.turn; fxChanged(); if (cs.research === t) cs.research = null; }
   }
   /* militaristic city-states send their friends a trained unit now and then */
   function csGifts(cs, c) {
@@ -4116,7 +4120,7 @@ var Engine = (function () {
     };
     return (L[top] || L.war)[n];
   }
-  function giveTech(from, to, t) { if (!civ(to).techs[t]) { civ(to).techs[t] = S.turn; if (civ(to).research === t) civ(to).research = null; if (R.TECH_BONUS[t]) fxChanged(); } }
+  function giveTech(from, to, t) { if (!civ(to).techs[t]) { civ(to).techs[t] = S.turn; if (civ(to).research === t) civ(to).research = null; fxChanged(); } }
   function giveGold(from, to, n) { n = Math.max(0, Math.min(n, civ(from).gold)); civ(from).gold -= n; civ(to).gold += n; return n; }
   function techsOnlyA(a, b) { return Object.keys(civ(a).techs).filter(function (t) { return !civ(b).techs[t] && TECH[t]; }); }
   function techValue(t) { return (TECH[t].era + 1) * 25; }
@@ -4503,7 +4507,7 @@ var Engine = (function () {
         if (d.k === 'research') [d.a, d.b].forEach(function (k) {
           var cv = civ(k), o = researchOptions(cv);
           var t = cv.research && o.indexOf(cv.research) >= 0 ? cv.research : o[Math.floor(Math.random() * o.length)];
-          if (t) { cv.techs[t] = S.turn; if (cv.research === t) { cv.research = null; cv.beakers = 0; } emit({ type: 'tech', civ: k, tech: t, quiet: !cv.human, text: (cv.human ? 'Your' : 'The ' + cv.name) + ' research agreement bore fruit: ' + TECH[t].name + '.' }); }
+          if (t) { cv.techs[t] = S.turn; fxChanged(); if (cv.research === t) { cv.research = null; cv.beakers = 0; } emit({ type: 'tech', civ: k, tech: t, quiet: !cv.human, text: (cv.human ? 'Your' : 'The ' + cv.name) + ' research agreement bore fruit: ' + TECH[t].name + '.' }); }
         });
         else emit({ type: 'deal', civ: d.a, other: d.b, quiet: !(A.human || B0.human), text: 'The gold deal between ' + nm(A) + ' and ' + nm(B0) + ' has ended.' });
         return false;
@@ -4991,7 +4995,13 @@ var Engine = (function () {
   }
 
   /* ---------- research ---------- */
-  function techCost(cv) { var n = Object.keys(cv.techs).length, k = R.TECH_COST || { base: 16, per: 10, sq: 1.95 }; return Math.round((k.base + k.per * n + k.sq * n * n) * maxTurns() / R.MAX_TURNS); }
+  /* the cost of the next technology. Costs follow a curve tuned for a tree of R.TECH_COST.ref technologies; a tree
+     with more of them spreads that same total research over more steps, so new branches (or a mod's) do not make
+     the whole game longer. */
+  function techCost(cv) {
+    var k = R.TECH_COST || { base: 16, per: 10, sq: 1.95 }, sc = (k.ref || R.TECHS.length) / R.TECHS.length, n = Object.keys(cv.techs).length * sc;
+    return Math.round((k.base + k.per * n + k.sq * n * n) * sc * maxTurns() / R.MAX_TURNS);
+  }
   function canResearch(cv, id) { var t = TECH[id]; return !cv.techs[id] && t.req.every(function (r) { return cv.techs[r]; }); }
   function researchOptions(cv) { return R.TECHS.filter(function (t) { return canResearch(cv, t.id); }).map(function (t) { return t.id; }); }
   function setResearch(cv, id) { if (canResearch(cv, id)) cv.research = id; }
@@ -5087,7 +5097,7 @@ var Engine = (function () {
       var cnt = {};
       S.civs.forEach(function (o) { if (o === cv || !o.alive || !isNation(o) || !cv.met[o.id]) return; for (var k in o.techs) if (!cv.techs[k] && TECH[k]) cnt[k] = (cnt[k] || 0) + 1; });
       var got = Object.keys(cnt).filter(function (k) { return cnt[k] >= 2; })[0];
-      if (got) { cv.techs[got] = S.turn; if (cv.research === got) cv.research = null; emit({ type: 'tech', civ: cv.id, tech: got, text: 'The Great Library taught the ' + cv.name + ' ' + TECH[got].name + '.', quiet: !cv.human }); }
+      if (got) { cv.techs[got] = S.turn; fxChanged(); if (cv.research === got) cv.research = null; emit({ type: 'tech', civ: cv.id, tech: got, text: 'The Great Library taught the ' + cv.name + ' ' + TECH[got].name + '.', quiet: !cv.human }); }
     }
     if (hasWonder(cv.id, 'leonardo')) {
       var us0 = S.units.filter(function (u) { return u.civ === cv.id; });
@@ -5117,7 +5127,7 @@ var Engine = (function () {
     if (!cv.research) cv.research = cv.human ? null : AI.chooseTech(cv);
     if (cv.research && cv.beakers >= techCost(cv)) {
       cv.beakers -= techCost(cv);
-      var t = cv.research, era0 = eraOf(cv); cv.techs[t] = S.turn; cv.research = null; if (R.TECH_BONUS[t]) fxChanged();
+      var t = cv.research, era0 = eraOf(cv); cv.techs[t] = S.turn; cv.research = null; fxChanged();
       if (eraOf(cv) > era0) { cv.eraAt = cv.eraAt || {}; cv.eraAt[eraOf(cv)] = S.turn; }
       if (eraOf(cv) > era0 && cv.human) emit({ type: 'era', civ: cv.id, quiet: true, text: 'The ' + cv.name + ' entered the ' + R.ERAS[eraOf(cv)] + ' era with ' + TECH[t].name + '.' });
       emit({ type: 'tech', civ: cv.id, tech: t, text: (cv.human ? 'Your scholars' : 'The ' + cv.name) + ' discovered ' + TECH[t].name + '.', quiet: !cv.human });
@@ -5245,7 +5255,7 @@ var Engine = (function () {
     if (act === 'discover') {
       var opts = researchOptions(cv); if (!opts.length) return { err: 'There is nothing left to discover.' };
       var t = cv.research && opts.indexOf(cv.research) >= 0 ? cv.research : opts[Math.floor(Math.random() * opts.length)];
-      cv.techs[t] = S.turn; if (cv.research === t) { cv.research = null; cv.beakers = 0; }
+      cv.techs[t] = S.turn; fxChanged(); if (cv.research === t) { cv.research = null; cv.beakers = 0; }
       text = 'Your Great Scientist revealed ' + TECH[t].name + '.';
       emit({ type: 'tech', civ: cv.id, tech: t, text: 'The ' + cv.name + ' learned ' + TECH[t].name + '.', quiet: true });
     } else if (act === 'academy') { c.b.gpacademy = 1; text = c.name + ' founded an Academy.'; }

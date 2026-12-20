@@ -6,6 +6,27 @@ var WonderArt = (function () {
   var W = 480, H = 270;
 
   var LORE = {
+    stonehenge: { q: 'They raised the stones to catch the midsummer sunrise, and the sun has kept the appointment ever since.', by: 'The Chronicle', real: false },
+    mausoleum: { q: 'The tomb was so splendid that his name became the word for every great tomb after it.', by: 'The Chronicle', real: false },
+    zeus: { q: 'Seated on his throne, the god all but touched the roof; had he stood, he would have broken through it.', by: 'The Chronicle', real: false },
+    oracle: { q: 'Know thyself.', by: 'Inscription at the temple of Apollo at Delphi', real: true },
+    colosseum: { q: 'While stands the Coliseum, Rome shall stand; when falls the Coliseum, Rome shall fall.', by: 'Lord Byron, Childe Harold\u2019s Pilgrimage (1818)', real: true },
+    terracotta: { q: 'Eight thousand soldiers of clay, no two faces alike, standing guard over an emperor in the dark.', by: 'The Chronicle', real: false },
+    petra: { q: 'A rose-red city half as old as time.', by: 'John William Burgon, Petra (1845)', real: true },
+    angkor: { q: 'A temple mountain rising from the jungle, its towers the five peaks where the gods were said to live.', by: 'The Chronicle', real: false },
+    forbidden: { q: 'Nine hundred and ninety-nine rooms, and no common man might enter one of them.', by: 'The Chronicle', real: false },
+    notredame: { q: 'A vast symphony in stone.', by: 'Victor Hugo, Notre-Dame de Paris (1831)', real: true },
+    bazaar: { q: 'Under one roof, sixty streets and four thousand shops; whatever the world makes is sold here by noon.', by: 'The Chronicle', real: false },
+    hagiasophia: { q: 'Solomon, I have outdone thee!', by: 'Attributed to the Emperor Justinian, at its dedication (537)', real: true },
+    porcelain: { q: 'Nine storeys of white porcelain that shone in the sun, and lamps in its windows that sailors steered by at night.', by: 'The Chronicle', real: false },
+    uffizi: { q: 'Built as offices for the clerks of the state, it became a house for the finest paintings in the world.', by: 'The Chronicle', real: false },
+    versailles: { q: 'L\u2019\u00c9tat, c\u2019est moi. (I am the state.)', by: 'Attributed to Louis XIV', real: true },
+    brandenburg: { q: 'Armies marched through it in triumph and in defeat; in the end the city walked through it together.', by: 'The Chronicle', real: false },
+    louvre: { q: 'A fortress became a palace, the palace became a museum, and the museum became the world\u2019s memory.', by: 'The Chronicle', real: false },
+    panama: { q: 'The land divided, the world united.', by: 'Motto of the Panama Canal Zone', real: true },
+    broadway: { q: 'Forty theatres on one street, and every night the lights go on and the city forgets its troubles.', by: 'The Chronicle', real: false },
+    exchange: { q: 'A trade in one city at breakfast moves the price of bread on the far side of the world by lunch.', by: 'The Chronicle', real: false },
+    cern: { q: 'Twenty-seven kilometres of tunnel, to look at things a billion times smaller than a grain of sand.', by: 'The Chronicle', real: false },
     pyramids: { q: 'Man fears Time, yet Time fears the Pyramids.', by: 'Arab proverb', real: true },
     colossus: { q: 'Few men can clasp the thumb in their arms, and the fingers are larger than most statues.', by: 'Pliny the Elder, Natural History (trans. Bostock and Riley, 1855)', real: true },
     gardens: { q: 'A mountain of green raised on a plain of dust, so that a queen far from home might see her hills again.', by: 'The Chronicle', real: false },
@@ -71,6 +92,215 @@ var WonderArt = (function () {
 
   /* ---------- the scenes ---------- */
   var SC = {
+    // ---- wonders added with the wider tech tree ----
+    stonehenge: function (x, r) {
+      sky(x, ['#3a2a4a', '#d07a4a', '#f8c070'], 200); sun(x, 240, 196, 16, '#ffe2a0', 6);
+      Rc(x, 0, 196, W, 74, '#4a6a3a'); x.fillStyle = lin(x, 196, 270, ['#5a7a40', '#2e4a26']); x.fillRect(0, 196, W, 74);
+      for (var k = 0; k < 9; k++) { var ang = Math.PI + k / 8 * Math.PI, sx = 240 + Math.cos(ang) * 170, sy = 214 + Math.sin(ang) * -30 * 0 + (k % 2) * 6, h = 54 + r() * 10;
+        Rc(x, sx - 9, sy - h, 18, h, '#5a5650'); Rc(x, sx + 3, sy - h, 6, h, '#3a3834'); if (k % 2 === 0 && k < 8) Rc(x, sx - 10, sy - h - 8, 44, 9, '#4a4640'); }
+      Rc(x, 222, 150, 14, 62, '#4e4a44'); Rc(x, 246, 150, 14, 62, '#4e4a44'); Rc(x, 218, 142, 46, 10, '#3e3a36');
+      for (k = 0; k < 5; k++) person(x, 120 + k * 60, 240, 1.4, 'rgba(20,16,24,.85)');
+    },
+    mausoleum: function (x, r) {
+      sky(x, ['#5aa0d8', '#a8d4f0', '#f0ead8'], 200); cloud(x, 380, 50, 0.9);
+      sea(x, 210, '#3a8ac0', '#1e5a86', r);
+      Rc(x, 150, 160, 180, 50, '#d8ccb0'); Rc(x, 150, 160, 180, 6, '#efe6d0');
+      columns(x, 166, 104, 9, 18.5, 8, 56, '#efe6d0', '#c8bca0');
+      Rc(x, 156, 96, 168, 10, '#efe6d0');
+      for (var k = 0; k < 6; k++) Rc(x, 180 + k * 10, 90 - k * 10, 120 - k * 20, 10, k % 2 ? '#d8ccb0' : '#e6dcc4');
+      Rc(x, 226, 14, 28, 18, '#c8a050'); C(x, 240, 12, 6, '#b88a3a');
+    },
+    zeus: function (x, r) {
+      x.fillStyle = lin(x, 0, H, ['#2a1e14', '#4a3420', '#2a1e14']); x.fillRect(0, 0, W, H);
+      columns(x, 30, 30, 3, 40, 16, 220, '#8a7a5a', '#5a4a34'); columns(x, 370, 30, 3, 40, 16, 220, '#8a7a5a', '#5a4a34');
+      var g = x.createRadialGradient(240, 120, 20, 240, 120, 220); g.addColorStop(0, 'rgba(255,210,140,.35)'); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.fillRect(0, 0, W, H);
+      Rc(x, 170, 220, 140, 40, '#5a4630'); Rc(x, 180, 150, 120, 74, '#8a6a3a');                                  // throne
+      P(x, [200, 220, 280, 220, 272, 120, 208, 120], '#e8d0a8');                                                   // robed body (ivory)
+      P(x, [208, 120, 272, 120, 262, 150, 218, 150], '#c89a4a');                                                  // golden mantle
+      C(x, 240, 98, 18, '#e8d0a8'); P(x, [222, 92, 258, 92, 252, 118, 228, 118], '#c89a4a');                       // head and beard
+      for (var k = 0; k < 7; k++) E(x, 222 + k * 6, 80, 3, 5, '#5a8a3a');                                        // olive wreath
+      Rc(x, 290, 40, 4, 180, '#d8b04a'); C(x, 292, 38, 6, '#d8b04a');                                             // sceptre
+      C(x, 196, 160, 10, '#d8b04a'); person(x, 196, 156, 0.7, '#e8d0a8');                                        // Victory in his hand
+    },
+    oracle: function (x, r) {
+      sky(x, ['#4a5a7a', '#8a9ab0', '#d8d0c0'], 170); hills(x, 120, 50, '#6a6a5a', r, 10); hills(x, 160, 40, '#5a5a48', r, 10);
+      Rc(x, 0, 200, W, 70, '#8a7a5a');
+      Rc(x, 140, 184, 200, 18, '#d8ccb0'); columns(x, 150, 110, 8, 25, 9, 74, '#efe6d0', '#c8bca0'); Rc(x, 142, 100, 196, 12, '#efe6d0');
+      P(x, [142, 100, 240, 70, 338, 100], '#e6dcc4');
+      for (var k = 0; k < 14; k++) { x.globalAlpha = 0.12 + r() * 0.12; E(x, 240 + (r() - 0.5) * 50, 170 - k * 10, 20 + k * 2, 8, '#e8e8f0'); } x.globalAlpha = 1;   // the sacred vapour
+      person(x, 240, 196, 1.6, '#3a2a4a'); C(x, 240, 200, 10, '#7a6a5a');
+    },
+    colosseum: function (x, r) {
+      sky(x, ['#f0a860', '#f8d0a0', '#fbe8c8'], 200); sun(x, 90, 60, 16, '#fff0c8', 4);
+      Rc(x, 0, 220, W, 50, '#c8a878');
+      x.fillStyle = '#c89a68'; x.beginPath(); x.ellipse(240, 150, 200, 70, 0, Math.PI, 0); x.lineTo(440, 220); x.lineTo(40, 220); x.closePath(); x.fill();
+      x.fillStyle = '#a87a4a'; x.beginPath(); x.ellipse(240, 150, 200, 70, 0, Math.PI * 1.55, 0); x.lineTo(440, 220); x.lineTo(340, 220); x.closePath(); x.fill();     // the broken side
+      for (var row = 0; row < 3; row++) for (var k = 0; k < 16; k++) {
+        var ax = 60 + k * 24, ay = 210 - row * 34; if (row === 2 && k > 10) continue;
+        x.fillStyle = '#4a2e1a'; x.beginPath(); x.moveTo(ax, ay); x.lineTo(ax, ay - 18); x.arc(ax + 7, ay - 18, 7, Math.PI, 0); x.lineTo(ax + 14, ay); x.fill();
+      }
+      for (k = 0; k < 6; k++) person(x, 60 + k * 70, 262, 1.2, 'rgba(60,40,30,.8)');
+    },
+    terracotta: function (x, r) {
+      x.fillStyle = lin(x, 0, H, ['#2a1e16', '#5a3e2a', '#7a5a3e']); x.fillRect(0, 0, W, H);
+      for (var row = 0; row < 5; row++) {
+        var y0 = 90 + row * 36, sc = 0.55 + row * 0.18, n = 9 + row;
+        for (var k = 0; k < n; k++) {
+          var sx = 240 + (k - (n - 1) / 2) * (W / n) * (0.6 + row * 0.1), col = ['#9a6a4a', '#a87858', '#8a5a3a'][(k + row) % 3];
+          P(x, [sx - 7 * sc, y0, sx + 7 * sc, y0, sx + 6 * sc, y0 - 24 * sc, sx - 6 * sc, y0 - 24 * sc], col);
+          C(x, sx, y0 - 29 * sc, 5 * sc, col); Rc(x, sx - 3 * sc, y0 - 36 * sc, 6 * sc, 4 * sc, '#6a4a30');
+        }
+      }
+      var g = x.createLinearGradient(0, 0, 0, 90); g.addColorStop(0, 'rgba(0,0,0,.7)'); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.fillRect(0, 0, W, 90);
+    },
+    petra: function (x, r) {
+      x.fillStyle = lin(x, 0, H, ['#7a3a2a', '#c46a4a', '#e8a078']); x.fillRect(0, 0, W, H);
+      P(x, [0, 0, 120, 0, 100, 270, 0, 270], '#6a2e22'); P(x, [360, 0, 480, 0, 480, 270, 380, 270], '#6a2e22');    // the gorge walls
+      Rc(x, 140, 40, 200, 220, '#d88a64'); Rc(x, 140, 40, 200, 220, 'rgba(255,220,180,.15)');
+      columns(x, 152, 170, 6, 36, 12, 80, '#f0b090', '#c47a5a'); Rc(x, 146, 160, 188, 12, '#f0b090');
+      P(x, [146, 160, 240, 128, 334, 160], '#e8a080');
+      columns(x, 170, 66, 2, 30, 10, 56, '#f0b090', '#c47a5a'); columns(x, 280, 66, 2, 30, 10, 56, '#f0b090', '#c47a5a');
+      Rc(x, 222, 70, 36, 50, '#e8a080'); P(x, [218, 70, 240, 50, 262, 70], '#f0b090'); C(x, 240, 46, 6, '#f0b090');
+      Rc(x, 226, 200, 28, 50, '#5a2a1a');
+      person(x, 200, 262, 1.3, '#3a1e14');
+    },
+    angkor: function (x, r) {
+      sky(x, ['#f07a4a', '#f8b07a', '#fbe0b0'], 170); sun(x, 240, 90, 22, '#ffe0a0', 5);
+      hills(x, 150, 16, '#2a4a2a', r, 6);
+      Rc(x, 0, 200, W, 70, '#3a6a8a'); for (var k = 0; k < 30; k++) L(x, r() * W, 204 + r() * 60, r() * W, 204 + r() * 60, 'rgba(255,220,160,.12)', 1);
+      Rc(x, 80, 176, 320, 26, '#3a2a22');
+      [[120, 40], [180, 60], [240, 96], [300, 60], [360, 40]].forEach(function (t) {
+        x.fillStyle = '#2e221c'; x.beginPath(); x.moveTo(t[0] - 22, 178); x.quadraticCurveTo(t[0] - 20, 178 - t[1] * 0.7, t[0], 178 - t[1]); x.quadraticCurveTo(t[0] + 20, 178 - t[1] * 0.7, t[0] + 22, 178); x.fill();
+      });
+      x.globalAlpha = 0.45; x.scale(1, -1); x.translate(0, -404);                                               // its reflection in the moat
+      [[120, 40], [180, 60], [240, 96], [300, 60], [360, 40]].forEach(function (t) { x.fillStyle = '#2e221c'; x.beginPath(); x.moveTo(t[0] - 22, 202); x.quadraticCurveTo(t[0] - 20, 202 - t[1] * 0.7, t[0], 202 - t[1]); x.quadraticCurveTo(t[0] + 20, 202 - t[1] * 0.7, t[0] + 22, 202); x.fill(); });
+      x.setTransform(1, 0, 0, 1, 0, 0); x.globalAlpha = 1;
+    },
+    forbidden: function (x, r) {
+      sky(x, ['#8ab0d0', '#c8dcec', '#f0ead8'], 160);
+      Rc(x, 0, 180, W, 90, '#c8b898');
+      Rc(x, 0, 150, W, 34, '#a8302a'); Rc(x, 0, 144, W, 8, '#d8a83a');                                             // the outer wall
+      Rc(x, 120, 96, 240, 64, '#b03a2a'); for (var k = 0; k < 11; k++) Rc(x, 130 + k * 21, 110, 8, 50, '#7a1e18');
+      P(x, [96, 100, 140, 70, 340, 70, 384, 100], '#d8a83a'); P(x, [130, 70, 160, 46, 320, 46, 350, 70], '#c89a2a');
+      L(x, 96, 100, 84, 92, '#c89a2a', 4); L(x, 384, 100, 396, 92, '#c89a2a', 4);
+      Rc(x, 160, 196, 160, 10, '#e8e0c8'); Rc(x, 180, 214, 120, 10, '#e8e0c8'); Rc(x, 200, 232, 80, 10, '#e8e0c8');
+      for (k = 0; k < 8; k++) person(x, 60 + k * 50 + (k > 3 ? 40 : 0), 262, 1.1, '#3a2a2a');
+    },
+    notredame: function (x, r) {
+      sky(x, ['#9aa8c0', '#c8d0dc', '#ece6d8'], 200); cloud(x, 70, 50, 1, 'rgba(255,255,255,.6)');
+      sea(x, 214, '#6a8aa0', '#3a5a72', r);
+      Rc(x, 120, 70, 70, 150, '#b8ae98'); Rc(x, 290, 70, 70, 150, '#b8ae98'); Rc(x, 190, 110, 100, 110, '#aaa088');
+      [120, 290].forEach(function (a) { for (var k = 0; k < 3; k++) { x.fillStyle = '#4a4438'; x.beginPath(); x.moveTo(a + 12 + k * 18, 150); x.lineTo(a + 12 + k * 18, 110); x.arc(a + 18 + k * 18, 110, 6, Math.PI, 0); x.lineTo(a + 24 + k * 18, 150); x.fill(); } });
+      C(x, 240, 150, 26, '#4a4438'); C(x, 240, 150, 22, '#3a5a9a'); for (var k = 0; k < 12; k++) L(x, 240, 150, 240 + Math.cos(k / 12 * 7) * 22, 150 + Math.sin(k / 12 * 7) * 22, '#d8b04a', 1.2);
+      for (k = 0; k < 3; k++) { x.fillStyle = '#4a4438'; x.beginPath(); x.moveTo(206 + k * 30, 220); x.lineTo(206 + k * 30, 192); x.arc(214 + k * 30, 192, 8, Math.PI, 0); x.lineTo(222 + k * 30, 220); x.fill(); }
+      P(x, [236, 110, 240, 30, 244, 110], '#7a7060');
+    },
+    bazaar: function (x, r) {
+      x.fillStyle = lin(x, 0, H, ['#3a2a1e', '#6a4a2e']); x.fillRect(0, 0, W, H);
+      for (var k = 0; k < 5; k++) { x.fillStyle = '#c8a070'; x.beginPath(); x.arc(48 + k * 96, 70, 48, Math.PI, 0); x.fill(); x.fillStyle = '#a87a4a'; x.beginPath(); x.arc(48 + k * 96, 70, 48, Math.PI * 1.5, 0); x.fill(); }
+      Rc(x, 0, 70, W, 20, '#8a6a4a');
+      for (k = 0; k < 5; k++) { var a = 48 + k * 96; C(x, a, 56, 4, 'rgba(255,230,160,.9)'); var g = x.createRadialGradient(a, 120, 4, a, 120, 70); g.addColorStop(0, 'rgba(255,200,120,.35)'); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.fillRect(a - 70, 60, 140, 140); }
+      var goods = ['#c0392b', '#e67e22', '#f2c230', '#2a8a4a', '#2a5aa8', '#8a2aa8'];
+      for (k = 0; k < 8; k++) { var sx = 20 + k * 58; Rc(x, sx, 170, 44, 40, '#5a3a22'); for (var j = 0; j < 6; j++) Rc(x, sx + 3 + (j % 3) * 13, 150 + Math.floor(j / 3) * 10, 11, 9, goods[(j + k) % 6]); }
+      for (k = 0; k < 9; k++) person(x, 30 + k * 52 + r() * 10, 258, 1.2, ['#7a2a2a', '#2a4a7a', '#4a3a2a'][k % 3]);
+    },
+    hagiasophia: function (x, r) {
+      sky(x, ['#e8a060', '#f4c890', '#f8e4c0'], 200); sun(x, 410, 70, 14, '#fff0c8', 4);
+      sea(x, 222, '#6a8aa0', '#3a5a72', r);
+      Rc(x, 120, 140, 240, 84, '#c88a6a'); Rc(x, 120, 140, 240, 6, '#d8a080');
+      x.fillStyle = '#9aa4ac'; x.beginPath(); x.arc(240, 140, 70, Math.PI, 0); x.fill(); Rc(x, 166, 132, 148, 10, '#c88a6a');
+      x.fillStyle = '#b8c2ca'; x.beginPath(); x.arc(240, 140, 70, Math.PI * 1.5, Math.PI * 1.85); x.lineTo(240, 140); x.fill();
+      for (var k = 0; k < 20; k++) C(x, 178 + k * 6.5, 132, 2, '#5a4a3a');
+      [[150, 150], [190, 156], [290, 156], [330, 150]].forEach(function (d) { x.fillStyle = '#9aa4ac'; x.beginPath(); x.arc(d[0], d[1], 22, Math.PI, 0); x.fill(); });
+      [80, 400].forEach(function (a) { Rc(x, a - 5, 50, 10, 174, '#e0c8a8'); P(x, [a - 5, 50, a, 24, a + 5, 50], '#8a8a8a'); Rc(x, a - 8, 100, 16, 5, '#c8b090'); });
+      C(x, 240, 64, 4, '#d8b04a');
+    },
+    porcelain: function (x, r) {
+      sky(x, ['#2a3a6a', '#4a6a9a', '#a8c0d8'], 200); stars(x, 40, 90, r); C(x, 380, 50, 12, '#f8f0d0');
+      hills(x, 210, 20, '#2a3a3a', r, 8); Rc(x, 0, 226, W, 44, '#24342e');
+      for (var k = 0; k < 9; k++) {
+        var w = 80 - k * 6, y0 = 226 - k * 22;
+        Rc(x, 240 - w / 2, y0 - 20, w, 20, '#f4f0e8'); Rc(x, 240 - w / 2 + w * 0.6, y0 - 20, w * 0.4, 20, '#d8d4cc');
+        P(x, [240 - w / 2 - 12, y0 - 20, 240 + w / 2 + 12, y0 - 20, 240 + w / 2, y0 - 26, 240 - w / 2, y0 - 26], '#2a7a6a');
+        for (var j = 0; j < 3; j++) { var lx = 240 - w / 2 + 8 + j * (w - 16) / 2; C(x, lx, y0 - 11, 3, 'rgba(255,220,140,.95)'); }
+      }
+      Rc(x, 236, 6, 8, 20, '#d8b04a'); C(x, 240, 6, 5, '#d8b04a');
+      var g = x.createRadialGradient(240, 130, 20, 240, 130, 180); g.addColorStop(0, 'rgba(255,230,170,.18)'); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.fillRect(0, 0, W, H);
+    },
+    uffizi: function (x, r) {
+      x.fillStyle = lin(x, 0, H, ['#3a2a20', '#5a4232']); x.fillRect(0, 0, W, H);
+      P(x, [0, 270, 140, 150, 340, 150, 480, 270], '#7a5a42');                                                     // the long gallery floor
+      P(x, [0, 0, 140, 70, 140, 150, 0, 270], '#e8dcc4'); P(x, [480, 0, 340, 70, 340, 150, 480, 270], '#d8ccb4');
+      Rc(x, 140, 70, 200, 80, '#cfc2a8');
+      var frames = [[18, 70, 70, 90], [100, 98, 30, 40], [372, 70, 70, 90], [348, 100, 26, 36], [210, 90, 60, 40]];
+      var cols = [['#2a4a7a', '#d8a050'], ['#7a2a2a', '#e8c890'], ['#3a5a2a', '#c8a070'], ['#5a3a6a', '#e0c0a0'], ['#4a6a8a', '#f0d8a0']];
+      frames.forEach(function (f, i) { Rc(x, f[0] - 4, f[1] - 4, f[2] + 8, f[3] + 8, '#b8903a'); Rc(x, f[0], f[1], f[2], f[3], cols[i][0]); C(x, f[0] + f[2] / 2, f[1] + f[3] * 0.45, Math.min(f[2], f[3]) * 0.22, cols[i][1]); });
+      for (var k = 0; k < 4; k++) person(x, 180 + k * 40, 230 - k * 8, 1.3 - k * 0.12, '#2a1e18');
+    },
+    versailles: function (x, r) {
+      sky(x, ['#7ab0e0', '#c0dcf0', '#f4ecd8'], 160); cloud(x, 90, 40, 0.8);
+      Rc(x, 0, 150, W, 120, '#4a7a3a');
+      Rc(x, 40, 90, 400, 64, '#e8dcbc'); Rc(x, 40, 84, 400, 8, '#5a6a8a'); Rc(x, 200, 70, 80, 20, '#e8dcbc'); Rc(x, 200, 64, 80, 8, '#5a6a8a');
+      for (var k = 0; k < 24; k++) { Rc(x, 48 + k * 16.4, 104, 7, 22, '#4a5a7a'); Rc(x, 48 + k * 16.4, 132, 7, 16, '#4a5a7a'); }
+      for (k = 0; k < 24; k++) C(x, 52 + k * 16.4, 82, 2.4, '#d8b04a');
+      Rc(x, 200, 176, 80, 70, '#8ab0d0'); E(x, 240, 211, 30, 26, '#9ac0e0');                                          // the fountain basin
+      for (k = 0; k < 10; k++) L(x, 240, 200, 240 + (k - 4.5) * 6, 176 - Math.abs(k - 4.5) * -2, 'rgba(255,255,255,.7)', 1.2);
+      for (k = 0; k < 8; k++) { C(x, 30 + k * 60 - (k > 3 ? -60 : 0), 190, 10, '#2e5a26'); C(x, 30 + k * 60 - (k > 3 ? -60 : 0), 250, 12, '#2e5a26'); }
+    },
+    brandenburg: function (x, r) {
+      sky(x, ['#4a5a7a', '#8a98b0', '#d8d4cc'], 200);
+      Rc(x, 0, 230, W, 40, '#8a8478');
+      Rc(x, 80, 100, 320, 26, '#d8d0b8'); Rc(x, 80, 96, 320, 6, '#e8e0c8'); P(x, [160, 96, 240, 80, 320, 96], '#e8e0c8');
+      for (var k = 0; k < 6; k++) { Rc(x, 92 + k * 58, 126, 18, 104, '#e0d8c0'); Rc(x, 104 + k * 58, 126, 6, 104, '#b8b098'); }
+      Rc(x, 196, 58, 88, 22, '#4a7a6a');                                                                             // the quadriga in green copper
+      for (k = 0; k < 4; k++) { E(x, 206 + k * 20, 50, 8, 5, '#4a7a6a'); Rc(x, 202 + k * 20, 50, 2, 10, '#4a7a6a'); C(x, 212 + k * 20, 44, 3, '#4a7a6a'); }
+      person(x, 240, 52, 1.2, '#4a7a6a'); flag(x, 240, 30, 16, '#d8b04a', 1);
+      for (k = 0; k < 12; k++) person(x, 30 + k * 38, 262, 1.1, 'rgba(30,30,40,.8)');
+    },
+    louvre: function (x, r) {
+      sky(x, ['#1a2a4a', '#3a4a7a', '#8a7a8a'], 200); stars(x, 30, 80, r);
+      Rc(x, 0, 150, 160, 80, '#c8bca0'); Rc(x, 320, 150, 160, 80, '#c8bca0'); Rc(x, 0, 140, 160, 12, '#5a6a7a'); Rc(x, 320, 140, 160, 12, '#5a6a7a');
+      for (var k = 0; k < 9; k++) { Rc(x, 10 + k * 17, 166, 8, 22, 'rgba(255,220,150,.85)'); Rc(x, 330 + k * 17, 166, 8, 22, 'rgba(255,220,150,.85)'); }
+      Rc(x, 0, 230, W, 40, '#3a4a5a');
+      x.fillStyle = 'rgba(160,210,240,.55)'; P(x, [160, 232, 240, 132, 320, 232]); x.fill();
+      x.strokeStyle = 'rgba(220,240,255,.8)'; x.lineWidth = 1;
+      for (k = 1; k < 6; k++) { var yy = 132 + k * 20, half = k * 16; L(x, 240 - half, yy, 240 + half, yy, 'rgba(220,240,255,.7)', 1); }
+      for (k = 0; k < 7; k++) { L(x, 240, 132, 160 + k * 26.6, 232, 'rgba(220,240,255,.5)', 1); }
+      var g = x.createRadialGradient(240, 200, 10, 240, 200, 120); g.addColorStop(0, 'rgba(255,230,170,.35)'); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.fillRect(0, 100, W, 170);
+    },
+    panama: function (x, r) {
+      sky(x, ['#5aa8e0', '#a8d8f0', '#eaf4ec'], 160); cloud(x, 360, 50, 1);
+      hills(x, 140, 40, '#2a6a3a', r, 8);
+      Rc(x, 0, 160, W, 110, '#3a7a3a');
+      Rc(x, 0, 190, W, 60, '#9a9a94'); Rc(x, 20, 196, 200, 48, '#3a7aa8'); Rc(x, 260, 204, 200, 40, '#3a7aa8');     // two lock chambers, one higher
+      Rc(x, 228, 190, 24, 60, '#6a6a64'); Rc(x, 230, 196, 20, 48, '#4a4a44');
+      Rc(x, 70, 176, 110, 22, '#c04a3a'); Rc(x, 70, 166, 60, 12, '#f0ece4'); Rc(x, 140, 160, 10, 18, '#2a2a2a');      // a steamer in the lock
+      L(x, 0, 190, W, 190, '#7a7a74', 2);
+      for (var k = 0; k < 6; k++) Rc(x, 20 + k * 80, 182, 12, 8, '#5a5a54');
+    },
+    broadway: function (x, r) {
+      x.fillStyle = lin(x, 0, H, ['#0a0a1a', '#1a1a3a']); x.fillRect(0, 0, W, H);
+      var cols = ['#ff4a6a', '#ffd34d', '#4ad8ff', '#a8ff6a', '#ff8a3a'];
+      for (var k = 0; k < 7; k++) { var bx = k * 70 - 10, bh = 120 + r() * 100; Rc(x, bx, H - bh, 64, bh, '#1e1a2a'); for (var j = 0; j < 14; j++) Rc(x, bx + 6 + (j % 4) * 14, H - bh + 10 + Math.floor(j / 4) * 16, 8, 8, r() < 0.6 ? 'rgba(255,220,140,.8)' : 'rgba(80,80,120,.6)'); }
+      for (k = 0; k < 5; k++) { var sx = 30 + k * 92, sy = 60 + (k % 2) * 30, c = cols[k]; Rc(x, sx, sy, 70, 28, '#140c1a'); x.strokeStyle = c; x.lineWidth = 2; x.strokeRect(sx + 2, sy + 2, 66, 24); for (var d = 0; d < 9; d++) C(x, sx + 6 + d * 7.3, sy + 14, 1.6, c); var g = x.createRadialGradient(sx + 35, sy + 14, 4, sx + 35, sy + 14, 60); g.addColorStop(0, 'rgba(255,255,255,.12)'); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.fillRect(sx - 30, sy - 40, 130, 110); }
+      Rc(x, 0, 236, W, 34, '#2a2a34'); for (k = 0; k < 11; k++) person(x, 20 + k * 44, 262, 1.1, '#0a0a12');
+    },
+    exchange: function (x, r) {
+      sky(x, ['#3a5a8a', '#7aa0c8', '#d8e4f0'], 200);
+      var bs = [[30, 120], [90, 180], [160, 230], [240, 250], [320, 200], [390, 150], [440, 110]];
+      bs.forEach(function (b, i) { Rc(x, b[0], H - b[1], 50, b[1], i % 2 ? '#5a7a9a' : '#6a8aa8'); for (var y0 = H - b[1] + 6; y0 < H - 6; y0 += 8) Rc(x, b[0] + 4, y0, 42, 3, 'rgba(255,255,255,.3)'); });
+      Rc(x, 0, 230, W, 40, '#2a3a4a');
+      x.strokeStyle = '#7aff9a'; x.lineWidth = 3; x.beginPath(); var yy = 150; x.moveTo(20, yy); for (var k = 1; k <= 20; k++) { yy += (r() - 0.62) * 18; x.lineTo(20 + k * 22, yy); } x.stroke();
+      Rc(x, 0, 236, W, 16, '#101820'); x.fillStyle = '#ffd34d'; x.font = 'bold 11px monospace'; x.fillText('GOLD +2.4  WINE +0.8  SILK -1.1  SPICES +3.0  GEMS +0.6  FURS -0.4', 8, 248);
+    },
+    cern: function (x, r) {
+      x.fillStyle = lin(x, 0, H, ['#06101e', '#0e2238']); x.fillRect(0, 0, W, H);
+      E(x, 240, 150, 220, 90, '#16324e'); E(x, 240, 150, 196, 72, '#06101e');                                        // the ring tunnel
+      x.strokeStyle = '#4ad8ff'; x.lineWidth = 2; x.beginPath(); x.ellipse(240, 150, 208, 81, 0, 0, 7); x.stroke();
+      for (var k = 0; k < 40; k++) { var ang = r() * Math.PI * 2, len = 20 + r() * 90; L(x, 240, 150, 240 + Math.cos(ang) * len, 150 + Math.sin(ang) * len * 0.6, ['rgba(255,210,90,.8)', 'rgba(120,220,255,.8)', 'rgba(255,120,160,.7)'][k % 3], 1 + r()); }
+      var g = x.createRadialGradient(240, 150, 2, 240, 150, 60); g.addColorStop(0, 'rgba(255,255,255,.95)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(180, 90, 120, 120);
+      for (k = 0; k < 8; k++) Rc(x, 40 + k * 54, 240, 30, 22, '#2a3a4a');
+    },
     pyramids: function (x, r) {
       sky(x, ['#f6b46a', '#f9d79a', '#fbe7bf'], 190); sun(x, 380, 120, 20, '#fff1c4', 5);
       hills(x, 196, 10, '#e2b36d', r, 12);

@@ -1,5 +1,11 @@
   /* ---------- research ---------- */
-  function techCost(cv) { var n = Object.keys(cv.techs).length, k = R.TECH_COST || { base: 16, per: 10, sq: 1.95 }; return Math.round((k.base + k.per * n + k.sq * n * n) * maxTurns() / R.MAX_TURNS); }
+  /* the cost of the next technology. Costs follow a curve tuned for a tree of R.TECH_COST.ref technologies; a tree
+     with more of them spreads that same total research over more steps, so new branches (or a mod's) do not make
+     the whole game longer. */
+  function techCost(cv) {
+    var k = R.TECH_COST || { base: 16, per: 10, sq: 1.95 }, sc = (k.ref || R.TECHS.length) / R.TECHS.length, n = Object.keys(cv.techs).length * sc;
+    return Math.round((k.base + k.per * n + k.sq * n * n) * sc * maxTurns() / R.MAX_TURNS);
+  }
   function canResearch(cv, id) { var t = TECH[id]; return !cv.techs[id] && t.req.every(function (r) { return cv.techs[r]; }); }
   function researchOptions(cv) { return R.TECHS.filter(function (t) { return canResearch(cv, t.id); }).map(function (t) { return t.id; }); }
   function setResearch(cv, id) { if (canResearch(cv, id)) cv.research = id; }
@@ -95,7 +101,7 @@
       var cnt = {};
       S.civs.forEach(function (o) { if (o === cv || !o.alive || !isNation(o) || !cv.met[o.id]) return; for (var k in o.techs) if (!cv.techs[k] && TECH[k]) cnt[k] = (cnt[k] || 0) + 1; });
       var got = Object.keys(cnt).filter(function (k) { return cnt[k] >= 2; })[0];
-      if (got) { cv.techs[got] = S.turn; if (cv.research === got) cv.research = null; emit({ type: 'tech', civ: cv.id, tech: got, text: 'The Great Library taught the ' + cv.name + ' ' + TECH[got].name + '.', quiet: !cv.human }); }
+      if (got) { cv.techs[got] = S.turn; fxChanged(); if (cv.research === got) cv.research = null; emit({ type: 'tech', civ: cv.id, tech: got, text: 'The Great Library taught the ' + cv.name + ' ' + TECH[got].name + '.', quiet: !cv.human }); }
     }
     if (hasWonder(cv.id, 'leonardo')) {
       var us0 = S.units.filter(function (u) { return u.civ === cv.id; });
@@ -125,7 +131,7 @@
     if (!cv.research) cv.research = cv.human ? null : AI.chooseTech(cv);
     if (cv.research && cv.beakers >= techCost(cv)) {
       cv.beakers -= techCost(cv);
-      var t = cv.research, era0 = eraOf(cv); cv.techs[t] = S.turn; cv.research = null; if (R.TECH_BONUS[t]) fxChanged();
+      var t = cv.research, era0 = eraOf(cv); cv.techs[t] = S.turn; cv.research = null; fxChanged();
       if (eraOf(cv) > era0) { cv.eraAt = cv.eraAt || {}; cv.eraAt[eraOf(cv)] = S.turn; }
       if (eraOf(cv) > era0 && cv.human) emit({ type: 'era', civ: cv.id, quiet: true, text: 'The ' + cv.name + ' entered the ' + R.ERAS[eraOf(cv)] + ' era with ' + TECH[t].name + '.' });
       emit({ type: 'tech', civ: cv.id, tech: t, text: (cv.human ? 'Your scholars' : 'The ' + cv.name) + ' discovered ' + TECH[t].name + '.', quiet: !cv.human });
@@ -253,7 +259,7 @@
     if (act === 'discover') {
       var opts = researchOptions(cv); if (!opts.length) return { err: 'There is nothing left to discover.' };
       var t = cv.research && opts.indexOf(cv.research) >= 0 ? cv.research : opts[Math.floor(Math.random() * opts.length)];
-      cv.techs[t] = S.turn; if (cv.research === t) { cv.research = null; cv.beakers = 0; }
+      cv.techs[t] = S.turn; fxChanged(); if (cv.research === t) { cv.research = null; cv.beakers = 0; }
       text = 'Your Great Scientist revealed ' + TECH[t].name + '.';
       emit({ type: 'tech', civ: cv.id, tech: t, text: 'The ' + cv.name + ' learned ' + TECH[t].name + '.', quiet: true });
     } else if (act === 'academy') { c.b.gpacademy = 1; text = c.name + ' founded an Academy.'; }

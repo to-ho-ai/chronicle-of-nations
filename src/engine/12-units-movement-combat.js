@@ -67,6 +67,7 @@
     return { ok: true, text: text };
   }
   function flipCity(c, newCiv) {
+    fxChanged();
     var old = c.civ;
     c.loy = R.LOYALTY.captured; c.lw = 0;
     S.units.forEach(function (x) { if (x.x === c.x && x.y === c.y && x.civ === old) { x.civ = newCiv; x.home = c.id; x.path = null; } });
