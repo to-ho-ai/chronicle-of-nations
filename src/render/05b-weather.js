@@ -107,7 +107,7 @@
         else { ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px - 2.4, py + 9); ctx.stroke(); }
       }
       // lightning in sea storms: a brief flash now and then
-      if (heavy) {
+      if (heavy && !calmFx) {
         var cyc = (secs + f.ph) % 7;
         if (cyc < 0.16) {
           ctx.globalAlpha = 0.85 - cyc * 4; ctx.strokeStyle = '#fff6c8'; ctx.lineWidth = 2;
@@ -269,6 +269,9 @@
     if (any) WX.live = true;
   }
 
+  /* calmer effects (an accessibility setting): no lightning flashes or fireworks */
+  var calmFx = false;
+  function setCalm(on) { calmFx = !!on; }
   /* the pirates' black flag: a pole, a flag and a little white skull */
   function jollyRoger(ctx, x, y, k) {
     ctx.save(); ctx.translate(x, y); ctx.scale(k, k);
@@ -317,7 +320,7 @@
         }
         // a firework every few seconds
         var ph = (secs + c.id * 1.37) % 4.2;
-        if (ph < 1.6) {
+        if (ph < 1.6 && !calmFx) {
           var fx = p[0] + ((c.id * 37) % 30 - 15), fy = p[1] - 60 - ((c.id * 11) % 14), rad = 4 + ph * 12, al = Math.max(0, 1 - ph / 1.6);
           var hue = ['255,120,90', '255,220,120', '140,200,255', '200,140,255'][(Math.floor((secs + c.id) / 4.2)) % 4];
           for (var sp = 0; sp < 14; sp++) { var an = sp / 14 * Math.PI * 2; ctx.fillStyle = 'rgba(' + hue + ',' + al.toFixed(2) + ')'; ctx.fillRect(fx + Math.cos(an) * rad, fy + Math.sin(an) * rad + ph * ph * 3, 1.8, 1.8); }
@@ -332,6 +335,18 @@
   function drawEditorMarks(ctx, S) {
     if (!S.edit || !S.edStarts) return;
     ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    // placed cities (for a start) and city-states: a little walled town with a label
+    function town(x, y, col, label) {
+      var q = worldOf(x, y);
+      ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.beginPath(); ctx.ellipse(q[0], q[1] + 4, 22, 8, 0, 0, 7); ctx.fill();
+      ctx.fillStyle = '#d8c8a0'; ctx.strokeStyle = '#3a2a1a'; ctx.lineWidth = 1.2;
+      [[-12, -10, 9, 12], [-2, -16, 10, 18], [9, -9, 9, 11]].forEach(function (b0) { ctx.fillRect(q[0] + b0[0], q[1] + b0[1], b0[2], b0[3]); ctx.strokeRect(q[0] + b0[0], q[1] + b0[1], b0[2], b0[3]); });
+      ctx.fillStyle = col; ctx.fillRect(q[0] - 1, q[1] - 26, 9, 6); ctx.strokeStyle = '#3a2a1a'; ctx.beginPath(); ctx.moveTo(q[0] - 1, q[1] - 26); ctx.lineTo(q[0] - 1, q[1] - 16); ctx.stroke();
+      ctx.font = '700 11px sans-serif'; var w = ctx.measureText(label).width + 10;
+      ctx.fillStyle = 'rgba(20,16,10,.8)'; ctx.fillRect(q[0] - w / 2, q[1] + 6, w, 15); ctx.fillStyle = '#f2e6c8'; ctx.fillText(label, q[0], q[1] + 14);
+    }
+    (S.edCities || []).forEach(function (c) { town(c.x, c.y, '#ffd34d', 'City \u00b7 start ' + (c.slot + 1) + ' \u00b7 size ' + c.size); });
+    (S.edCS || []).forEach(function (p) { town(p[0], p[1], '#b0b8c8', 'City-state'); });
     S.edStarts.forEach(function (p, i) {
       var q = worldOf(p[0], p[1]);
       ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.ellipse(q[0], q[1] + 4, 14, 6, 0, 0, 7); ctx.fill();

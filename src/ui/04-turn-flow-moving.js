@@ -51,7 +51,8 @@
     });
     var S = E.S;
     if (S.pending && S.pending.length) {
-      S.pending.forEach(function (p) {
+      var later = S.pending.filter(function (p) { return !E.pendingFor(p, me); });     // hotseat: requests for the other players wait for their turns
+      S.pending.filter(function (p) { return E.pendingFor(p, me); }).forEach(function (p) {
         var o = E.civ(p.from);
         if (!o.alive) return;
         if (p.kind && p.kind !== 'peace') { modalQueue.push(function () { proposal(o, p); }); return; }
@@ -61,7 +62,7 @@
           $('pAcc').onclick = function () { E.makePeace(me, p.from); closeModal(); flushEvents(); };
         });
       });
-      S.pending = [];
+      S.pending = later;
     }
     Legacy.checkNow().forEach(function (a) { toast('Achievement earned: ' + a.name + ' \u2014 ' + a.desc, 'good'); turnNews.push('<b style="color:var(--gold)">Achievement earned: ' + esc(a.name) + '</b>'); if (window.Sound) Sound.play('tech'); });
     modalQueue.push(turnReport);
@@ -86,24 +87,28 @@
       return;
     }
     sizesBefore = {}; E.citiesOf(me).forEach(function (c) { sizesBefore[c.id] = c.size; });
+    if (E.hotseat() && !watching()) { var nxt = E.hotNext(me); if (nxt != null) { select(null); hotHandTo(nxt, startHumanTurn); return; } }     // hotseat: the next player's turn before the rivals move
     inputLock = true; select(null); $('busy').hidden = false; $('endturn').classList.remove('pulse');
     startRecording();
     // the rivals move a few at a time between frames, so the map can still be scrolled and watched
     document.body.classList.add('turning');
     var steps = E.turnSteps(), k = 0, label = $('busy').querySelector('span'), label0 = label.textContent;
+    var quick = quickTurns() && !watching(), lastDraw = 0;
+    hideDigest();
     function run() {
       var t0 = performance.now();
-      try { while (k < steps.length && performance.now() - t0 < 12) steps[k++](); }
+      try { while (k < steps.length && performance.now() - t0 < (quick ? 45 : 12)) steps[k++](); }
       catch (err) { console.error(err); k = steps.length; setTimeout(function () { throw err; }, 0); }
-      dirty = miniDirty = true;
+      if (!quick || t0 - lastDraw > 400) { dirty = miniDirty = true; lastDraw = t0; } else skipDraw = true;      // quick: redraw the map only now and then
       watchFollow();
       if (k < steps.length) {
         var nx = steps[k], who = nx.civ != null ? E.civ(nx.civ) : null;
         label.textContent = who && E.isNation(who) && (myCiv().met[who.id]) ? 'The ' + who.name + ' are moving\u2026' : who && E.isNation(who) ? 'An unknown nation is moving\u2026' : who ? 'Distant peoples are moving\u2026' : 'The world turns\u2026';
         requestAnimationFrame(run); return;
       }
-      label.textContent = label0; $('busy').hidden = true; document.body.classList.remove('turning');
-      startHumanTurn();
+      label.textContent = label0; $('busy').hidden = true; document.body.classList.remove('turning'); skipDraw = false; dirty = miniDirty = true;
+      var first = E.hotseat() && !watching() && !E.S.over ? E.hotFirst() : null;
+      if (first != null && (first !== me || E.humans().length > 1)) hotHandTo(first, startHumanTurn); else startHumanTurn();
     }
     setTimeout(run, 30);
   }

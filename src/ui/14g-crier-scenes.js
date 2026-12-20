@@ -51,9 +51,10 @@
       x.strokeStyle = '#3a2a1a'; x.lineWidth = 2; x.beginPath(); x.moveTo(px, py); x.lineTo(px, py - h); x.stroke();
       x.fillStyle = col; x.beginPath(); x.moveTo(px, py - h); for (var q = 0; q <= 8; q++) x.lineTo(px + q * 3.5, py - h + Math.sin(wave + q * 0.7) * 2); x.lineTo(px + 28, py - h + 16 + Math.sin(wave + 5) * 2); x.lineTo(px, py - h + 16); x.closePath(); x.fill();
     }
+    var calm = Render.calm && Render.calm();
     function frame(now) {
       if (!cv.isConnected) return;
-      var t = (now - t0) / 1000;
+      var t = calm ? 6 : (now - t0) / 1000;           // calmer effects: one still picture of the moment
       if (kind === 'capital') {
         sky('#3a1c14', '#a8502a');
         // the city: walls and towers in silhouette, fires behind
@@ -95,7 +96,7 @@
       }
       // a slow fade in from black
       if (t < 0.8) { x.fillStyle = 'rgba(0,0,0,' + (1 - t / 0.8) + ')'; x.fillRect(0, 0, W, H); }
-      requestAnimationFrame(frame);
+      if (!calm) requestAnimationFrame(frame);
     }
     requestAnimationFrame(frame);
     if (window.Sound) Sound.play(kind === 'capital' ? (o.lost ? 'lose' : 'war') : 'war');

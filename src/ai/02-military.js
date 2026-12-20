@@ -124,10 +124,11 @@
   }
 
   function huntCamp(u, comp) {
-    var s = S(), camp = null, cd = 9;
+    var s = S(), camp = null, cd = 99, cv0 = s.civs[u.civ];
+    var quest = {}; s.civs.forEach(function (o) { if (o.cs && o.alive && o.q && o.q.k === 'camp' && cv0.met[o.id]) quest[Engine.idx(o.q.x, o.q.y)] = 1; });
     (s.camps || []).forEach(function (i) {
       var cx = Engine.xOf(i), cy = Engine.yOf(i); if (compOf(cx, cy) !== comp) return;
-      var d = Engine.dist(u.x, u.y, cx, cy); if (d >= cd) return;
+      var d = Engine.dist(u.x, u.y, cx, cy); if (d >= Math.min(cd, quest[i] ? 15 : 9)) return;     // a city-state's quest is worth a longer march
       var hunters = s.units.filter(function (o) { return o !== u && o.civ === u.civ && o.ct === i; }).length;
       if (hunters >= 2) return;
       if (Engine.enemyOn(u.civ, cx, cy) && Engine.odds(u, cx, cy) < 0.5) return;

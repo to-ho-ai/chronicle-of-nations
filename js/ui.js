@@ -41,6 +41,8 @@
   }
   /* on a globe the view may not be wider than the world, or the far side would show twice */
   function prefOn(k) { try { return localStorage.getItem(k) !== 'off'; } catch (e) { return true; } }
+  function quickTurns() { try { return localStorage.getItem('con.quick') === 'on'; } catch (e) { return false; } }
+  var skipDraw = false;          // quick rival turns: the map is redrawn only now and then while rivals move
   Render.setWaterAnim(prefOn('con.water')); Render.setWeather(prefOn('con.weather')); Render.setWildlife(prefOn('con.wildlife')); Render.setDayNight(prefOn('con.daynight'));
   /* Zooming out past the closest whole-map view switches to the strategic (political) map, which can go much
      further: a globe may then show more than once across the screen, which is fine on a political map. */
@@ -107,6 +109,7 @@
     }
     if (!started && E.S) { view.cx += 0.12; view.cy += 0.04; dirty = true; if (view.cx > E.S.w * 32 * 0.8) view.cx = -E.S.h * 16; }
     var want = dirty || Render.busy() || (sel && now - lastDraw > Math.max(40, drawCost * 2.5)) || (started && Render.ambient() && now - lastDraw > Math.max(Render.weatherLive() ? 45 : 110, drawCost * (Render.weatherLive() ? 3 : 6)));
+    if (skipDraw) want = dirty;
     if (E.S && want) { Render.draw(ctx, view, drawState()); dirty = false; drawCost = drawCost * 0.8 + (performance.now() - now) * 0.2; lastDraw = now;
       if (mapQuality() === 'auto' && (window.devicePixelRatio || 1) > 1.2 && now - qSwitch > 4000) {
         if (!lowRes && drawCost > 30) { lowRes = true; qSwitch = now; resize(); }
@@ -140,7 +143,7 @@
   }
 
   /* ---------- events from the engine ---------- */
-  E.on(function (e) { evCount++; if (started) queue.push(e); });
+  E.on(function (e) { evCount++; if (started) { queue.push(e); hotPush(e); } });
   function relevant(e) {
     var cvm = myCiv();
     if (e.civ === me || e.other === me) return true;
@@ -170,6 +173,7 @@
     var q = queue; queue = [];
     q.forEach(function (e) {
       crierNews(e);
+      if (e.type === 'wevent' && !e.done && !watching()) { wevAnnounce(e); toast(e.text, 'good', e); return; }
       if (sceneFromEvent(e)) { toast(e.text, e.other === me ? 'alert' : 'good', e); return; }
       if (watching()) {
         if (e.type === 'combat' && e.x != null) Render.clash(e.fx != null ? e.fx : e.x, e.fy != null ? e.fy : e.y, e.x, e.y, { win: e.win, aLoss: e.aLoss, dLoss: e.dLoss });
@@ -732,7 +736,8 @@
     });
     var S = E.S;
     if (S.pending && S.pending.length) {
-      S.pending.forEach(function (p) {
+      var later = S.pending.filter(function (p) { return !E.pendingFor(p, me); });     // hotseat: requests for the other players wait for their turns
+      S.pending.filter(function (p) { return E.pendingFor(p, me); }).forEach(function (p) {
         var o = E.civ(p.from);
         if (!o.alive) return;
         if (p.kind && p.kind !== 'peace') { modalQueue.push(function () { proposal(o, p); }); return; }
@@ -742,7 +747,7 @@
           $('pAcc').onclick = function () { E.makePeace(me, p.from); closeModal(); flushEvents(); };
         });
       });
-      S.pending = [];
+      S.pending = later;
     }
     Legacy.checkNow().forEach(function (a) { toast('Achievement earned: ' + a.name + ' \u2014 ' + a.desc, 'good'); turnNews.push('<b style="color:var(--gold)">Achievement earned: ' + esc(a.name) + '</b>'); if (window.Sound) Sound.play('tech'); });
     modalQueue.push(turnReport);
@@ -767,24 +772,28 @@
       return;
     }
     sizesBefore = {}; E.citiesOf(me).forEach(function (c) { sizesBefore[c.id] = c.size; });
+    if (E.hotseat() && !watching()) { var nxt = E.hotNext(me); if (nxt != null) { select(null); hotHandTo(nxt, startHumanTurn); return; } }     // hotseat: the next player's turn before the rivals move
     inputLock = true; select(null); $('busy').hidden = false; $('endturn').classList.remove('pulse');
     startRecording();
     // the rivals move a few at a time between frames, so the map can still be scrolled and watched
     document.body.classList.add('turning');
     var steps = E.turnSteps(), k = 0, label = $('busy').querySelector('span'), label0 = label.textContent;
+    var quick = quickTurns() && !watching(), lastDraw = 0;
+    hideDigest();
     function run() {
       var t0 = performance.now();
-      try { while (k < steps.length && performance.now() - t0 < 12) steps[k++](); }
+      try { while (k < steps.length && performance.now() - t0 < (quick ? 45 : 12)) steps[k++](); }
       catch (err) { console.error(err); k = steps.length; setTimeout(function () { throw err; }, 0); }
-      dirty = miniDirty = true;
+      if (!quick || t0 - lastDraw > 400) { dirty = miniDirty = true; lastDraw = t0; } else skipDraw = true;      // quick: redraw the map only now and then
       watchFollow();
       if (k < steps.length) {
         var nx = steps[k], who = nx.civ != null ? E.civ(nx.civ) : null;
         label.textContent = who && E.isNation(who) && (myCiv().met[who.id]) ? 'The ' + who.name + ' are moving\u2026' : who && E.isNation(who) ? 'An unknown nation is moving\u2026' : who ? 'Distant peoples are moving\u2026' : 'The world turns\u2026';
         requestAnimationFrame(run); return;
       }
-      label.textContent = label0; $('busy').hidden = true; document.body.classList.remove('turning');
-      startHumanTurn();
+      label.textContent = label0; $('busy').hidden = true; document.body.classList.remove('turning'); skipDraw = false; dirty = miniDirty = true;
+      var first = E.hotseat() && !watching() && !E.S.over ? E.hotFirst() : null;
+      if (first != null && (first !== me || E.humans().length > 1)) hotHandTo(first, startHumanTurn); else startHumanTurn();
     }
     setTimeout(run, 30);
   }
@@ -1151,7 +1160,7 @@
   var DIRK = { w: [-1, -1], e: [0, -1], d: [1, -1], c: [1, 0], x: [1, 1], z: [0, 1], a: [-1, 1], q: [-1, 0],
     Numpad8: [-1, -1], Numpad9: [0, -1], Numpad6: [1, -1], Numpad3: [1, 0], Numpad2: [1, 1], Numpad1: [0, 1], Numpad4: [-1, 1], Numpad7: [-1, 0] };
   // the keys are read through keyRemap(): a key the player rebinds arrives here as the key it replaces
-  document.addEventListener('keydown', function (e) { var ev = remapKey(e); if (ev) keyHandler(ev); });
+  document.addEventListener('keydown', function (e) { if (document.body.classList.contains('passing')) return; var ev = remapKey(e); if (ev) keyHandler(ev); });
   function keyHandler(e) {
     if (!started) return;
     if (document.body.classList.contains('turning') && !modalOpen && !(e.shiftKey && (e.key === 'R' || e.key === 'L')) && e.key !== 'Escape') return;   // rivals moving
@@ -1255,6 +1264,8 @@
     $('date').innerHTML = esc(E.yearOf(S.turn)) + (seasonsOn() ? ' <span class="season" title="The season (north of the equator)">' + ['\u273f Spring', '\u2600 Summer', '\u2766 Autumn', '\u2744 Winter'][Render.seasonOf(S.turn)] + '</span>' : '') + '<small title="Turn ' + S.turn + ' of ' + E.maxTurns() + '"><span class="tn">Turn ' + S.turn + ' \u00b7 </span><span id="ageTag" role="button" tabindex="0" title="' + esc(E.ageName()) + ': ' + AK.name + '. Era score ' + (c.es || 0) + ' (dark below ' + E.ageThresh(c).dark + ', golden at ' + E.ageThresh(c).golden + '). Click for ages and era score." style="color:' + AK.color + ';cursor:pointer;' + (c.agePick ? 'text-decoration:underline' : '') + '">' + AK.name.replace(' Age', '') + ' ' + (c.es || 0) + '</span>' + ageMeter(c) + '</small>';
     $('ageTag').onclick = function (ev) { ev.stopPropagation(); openAges(); };
     $('gold').textContent = c.gold;
+    var eb = $('bEvent');
+    if (eb) { var ws0 = E.wevStatus ? E.wevStatus(me) : null; eb.hidden = !ws0; if (ws0) { eb.textContent = ws0.name.replace(/^The /, '') + (ws0.entered ? ' \u2713' : '') + ' \u00b7 ' + (ws0.open ? 'opens ' + (ws0.start - S.turn) + 't' : (ws0.end - S.turn) + 't'); eb.onclick = openWorldEvent; } }
     var gb = $('bGoals');
     if (gb) { var sc0 = S.scen ? E.scenarioStatus(me) : null; gb.hidden = !(sc0 || S.daily); if (sc0) { gb.textContent = 'Goals ' + sc0.goals.filter(function (g) { return g.done; }).length + '/' + sc0.goals.length + ' \u00b7 ' + sc0.left + 't'; } else if (S.daily) gb.textContent = 'Daily \u00b7 ' + Math.max(0, S.daily.until - S.turn) + 't'; gb.onclick = openGoals; }
     var fy = 0; E.citiesOf(me).forEach(function (k) { fy += E.faithYield(k); });
@@ -1516,7 +1527,7 @@
         else if (u.roadTo) h += '<button class="btn primary" data-act="stoproad">Stop the road to ' + esc((E.cityById(u.roadTo) || {}).name || '?') + '</button>';
         else {
           var tl0 = E.tile(u.x, u.y), jobs = [tl0.road && E.knows(myCiv(), 'railroad') ? 'rail' : 'road', 'farm', 'mine'];
-          ['clean', 'clear', 'transform', 'fortress', 'airbase'].forEach(function (k) { if (!E.canImprove(u, k)) jobs.push(k); });
+          ['clean', 'clear', 'transform', 'polder', 'plant', 'fortress', 'airbase'].forEach(function (k) { if (!E.canImprove(u, k)) jobs.push(k); });
           jobs.forEach(function (k) { var I = R.IMPROVE[k], why = E.canImprove(u, k); h += '<button class="btn' + (u.job === k ? ' primary' : '') + '" data-act="' + k + '"' + (why ? ' disabled title="' + esc(why) + '"' : ' title="' + esc(I.desc) + '"') + '>' + I.name + (I.key ? '<kbd>' + I.key + '</kbd>' : '') + '</button>'; });
           h += '<button class="btn" data-act="auto" title="Let the worker improve your land on its own">Auto<kbd>U</kbd></button>';
           h += '<button class="btn" data-act="autogentle" title="Work on its own, but never fell forests or change land you improved yourself">Auto (leave my work)</button>';
@@ -1527,6 +1538,8 @@
       }
       if (!E.isShip(u) && !E.isAir(u) && !u.on && E.shipWithRoom(me, u.x, u.y)) h += '<button class="btn" data-act="board">Board ship<kbd>L</kbd></button>';
       var upTo = E.upgradeOf(u), upC = E.cityAt(u.x, u.y);
+      var alC = E.cityAt(u.x, u.y);
+      if (alC && alC.civ === me && alC.b.airport && !E.isShip(u) && !E.isAir(u) && E.airliftTargets) { var whyA = E.canAirlift(u), tg = whyA ? [] : E.airliftTargets(u); h += '<button class="btn" data-act="airlift"' + (whyA || !tg.length ? ' disabled title="' + esc(whyA || 'You need a second city with an Airport.') + '"' : ' title="Fly this unit to another of your cities with an Airport"') + '>Airlift\u2026</button>'; }
       if (upTo && upC && upC.civ === me) { var whyU = E.canUpgrade(u); h += '<button class="btn" data-act="upgrade"' + (whyU ? ' disabled title="' + esc(whyU) + '"' : ' title="Become ' + esc(U[upTo].name) + '"') + '>Upgrade to ' + esc(U[upTo].name) + ' (' + E.upgradeCost(u) + 'g)</button>'; }
       if (u.on && !E.isWater(u.x, u.y)) h += '<button class="btn" data-act="unload">Disembark<kbd>L</kbd></button>';
       if (ut.kind === 'great' || ut.admiral) {
@@ -1649,6 +1662,12 @@
       return;
     }
     if (a.indexOf('gp:') === 0) { var gr = E.greatAct(u, a.slice(3)); if (gr.err) { toast(gr.err, 'alert'); return; } toast(gr.text, 'good'); sel = null; flushEvents(); renderTop(); afterAction(); return; }
+    if (a === 'airlift') {
+      var tg2 = E.airliftTargets(u);
+      showModal('Airlift ' + unitName(u), '<p style="margin-top:0">Fly to one of your cities with an Airport. The unit cannot move again this turn.</p>' + tg2.map(function (c) { return '<button class="btn" style="margin:3px" data-alto="' + c.id + '">' + esc(c.name) + ' <span style="color:var(--mute)">(' + E.dist(c.x, c.y, u.x, u.y) + ' tiles)</span></button>'; }).join(''));
+      $('mbody').querySelectorAll('[data-alto]').forEach(function (b) { b.onclick = function () { var r0 = E.airlift(u, +b.dataset.alto); closeModal(); if (r0.err) { toast(r0.err, 'alert'); return; } Sound.play('move'); toast(unitName(u) + ' flew from ' + r0.from + ' to ' + r0.to + '.', 'good'); centerOn(u.x, u.y); updateVis(); renderPanel(); dirty = true; }; });
+      return;
+    }
     if (a === 'upgrade') { var ug = E.upgrade(u); if (ug.err) { toast(ug.err, 'alert'); return; } toast('Upgraded to ' + U[ug.to].name + ' for ' + ug.cost + ' gold.', 'good'); renderTop(); afterAction(); return; }
     if (a === 'auto') { if (U[u.type].kind !== 'worker') return; u.auto = 1; u.gentle = 0; u.job = null; u.roadTo = null; AI.workerTurn(u); afterAction(); return; }
     if (a === 'autoprefs') { openAutoPrefs(); return; }
@@ -2023,7 +2042,11 @@
       floods2: ['Great floods', 'Now and then a spring flood bursts into a city on a river: half its stored food is lost and it may lose a citizen, but the silt then gives +2 food for 15 turns. Warming makes them more common; a Flood Barrier or the Hoover Dam prevents them.'],
       wonderscale: ['Wonders grow dearer', 'Each world wonder a nation already holds beyond the first ' + R.WONDER_FREE + ' makes its next wonder ' + Math.round(R.WONDER_SCALE * 100) + '% dearer, so no one nation easily takes them all.'],
       scenarios: ['Scenarios', 'Set starts on the map of the real world (Scenarios on the start screen): ' + R.SCENARIOS.map(function (s) { return s.name; }).join(', ') + '. Each has goals and a time limit; press Goals at the top of the screen to see how you are doing.'],
-      daily: ['The daily challenge', 'Every day a new world, the same for everyone: the date chooses the map, your nation and your rivals. The game runs ' + R.DAILY.turns + ' turns at the quick pace, and your score and rank are kept as your result for the day.'],
+      daily: ['The daily challenge', 'Every day a new world, the same for everyone: the date chooses the map, your nation and your rivals. The game runs ' + R.DAILY.turns + ' turns at the quick pace, and your score and rank are kept as your result for the day. The weekly challenge (Challenges on the start screen) is the same idea over a whole week, on a bigger world.'],
+      wevents: ['World events', 'The Olympic Games, the Grand Tour, the great Expedition and the World\u2019s Fair come round about every ' + R.WORLD_EVENTS.every + ' turns from turn ' + R.WORLD_EVENTS.start + '. Each lasts ' + R.WORLD_EVENTS.lasts + ' turns: pay the entry fee (it rises with your era) and the entrant who does best at what the event measures (happiness, culture, science or production) wins a prize. Press Event at the top of the screen.'],
+      polders: ['Polders and new forests', 'Workers can drain a marsh or shallow coastal water next to your land into a polder (rich farmland, Economics, ' + R.IMPROVE.polder.time._ + ' turns) and plant a forest on open grassland or plains (Natural History, ' + R.IMPROVE.plant.time._ + ' turns). The Dutch build polders twice as fast.'],
+      airlift: ['Airlifts', 'A land unit that has not moved this turn, in a city with an Airport, can fly to any other of your cities with an Airport. Each airport sends one unit a turn.'],
+      hotseat: ['Hotseat', 'Two to four people can play on one computer: choose the number of players and their nations on the start screen. Each takes their turn in order, with a screen hiding the map between them, and the rivals move after the last player. Requests from rivals, the World Congress and the United Nations wait for each player\u2019s own turn. The game goes on while any player lives.'],
       editor: ['The map editor', 'Map editor on the start screen: paint terrain, rivers and resources with a brush, place numbered start positions, then save the map in this browser, export it as a file to share, or play it. Left button paints, right button drags the map, Ctrl+Z undoes.'],
       worldnews: ['The world news', 'Each time the world enters a new era, and every 60 turns, a newspaper in the style of its time reports the great events you know of. Read past editions from Nations \u2192 World news.'],
       seasons: ['Seasons and weather', 'The map shows the seasons, two turns each: snow far north and south and on high ground in winter, autumn colours in the forests, and passing storms. They do not change the rules. Turn them off in the Menu.'],
@@ -2214,6 +2237,38 @@
     Render.liveLeader($('fcPortrait'), o.name, o.color, E.eraOf(o), leaderMood(o), { talk: 2200 });
     $('fcTalk').onclick = function () { closeModal(); openTalk(o); };
   }
+  /* the turn digest: shown as a panel at the side (the default), as a window, or not at all (Menu) */
+  function digestMode() { try { return localStorage.getItem('con.digest') || 'panel'; } catch (e) { return 'panel'; } }
+  var digestOpen = true;
+  function hideDigest() { var d = $('digest'); if (d) d.hidden = true; }
+  function showDigest(o) {
+    var d = $('digest'); if (!d) return;
+    var cities = [], h = '', n = 0;
+    function sect(title, list, col, isCity) {
+      if (!list.length) return;
+      n += list.length;
+      h += '<div class="dg-h" style="color:' + col + '">' + title + ' <span>' + list.length + '</span></div>';
+      list.forEach(function (r) {
+        if (isCity) { cities.push(r[0]); h += '<div class="dg-r" data-dgc="' + (cities.length - 1) + '"><b>' + esc(r[0].name) + '</b> ' + esc(r[1]) + '</div>'; }
+        else h += '<div class="dg-r dg-t">' + (typeof r === 'string' && r.indexOf('<') >= 0 ? r : esc(r)) + '</div>';
+      });
+    }
+    sect('Under threat', o.danger, '#ff8a70', true);
+    sect('Need attention', o.rows.map(function (r) { return [r[0], r[2]]; }), '#e0b050', true);
+    sect('Finished', o.done, '#7ed36b', true);
+    sect('Growth', o.grew, '#6fb0d8', true);
+    sect('Research', o.sci, '#9ab8ff');
+    sect('Rivals', o.rivals.slice(0, 12), '#ffb49e');
+    sect('The world', o.world.slice(0, 10), '#e6c87a');
+    sect('Also', o.news, 'var(--mute)');
+    var sum = [o.danger.length ? o.danger.length + ' threat' + (o.danger.length > 1 ? 's' : '') : '', o.done.length ? o.done.length + ' finished' : '', o.grew.length ? o.grew.length + (o.grew.every(function (g) { return /grew/.test(g[1]); }) ? ' grew' : ' changed size') : '', o.sci.length ? o.sci.length + ' discovered' : '', o.rivals.length ? o.rivals.length + ' from rivals' : ''].filter(Boolean).join(' \u00b7 ');
+    d.innerHTML = '<div class="dg-top"><button id="dgTog" title="Show or hide the digest">' + (digestOpen ? '\u25be' : '\u25b8') + ' <b>' + esc(E.yearOf(E.S.turn)) + '</b> <span>' + esc(sum || n + ' items') + '</span></button><button id="dgX" title="Close until next turn">\u00d7</button></div>' +
+      '<div class="dg-body"' + (digestOpen ? '' : ' hidden') + '>' + h + '</div>';
+    d.hidden = false; d.classList.toggle('alert', o.danger.length > 0);
+    $('dgTog').onclick = function () { digestOpen = !digestOpen; d.querySelector('.dg-body').hidden = !digestOpen; this.innerHTML = this.innerHTML.replace(digestOpen ? '\u25b8' : '\u25be', digestOpen ? '\u25be' : '\u25b8'); };
+    $('dgX').onclick = hideDigest;
+    d.querySelectorAll('[data-dgc]').forEach(function (r) { r.onclick = function () { var c = cities[+r.dataset.dgc]; if (c && E.cityById(c.id)) { centerOn(c.x, c.y); if (c.civ === me) openCity(c); } }; });
+  }
   /* a summary at the start of each turn of anything that needs attention */
   function turnReport() {
     var cs = E.citiesOf(me), rows = [], done = [], grew = [], danger = [];
@@ -2229,13 +2284,22 @@
       var foes = E.S.units.filter(function (v) { return E.atWar(me, v.civ) && E.isMil(v) && !v.on && vis && vis[idx(v.x, v.y)] && E.dist(v.x, v.y, c.x, c.y) <= 3; });
       if (foes.length) danger.push([c, foes.length + ' enemy unit' + (foes.length > 1 ? 's' : '') + ' within 3 tiles' + (E.unitsAt(c.x, c.y).some(function (v) { return v.civ === me && E.isMil(v); }) ? '' : ' — no defender!')]);
     });
+    var sci = [], rivals = [], world = [], seenE = {};
     E.S.log.forEach(function (e) {
       if (e.turn !== E.S.turn - 1 && e.turn !== E.S.turn) return;
       if ((e.type === 'built' || (e.type === 'wonder' && e.civ === me)) && e.civ === me && e.city && E.cityById(e.city)) done.push([E.cityById(e.city), e.text.replace(E.cityById(e.city).name + ' ', '')]);
+      var tx = e.you || e.text; if (!tx || seenE[tx] || e.quiet) return; seenE[tx] = 1;
+      var known = function (id) { return id == null || id === me || myCiv().met[id]; };
+      if (e.type === 'tech' && e.civ === me) sci.push(tx);
+      else if (/^(war|peace|alliance|pact|captured|razed|deal|denounce|vassal|coalition|congress)$/.test(e.type) && known(e.civ) && known(e.other) && (e.civ !== -1)) rivals.push(tx);
+      else if (/^(wonder|historic|wevent|battle|elim|religion|space|age)$/.test(e.type) && e.civ !== me && known(e.civ)) world.push(tx);
     });
     sizesBefore = null;
     var news = turnNews; turnNews = [];
-    if (!rows.length && !news.length && !done.length && !danger.length && !grew.length) return;
+    var dmode = digestMode();
+    if (dmode === 'off') return;
+    if (!rows.length && !news.length && !done.length && !danger.length && !grew.length && !sci.length && !rivals.length && !world.length) { hideDigest(); return; }
+    if (dmode === 'panel') { showDigest({ danger: danger, rows: rows, done: done, grew: grew, sci: sci, rivals: rivals, world: world, news: news }); runModalQueue(); return; }
     var all = [], h = '';
     function sect(title, list, col) {
       if (!list.length) return;
@@ -2246,6 +2310,9 @@
     sect('Cities that need attention', rows.map(function (r) { return [r[0], r[2], r[1]]; }), '#c98a1e');
     sect('Finished', done, '#7ed36b');
     sect('Growth', grew, '#6fb0d8');
+    if (sci.length) h += '<div class="lbl">Research</div>' + sci.map(function (n) { return '<div style="font-size:15px;margin:3px 0">' + esc(n) + '</div>'; }).join('');
+    if (rivals.length) h += '<div class="lbl">Rivals</div>' + rivals.slice(0, 12).map(function (n) { return '<div style="font-size:15px;margin:3px 0">' + esc(n) + '</div>'; }).join('');
+    if (world.length) h += '<div class="lbl">The world</div>' + world.slice(0, 10).map(function (n) { return '<div style="font-size:15px;margin:3px 0">' + esc(n) + '</div>'; }).join('');
     if (news.length) h += '<div class="lbl">Since your last turn</div>' + news.map(function (n) { return '<div style="font-size:15px;margin:3px 0">' + n + '</div>'; }).join('');
     if (rows.length) h += '<p style="font-size:13px;color:var(--mute);margin-top:8px">Tips: raise the Luxury rate in the top bar, build Temples, station troops (under Despotism or Monarchy), or tick “Keep order automatically” in the city.</p>';
     h += '<div class="go"><button class="btn primary" data-close>Continue</button></div>';
@@ -2978,8 +3045,9 @@
         render();
       }; });
       $('wcCast').onclick = function () {
-        var out = E.finishCongress(votes) || [];
+        var out = E.congressVote(me, votes) || [];
         closeModal(); flushEvents(); renderTop();
+        if (!out.length && E.S.wc && E.S.wc.sess) toast('Your votes are cast. The World Congress decides once every player has voted.', 'good');
         if (out.length) showModal('The World Congress decides', '<div style="font-size:15.5px;line-height:1.6">' + out.map(function (o) {
           var yes = [], no = [];
           for (var k in o.votes) { var nm0 = +k === me ? 'you' : E.civ(+k).name; if (o.votes[k] === 'yes') yes.push(nm0); else if (o.votes[k] === 'no') no.push(nm0); }
@@ -3419,7 +3487,7 @@
       h = '<p style="font-size:17px;margin-top:0">The United Nations meets to elect a World Leader. The candidates are the <b>' + esc(ca.name) + '</b> (who built the UN) and the <b>' + esc(cb.name) + '</b> (the most populous rival). Every nation votes with the weight of its population, and each city-state votes as its ally does; whoever wins two thirds of the world\u2019s people wins the game.</p>' +
         '<div class="go"><button class="btn" id="vA">Vote for the ' + esc(ca.name) + '</button><button class="btn" id="vB">Vote for the ' + esc(cb.name) + '</button><button class="btn primary" id="vX">Abstain</button></div>';
       showModal('The United Nations', h);
-      [['vA', p.cands[0]], ['vB', p.cands[1]], ['vX', -1]].forEach(function (q) { $(q[0]).onclick = function () { closeModal(); E.finishVote(q[1]); flushEvents(); renderTop(); if (E.S.over) setTimeout(showGameOver, 300); }; });
+      [['vA', p.cands[0]], ['vB', p.cands[1]], ['vX', -1]].forEach(function (q) { $(q[0]).onclick = function () { closeModal(); E.unVoteCast(me, q[1]); flushEvents(); renderTop(); if (E.S.over) setTimeout(showGameOver, 300); }; });
       return;
     } else return runModalQueue();
     // the leader appears, speaking their message
@@ -3527,6 +3595,8 @@
       '<label style="display:flex;gap:8px;align-items:center;font-size:14.5px;margin:0 0 10px"><input type="checkbox" id="mWater"' + (prefOn('con.water') ? ' checked' : '') + '> Moving water, surf and idle units (turn off if the map feels slow)</label>' +
       a11yHtml() + '<div class="lbl">Pace and view</div><div class="row" style="font-size:14.5px;margin:0 0 10px;justify-content:flex-start;gap:8px">Animation speed <select id="mSpeed">' + [['normal', 'Normal'], ['fast', 'Fast'], ['instant', 'Instant (no animation)']].map(function (o) { return '<option value="' + o[0] + '"' + (prefGet('speed', 'normal') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></div>' +
       '<div class="row" style="font-size:14.5px;margin:0 0 10px;justify-content:flex-start;gap:8px">Map sharpness <select id="mQuality">' + [['auto', 'Auto (sharp, softer when the map is slow)'], ['sharp', 'Always sharp'], ['fast', 'Fast (normal density)']].map(function (o) { return '<option value="' + o[0] + '"' + (prefGet('quality', 'auto') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></div>' +
+      '<label style="display:flex;gap:8px;align-items:center;font-size:14.5px;margin:0 0 10px"><input type="checkbox" id="mQuick"' + (quickTurns() ? ' checked' : '') + '> Quick rival turns: redraw the map only now and then while rivals move (much faster on big maps)</label>' +
+      '<div class="row" style="font-size:14.5px;margin:0 0 10px;justify-content:flex-start;gap:8px">At the start of each turn <select id="mDigest">' + [['panel', 'a digest panel at the side'], ['window', 'a report window'], ['off', 'nothing']].map(function (o) { return '<option value="' + o[0] + '"' + (digestMode() === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></div>' +
       '<label style="display:flex;gap:8px;align-items:center;font-size:14.5px;margin:0 0 10px"><input type="checkbox" id="mReplay"' + (prefGet('replay', 'on') === 'on' ? ' checked' : '') + '> Replay the moves of foreign units you can see at the start of each turn</label>' +
       '<label style="display:flex;gap:8px;align-items:center;font-size:14.5px;margin:0 0 10px"><input type="checkbox" id="mAutoEnd"' + (prefGet('autoend', 'off') === 'on' ? ' checked' : '') + '> End the turn by itself when no unit or city needs orders</label>' +
       '<label style="display:flex;gap:8px;align-items:center;font-size:14.5px;margin:0 0 10px"><input type="checkbox" id="mTechCard"' + (prefGet('techcard', 'on') === 'on' ? ' checked' : '') + '> Show a card of what each new technology unlocks</label>' +
@@ -3576,6 +3646,8 @@
     $('mFlat').onchange = function () { Render.setFlat(this.checked); prefSet('flat', this.checked ? 'on' : 'off'); dirty = miniDirty = true; };
     $('mGrid').onchange = function () { Render.setGrid(this.checked); prefSet('grid', this.checked ? 'on' : 'off'); dirty = true; };
     $('mDay').onchange = function () { try { localStorage.setItem('con.daynight', this.checked ? 'on' : 'off'); } catch (e) { } Render.setDayNight(this.checked); dirty = true; };
+    $('mQuick').onchange = function () { try { localStorage.setItem('con.quick', this.checked ? 'on' : 'off'); } catch (e) { } };
+    $('mDigest').onchange = function () { try { localStorage.setItem('con.digest', this.value); } catch (e) { } if (this.value !== 'panel') hideDigest(); };
     $('mWild').onchange = function () { try { localStorage.setItem('con.wildlife', this.checked ? 'on' : 'off'); } catch (e) { } Render.setWildlife(this.checked); dirty = true; };
     $('mWeather').onchange = function () { try { localStorage.setItem('con.weather', this.checked ? 'on' : 'off'); } catch (e) { } Render.setWeather(this.checked); dirty = true; };
     $('mWater').onchange = function () { try { localStorage.setItem('con.water', this.checked ? 'on' : 'off'); } catch (e) { } Render.setWaterAnim(this.checked); dirty = true; };
@@ -3606,12 +3678,12 @@
     $('mbody').querySelectorAll('[data-load]').forEach(function (b) { b.onclick = function () {
       var slot = b.dataset.load;
       unpack(localStorage.getItem(SAVE + '-slot-' + slot)).then(function (txt) {
-        E.load(txt); me = E.S.civs.filter(function (c) { return c.human; })[0].id; sel = null; closeModal(); enterGame(); startHumanTurn(); toast('Loaded slot ' + slot + '.', 'good');
+        E.load(txt); me = loadMe(); sel = null; closeModal(); enterGame(); startHumanTurn(); toast('Loaded slot ' + slot + '.', 'good');
       }).catch(function (e) { console.error(e); toast('Could not load that slot.', 'alert'); }); }; });
     $('mbody').querySelectorAll('[data-aload]').forEach(function (b) { b.onclick = function () {
       var raw = null; try { raw = JSON.parse(localStorage.getItem(SAVE + '-auto-' + b.dataset.aload)); } catch (e) { }
       if (!raw) { toast('That autosave is gone.', 'alert'); return; }
-      unpack(raw.data).then(function (txt) { E.load(txt); me = E.S.civs.filter(function (c) { return c.human; })[0].id; sel = null; closeModal(); enterGame(); startHumanTurn(); toast('Loaded the autosave from turn ' + E.S.turn + '.', 'good'); })
+      unpack(raw.data).then(function (txt) { E.load(txt); me = loadMe(); sel = null; closeModal(); enterGame(); startHumanTurn(); toast('Loaded the autosave from turn ' + E.S.turn + '.', 'good'); })
         .catch(function (e) { console.error(e); toast('Could not load that autosave.', 'alert'); }); }; });
     $('mExport').onclick = function () { pack(E.save()).then(showExport); };
     $('mFileSave').onclick = function () { downloadSave(); };
@@ -3626,7 +3698,7 @@
       $('mIO').innerHTML = '<div class="lbl">Paste a save</div><textarea id="ioText" style="width:100%;height:120px;background:#0f1412;color:var(--ink);border:1px solid var(--line);border-radius:8px;font:12px monospace"></textarea><div class="go" style="margin-top:6px"><button class="btn primary" id="ioLoad">Load this save</button></div>';
       $('ioLoad').onclick = function () {
         unpack($('ioText').value.trim()).then(function (txt) {
-          E.load(txt); me = E.S.civs.filter(function (c) { return c.human; })[0].id; sel = null; closeModal(); enterGame(); startHumanTurn(); toast('Save imported.', 'good');
+          E.load(txt); me = loadMe(); sel = null; closeModal(); enterGame(); startHumanTurn(); toast('Save imported.', 'good');
         }).catch(function () { toast('That does not look like a Chronicle of Nations save.', 'alert'); });
       };
     };
@@ -3635,9 +3707,12 @@
   }
   function showGameOver() {
     if (overShown) return; overShown = true;
-    var o = E.S.over, c = myCiv();
-    var title = o.win ? 'Victory' : o.how === 'defeat' ? 'Defeat' : 'The age has ended';
+    var o = E.S.over;
+    if (o.hot && o.win && o.leader != null) me = o.leader;     // hotseat: the winning player's view
+    var c = myCiv();
+    var title = o.win ? (o.hot ? 'Victory for the ' + c.name : 'Victory') : o.how === 'defeat' ? 'Defeat' : 'The age has ended';
     var dres = o.how === 'daily' ? recordDaily() : null;
+    var wres = E.S.weekly ? recordWeekly() : null;
     if (o.how === 'scenario') title = o.win ? 'Scenario won' : 'Scenario lost';
     if (o.how === 'daily') title = 'Daily challenge, ' + E.S.daily.date;
     var why = o.how === 'scenario' ? (o.win ? 'You have met every goal of ' + E.S.scen.name + '.' : o.why === 'lostcap' ? 'Your capital has fallen, and with it your hopes in ' + E.S.scen.name + '.' : 'Time ran out before every goal of ' + E.S.scen.name + ' was met.') :
@@ -3648,6 +3723,7 @@
       o.how === 'diplomatic' ? (o.win ? 'The United Nations has elected you World Leader.' : 'The United Nations has elected the ' + E.civ(o.leader).name + ' World Leader.') :
       o.how === 'space' ? (o.win ? 'Your spaceship has reached Alpha Centauri. The ' + c.name + ' carry humanity to the stars.' : 'The ' + E.civ(o.leader).name + ' spaceship reached Alpha Centauri first.') :
       (o.win ? 'You hold the highest score as the millennium closes.' : 'The ' + E.civ(o.leader).name + ' lead the world as the millennium closes.');
+    if (wres) why += ' Weekly challenge ' + E.S.weekly.week + ': your best result this week is a score of ' + wres.score + (wres.won ? ' with a victory' : '') + '.';
     var rows = E.S.civs.filter(function (k) { return E.isNation(k); }).sort(function (a, b) { return E.score(b.id) - E.score(a.id); }).map(function (k) {
       return '<tr><td><span class="sw" style="background:' + k.color + '"></span>' + esc(k.name) + (k.id === me ? ' (you)' : '') + (k.alive ? '' : ' — destroyed') + '</td><td class="r num">' + E.score(k.id) + '</td></tr>';
     }).join('');
@@ -4109,11 +4185,15 @@
   applyUiSize();
   function a11yHtml() {
     return '<div class="lbl">Accessibility</div>' +
+      '<label style="display:flex;gap:8px;align-items:center;font-size:14.5px;margin:0 0 10px"><input type="checkbox" id="mCalm"' + (calmOn() ? ' checked' : '') + '> Calmer effects: no lightning flashes, fireworks or flickering fire' + (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches ? ' (on, as your system asks for less motion)' : '') + '</label>' +
       '<label style="display:flex;gap:8px;align-items:center;font-size:14.5px;margin:0 0 10px"><input type="checkbox" id="mCb"' + (prefGet('cbsafe', 'off') === 'on' ? ' checked' : '') + '> Colour-blind-friendly nation colours</label>' +
       '<label style="display:flex;gap:8px;align-items:center;font-size:14.5px;margin:0 0 10px"><input type="checkbox" id="mBp"' + (prefGet('bpattern', 'off') === 'on' ? ' checked' : '') + '> Patterned borders (each nation\u2019s border line has its own dashes)</label>' +
       '<div class="row" style="font-size:14.5px;margin:0 0 10px;justify-content:flex-start;gap:8px">Text and interface size <select id="mUi">' + [['0.9', 'Small'], ['1', 'Normal'], ['1.15', 'Large'], ['1.3', 'Larger']].map(function (o) { return '<option value="' + o[0] + '"' + (prefGet('uisize', '1') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></div>';
   }
+  function calmOn() { var v = prefGet('calm', ''); if (v) return v === 'on'; return !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches); }
+  Render.setCalm(calmOn());
   function bindA11y() {
+    $('mCalm').onchange = function () { prefSet('calm', this.checked ? 'on' : 'off'); Render.setCalm(this.checked); dirty = true; };
     $('mCb').onchange = function () { prefSet('cbsafe', this.checked ? 'on' : 'off'); applyPalette(); renderTop(); };
     $('mBp').onchange = function () { prefSet('bpattern', this.checked ? 'on' : 'off'); applyPalette(); };
     $('mUi').onchange = function () { prefSet('uisize', this.value); applyUiSize(); };
@@ -4780,7 +4860,7 @@
     if (autos.length) h += '<div class="lbl" style="margin-top:12px">Autosaves</div><div class="savegrid">' + autos.map(function (q) { return saveCard(q[1], '<button class="btn" data-sv-auto="' + q[0] + '">Load</button>'); }).join('') + '</div>';
     showModal('Saved games', h);
     function loadText(raw, label) {
-      unpack(raw).then(function (txt) { E.load(txt); me = E.S.civs.filter(function (c) { return c.human; })[0].id; sel = null; closeModal(); enterGame(); startHumanTurn(); toast('Loaded ' + label + ': ' + E.yearOf(E.S.turn) + '.', 'good'); })
+      unpack(raw).then(function (txt) { E.load(txt); me = loadMe(); sel = null; closeModal(); enterGame(); startHumanTurn(); toast('Loaded ' + label + ': ' + E.yearOf(E.S.turn) + '.', 'good'); })
         .catch(function (e) { console.error(e); toast('Could not load that save.', 'alert'); });
     }
     $('mbody').querySelectorAll('[data-sv-load]').forEach(function (b) { b.onclick = function () { var raw = localStorage.getItem(SAVE + '-slot-' + b.dataset.svLoad); if (raw) loadText(raw, 'slot ' + b.dataset.svLoad); }; });
@@ -4931,9 +5011,10 @@
       x.strokeStyle = '#3a2a1a'; x.lineWidth = 2; x.beginPath(); x.moveTo(px, py); x.lineTo(px, py - h); x.stroke();
       x.fillStyle = col; x.beginPath(); x.moveTo(px, py - h); for (var q = 0; q <= 8; q++) x.lineTo(px + q * 3.5, py - h + Math.sin(wave + q * 0.7) * 2); x.lineTo(px + 28, py - h + 16 + Math.sin(wave + 5) * 2); x.lineTo(px, py - h + 16); x.closePath(); x.fill();
     }
+    var calm = Render.calm && Render.calm();
     function frame(now) {
       if (!cv.isConnected) return;
-      var t = (now - t0) / 1000;
+      var t = calm ? 6 : (now - t0) / 1000;           // calmer effects: one still picture of the moment
       if (kind === 'capital') {
         sky('#3a1c14', '#a8502a');
         // the city: walls and towers in silhouette, fires behind
@@ -4975,7 +5056,7 @@
       }
       // a slow fade in from black
       if (t < 0.8) { x.fillStyle = 'rgba(0,0,0,' + (1 - t / 0.8) + ')'; x.fillRect(0, 0, W, H); }
-      requestAnimationFrame(frame);
+      if (!calm) requestAnimationFrame(frame);
     }
     requestAnimationFrame(frame);
     if (window.Sound) Sound.play(kind === 'capital' ? (o.lost ? 'lose' : 'war') : 'war');
@@ -5042,6 +5123,21 @@
   }
   function ordinal(n) { return n + (n % 10 === 1 && n % 100 !== 11 ? 'st' : n % 10 === 2 && n % 100 !== 12 ? 'nd' : n % 10 === 3 && n % 100 !== 13 ? 'rd' : 'th'); }
 
+  /* ---------- world events ---------- */
+  function openWorldEvent() {
+    var w = E.wevStatus(me); if (!w) { toast('No contest is under way.'); return; }
+    var rows = w.table.map(function (q, i) { var o = E.civ(q.civ); return '<tr><td>' + (i + 1) + '</td><td><span class="sw" style="background:' + o.color + '"></span>' + (q.civ === me ? '<b>You</b>' : q.known ? esc(o.name) : 'An unknown nation') + '</td><td class="r num">' + q.pts + '</td><td class="r num" style="color:var(--mute)">' + q.now + ' a turn</td></tr>'; }).join('');
+    var h = '<p style="margin-top:0;font-size:15px">' + esc(w.name) + ': ' + esc(w.desc) + '</p><p>' + (w.open ? 'Opens in ' + (w.start - E.S.turn) + ' turns' : w.running ? 'Under way: ' + (w.end - E.S.turn) + ' turns left' : 'Closing') + '. The winner takes ' + esc(w.prize) + '; second place half the gold.</p>' +
+      (rows ? '<table><thead><tr><th></th><th>Entrant</th><th class="r">Points</th><th class="r">Now</th></tr></thead><tbody>' + rows + '</tbody></table>' : '<p style="color:var(--mute)">No entrants yet.</p>') +
+      '<div class="go">' + (w.entered ? '<span style="color:var(--food)">You have entered.</span>' : w.open ? '<button class="btn primary" id="weGo"' + (myCiv().gold < w.fee ? ' disabled title="Not enough gold"' : '') + '>Enter (' + w.fee + ' gold)</button>' : '<span style="color:var(--mute)">Entries have closed.</span>') + '<button class="btn" data-close>Close</button></div>';
+    showModal(w.name, h);
+    if ($('weGo')) $('weGo').onclick = function () { var r0 = E.enterEvent(me); if (r0.err) toast(r0.err, 'alert'); else { Sound.play('coin'); toast('You have entered ' + w.name + '.', 'good'); renderTop(); } openWorldEvent(); };
+  }
+  function wevAnnounce(e) {
+    if (e.type !== 'wevent' || e.done || E.S.watch) return false;
+    modalQueue.push(function () { openWorldEvent(); });
+    return true;
+  }
   /* ---------- the daily challenge ---------- */
   function todayStr() { var d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
   function dailyLog() { try { return JSON.parse(localStorage.getItem('con.daily') || '{}') || {}; } catch (e) { return {}; } }
@@ -5053,7 +5149,8 @@
       (mine ? '<div>Your best today: <b>' + mine.score + '</b> (' + ordinal(mine.rank) + ' of ' + mine.of + (mine.tries > 1 ? ', ' + mine.tries + ' tries' : '') + ').</div>' : '<div style="color:var(--mute)">You have not played today\u2019s challenge yet.</div>') +
       '<div class="go" style="justify-content:flex-start"><button class="btn primary" id="dlGo">' + (mine ? 'Try again' : 'Begin') + '</button></div></div>' +
       (past.length ? '<div class="lbl" style="margin-top:12px">Your recent results</div><table><thead><tr><th>Day</th><th>Nation</th><th class="r">Score</th><th class="r">Rank</th></tr></thead><tbody>' + past.map(function (k) { var r = log[k]; return '<tr><td>' + esc(k) + '</td><td>' + esc(r.civ) + '</td><td class="r num">' + r.score + '</td><td class="r num">' + ordinal(r.rank) + ' of ' + r.of + '</td></tr>'; }).join('') + '</tbody></table>' : '');
-    showModal('Daily challenge', h);
+    showModal('Challenges', h.replace('<div class="sccard">', '<div class="lbl">Today</div><div class="sccard">') + weeklyCard());
+    $('wkGo').onclick = startWeekly;
     $('dlGo').onclick = function () {
       closeModal();
       if (window.Sound) Sound.init();
@@ -5063,6 +5160,28 @@
       toast('Daily challenge ' + day + ': lead the ' + myCiv().name + ' for ' + R.DAILY.turns + ' turns and finish with the highest score you can.', 'good');
       startHumanTurn();
     };
+  }
+  /* the weekly challenge: a full game on a world shared by everyone that week */
+  function weeklyLog() { try { return JSON.parse(localStorage.getItem('con.weekly') || '{}') || {}; } catch (e) { return {}; } }
+  function weeklyCard() {
+    var wk = E.weekKey(new Date()), d = E.weeklySetup(wk), mine = weeklyLog()[wk];
+    return '<div class="sccard" style="margin-top:12px"><b style="font-size:17px">This week: ' + esc(wk) + '</b><div style="margin:6px 0">A full game: the <b>' + esc(R.CIVS[d.civ].name) + '</b> on a ' + esc(d.size) + ' ' + esc(d.mapType) + ' world with ' + d.rivals + ' rivals, at ' + esc((R.DIFFICULTY[d.difficulty] || {}).name || d.difficulty) + '. Play it to the end; your best result of the week is kept.</div>' +
+      (mine ? '<div>Your best this week: <b>' + mine.score + '</b>' + (mine.won ? ', a ' + esc(mine.how) + ' victory' : '') + ' in ' + esc(mine.year) + '.</div>' : '<div style="color:var(--mute)">Not played yet this week.</div>') +
+      '<div class="go" style="justify-content:flex-start"><button class="btn primary" id="wkGo">' + (mine ? 'Play again' : 'Begin') + '</button></div></div>';
+  }
+  function startWeekly() {
+    var wk = E.weekKey(new Date()), d = E.weeklySetup(wk);
+    closeModal(); if (window.Sound) Sound.init(); me = 0; sel = null;
+    E.withSeededRandom(d.seed, function () { E.newGame({ civ: d.civ, rivals: d.rivals, size: d.size, difficulty: d.difficulty, mapType: d.mapType, seed: d.seed, adv: { turns: R.WEEKLY.pace }, weekly: wk }); });
+    enterGame(); toast('Weekly challenge ' + wk + ': lead the ' + myCiv().name + ' to victory.', 'good'); startHumanTurn();
+  }
+  function recordWeekly() {
+    var S = E.S; if (!S.weekly) return null;
+    var o = S.over || {}, res = { score: E.score(me), won: !!o.win, how: o.how || 'unfinished', year: E.yearOf(S.turn), civ: myCiv().name };
+    var log = weeklyLog(), old = log[S.weekly.week];
+    if (!old || (res.won && !old.won) || (res.won === old.won && res.score > old.score)) log[S.weekly.week] = res;
+    try { localStorage.setItem('con.weekly', JSON.stringify(log)); } catch (e) { }
+    return log[S.weekly.week];
   }
   /* called when a daily game ends: keep the best result of the day */
   function recordDaily() {
@@ -5079,7 +5198,7 @@
   /* ---------- the map editor ----------
      Paint terrain, rivers and resources, place starting positions, then save the map, export it as a file, or play
      it. Left button paints, right button (or the arrow keys) moves the map, the wheel zooms. */
-  var ED = { tool: 'grass', size: 1, res: 'wheat', undo: [], name: 'My map', stroke: null };
+  var ED = { tool: 'grass', size: 1, res: 'wheat', undo: [], name: 'My map', stroke: null, slot: 0, csize: 3, nw: Object.keys(R.NATURAL)[0] };
   var ED_TERRAIN = ['ocean', 'grass', 'plains', 'desert', 'tundra', 'forest', 'jungle', 'swamp', 'hills', 'mountains', 'glacier'];
   function savedMaps() { try { return JSON.parse(localStorage.getItem('con.maps') || '[]') || []; } catch (e) { return []; } }
   function storeMaps(l) { try { localStorage.setItem('con.maps', JSON.stringify(l)); return true; } catch (e) { toast('Browser storage is full: export the map as a file instead.', 'alert'); return false; } }
@@ -5116,6 +5235,8 @@
     if (window.Sound) Sound.init();
     ED.name = m.name || 'My map'; ED.undo = []; ED.map0 = m;
     var mm = JSON.parse(JSON.stringify(m)); if (mm.sp && mm.sp[0] === '') delete mm.sp[0];
+    var extras = { cities: mm.cities || [], cs: mm.cs || [], camps: mm.camps || [], nw: mm.nw || {}, startCivs: mm.startCivs || [], scen: mm.scen || null };
+    delete mm.cities; delete mm.cs; delete mm.camps; delete mm.nw; delete mm.startCivs; delete mm.scen;
     mm.sp = mm.sp || {};
     var hasRes = Object.keys(mm.sp).length > 0;
     // two placeholder nations (needed by the game, never shown) stand on fixed spots so even an all-ocean map works
@@ -5124,6 +5245,9 @@
     S.units = []; S.cities = []; S.camps = []; S.digs = {}; S.nws = []; S.edit = 1; S.edStarts = (m.starts || []).map(function (p) { return p.slice(); });
     S.tiles.forEach(function (t) { t.own = -1; t.hut = 0; t.camp = 0; delete t.cove; delete t.nw; if (!hasRes) t.sp = null; });
     S.civs.forEach(function (c) { if (c.explored) c.explored = null; });
+    S.edCities = extras.cities; S.edCS = extras.cs; S.edStartCivs = extras.startCivs; S.edScen = extras.scen;
+    Object.keys(extras.nw).forEach(function (i) { var t0 = S.tiles[E.idx(+i % m.w, Math.floor(+i / m.w))]; if (t0) { t0.nw = extras.nw[i]; S.nws.push({ k: t0.nw, x: +i % m.w, y: Math.floor(+i / m.w) }); } });
+    extras.camps.forEach(function (i) { var t0 = S.tiles[E.idx(i % m.w, Math.floor(i / m.w))]; if (t0) t0.camp = 1; });
     if (E.reindex) E.reindex();
     me = 0; sel = null; started = true; overShown = false; queue = []; modalQueue = [];
     $('start').hidden = true; $('top').hidden = true; $('panel').hidden = true; $('right').hidden = true; $('toasts').innerHTML = '';
@@ -5140,7 +5264,12 @@
     p.innerHTML = '<div class="row" style="gap:6px"><input id="edName" value="' + esc(ED.name) + '" style="flex:1;font:600 15px inherit;background:#151a18;color:var(--ink);border:1px solid var(--line);border-radius:7px;padding:4px 7px"></div>' +
       '<div class="lbl">Terrain</div><div class="edgrid">' + ED_TERRAIN.map(function (k) { return '<button class="edtool' + (ED.tool === k ? ' on' : '') + '" data-edt="' + k + '"><i style="background:' + edColor(k) + '"></i>' + R.TERRAIN[k].name + '</button>'; }).join('') + '</div>' +
       '<div class="lbl">Features</div><div class="edgrid">' +
-      [['river', 'River'], ['unriver', 'Remove river'], ['res', 'Resource'], ['unres', 'Remove resource'], ['start', 'Start position']].map(function (q) { return '<button class="edtool' + (ED.tool === q[0] ? ' on' : '') + '" data-edt="' + q[0] + '">' + q[1] + '</button>'; }).join('') + '</div>' +
+      [['river', 'River'], ['unriver', 'Remove river'], ['res', 'Resource'], ['unres', 'Remove resource']].map(function (q) { return '<button class="edtool' + (ED.tool === q[0] ? ' on' : '') + '" data-edt="' + q[0] + '">' + q[1] + '</button>'; }).join('') + '</div>' +
+      '<div class="lbl">Places</div><div class="edgrid">' +
+      [['start', 'Start position'], ['city', 'City'], ['citystate', 'City-state'], ['camp', 'Barbarian camp'], ['nwonder', 'Natural wonder'], ['erase', 'Remove a place']].map(function (q) { return '<button class="edtool' + (ED.tool === q[0] ? ' on' : '') + '" data-edt="' + q[0] + '">' + q[1] + '</button>'; }).join('') + '</div>' +
+      (ED.tool === 'city' ? '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:5px"><label>For <select id="edSlot">' + (E.S.edStarts.length ? E.S.edStarts.map(function (p0, i) { return '<option value="' + i + '"' + (ED.slot === i ? ' selected' : '') + '>start ' + (i + 1) + (E.S.edStartCivs[i] ? ' (' + esc(E.S.edStartCivs[i]) + ')' : '') + '</option>'; }).join('') : '<option value="">place a start first</option>') + '</select></label><label>Size <select id="edCSize">' + [1, 3, 5, 8, 12].map(function (n0) { return '<option' + (ED.csize === n0 ? ' selected' : '') + '>' + n0 + '</option>'; }).join('') + '</select></label></div>' : '') +
+      (ED.tool === 'nwonder' ? '<label style="display:flex;gap:6px;margin-top:5px">Wonder <select id="edNw">' + Object.keys(R.NATURAL).map(function (k) { return '<option value="' + k + '"' + (ED.nw === k ? ' selected' : '') + '>' + esc(R.NATURAL[k].name) + '</option>'; }).join('') + '</select></label>' : '') +
+      edStartsHtml() + edScenHtml() +
       '<label style="display:flex;gap:6px;align-items:center;margin-top:4px">Resource <select id="edRes">' + resKeys.map(function (k) { return '<option value="' + k + '"' + (ED.res === k ? ' selected' : '') + '>' + esc(R.SPECIALS[k].name) + '</option>'; }).join('') + '</select></label>' +
       '<div class="lbl">Brush</div><div class="seg">' + [1, 2, 3].map(function (s) { return '<button data-eds="' + s + '"' + (ED.size === s ? ' class="on"' : '') + '>' + (s * 2 - 1) + '\u00d7' + (s * 2 - 1) + '</button>'; }).join('') + '</div>' +
       '<div style="font-size:12.5px;color:var(--mute);margin:8px 0">' + E.S.w + ' \u00d7 ' + E.S.h + ' \u00b7 ' + Math.round(land / n * 100) + '% land \u00b7 ' + (E.S.edStarts || []).length + ' start positions' + ((E.S.edStarts || []).length < 2 ? ' (place at least 2, or the game chooses)' : '') + '<br>Left button paints \u00b7 right button drags the map \u00b7 Ctrl+Z undoes</div>' +
@@ -5148,6 +5277,11 @@
     p.querySelectorAll('[data-edt]').forEach(function (b) { b.onclick = function () { ED.tool = b.dataset.edt; renderEditor(); }; });
     p.querySelectorAll('[data-eds]').forEach(function (b) { b.onclick = function () { ED.size = +b.dataset.eds; renderEditor(); }; });
     $('edRes').onchange = function () { ED.res = this.value; ED.tool = 'res'; renderEditor(); };
+    if ($('edSlot')) $('edSlot').onchange = function () { ED.slot = +this.value; };
+    if ($('edCSize')) $('edCSize').onchange = function () { ED.csize = +this.value; };
+    if ($('edNw')) $('edNw').onchange = function () { ED.nw = this.value; };
+    p.querySelectorAll('[data-edsc]').forEach(function (s0) { s0.onchange = function () { E.S.edStartCivs[+s0.dataset.edsc] = s0.value || null; renderEditor(); }; });
+    bindScenEditor(p);
     $('edName').oninput = function () { ED.name = this.value || 'My map'; };
     $('edUndo').onclick = edUndo;
     $('edSave').onclick = function () {
@@ -5163,6 +5297,50 @@
     $('edPlay').onclick = function () { playMapDialog(E.mapFromState(ED.name)); };
     $('edQuit').onclick = function () { leaveEditor(); };
   }
+  function edStartsHtml() {
+    var st = E.S.edStarts || []; if (!st.length) return '';
+    return '<div class="lbl">Nations at the starts</div>' + st.map(function (p0, i) {
+      return '<label style="display:flex;gap:6px;align-items:center;margin:2px 0">Start ' + (i + 1) + ' <select data-edsc="' + i + '" style="flex:1"><option value="">any nation</option>' + R.CIVS.map(function (c) { return '<option' + (E.S.edStartCivs[i] === c.name ? ' selected' : '') + '>' + esc(c.name) + '</option>'; }).join('') + '</select></label>';
+    }).join('');
+  }
+  var GOAL_KINDS = { cities: 'Rule N cities', wonders: 'Build N world wonders', wonder: 'Build a wonder', routes: 'Run N trade routes', gold: 'Hold N gold', capitals: 'Hold N enemy capitals', overseas: 'Hold N cities overseas', allies: 'Have N allies', tech: 'Discover a technology', keepcap: 'Keep your capital', score: 'Lead the world at the end' };
+  function goalText(g) {
+    var n = g.n || 1;
+    return g.k === 'cities' ? 'Rule ' + n + ' cities' : g.k === 'wonders' ? 'Build ' + n + ' world wonders' : g.k === 'wonder' ? 'Build ' + ((B[g.w] || {}).name || 'a wonder') : g.k === 'routes' ? 'Run ' + n + ' trade routes' :
+      g.k === 'gold' ? 'Hold ' + n + ' gold' : g.k === 'capitals' ? 'Hold ' + n + ' enemy capital' + (n > 1 ? 's' : '') : g.k === 'overseas' ? 'Hold ' + n + ' cities beyond your home continent' : g.k === 'allies' ? 'Have ' + n + ' allies (nations or city-states)' :
+      g.k === 'tech' ? 'Discover ' + ((E.TECH[g.w] || {}).name || 'a technology') : g.k === 'keepcap' ? 'Keep your own capital' : 'Lead the world when time runs out';
+  }
+  function edScenHtml() {
+    var sc = E.S.edScen;
+    var h = '<div class="lbl">Scenario</div><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="edScOn"' + (sc ? ' checked' : '') + '> Give this map goals and a time limit</label>';
+    if (!sc) return h;
+    var wonders = Object.keys(B).filter(function (k) { return B[k].wonder; }), techs = R.TECHS;
+    h += '<div style="display:flex;gap:6px;flex-wrap:wrap;margin:5px 0"><label>Turns <input id="edScT" type="number" min="20" max="400" value="' + sc.turns + '" style="width:62px"></label><label>Starting era <select id="edScE">' + [0, 1, 2, 3].map(function (e0) { return '<option value="' + e0 + '"' + (sc.era === e0 ? ' selected' : '') + '>' + esc(R.ERAS[e0]) + '</option>'; }).join('') + '</select></label></div>' +
+      '<textarea id="edScB" rows="2" placeholder="A line to set the scene" style="width:100%;font:13px inherit;background:#151a18;color:var(--ink);border:1px solid var(--line);border-radius:6px">' + esc(sc.blurb || '') + '</textarea>';
+    h += sc.goals.map(function (g, i) {
+      var needN = ['cities', 'wonders', 'routes', 'gold', 'capitals', 'overseas', 'allies'].indexOf(g.k) >= 0;
+      return '<div style="display:flex;gap:4px;align-items:center;margin:3px 0"><select data-gk="' + i + '" style="flex:1">' + Object.keys(GOAL_KINDS).map(function (k) { return '<option value="' + k + '"' + (g.k === k ? ' selected' : '') + '>' + GOAL_KINDS[k] + '</option>'; }).join('') + '</select>' +
+        (needN ? '<input data-gn="' + i + '" type="number" min="1" max="5000" value="' + (g.n || 1) + '" style="width:56px">' : '') +
+        (g.k === 'wonder' ? '<select data-gw="' + i + '" style="max-width:110px">' + wonders.map(function (k) { return '<option value="' + k + '"' + (g.w === k ? ' selected' : '') + '>' + esc(B[k].name) + '</option>'; }).join('') + '</select>' : '') +
+        (g.k === 'tech' ? '<select data-gw="' + i + '" style="max-width:110px">' + techs.map(function (t) { return '<option value="' + t.id + '"' + (g.w === t.id ? ' selected' : '') + '>' + esc(t.name) + '</option>'; }).join('') + '</select>' : '') +
+        '<button class="btn" data-gx="' + i + '" style="min-height:26px;padding:0 7px">\u00d7</button></div>';
+    }).join('') + '<button class="btn" id="edScAdd" style="margin-top:3px">Add a goal</button>';
+    return h;
+  }
+  function bindScenEditor(p) {
+    var S = E.S;
+    $('edScOn').onchange = function () { S.edScen = this.checked ? { turns: 150, era: 0, blurb: '', goals: [{ k: 'cities', n: 8, text: 'Rule 8 cities' }] } : null; renderEditor(); };
+    if (!S.edScen) return;
+    var sc = S.edScen, fix = function () { sc.goals.forEach(function (g) { g.text = goalText(g); }); };
+    $('edScT').onchange = function () { sc.turns = Math.max(20, Math.min(400, +this.value || 150)); };
+    $('edScE').onchange = function () { sc.era = +this.value; };
+    $('edScB').oninput = function () { sc.blurb = this.value; };
+    p.querySelectorAll('[data-gk]').forEach(function (s0) { s0.onchange = function () { var g = sc.goals[+s0.dataset.gk]; g.k = s0.value; g.n = g.n || 1; if (g.k === 'wonder') g.w = 'pyramids'; if (g.k === 'tech') g.w = R.TECHS[R.TECHS.length - 1].id; fix(); renderEditor(); }; });
+    p.querySelectorAll('[data-gn]').forEach(function (s0) { s0.onchange = function () { sc.goals[+s0.dataset.gn].n = Math.max(1, +s0.value || 1); fix(); }; });
+    p.querySelectorAll('[data-gw]').forEach(function (s0) { s0.onchange = function () { sc.goals[+s0.dataset.gw].w = s0.value; fix(); }; });
+    p.querySelectorAll('[data-gx]').forEach(function (b0) { b0.onclick = function () { sc.goals.splice(+b0.dataset.gx, 1); renderEditor(); }; });
+    $('edScAdd').onclick = function () { sc.goals.push({ k: 'wonders', n: 2 }); fix(); renderEditor(); };
+  }
   function edColor(k) { return ({ ocean: '#2d6a9a', grass: '#5d9a3a', plains: '#a8a048', desert: '#e0c888', tundra: '#a0a890', forest: '#2f6a2f', jungle: '#2f7a40', swamp: '#4a6a50', hills: '#8a7a4a', mountains: '#8a8a8a', glacier: '#e8f0f4' })[k] || '#888'; }
   function leaveEditor() { if (E.S) E.S.edit = 0; document.body.classList.remove('editing'); $('edPanel').hidden = true; backToStart(); }
   function edTiles(x, y) {
@@ -5174,11 +5352,33 @@
     var S = E.S, x = t[0], y = t[1]; if (!E.inb(x, y)) return;
     var st = ED.stroke; if (!st) return;
     function keep(i) { if (!(i in st.before)) st.before[i] = JSON.stringify(S.tiles[i]); }
+    if (['city', 'citystate', 'camp', 'nwonder', 'erase'].indexOf(ED.tool) >= 0) {
+      if (st.didPlace) return; st.didPlace = 1;
+      st.places0 = st.places0 || JSON.stringify({ c: S.edCities, cs: S.edCS }); var i0 = E.idx(x, y); keep(i0);
+      var tl = S.tiles[i0], land = tl.t !== 'ocean';
+      var rmPlace = function () {
+        S.edCities = S.edCities.filter(function (q) { return q.x !== x || q.y !== y; }); S.edCS = S.edCS.filter(function (q) { return q[0] !== x || q[1] !== y; });
+        tl.camp = 0; if (tl.nw) { S.nws = S.nws.filter(function (w) { return w.x !== x || w.y !== y; }); delete tl.nw; }
+      };
+      if (ED.tool === 'erase') { rmPlace(); }
+      else if (ED.tool === 'nwonder') { var N = R.NATURAL[ED.nw || Object.keys(R.NATURAL)[0]]; if ((N.kind === 'water') !== !land) { toast(N.name + (N.kind === 'water' ? ' goes in the sea.' : ' goes on land.'), 'alert'); return; } rmPlace(); tl.nw = ED.nw || Object.keys(R.NATURAL)[0]; S.nws.push({ k: tl.nw, x: x, y: y }); }
+      else if (!land) { toast('That goes on land.', 'alert'); return; }
+      else if (ED.tool === 'camp') { rmPlace(); tl.camp = 1; }
+      else if (ED.tool === 'citystate') { rmPlace(); S.edCS.push([x, y]); }
+      else if (ED.tool === 'city') {
+        if (!S.edStarts.length || ED.slot == null || !S.edStarts[ED.slot]) { toast('Place a start position first: a city belongs to the nation at one of the starts.', 'alert'); return; }
+        rmPlace(); S.edCities.push({ x: x, y: y, slot: ED.slot, size: ED.csize || 3 });
+      }
+      st.dirty = true; dirty = miniDirty = true; return;
+    }
     if (ED.tool === 'start') {
       if (st.didStart) return; st.didStart = 1;
-      st.starts0 = st.starts0 || JSON.stringify(S.edStarts);
+      st.starts0 = st.starts0 || JSON.stringify(S.edStarts); st.places0 = st.places0 || JSON.stringify({ c: S.edCities, cs: S.edCS, sc: S.edStartCivs });
       var k = S.edStarts.findIndex(function (p) { return p[0] === x && p[1] === y; });
-      if (k >= 0) S.edStarts.splice(k, 1);
+      if (k >= 0) {
+        S.edStarts.splice(k, 1); S.edStartCivs.splice(k, 1);
+        S.edCities = S.edCities.filter(function (q) { return q.slot !== k; }).map(function (q) { if (q.slot > k) q.slot--; return q; });
+      }
       else if (E.tile(x, y).t === 'ocean') toast('A start must be on land.', 'alert');
       else if (S.edStarts.length >= 16) toast('Sixteen starts at most.', 'alert');
       else S.edStarts.push([x, y]);
@@ -5195,7 +5395,7 @@
   function edStrokeStart(t) { ED.stroke = { before: {} }; edPaint(t); }
   function edStrokeEnd() {
     var st = ED.stroke; ED.stroke = null; if (!st) return;
-    if (Object.keys(st.before).length || st.starts0) { ED.undo.push(st); if (ED.undo.length > 40) ED.undo.shift(); }
+    if (Object.keys(st.before).length || st.starts0 || st.places0) { ED.undo.push(st); if (ED.undo.length > 40) ED.undo.shift(); }
     if (E.editRefresh) E.editRefresh();
     Render.setGroundCache(true); dirty = miniDirty = true; renderEditor();
   }
@@ -5203,13 +5403,16 @@
     var st = ED.undo.pop(); if (!st) return;
     for (var i in st.before) E.S.tiles[+i] = JSON.parse(st.before[i]);
     if (st.starts0) E.S.edStarts = JSON.parse(st.starts0);
+    if (st.places0) { var pl = JSON.parse(st.places0); E.S.edCities = pl.c; E.S.edCS = pl.cs; if (pl.sc) E.S.edStartCivs = pl.sc; E.S.nws = []; E.S.tiles.forEach(function (t0, i) { if (t0.nw) E.S.nws.push({ k: t0.nw, x: E.xOf(i), y: E.yOf(i) }); }); }
     if (E.editRefresh) E.editRefresh();
     Render.setGroundCache(true); dirty = miniDirty = true; renderEditor();
   }
   function playMapDialog(m) {
     var n = (m.starts || []).length, maxR = Math.max(1, Math.min(11, (n || 8) - 1));
+    var set = (m.startCivs || []).filter(function (x0) { return x0; }), choices = set.length ? set : R.CIVS.map(function (c) { return c.name; });
     showModal('Play \u201c' + (m.name || 'this map') + '\u201d', '<p style="margin-top:0">' + (n >= 2 ? 'The map has ' + n + ' start positions; nations are placed on them at random.' : 'The map has no start positions, so the game chooses good sites.') + '</p>' +
-      '<div class="row" style="gap:10px;justify-content:flex-start;flex-wrap:wrap"><label>Nation <select id="pmCiv">' + R.CIVS.map(function (c, i) { return '<option value="' + i + '"' + (i === opt.civ ? ' selected' : '') + '>' + esc(c.name) + '</option>'; }).join('') + '</select></label>' +
+      (m.scen ? '<div class="sccard" style="margin-bottom:8px"><b>A scenario</b>' + (m.scen.blurb ? '<div style="margin:4px 0">' + esc(m.scen.blurb) + '</div>' : '') + '<div style="color:var(--mute)">' + m.scen.turns + ' turns, from the ' + esc(R.ERAS[m.scen.era || 0]) + ' era. Goals:</div><ul style="margin:2px 0;padding-left:18px">' + m.scen.goals.map(function (g) { return '<li>' + esc(g.text || goalText(g)) + '</li>'; }).join('') + '</ul></div>' : '') +
+      '<div class="row" style="gap:10px;justify-content:flex-start;flex-wrap:wrap"><label>Nation <select id="pmCiv">' + choices.map(function (nm0) { var i = civIndex(nm0); return '<option value="' + i + '"' + (i === opt.civ ? ' selected' : '') + '>' + esc(nm0) + '</option>'; }).join('') + '</select></label>' +
       '<label>Rivals <select id="pmRiv">' + Array.from({ length: maxR }, function (_, i) { return '<option' + (i + 1 === Math.min(maxR, 4) ? ' selected' : '') + '>' + (i + 1) + '</option>'; }).join('') + '</select></label>' +
       '<label>Difficulty <select id="pmDif">' + Object.keys(R.DIFFICULTY).map(function (k) { return '<option value="' + k + '"' + (k === opt.difficulty ? ' selected' : '') + '>' + esc(R.DIFFICULTY[k].name || k) + '</option>'; }).join('') + '</select></label></div>' +
       '<div class="go"><button class="btn primary" id="pmGo">Begin</button><button class="btn" data-close>Cancel</button></div>');
@@ -5217,12 +5420,53 @@
       var civ0 = +$('pmCiv').value, riv = +$('pmRiv').value, dif = $('pmDif').value, area = m.w * m.h;
       var size = area < 1600 ? 'small' : area < 2600 ? 'standard' : area < 3800 ? 'large' : 'huge';
       closeModal(); document.body.classList.remove('editing'); $('edPanel').hidden = true;
-      startPrepared({ civ: civ0, rivals: riv, size: size, difficulty: dif, map: m }, 'The ' + R.CIVS[civ0].name + ' begin their story on \u201c' + (m.name || 'your map') + '\u201d.');
+      var civStarts = {}; (m.startCivs || []).forEach(function (nm0, i) { if (nm0 && m.starts[i]) civStarts[nm0] = m.starts[i]; });
+      var mm = Object.assign({}, m, { civStarts: civStarts });
+      if (set.length) riv = Math.max(riv, Math.min(maxR, set.length - 1));
+      var o = { civ: civ0, rivals: riv, size: size, difficulty: dif, map: mm, civs: set.length ? set : null };
+      if (m.scen) { o.scenario = { id: 'custom', name: m.name || 'Your scenario', turns: m.scen.turns, goals: m.scen.goals.map(function (g) { return { k: g.k, n: g.n, w: g.w, text: g.text || goalText(g) }; }), you: set }; o.adv = { era: m.scen.era || 0 }; }
+      startPrepared(o, m.scen ? (m.name || 'Your scenario') + ': ' + o.scenario.goals.map(function (g) { return g.text.toLowerCase(); }).join(', ') + ', within ' + m.scen.turns + ' turns.' : 'The ' + R.CIVS[civ0].name + ' begin their story on \u201c' + (m.name || 'your map') + '\u201d.');
     };
   }
   $('scenBtn').onclick = openScenarios;
   $('dailyBtn').onclick = openDaily;
   $('editBtn').onclick = openEditorMenu;
+  /* ---------- hotseat: two to four players on one computer ----------
+     Each player sees only their own map and news. Between turns a screen hides the map until the next player is ready.
+     Events that happen while one player is at the keys wait in hotQ for the others. */
+  var hotQ = {}, hotSizes = {};
+  function hotPush(e) {
+    if (!E.S || !E.hotseat()) return;
+    E.humans().forEach(function (h) { if (h.id !== me) (hotQ[h.id] = hotQ[h.id] || []).push(e); });
+  }
+  function hotLabel(cid) { var hs = E.humans(), i = 0; hs.forEach(function (h, k) { if (h.id === cid) i = k; }); return 'Player ' + (i + 1) + ' of ' + hs.length; }
+  function hotHandTo(cid, then) {
+    hotQ[me] = queue; hotSizes[me] = sizesBefore;
+    me = cid; E.S.hotCur = cid; sel = null;
+    queue = hotQ[cid] || []; hotQ[cid] = [];
+    sizesBefore = hotSizes[cid] || null;
+    hideDigest(); if (modalOpen) closeModal();
+    $('toasts').innerHTML = '';
+    var cv = E.civ(cid), el = $('pass');
+    el.innerHTML = '<div class="pcard"><div class="lbl">' + esc(hotLabel(cid)) + ' \u00b7 turn ' + E.S.turn + ' \u00b7 ' + esc(E.yearOf(E.S.turn)) + '</div>' +
+      '<h2><i style="background:' + cv.color + '"></i>The ' + esc(cv.name) + '</h2>' +
+      '<p>Pass the computer to the player leading the ' + esc(cv.name) + '. Everyone else, look away from the screen.</p>' +
+      '<p style="font-size:13.5px;color:var(--mute)">(Click the button, or press Tab and then Enter. Enter alone does nothing here, so a quick tap cannot skip this screen.)</p><button class="btn primary" id="passGo">I lead the ' + esc(cv.name) + ': start my turn</button></div>';
+    el.hidden = false; document.body.classList.add('passing'); if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    autosave();
+    $('passGo').onclick = function () {
+      el.hidden = true; document.body.classList.remove('passing');
+      var c = E.citiesOf(me)[0], u = E.unitsOf(me)[0];
+      if (c) centerOn(c.x, c.y, true); else if (u) centerOn(u.x, u.y, true);
+      updateVis(); renderTop(); renderPanel(); dirty = miniDirty = true;
+      then();
+    };
+  }
+  /* the player whose turn it is after loading a game */
+  function loadMe() {
+    var S = E.S; if (S.hot && S.hotCur != null && S.civs[S.hotCur] && S.civs[S.hotCur].alive) return S.hotCur;
+    var h = S.civs.filter(function (c) { return c.human; })[0]; return h ? h.id : 0;
+  }
   /* ---------- start screen ---------- */
   var MAP_ORDER = ['continents', 'pangaea', 'smallcont', 'archipelago', 'terra', 'inland', 'highlands', 'lakes', 'serpent', 'shattered', 'mirror', 'hemispheres', 'iceage', 'islandcont', 'fractal', 'earth', 'random'];
   var MAP_NAME = { continents: 'Continents', pangaea: 'One landmass', smallcont: 'Small continents', archipelago: 'Archipelago', terra: 'Old & New World', inland: 'Inland sea', highlands: 'Highlands', fractal: 'Fractal', lakes: 'Lakeland', serpent: 'Serpent', shattered: 'Shattered lands', mirror: 'Mirrored', hemispheres: 'Hemispheres', iceage: 'Ice age', islandcont: 'Islands and a continent', earth: 'Earth', random: 'Random' };
@@ -5247,7 +5491,7 @@
     fractal: 'No plan at all: coasts, bays, peninsulas and islands straight from the noise. Anything can happen.',
     random: 'One of the generated kinds above, chosen at random (not Earth). You find out which when the game begins.'
   };
-  var opt = { civ: Math.floor(Math.random() * R.CIVS.length), rivals: 4, size: 'standard', difficulty: 'prince', mapType: 'continents' };
+  var opt = { civ: Math.floor(Math.random() * R.CIVS.length), rivals: 4, size: 'standard', difficulty: 'prince', mapType: 'continents', players: 1, hot: [] };
   var adv = { era: 0, turns: 400, barbs: 'normal', huts: 'normal', nw: 'normal', events: 'normal', cs: 'auto', aggr: 'normal', sea: 'normal', temp: 'normal', rain: 'normal', age: 'normal', space: true, culture: true, diplo: true, score: true, spy: true, succession: true, borders: true, supply: true, weather: true, pirates: true, startDist: 'normal', gap: 'auto', shape: 'globe' };
   function csSuggested() { var nt = opt.size === 'custom' ? (adv.cw || 60) * (adv.ch || 40) : 0, big = opt.size === 'custom' ? nt > 2600 : opt.size !== 'small' && opt.size !== 'standard'; return opt.mapType === 'earth' ? R.CS.earthCount[big ? 'large' : 'small'] : opt.size === 'custom' ? Math.max(2, Math.min(18, Math.round(nt / 900))) : R.CS.count[opt.size] || 6; }
   function renderCS() {
@@ -5294,7 +5538,7 @@
   function seg(id, vals, key, labels) {
     var el = $(id);
     el.innerHTML = vals.map(function (v, i) { return '<button data-v="' + v + '" class="' + (opt[key] == v ? 'on' : '') + '">' + (labels ? labels[i] : v) + '</button>'; }).join('');
-    el.onclick = function (e) { var b = e.target.closest('button'); if (!b) return; opt[key] = isNaN(+b.dataset.v) ? b.dataset.v : +b.dataset.v; if (key === 'size' || key === 'mapType') renderStart(); else seg(id, vals, key, labels); };
+    el.onclick = function (e) { var b = e.target.closest('button'); if (!b) return; opt[key] = isNaN(+b.dataset.v) ? b.dataset.v : +b.dataset.v; if (key === 'size' || key === 'mapType' || key === 'players') renderStart(); else seg(id, vals, key, labels); };
   }
   function renderStart() {
     renderAdv();
@@ -5319,6 +5563,7 @@
     seg('segD', DF.order, 'difficulty', DF.order.map(function (k) { return DF[k].name; }));
     $('diffnote').textContent = (DF[opt.difficulty] || DF.prince).desc;
     seg('segM', MAP_ORDER, 'mapType', MAP_ORDER.map(function (k) { return MAP_NAME[k]; }));
+    renderHot(maxR);
     var has = false; try { has = !!localStorage.getItem(SAVE); } catch (e) { }
     $('cont').hidden = !has;
     var played = true; try { played = !!localStorage.getItem('con.played'); } catch (e) { }
@@ -5326,6 +5571,27 @@
   }
   try { $('tutOn').checked = !localStorage.getItem('con.played'); } catch (e) { $('tutOn').checked = true; }
   $('civpick').onclick = function (e) { var b = e.target.closest('[data-civ]'); if (!b) return; opt.civ = +b.dataset.civ; renderStart(); };
+  /* hotseat: how many people play on this computer, and the other players' nations */
+  function renderHot(maxR) {
+    opt.players = Math.max(1, Math.min(4, opt.players || 1));
+    var most = Math.min(4, maxR); if (opt.players > most) opt.players = most;
+    seg('segP', [1, 2, 3, 4].filter(function (n) { return n <= most; }), 'players', ['Just me', '2', '3', '4']);
+    var hot = (opt.hot || []).filter(function (k, i, a) { return k !== opt.civ && R.CIVS[k] && a.indexOf(k) === i; });
+    for (var k = 0; hot.length < opt.players - 1 && k < R.CIVS.length; k++) if (k !== opt.civ && hot.indexOf(k) < 0) hot.push(k);
+    opt.hot = hot.slice(0, opt.players - 1);
+    if (opt.players > 1 && opt.rivals < opt.players) opt.rivals = Math.min(maxR, opt.players);
+    var h = '';
+    if (opt.players > 1) {
+      h = '<div style="font-size:14.5px"><b>Player 1</b>: the ' + esc(R.CIVS[opt.civ].name) + ' (chosen above)</div>';
+      opt.hot.forEach(function (ci, n) {
+        h += '<label style="display:flex;gap:8px;align-items:center;font-size:14.5px;margin-top:6px"><b>Player ' + (n + 2) + '</b> <select data-hot="' + n + '">' +
+          R.CIVS.map(function (c, i) { return i === opt.civ || (opt.hot.indexOf(i) >= 0 && i !== ci) ? '' : '<option value="' + i + '"' + (i === ci ? ' selected' : '') + '>' + esc(c.name) + ' (' + esc(c.leader) + ')</option>'; }).join('') + '</select></label>';
+      });
+      h += '<div class="setnote">Players take turns on this computer; a screen hides the map while the next one takes over. The other players count among the rivals, and at least one nation is led by the computer. Scenarios and challenges are for one player.</div>';
+    }
+    $('hotpick').innerHTML = h;
+    $('hotpick').querySelectorAll('[data-hot]').forEach(function (s) { s.onchange = function () { opt.hot[+s.dataset.hot] = +this.value; renderStart(); }; s.onkeydown = function (e) { e.stopPropagation(); }; });
+  }
   function enterGame() {
     started = true; overShown = false; queue = []; modalQueue = [];
     applyPalette();
@@ -5374,11 +5640,14 @@
     if (window.Sound) Sound.init();
     me = 0; sel = null;
     var sd = parseInt(($('aSeed').value || '').replace(/[^0-9]/g, ''), 10);
-    E.newGame({ civ: opt.civ, rivals: opt.rivals, size: opt.size, difficulty: opt.difficulty, mapType: opt.mapType, seed: sd || undefined, adv: adv });
+    var hotGame = opt.players > 1 && opt.hot.length;
+    hotQ = {}; hotSizes = {};
+    E.newGame({ civ: opt.civ, rivals: opt.rivals, size: opt.size, difficulty: opt.difficulty, mapType: opt.mapType, seed: sd || undefined, adv: adv, hot: hotGame ? opt.hot.slice(0, opt.players - 1) : undefined });
     E.S.tutOn = !!($('tutOn') && $('tutOn').checked); if (E.S.tutOn) E.S.tutF = { startTurn: E.S.turn };
     try { localStorage.setItem('con.played', '1'); } catch (e) { }
     enterGame();
     var cvm = myCiv();
+    if (hotGame) { hotHandTo(me, function () { toast('The ' + myCiv().name + ' begin their story. Choose a site and found your ' + (E.S.era ? 'first cities' : 'first city') + '.', 'good'); startHumanTurn(); }); return; }
     toast('The ' + cvm.name + ' begin their story in ' + E.yearOf(E.S.turn) + '. Choose a site and found your ' + (E.S.era ? 'first cities' : 'first city') + '.', 'good');
     startHumanTurn();
   };
@@ -5388,7 +5657,7 @@
     try { d = JSON.parse(localStorage.getItem(SAVE)); } catch (err) { d = null; }
     if (!d) { toast('Could not load the saved game.', 'alert'); return; }
     unpack(d.data).then(function (txt) {
-      E.load(txt); me = d.me; sel = null;
+      E.load(txt); me = E.S.hot ? loadMe() : d.me; sel = null;
       enterGame(); startHumanTurn(); toast('Welcome back. It is ' + E.yearOf(E.S.turn) + '.', 'good');
     }).catch(function (err) { console.error(err); toast('Could not load the saved game.', 'alert'); });
   }

@@ -16,15 +16,15 @@
     var sc = Math.max(15, Math.round(EM.turns * ageScale()));
     var e = { k: k, target: target, city: cityId, victim: victim, start: S.turn, end: S.turn + sc, members: [], declined: [], why: why };
     S.wc.em = (S.wc.em || []).concat([e]);
-    var human = null;
+    var human = [];
     S.civs.forEach(function (o) {
       if (!isNation(o) || !o.alive || o.id === target || !o.met[target]) return;
       if (o.id === victim) { e.members.push(o.id); return; }
-      if (o.human) { human = o; return; }
+      if (o.human) { human.push(o); return; }
       if (AI.joinEmergency(o, e)) e.members.push(o.id); else e.declined.push(o.id);
     });
     emit({ type: 'emergency', civ: target, other: victim, em: S.wc.em.length - 1, text: 'The World Congress declares a ' + EM.KINDS[k].name + ' against the ' + T0.name + ': ' + why });
-    if (human && human.id !== victim) { S.pending = S.pending || []; S.pending.push({ from: human.id, kind: 'emergency', em: S.wc.em.length - 1 }); }
+    human.forEach(function (h) { if (h.id !== victim) pendFor({ from: h.id, kind: 'emergency', em: S.wc.em.length - 1 }, h.id); });
   }
   function joinEmergency(cid, i, yes) {
     var e = S.wc && S.wc.em && S.wc.em[i]; if (!e || e.done) return;

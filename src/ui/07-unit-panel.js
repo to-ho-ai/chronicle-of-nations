@@ -113,7 +113,7 @@
         else if (u.roadTo) h += '<button class="btn primary" data-act="stoproad">Stop the road to ' + esc((E.cityById(u.roadTo) || {}).name || '?') + '</button>';
         else {
           var tl0 = E.tile(u.x, u.y), jobs = [tl0.road && E.knows(myCiv(), 'railroad') ? 'rail' : 'road', 'farm', 'mine'];
-          ['clean', 'clear', 'transform', 'fortress', 'airbase'].forEach(function (k) { if (!E.canImprove(u, k)) jobs.push(k); });
+          ['clean', 'clear', 'transform', 'polder', 'plant', 'fortress', 'airbase'].forEach(function (k) { if (!E.canImprove(u, k)) jobs.push(k); });
           jobs.forEach(function (k) { var I = R.IMPROVE[k], why = E.canImprove(u, k); h += '<button class="btn' + (u.job === k ? ' primary' : '') + '" data-act="' + k + '"' + (why ? ' disabled title="' + esc(why) + '"' : ' title="' + esc(I.desc) + '"') + '>' + I.name + (I.key ? '<kbd>' + I.key + '</kbd>' : '') + '</button>'; });
           h += '<button class="btn" data-act="auto" title="Let the worker improve your land on its own">Auto<kbd>U</kbd></button>';
           h += '<button class="btn" data-act="autogentle" title="Work on its own, but never fell forests or change land you improved yourself">Auto (leave my work)</button>';
@@ -124,6 +124,8 @@
       }
       if (!E.isShip(u) && !E.isAir(u) && !u.on && E.shipWithRoom(me, u.x, u.y)) h += '<button class="btn" data-act="board">Board ship<kbd>L</kbd></button>';
       var upTo = E.upgradeOf(u), upC = E.cityAt(u.x, u.y);
+      var alC = E.cityAt(u.x, u.y);
+      if (alC && alC.civ === me && alC.b.airport && !E.isShip(u) && !E.isAir(u) && E.airliftTargets) { var whyA = E.canAirlift(u), tg = whyA ? [] : E.airliftTargets(u); h += '<button class="btn" data-act="airlift"' + (whyA || !tg.length ? ' disabled title="' + esc(whyA || 'You need a second city with an Airport.') + '"' : ' title="Fly this unit to another of your cities with an Airport"') + '>Airlift\u2026</button>'; }
       if (upTo && upC && upC.civ === me) { var whyU = E.canUpgrade(u); h += '<button class="btn" data-act="upgrade"' + (whyU ? ' disabled title="' + esc(whyU) + '"' : ' title="Become ' + esc(U[upTo].name) + '"') + '>Upgrade to ' + esc(U[upTo].name) + ' (' + E.upgradeCost(u) + 'g)</button>'; }
       if (u.on && !E.isWater(u.x, u.y)) h += '<button class="btn" data-act="unload">Disembark<kbd>L</kbd></button>';
       if (ut.kind === 'great' || ut.admiral) {
@@ -246,6 +248,12 @@
       return;
     }
     if (a.indexOf('gp:') === 0) { var gr = E.greatAct(u, a.slice(3)); if (gr.err) { toast(gr.err, 'alert'); return; } toast(gr.text, 'good'); sel = null; flushEvents(); renderTop(); afterAction(); return; }
+    if (a === 'airlift') {
+      var tg2 = E.airliftTargets(u);
+      showModal('Airlift ' + unitName(u), '<p style="margin-top:0">Fly to one of your cities with an Airport. The unit cannot move again this turn.</p>' + tg2.map(function (c) { return '<button class="btn" style="margin:3px" data-alto="' + c.id + '">' + esc(c.name) + ' <span style="color:var(--mute)">(' + E.dist(c.x, c.y, u.x, u.y) + ' tiles)</span></button>'; }).join(''));
+      $('mbody').querySelectorAll('[data-alto]').forEach(function (b) { b.onclick = function () { var r0 = E.airlift(u, +b.dataset.alto); closeModal(); if (r0.err) { toast(r0.err, 'alert'); return; } Sound.play('move'); toast(unitName(u) + ' flew from ' + r0.from + ' to ' + r0.to + '.', 'good'); centerOn(u.x, u.y); updateVis(); renderPanel(); dirty = true; }; });
+      return;
+    }
     if (a === 'upgrade') { var ug = E.upgrade(u); if (ug.err) { toast(ug.err, 'alert'); return; } toast('Upgraded to ' + U[ug.to].name + ' for ' + ug.cost + ' gold.', 'good'); renderTop(); afterAction(); return; }
     if (a === 'auto') { if (U[u.type].kind !== 'worker') return; u.auto = 1; u.gentle = 0; u.job = null; u.roadTo = null; AI.workerTurn(u); afterAction(); return; }
     if (a === 'autoprefs') { openAutoPrefs(); return; }

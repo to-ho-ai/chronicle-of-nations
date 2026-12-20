@@ -1524,7 +1524,7 @@ var Render = (function () {
         else { ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px - 2.4, py + 9); ctx.stroke(); }
       }
       // lightning in sea storms: a brief flash now and then
-      if (heavy) {
+      if (heavy && !calmFx) {
         var cyc = (secs + f.ph) % 7;
         if (cyc < 0.16) {
           ctx.globalAlpha = 0.85 - cyc * 4; ctx.strokeStyle = '#fff6c8'; ctx.lineWidth = 2;
@@ -1686,6 +1686,9 @@ var Render = (function () {
     if (any) WX.live = true;
   }
 
+  /* calmer effects (an accessibility setting): no lightning flashes or fireworks */
+  var calmFx = false;
+  function setCalm(on) { calmFx = !!on; }
   /* the pirates' black flag: a pole, a flag and a little white skull */
   function jollyRoger(ctx, x, y, k) {
     ctx.save(); ctx.translate(x, y); ctx.scale(k, k);
@@ -1734,7 +1737,7 @@ var Render = (function () {
         }
         // a firework every few seconds
         var ph = (secs + c.id * 1.37) % 4.2;
-        if (ph < 1.6) {
+        if (ph < 1.6 && !calmFx) {
           var fx = p[0] + ((c.id * 37) % 30 - 15), fy = p[1] - 60 - ((c.id * 11) % 14), rad = 4 + ph * 12, al = Math.max(0, 1 - ph / 1.6);
           var hue = ['255,120,90', '255,220,120', '140,200,255', '200,140,255'][(Math.floor((secs + c.id) / 4.2)) % 4];
           for (var sp = 0; sp < 14; sp++) { var an = sp / 14 * Math.PI * 2; ctx.fillStyle = 'rgba(' + hue + ',' + al.toFixed(2) + ')'; ctx.fillRect(fx + Math.cos(an) * rad, fy + Math.sin(an) * rad + ph * ph * 3, 1.8, 1.8); }
@@ -1749,6 +1752,18 @@ var Render = (function () {
   function drawEditorMarks(ctx, S) {
     if (!S.edit || !S.edStarts) return;
     ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    // placed cities (for a start) and city-states: a little walled town with a label
+    function town(x, y, col, label) {
+      var q = worldOf(x, y);
+      ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.beginPath(); ctx.ellipse(q[0], q[1] + 4, 22, 8, 0, 0, 7); ctx.fill();
+      ctx.fillStyle = '#d8c8a0'; ctx.strokeStyle = '#3a2a1a'; ctx.lineWidth = 1.2;
+      [[-12, -10, 9, 12], [-2, -16, 10, 18], [9, -9, 9, 11]].forEach(function (b0) { ctx.fillRect(q[0] + b0[0], q[1] + b0[1], b0[2], b0[3]); ctx.strokeRect(q[0] + b0[0], q[1] + b0[1], b0[2], b0[3]); });
+      ctx.fillStyle = col; ctx.fillRect(q[0] - 1, q[1] - 26, 9, 6); ctx.strokeStyle = '#3a2a1a'; ctx.beginPath(); ctx.moveTo(q[0] - 1, q[1] - 26); ctx.lineTo(q[0] - 1, q[1] - 16); ctx.stroke();
+      ctx.font = '700 11px sans-serif'; var w = ctx.measureText(label).width + 10;
+      ctx.fillStyle = 'rgba(20,16,10,.8)'; ctx.fillRect(q[0] - w / 2, q[1] + 6, w, 15); ctx.fillStyle = '#f2e6c8'; ctx.fillText(label, q[0], q[1] + 14);
+    }
+    (S.edCities || []).forEach(function (c) { town(c.x, c.y, '#ffd34d', 'City \u00b7 start ' + (c.slot + 1) + ' \u00b7 size ' + c.size); });
+    (S.edCS || []).forEach(function (p) { town(p[0], p[1], '#b0b8c8', 'City-state'); });
     S.edStarts.forEach(function (p, i) {
       var q = worldOf(p[0], p[1]);
       ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.ellipse(q[0], q[1] + 4, 14, 6, 0, 0, 7); ctx.fill();
@@ -2518,7 +2533,7 @@ var Render = (function () {
         gg.addColorStop(0, 'rgba(255,226,140,' + 0.75 * fade + ')'); gg.addColorStop(1, 'rgba(255,200,100,0)');
         ctx.fillStyle = gg; ctx.fillRect(p[0] - 80, p[1] - 90, 160, 160);
         ctx.globalAlpha = 0.35 * fade; ctx.fillStyle = '#fff3c4'; ctx.beginPath(); ctx.moveTo(p[0] - 10, p[1]); ctx.lineTo(p[0] - 3, p[1] - 160); ctx.lineTo(p[0] + 3, p[1] - 160); ctx.lineTo(p[0] + 10, p[1]); ctx.fill();
-        for (var b = 0; b < 5; b++) {
+        if (!calmFx) for (var b = 0; b < 5; b++) {
           var bt0 = 0.12 + b * 0.13, bf = (f - bt0) / 0.35; if (bf < 0 || bf > 1) continue;
           var bx = p[0] + Math.sin(b * 2.4) * 44, by = p[1] - 70 - Math.cos(b * 1.7) * 22, cols = ['#ffd34d', '#ff7a6b', '#7ad0ff', '#b8ff8a', '#ff9fe0'];
           ctx.globalAlpha = Math.max(0, 1 - bf); ctx.fillStyle = cols[b];
@@ -2939,7 +2954,7 @@ var Render = (function () {
     x.drawImage(unitSprite(type, color), 0, 0, canvas.width, canvas.height);
   }
 
-  var api = { strat: STRAT, stratZ: STRAT_Z, strategicOn: strategicOn, waitSince: 0, loadArt: loadArt, art: FC, setArt: function (on) { FC.on = !!on; }, draw: draw, pick: pick, worldOf: worldOf, worldRaw: worldRaw, animate: animate, boom: boom, glory: glory, clash: clash, seasonOf: seasonOf, setSeasons: function (on) { seasonsOn = !!on; }, skyline: skyline, audience: audience, floatText: floatText, busy: busy, districtSprite: districtSprite, animPath: animPath, liveLeader: liveLeader, nukeFx: nukeFx, leaderSpeak: leaderSpeak, setSpeed: function (m) { animSpeed = m; }, setGrid: function (on) { gridOn = !!on; }, setFlat: function (on) { flatOn = !!on; }, setBorderPatterns: function (on) { borderPat = !!on; }, setGroundCache: function (on) { GC.on = !!on; GC.blocks.clear(); }, groundStats: function () { return { blocks: GC.blocks.size, built: GC.built, on: GC.on }; }, BORDER_PATS: BORDER_PATS, isFlat: function () { return flatOn; }, isGrid: function () { return gridOn; }, parchmentURL: function () { return cache.parchURL || (cache.parchURL = parchment().toDataURL('image/png')); }, setDayNight: function (on) { dayNight = !!on; }, ambient: function () { return waterAnim || WX.live; }, weatherLive: function () { return WX.live; }, fronts: function () { return Engine.S ? frontsOf(Engine.S) : []; }, setWeather: function (on) { weatherOn = !!on; }, setWildlife: function (on) { wildOn = !!on; }, setWaterAnim: function (on) { waterAnim = !!on; },
+  var api = { setCalm: setCalm, calm: function () { return calmFx; }, strat: STRAT, stratZ: STRAT_Z, strategicOn: strategicOn, waitSince: 0, loadArt: loadArt, art: FC, setArt: function (on) { FC.on = !!on; }, draw: draw, pick: pick, worldOf: worldOf, worldRaw: worldRaw, animate: animate, boom: boom, glory: glory, clash: clash, seasonOf: seasonOf, setSeasons: function (on) { seasonsOn = !!on; }, skyline: skyline, audience: audience, floatText: floatText, busy: busy, districtSprite: districtSprite, animPath: animPath, liveLeader: liveLeader, nukeFx: nukeFx, leaderSpeak: leaderSpeak, setSpeed: function (m) { animSpeed = m; }, setGrid: function (on) { gridOn = !!on; }, setFlat: function (on) { flatOn = !!on; }, setBorderPatterns: function (on) { borderPat = !!on; }, setGroundCache: function (on) { GC.on = !!on; GC.blocks.clear(); }, groundStats: function () { return { blocks: GC.blocks.size, built: GC.built, on: GC.on }; }, BORDER_PATS: BORDER_PATS, isFlat: function () { return flatOn; }, isGrid: function () { return gridOn; }, parchmentURL: function () { return cache.parchURL || (cache.parchURL = parchment().toDataURL('image/png')); }, setDayNight: function (on) { dayNight = !!on; }, ambient: function () { return waterAnim || WX.live; }, weatherLive: function () { return WX.live; }, fronts: function () { return Engine.S ? frontsOf(Engine.S) : []; }, setWeather: function (on) { weatherOn = !!on; }, setWildlife: function (on) { wildOn = !!on; }, setWaterAnim: function (on) { waterAnim = !!on; },
     drawMini: drawMini, miniToWorld: miniToWorld, paintUnit: paintUnit, portrait: portrait, csEmblem: csEmblem, relGlyph: relGlyph, campSprite: campSprite, nwSprite: nwSprite, specialSprite: specialSprite, lum: lum, unitSprite: unitSprite, citySprite: citySprite };
   return api;
 })();

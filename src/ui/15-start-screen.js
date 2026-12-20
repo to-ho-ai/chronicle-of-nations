@@ -22,7 +22,7 @@
     fractal: 'No plan at all: coasts, bays, peninsulas and islands straight from the noise. Anything can happen.',
     random: 'One of the generated kinds above, chosen at random (not Earth). You find out which when the game begins.'
   };
-  var opt = { civ: Math.floor(Math.random() * R.CIVS.length), rivals: 4, size: 'standard', difficulty: 'prince', mapType: 'continents' };
+  var opt = { civ: Math.floor(Math.random() * R.CIVS.length), rivals: 4, size: 'standard', difficulty: 'prince', mapType: 'continents', players: 1, hot: [] };
   var adv = { era: 0, turns: 400, barbs: 'normal', huts: 'normal', nw: 'normal', events: 'normal', cs: 'auto', aggr: 'normal', sea: 'normal', temp: 'normal', rain: 'normal', age: 'normal', space: true, culture: true, diplo: true, score: true, spy: true, succession: true, borders: true, supply: true, weather: true, pirates: true, startDist: 'normal', gap: 'auto', shape: 'globe' };
   function csSuggested() { var nt = opt.size === 'custom' ? (adv.cw || 60) * (adv.ch || 40) : 0, big = opt.size === 'custom' ? nt > 2600 : opt.size !== 'small' && opt.size !== 'standard'; return opt.mapType === 'earth' ? R.CS.earthCount[big ? 'large' : 'small'] : opt.size === 'custom' ? Math.max(2, Math.min(18, Math.round(nt / 900))) : R.CS.count[opt.size] || 6; }
   function renderCS() {
@@ -69,7 +69,7 @@
   function seg(id, vals, key, labels) {
     var el = $(id);
     el.innerHTML = vals.map(function (v, i) { return '<button data-v="' + v + '" class="' + (opt[key] == v ? 'on' : '') + '">' + (labels ? labels[i] : v) + '</button>'; }).join('');
-    el.onclick = function (e) { var b = e.target.closest('button'); if (!b) return; opt[key] = isNaN(+b.dataset.v) ? b.dataset.v : +b.dataset.v; if (key === 'size' || key === 'mapType') renderStart(); else seg(id, vals, key, labels); };
+    el.onclick = function (e) { var b = e.target.closest('button'); if (!b) return; opt[key] = isNaN(+b.dataset.v) ? b.dataset.v : +b.dataset.v; if (key === 'size' || key === 'mapType' || key === 'players') renderStart(); else seg(id, vals, key, labels); };
   }
   function renderStart() {
     renderAdv();
@@ -94,6 +94,7 @@
     seg('segD', DF.order, 'difficulty', DF.order.map(function (k) { return DF[k].name; }));
     $('diffnote').textContent = (DF[opt.difficulty] || DF.prince).desc;
     seg('segM', MAP_ORDER, 'mapType', MAP_ORDER.map(function (k) { return MAP_NAME[k]; }));
+    renderHot(maxR);
     var has = false; try { has = !!localStorage.getItem(SAVE); } catch (e) { }
     $('cont').hidden = !has;
     var played = true; try { played = !!localStorage.getItem('con.played'); } catch (e) { }
@@ -101,6 +102,27 @@
   }
   try { $('tutOn').checked = !localStorage.getItem('con.played'); } catch (e) { $('tutOn').checked = true; }
   $('civpick').onclick = function (e) { var b = e.target.closest('[data-civ]'); if (!b) return; opt.civ = +b.dataset.civ; renderStart(); };
+  /* hotseat: how many people play on this computer, and the other players' nations */
+  function renderHot(maxR) {
+    opt.players = Math.max(1, Math.min(4, opt.players || 1));
+    var most = Math.min(4, maxR); if (opt.players > most) opt.players = most;
+    seg('segP', [1, 2, 3, 4].filter(function (n) { return n <= most; }), 'players', ['Just me', '2', '3', '4']);
+    var hot = (opt.hot || []).filter(function (k, i, a) { return k !== opt.civ && R.CIVS[k] && a.indexOf(k) === i; });
+    for (var k = 0; hot.length < opt.players - 1 && k < R.CIVS.length; k++) if (k !== opt.civ && hot.indexOf(k) < 0) hot.push(k);
+    opt.hot = hot.slice(0, opt.players - 1);
+    if (opt.players > 1 && opt.rivals < opt.players) opt.rivals = Math.min(maxR, opt.players);
+    var h = '';
+    if (opt.players > 1) {
+      h = '<div style="font-size:14.5px"><b>Player 1</b>: the ' + esc(R.CIVS[opt.civ].name) + ' (chosen above)</div>';
+      opt.hot.forEach(function (ci, n) {
+        h += '<label style="display:flex;gap:8px;align-items:center;font-size:14.5px;margin-top:6px"><b>Player ' + (n + 2) + '</b> <select data-hot="' + n + '">' +
+          R.CIVS.map(function (c, i) { return i === opt.civ || (opt.hot.indexOf(i) >= 0 && i !== ci) ? '' : '<option value="' + i + '"' + (i === ci ? ' selected' : '') + '>' + esc(c.name) + ' (' + esc(c.leader) + ')</option>'; }).join('') + '</select></label>';
+      });
+      h += '<div class="setnote">Players take turns on this computer; a screen hides the map while the next one takes over. The other players count among the rivals, and at least one nation is led by the computer. Scenarios and challenges are for one player.</div>';
+    }
+    $('hotpick').innerHTML = h;
+    $('hotpick').querySelectorAll('[data-hot]').forEach(function (s) { s.onchange = function () { opt.hot[+s.dataset.hot] = +this.value; renderStart(); }; s.onkeydown = function (e) { e.stopPropagation(); }; });
+  }
   function enterGame() {
     started = true; overShown = false; queue = []; modalQueue = [];
     applyPalette();
@@ -149,11 +171,14 @@
     if (window.Sound) Sound.init();
     me = 0; sel = null;
     var sd = parseInt(($('aSeed').value || '').replace(/[^0-9]/g, ''), 10);
-    E.newGame({ civ: opt.civ, rivals: opt.rivals, size: opt.size, difficulty: opt.difficulty, mapType: opt.mapType, seed: sd || undefined, adv: adv });
+    var hotGame = opt.players > 1 && opt.hot.length;
+    hotQ = {}; hotSizes = {};
+    E.newGame({ civ: opt.civ, rivals: opt.rivals, size: opt.size, difficulty: opt.difficulty, mapType: opt.mapType, seed: sd || undefined, adv: adv, hot: hotGame ? opt.hot.slice(0, opt.players - 1) : undefined });
     E.S.tutOn = !!($('tutOn') && $('tutOn').checked); if (E.S.tutOn) E.S.tutF = { startTurn: E.S.turn };
     try { localStorage.setItem('con.played', '1'); } catch (e) { }
     enterGame();
     var cvm = myCiv();
+    if (hotGame) { hotHandTo(me, function () { toast('The ' + myCiv().name + ' begin their story. Choose a site and found your ' + (E.S.era ? 'first cities' : 'first city') + '.', 'good'); startHumanTurn(); }); return; }
     toast('The ' + cvm.name + ' begin their story in ' + E.yearOf(E.S.turn) + '. Choose a site and found your ' + (E.S.era ? 'first cities' : 'first city') + '.', 'good');
     startHumanTurn();
   };
@@ -163,7 +188,7 @@
     try { d = JSON.parse(localStorage.getItem(SAVE)); } catch (err) { d = null; }
     if (!d) { toast('Could not load the saved game.', 'alert'); return; }
     unpack(d.data).then(function (txt) {
-      E.load(txt); me = d.me; sel = null;
+      E.load(txt); me = E.S.hot ? loadMe() : d.me; sel = null;
       enterGame(); startHumanTurn(); toast('Welcome back. It is ' + E.yearOf(E.S.turn) + '.', 'good');
     }).catch(function (err) { console.error(err); toast('Could not load the saved game.', 'alert'); });
   }

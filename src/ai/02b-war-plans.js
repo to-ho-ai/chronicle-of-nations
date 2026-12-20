@@ -82,7 +82,7 @@
         w.warned = 1;
         Engine.emit({ type: 'muster', civ: o.id, other: cv.id, quiet: false, x: rally.x, y: rally.y, text: 'Scouts report the ' + cv.name + ' gathering an army at ' + rally.name + ', near our border.' });
         // sometimes the leader says it outright, and could be bought off
-        if (Math.random() < 0.45) { s.pending = s.pending || []; s.pending.push({ from: cv.id, kind: 'warning', amount: Math.max(40, Math.round(cv.gold * 0.3 + 30)) }); }
+        if (Math.random() < 0.45) { s.pending = s.pending || []; s.pending.push({ from: cv.id, to: o.id, kind: 'warning', amount: Math.max(40, Math.round(cv.gold * 0.3 + 30)) }); }
       }
       if (ready) {
         if (!Engine.atWar(cv.id, w.t)) { if (!mayDeclare(cv, w.t)) { endPlan(cv); return; } Engine.declareWar(cv.id, w.t); }
@@ -201,7 +201,21 @@
     }
     return t;
   }
+  /* fly a spare defender from a quiet city with an Airport to a threatened one */
+  function airliftDefence(cv) {
+    var ports = Engine.citiesOf(cv.id).filter(function (c) { return c.b.airport; }); if (ports.length < 2) return;
+    var hot = ports.map(function (c) { return [c, threatAt(c, cv)]; }).filter(function (q) { return q[1] >= 12; }).sort(function (a, b) { return b[1] - a[1]; })[0];
+    if (!hot) return;
+    ports.forEach(function (c) {
+      if (c === hot[0] || threatAt(c, cv) > 0) return;
+      var here = Engine.unitsAt(c.x, c.y).filter(function (u) { return u.civ === cv.id && landMil(u); });
+      if (here.length < 2) return;
+      var u = here.filter(function (v) { return !Engine.canAirlift(v, hot[0]); })[0];
+      if (u) Engine.airlift(u, hot[0].id);
+    });
+  }
   function shoreUp(cv) {
+    airliftDefence(cv);
     if (!wars(cv).length) return;
     var cs = Engine.citiesOf(cv.id).map(function (c) { return [c, threatAt(c, cv)]; }).sort(function (a, b) { return b[1] - a[1]; }).map(function (q) { return q[0]; });
     cs.forEach(function (c) {

@@ -130,9 +130,17 @@ The game is designed for PC (mouse and keyboard). Press **F1** in game for the C
 - **Pirates** (optional rule): pirate coves send out ships that rob sea trade routes and raid the shore; take a cove for a rich reward.
 - **More sounds of the world:** rain under the clouds and thunder in storms; an optional town crier reads the great news aloud in the manner of the age.
 - **Great moments:** an animated scene when a capital falls and when a famous battle you fought in is named.
-- **Scenarios:** The Rise of Rome, The Age of Discovery, The Silk Road and A World at War, set on the real Earth with goals and a time limit.
-- **Daily challenge:** the same world for everyone each day; your best score and rank are kept.
-- **Map editor:** paint terrain, rivers and resources, place start positions, save, export and play your own worlds.
+- **Scenarios:** The Rise of Rome, The Age of Discovery, The Silk Road, A World at War, The Age of Pyramids, The Mongol Storm, The Cold War and The Space Race, set on the real Earth with goals and a time limit.
+- **Daily and weekly challenges:** the same world for everyone each day, and a longer one each week; your best score and rank are kept.
+- **Map editor:** paint terrain, rivers and resources; place start positions (with a nation for each if you like), cities, city-states, barbarian camps and natural wonders; give the map a scenario of its own (goals, time limit, starting era); save, export and play your own worlds.
+- **World events:** the Olympic Games, the Grand Tour, the great Expedition and the World's Fair come round every so often; pay to enter, and the nation that does best wins a prize (Event button at the top).
+- **Land reclamation:** drain coastal marsh and shallows into polders (Economics) and plant new forests (Natural History).
+- **Airlifts:** a unit in a city with an Airport can fly to any other of your cities with an Airport, one unit per airport per turn.
+- **Rivals who heed the weather:** their ships run for port before a forecast storm. They defend city-states they are allied with, and hunt the barbarian camps that city-states ask to be rid of.
+- **Turn digest:** what changed this turn (threats, things finished, growth, discoveries, rivals, the world) in a small panel at the side, as a window, or not at all (Menu).
+- **Quick rival turns** (Menu): the map is redrawn only now and then while rivals move, so turns go much faster on big maps.
+- **Calmer effects** (Menu → Accessibility): no lightning flashes or fireworks, and the great-moment scenes are still pictures. It is on by default if your system asks for less motion.
+- **Hotseat:** two to four players take turns on one computer. Choose the number of players and their nations on the start screen; a screen hides the map between turns, and each player sees only their own map and news.
 - **Advanced setup:** starting era, game length, barbarians, villages, natural wonders, random events, number of city-states, AI temperament, sea level, climate, rainfall, world age, start distance (close, normal, far or isolated), distance between all nations (5 to 24 tiles), optional rules, victory conditions and map seed.
 
 ## Code layout

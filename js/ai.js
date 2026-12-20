@@ -549,10 +549,11 @@ var AI = (function () {
   }
 
   function huntCamp(u, comp) {
-    var s = S(), camp = null, cd = 9;
+    var s = S(), camp = null, cd = 99, cv0 = s.civs[u.civ];
+    var quest = {}; s.civs.forEach(function (o) { if (o.cs && o.alive && o.q && o.q.k === 'camp' && cv0.met[o.id]) quest[Engine.idx(o.q.x, o.q.y)] = 1; });
     (s.camps || []).forEach(function (i) {
       var cx = Engine.xOf(i), cy = Engine.yOf(i); if (compOf(cx, cy) !== comp) return;
-      var d = Engine.dist(u.x, u.y, cx, cy); if (d >= cd) return;
+      var d = Engine.dist(u.x, u.y, cx, cy); if (d >= Math.min(cd, quest[i] ? 15 : 9)) return;     // a city-state's quest is worth a longer march
       var hunters = s.units.filter(function (o) { return o !== u && o.civ === u.civ && o.ct === i; }).length;
       if (hunters >= 2) return;
       if (Engine.enemyOn(u.civ, cx, cy) && Engine.odds(u, cx, cy) < 0.5) return;
@@ -654,7 +655,7 @@ var AI = (function () {
         w.warned = 1;
         Engine.emit({ type: 'muster', civ: o.id, other: cv.id, quiet: false, x: rally.x, y: rally.y, text: 'Scouts report the ' + cv.name + ' gathering an army at ' + rally.name + ', near our border.' });
         // sometimes the leader says it outright, and could be bought off
-        if (Math.random() < 0.45) { s.pending = s.pending || []; s.pending.push({ from: cv.id, kind: 'warning', amount: Math.max(40, Math.round(cv.gold * 0.3 + 30)) }); }
+        if (Math.random() < 0.45) { s.pending = s.pending || []; s.pending.push({ from: cv.id, to: o.id, kind: 'warning', amount: Math.max(40, Math.round(cv.gold * 0.3 + 30)) }); }
       }
       if (ready) {
         if (!Engine.atWar(cv.id, w.t)) { if (!mayDeclare(cv, w.t)) { endPlan(cv); return; } Engine.declareWar(cv.id, w.t); }
@@ -773,7 +774,21 @@ var AI = (function () {
     }
     return t;
   }
+  /* fly a spare defender from a quiet city with an Airport to a threatened one */
+  function airliftDefence(cv) {
+    var ports = Engine.citiesOf(cv.id).filter(function (c) { return c.b.airport; }); if (ports.length < 2) return;
+    var hot = ports.map(function (c) { return [c, threatAt(c, cv)]; }).filter(function (q) { return q[1] >= 12; }).sort(function (a, b) { return b[1] - a[1]; })[0];
+    if (!hot) return;
+    ports.forEach(function (c) {
+      if (c === hot[0] || threatAt(c, cv) > 0) return;
+      var here = Engine.unitsAt(c.x, c.y).filter(function (u) { return u.civ === cv.id && landMil(u); });
+      if (here.length < 2) return;
+      var u = here.filter(function (v) { return !Engine.canAirlift(v, hot[0]); })[0];
+      if (u) Engine.airlift(u, hot[0].id);
+    });
+  }
   function shoreUp(cv) {
+    airliftDefence(cv);
     if (!wars(cv).length) return;
     var cs = Engine.citiesOf(cv.id).map(function (c) { return [c, threatAt(c, cv)]; }).sort(function (a, b) { return b[1] - a[1]; }).map(function (q) { return q[0]; });
     cs.forEach(function (c) {
@@ -919,8 +934,20 @@ var AI = (function () {
     if (!Engine.greatAct(u, 'fleet').err) return;
     Engine.greatAct(u, 'golden');
   }
+  /* a storm is forecast where the ship is: run for the nearest friendly port within reach */
+  function dodgeStorm(u, cv) {
+    if (!Engine.opt('weather') || Engine.cityAt(u.x, u.y)) return false;
+    var f = Engine.weatherAt(u.x, u.y, S().turn + 1); if (!f || f.kind !== 'storm') return false;
+    var port = Engine.citiesOf(cv.id).filter(function (c) { return Engine.coastal(c); }).sort(function (a, b) { return Engine.dist(a.x, a.y, u.x, u.y) - Engine.dist(b.x, b.y, u.x, u.y); })[0];
+    if (port && Engine.dist(port.x, port.y, u.x, u.y) <= 8) { u.path = Engine.findPath(u, port.x, port.y, 2500); if (u.path && u.path.length) { Engine.followPath(u); return true; } }
+    // no port near: sail out of the storm's reach if a step does it
+    var out = Engine.DIR8.map(function (d) { return [u.x + d[0], u.y + d[1]]; }).filter(function (p) { return Engine.inb(p[0], p[1]) && Engine.isWater(p[0], p[1]) && !Engine.unitsAt(p[0], p[1]).some(function (v) { return v.civ !== u.civ; }) && !Engine.inFront(f, p[0], p[1]); })[0];
+    if (out) { Engine.step(u, out[0], out[1]); return true; }
+    return false;
+  }
   function shipTurn(u, cv) {
     if (u.type === 'gadmiral') { admiralTurn(u, cv); return; }
+    if (!wars(cv).length && !u.cargo && dodgeStorm(u, cv)) return;
     var ut = U[u.type], foes = wars(cv);
     if (u.inv && invShipTurn(u, cv)) return;
     if (foes.length && Engine.rangeOf(u) && !ut.cap && tryRangedShot(u)) return;
@@ -1559,14 +1586,14 @@ var AI = (function () {
       if (!cv.war[o.id]) {
         if (o.human) {
           if (s.turn > 50 && ratio > 1.8 && a < 10 && o.gold >= 30 && Math.random() < 0.01 + cv.aggr * 0.02 && ask(cv, 'tribute', 30)) {
-            s.pending.push({ from: cv.id, kind: 'tribute', amount: Math.max(30, Math.min(300, Math.round(o.gold * 0.4))) });
+            s.pending.push({ from: cv.id, to: o.id, kind: 'tribute', amount: Math.max(30, Math.min(300, Math.round(o.gold * 0.4))) });
             Engine.grieve(o.id, cv.id, R.GRIEVANCE.tribute, 'demanded tribute', true);
           }
-          else if (a >= -10 && Math.random() < 0.03 && ask(cv, 'trade', 25)) { var sw = pickSwap(cv.id, o.id); if (sw) s.pending.push({ from: cv.id, kind: 'trade', give: sw.give, get: sw.get }); }
-          else if (a >= -10 && Math.random() < 0.04 && ask(cv, 'restrade', 20)) { var rsw = pickResSwap(cv.id, o.id); if (rsw) s.pending.push({ from: cv.id, kind: 'restrade', give: rsw.give, get: rsw.get }); }
-          else if (shared && a >= 12 && !Engine.allied(cv.id, o.id) && Math.random() < 0.05 && ask(cv, 'alliance', 30)) s.pending.push({ from: cv.id, kind: 'alliance', vs: sharedEnemy(cv.id, o.id) });
-          else if (Engine.opt('borders') && !Engine.bordersOpen(cv.id, o.id) && a >= 15 && Math.random() < 0.03 && ask(cv, 'borders', 30)) s.pending.push({ from: cv.id, kind: 'borders' });
-          else if (a >= 25 && Math.random() < 0.03 && considerPact(cv, o.id) && ask(cv, 'pact', 40)) s.pending.push({ from: cv.id, kind: 'pact' });
+          else if (a >= -10 && Math.random() < 0.03 && ask(cv, 'trade', 25)) { var sw = pickSwap(cv.id, o.id); if (sw) s.pending.push({ from: cv.id, to: o.id, kind: 'trade', give: sw.give, get: sw.get }); }
+          else if (a >= -10 && Math.random() < 0.04 && ask(cv, 'restrade', 20)) { var rsw = pickResSwap(cv.id, o.id); if (rsw) s.pending.push({ from: cv.id, to: o.id, kind: 'restrade', give: rsw.give, get: rsw.get }); }
+          else if (shared && a >= 12 && !Engine.allied(cv.id, o.id) && Math.random() < 0.05 && ask(cv, 'alliance', 30)) s.pending.push({ from: cv.id, to: o.id, kind: 'alliance', vs: sharedEnemy(cv.id, o.id) });
+          else if (Engine.opt('borders') && !Engine.bordersOpen(cv.id, o.id) && a >= 15 && Math.random() < 0.03 && ask(cv, 'borders', 30)) s.pending.push({ from: cv.id, to: o.id, kind: 'borders' });
+          else if (a >= 25 && Math.random() < 0.03 && considerPact(cv, o.id) && ask(cv, 'pact', 40)) s.pending.push({ from: cv.id, to: o.id, kind: 'pact' });
         } else if (cv.id < o.id && !Engine.embargoed(cv.id, o.id)) {
           if (Engine.opt('borders') && !Engine.bordersOpen(cv.id, o.id) && a >= 0 && Engine.att(o.id, cv.id) >= 0 && Math.random() < 0.08) Engine.signOB(cv.id, o.id);
           if (a >= 20 && Engine.att(o.id, cv.id) >= 20 && Math.random() < 0.03) { var sw2 = pickSwap(cv.id, o.id); if (sw2) { Engine.giveTech(cv.id, o.id, sw2.give); Engine.giveTech(o.id, cv.id, sw2.get); } }
@@ -1582,7 +1609,7 @@ var AI = (function () {
         if (invading && ratio > 0.5) return;
         // a crushing win: demand the loser's surrender
         if (ratio > 2.5 && Engine.masterOf(cv.id) == null && !Engine.surrenderBlock(cv.id, o.id)) {
-          if (o.human) { if (ask(cv, 'surrender', 25)) s.pending.push({ from: cv.id, kind: 'surrender' }); }
+          if (o.human) { if (ask(cv, 'surrender', 25)) s.pending.push({ from: cv.id, to: o.id, kind: 'surrender' }); }
           else if (Math.random() < 0.2 && considerSurrender(o, cv.id)) { Engine.makeVassal(o.id, cv.id); return; }
         }
         var mst0 = Engine.masterOf(cv.id); if (mst0 != null && mst0 !== o.id && Engine.atWar(mst0, o.id)) return;
@@ -1594,12 +1621,12 @@ var AI = (function () {
         var terms = Engine.peaceTerms(cv.id, o.id), owe = Engine.peaceTerms(o.id, cv.id);
         s.pending = s.pending || [];
         if (terms) {
-          if (o.human) { if (asking) { cv.lastAsk = s.turn; s.pending.push({ from: cv.id, kind: 'peaceterms', terms: terms }); } }
+          if (o.human) { if (asking) { cv.lastAsk = s.turn; s.pending.push({ from: cv.id, to: o.id, kind: 'peaceterms', terms: terms }); } }
           else if (considerTerms(o, cv.id, terms)) Engine.acceptTerms(cv.id, o.id, terms);
         } else if (owe) {
-          if (o.human && asking) { cv.lastAsk = s.turn; s.pending.push({ from: cv.id, kind: 'peaceoffer', terms: owe }); }
+          if (o.human && asking) { cv.lastAsk = s.turn; s.pending.push({ from: cv.id, to: o.id, kind: 'peaceoffer', terms: owe }); }
         } else if (len > (o.human ? 10 : 14)) {
-          if (o.human) { if (asking) { cv.lastAsk = s.turn; s.pending.push({ from: cv.id, kind: 'peace' }); } }
+          if (o.human) { if (asking) { cv.lastAsk = s.turn; s.pending.push({ from: cv.id, to: o.id, kind: 'peace' }); } }
           else if (Math.random() < 0.5) Engine.makePeace(cv.id, o.id);
         }
         return;
@@ -1633,7 +1660,7 @@ var AI = (function () {
      and a gift between friends. Some answers are promises; breaking one is remembered. */
   function chat(cv, o) {
     var s = S(), a = Engine.att(cv.id, o.id), mine = Engine.citiesOf(cv.id); if (!mine.length) return;
-    var push = function (kind, gap, extra) { if (!ask(cv, kind, gap)) return false; var p = { from: cv.id, kind: kind }; for (var k in extra) p[k] = extra[k]; s.pending.push(p); return true; };
+    var push = function (kind, gap, extra) { if (!ask(cv, kind, gap)) return false; var p = { from: cv.id, to: o.id, kind: kind }; for (var k in extra) p[k] = extra[k]; s.pending.push(p); return true; };
     var pr = cv.promise = cv.promise || {};
     if (!Engine.atWar(cv.id, o.id)) {
       // a city of theirs founded close to ours
@@ -2163,6 +2190,14 @@ var AI = (function () {
       // the strong and greedy lean on weak neighbours
       if (cv.aggr > 0.55 && cv.gold < 120 && my < R.CS.friend && cs.csAlly !== cv.id && !Engine.canBully(cv.id, cs.id) && Math.random() < 0.06 * aggrMul) {
         Engine.bully(cv.id, cs.id, Math.random() < 0.3 && cv.techs.pottery ? 'worker' : 'gold'); return;
+      }
+      // an ally under attack: come to its defence if strong enough
+      var h0 = cs.help;
+      if (cs.csAlly === cv.id && h0 && h0.vs != null && h0.vs !== cv.id && !Engine.atWar(cv.id, h0.vs) && Engine.isNation(Engine.civ(h0.vs))) {
+        var foe = Engine.civ(h0.vs);
+        if (!Engine.allied(cv.id, foe.id) && !(Engine.hasPact && Engine.hasPact(cv.id, foe.id)) && Engine.militaryPower(cv.id) > Engine.militaryPower(foe.id) * 0.9 && wars(cv).length < 2 && !Engine.ceasefireBlocks(cv.id, foe.id) && Math.random() < 0.2) {
+          Engine.whyHint('they came to the defence of their ally, ' + cs.name); Engine.declareWar(cv.id, foe.id); return;
+        }
       }
       if (cv.gold < 100 || (cv.csGiftAt || -99) > s.turn - 4) return;
       var taste = (CS_TASTE[cs.cs.type] || 1) * (cs.cs.type === 'militaristic' ? 0.7 + cv.aggr : 1);

@@ -329,8 +329,9 @@
         render();
       }; });
       $('wcCast').onclick = function () {
-        var out = E.finishCongress(votes) || [];
+        var out = E.congressVote(me, votes) || [];
         closeModal(); flushEvents(); renderTop();
+        if (!out.length && E.S.wc && E.S.wc.sess) toast('Your votes are cast. The World Congress decides once every player has voted.', 'good');
         if (out.length) showModal('The World Congress decides', '<div style="font-size:15.5px;line-height:1.6">' + out.map(function (o) {
           var yes = [], no = [];
           for (var k in o.votes) { var nm0 = +k === me ? 'you' : E.civ(+k).name; if (o.votes[k] === 'yes') yes.push(nm0); else if (o.votes[k] === 'no') no.push(nm0); }

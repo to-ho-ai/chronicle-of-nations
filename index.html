@@ -45,6 +45,13 @@ body.watching #endturn,body.watching #advisor,body.watching #panel{display:none!
 #edPanel{position:fixed;right:12px;top:12px;bottom:12px;width:300px;z-index:20;overflow:auto;background:rgba(28,23,16,.96);border:1px solid var(--line);border-radius:12px;padding:12px;font-size:14px;box-shadow:0 10px 30px rgba(0,0,0,.5)}#edPanel .lbl{margin-top:10px}#edPanel select{font:inherit;background:#151a18;color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:2px 4px}
 .edgrid{display:grid;grid-template-columns:1fr 1fr;gap:5px}.edtool{display:flex;gap:6px;align-items:center;font:600 13px inherit;color:var(--ink);background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:7px;padding:5px 7px;cursor:pointer;text-align:left}.edtool.on{border-color:var(--gold);background:rgba(255,211,77,.15)}.edtool i{width:14px;height:14px;border-radius:3px;flex:none;border:1px solid rgba(0,0,0,.4)}
 body.editing #cgBar,body.editing #watchbar,body.editing #advisor{display:none!important}
+#pass{position:fixed;inset:0;z-index:30;background:radial-gradient(circle at 50% 40%,#2a2218,#0d0b08);display:flex;align-items:center;justify-content:center}#pass[hidden]{display:none}
+#pass .pcard{max-width:520px;text-align:center;padding:34px 38px;background:rgba(28,23,16,.9);border:1px solid var(--line);border-radius:16px}#pass h2{font:700 32px Cinzel,serif;margin:8px 0 10px;display:flex;gap:12px;align-items:center;justify-content:center}#pass h2 i{width:22px;height:22px;border-radius:50%;display:inline-block}#pass p{font-size:16px;color:#d8ccb0}#pass .btn{min-height:50px;font:700 17px Cinzel,serif;padding:0 24px;margin-top:10px}
+body.passing #toasts{display:none}
+#digest{position:fixed;right:12px;top:118px;z-index:6;width:340px;max-width:calc(100vw - 24px);background:rgba(28,23,16,.95);border:1px solid var(--line);border-left:4px solid var(--acc2);border-radius:11px;font-size:13.5px;box-shadow:0 8px 22px rgba(0,0,0,.45)}#digest.alert{border-left-color:#ff6a4a}
+.dg-top{display:flex;align-items:center}.dg-top button{background:none;border:0;color:var(--ink);font:inherit;cursor:pointer;padding:8px 10px;text-align:left}.dg-top button:first-child{flex:1}.dg-top span{color:var(--mute);font-size:12.5px}#dgX{font-size:17px;color:var(--mute)}
+.dg-body{max-height:46vh;overflow:auto;padding:0 10px 8px}.dg-h{font:700 11.5px sans-serif;text-transform:uppercase;letter-spacing:.05em;margin:8px 0 3px}.dg-h span{opacity:.7}.dg-r{padding:3px 6px;border-radius:6px;line-height:1.35}.dg-r[data-dgc]{cursor:pointer}.dg-r[data-dgc]:hover{background:rgba(255,255,255,.07)}.dg-t{color:#d8ccb0}
+body.watching #digest,body.editing #digest{display:none!important}
 </style>
 </head>
 <body>
@@ -76,7 +83,7 @@ body.editing #cgBar,body.editing #watchbar,body.editing #advisor{display:none!im
     <span style="margin-left:8px">Luxury</span><button id="ldown" aria-label="Less luxury">&minus;</button><b id="luxv" class="y-l"></b><button id="lup" aria-label="More luxury">+</button>
     <span style="margin-left:8px">Tax</span><b id="taxv" class="y-t"></b></div>
   <nav id="nav">
-    <button class="btn primary" id="bGoals" hidden>Goals</button><button class="btn" id="bGov" title="Government (V)">Despotism</button>
+    <button class="btn primary" id="bGoals" hidden>Goals</button><button class="btn" id="bEvent" hidden>Contest</button><button class="btn" id="bGov" title="Government (V)">Despotism</button>
     <button class="btn" id="bResearch">Research</button>
     <button class="btn" id="bUnits" title="All your units (Shift A)">Units</button>
     <button class="btn" id="bCities">Cities</button>
@@ -301,6 +308,7 @@ td.r,th.r{text-align:right}
     <div id="civinfo"></div>
     <div class="setrow">
       <div><div class="lbl">Rivals</div><div class="seg" id="segR"></div></div>
+      <div><div class="lbl">Players on this computer</div><div class="seg" id="segP"></div><div id="hotpick"></div></div>
       <div><div class="lbl">World size</div><div class="seg wrap" id="segS"></div><div id="sizenote" class="setnote"></div></div>
       <div class="wide"><div class="lbl">Difficulty</div><div class="seg wrap" id="segD"></div><div id="diffnote" class="setnote"></div></div>
       <div class="wide"><div class="lbl">World</div><div class="seg wrap" id="segM"></div>
@@ -331,7 +339,7 @@ td.r,th.r{text-align:right}
     </details>
     <div id="setups" class="setups"></div>
     <label style="display:flex;gap:8px;align-items:center;font-size:15px;margin-top:10px"><input type="checkbox" id="tutOn"> Show the tutorial (recommended for a first game)</label>
-    <div class="go"><button class="btn primary" id="begin">Begin</button><button class="btn" id="scenBtn" title="Set starts on the map of the real world, with goals and a time limit">Scenarios</button><button class="btn" id="dailyBtn" title="The same world for everyone today">Daily challenge</button><button class="btn" id="editBtn" title="Paint your own world and play it">Map editor</button><button class="btn" id="watchBtn" title="Every nation is played by the computer; watch the world unfold, and take over a nation whenever you like">Watch a game</button><button class="btn" id="savesBtn" title="Every save slot and autosave, with a little map of each">Saved games</button><button class="btn" id="cont" hidden>Continue saved game</button><button class="btn" id="loadFile" title="Load a game from a .chron save file">Load save file</button><button class="btn" id="hallBtn">Hall of Fame</button><button class="btn" id="installBtn" hidden title="Install the game as a desktop app with its own window; it then works offline">Install as an app</button></div>
+    <div class="go"><button class="btn primary" id="begin">Begin</button><button class="btn" id="scenBtn" title="Set starts on the map of the real world, with goals and a time limit">Scenarios</button><button class="btn" id="dailyBtn" title="The same world for everyone today, and a longer one each week">Challenges</button><button class="btn" id="editBtn" title="Paint your own world and play it">Map editor</button><button class="btn" id="watchBtn" title="Every nation is played by the computer; watch the world unfold, and take over a nation whenever you like">Watch a game</button><button class="btn" id="savesBtn" title="Every save slot and autosave, with a little map of each">Saved games</button><button class="btn" id="cont" hidden>Continue saved game</button><button class="btn" id="loadFile" title="Load a game from a .chron save file">Load save file</button><button class="btn" id="hallBtn">Hall of Fame</button><button class="btn" id="installBtn" hidden title="Install the game as a desktop app with its own window; it then works offline">Install as an app</button></div>
     <p class="note">The world also holds independent city-states to befriend and barbarian camps to clear. Win by conquest, by landing the first spaceship on Alpha Centauri, by cultural dominance (tourism), by a United Nations vote, or by holding the highest score in 2000 AD. Huge and Gigantic worlds with many rivals take longer between turns. Your game is saved in this browser at the start of each turn.</p>
   </div>
 </div>
@@ -353,6 +361,8 @@ td.r,th.r{text-align:right}
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(function () { });
 </script>
 <div id="watchbar" hidden></div>
+<div id="digest" hidden></div>
+<div id="pass" hidden></div>
 <div id="edPanel" hidden></div>
 <div id="cgBar" hidden></div>
 <div id="ecoPop" hidden></div>

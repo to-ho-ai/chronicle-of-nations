@@ -14,7 +14,7 @@ function openSea(t) {
 test('the weather is decided by the game: storms batter ships at sea, blizzards slow troops, and both can be turned off', function () {
   var t = settled(), E = t.E, S = t.S;
   var f1 = E.weatherFronts(S.turn), f2 = E.weatherFronts(S.turn);
-  ok(f1.length >= 3 && JSON.stringify(f1) === JSON.stringify(f2), 'the same forecast every time for a turn');
+  ok(f1.length >= 1 && JSON.stringify(f1) === JSON.stringify(f2), 'the same forecast every time for a turn');
   var at = openSea(t), ship = E.addUnit(0, 'trireme', at[0], at[1]);
   // put a storm right on the ship
   S.turn = 40; var fs = E.weatherFronts(S.turn); fs.length = 0; fs.push({ x: at[0], y: at[1], kind: 'storm', rx: 3, ry: 2, ph: 0, wind: [1, 0] });

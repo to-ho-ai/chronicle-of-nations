@@ -71,7 +71,16 @@
     var picks = [o.civ].concat(pool.slice(0, o.rivals || 3));
     if (o.allAI) picks = pool.slice(0, (o.rivals || 3) + 1);
     var named = o.civs && o.civs.length ? o.civs.map(function (nm) { return R.CIVS.map(function (c) { return c.name; }).indexOf(nm); }).filter(function (k) { return k >= 0; }) : null;
-    if (named) picks = [o.civ].concat(named.filter(function (k) { return k !== o.civ; }));
+    if (named) {
+      picks = [o.civ].concat(named.filter(function (k) { return k !== o.civ; }));
+      pool.forEach(function (k) { if (picks.length < (o.rivals || 3) + 1 && picks.indexOf(k) < 0) picks.push(k); });     // fill up with others
+    }
+    var hot = (o.hot || []).filter(function (k) { return k >= 0 && k < R.CIVS.length && k !== o.civ; }).slice(0, 3);
+    if (hot.length && !o.allAI) {     // hotseat: the other players' nations come next, then rivals
+      picks = [o.civ].concat(hot);
+      pool.forEach(function (k) { if (picks.length < Math.max((o.rivals || 3) + 1, hot.length + 2) && picks.indexOf(k) < 0) picks.push(k); });
+      named = picks;
+    }
     if (earth && !named) {   // only nations whose homelands are not crowded together
       var want = (o.rivals || 3) + 1, all = o.allAI ? pool : [o.civ].concat(pool); picks = [];
       all.forEach(function (ci) {
@@ -82,8 +91,8 @@
     picks.forEach(function (ci, n) {
       var tpl = R.CIVS[ci];
       S.civs.push({ id: n, ci: ci, name: tpl.name, land: tpl.land, leader: tpl.leader, color: tpl.color,
-        human: !o.allAI && n === 0, gold: 30, beakers: 0, research: null, techs: {}, sci: 60, alive: true,
-        explored: (!o.allAI && n === 0) ? new Array(S.w * S.h).fill(0) : null, lux: 0,
+        human: !o.allAI && n <= hot.length, gold: 30, beakers: 0, research: null, techs: {}, sci: 60, alive: true,
+        explored: (!o.allAI && n <= hot.length) ? new Array(S.w * S.h).fill(0) : null, lux: 0,
         war: {}, met: {}, att: {}, ally: {}, gov: 'despotism', nameIdx: 0, aggr: 0.25 + Math.random() * 0.6, lastNet: 0, lastSci: 0 });
     });
     S.civs.forEach(rollPersonality);
@@ -91,7 +100,12 @@
     var cands = [], starts = [];
     var cStarts = custom && custom.starts && custom.starts.length >= S.civs.length ? custom.starts.slice() : null;
     if (cStarts && !custom.keepOrder) for (var cs0 = cStarts.length - 1; cs0 > 0; cs0--) { var cj = Math.floor(Math.random() * (cs0 + 1)), ct = cStarts[cs0]; cStarts[cs0] = cStarts[cj]; cStarts[cj] = ct; }
-    if (cStarts) starts = S.civs.map(function (cv, i) { var q = (custom.civStarts && custom.civStarts[cv.name]) || cStarts[i]; return { x: q[0], y: q[1] }; });
+    if (cStarts) {          // nations given a start on the map take it; the rest share the other starts
+      var named0 = custom.civStarts || {}, taken = {}, rest, k0 = 0;
+      starts = S.civs.map(function (cv) { var q = named0[cv.name]; if (q) { taken[q[0] + ',' + q[1]] = 1; return { x: q[0], y: q[1] }; } return null; });
+      rest = cStarts.filter(function (q) { return !taken[q[0] + ',' + q[1]]; });
+      starts = starts.map(function (st) { if (st) return st; var q = rest[k0++]; return { x: q[0], y: q[1] }; });
+    }
     else if (earth) starts = S.civs.map(function (cv) {
       var q = earthPos(earth, earth.starts[cv.name]), best = null, bd = 99;
       for (var dy = -3; dy <= 3; dy++) for (var dx = -3; dx <= 3; dx++) { var X = q[0] + dx, Y = q[1] + dy; if (!inb(X, Y)) continue; var t = tile(X, Y); if (T[t.t].water || t.pole || t.t === 'mountains' || t.t === 'glacier') continue; var d = Math.max(Math.abs(dx), Math.abs(dy)); if (d < bd) { bd = d; best = canon(X, Y); } }
@@ -166,15 +180,19 @@
     if (S.era) advancedStart(S.era);
     S.events = adv.events || 'normal';
     var nStates = adv.cs != null && adv.cs !== 'auto' ? +adv.cs : earth ? R.CS.earthCount[earthSize(o.size)] : R.CS.count[o.size] || R.CS.count.standard;
+    if (custom && custom.cs) nStates = 0;             // the map places its own city-states
     var csSpots = placeCityStates(nStates, earth ? earthSize(o.size) : null, starts, g);
     var avoid = starts.concat(csSpots);
     S.nws = []; S.nwFirst = {}; S.rels = []; S.panTaken = {};
     S.age = null; ageInit(); S.civs.forEach(function (cv) { if (isNation(cv)) cv.maxEra = eraOf(cv); });
-    if (adv.nw !== 'none') placeNaturalWonders(earth ? earthSize(o.size) : null, o.size, avoid, adv.nw);
+    if (custom) mapExtras(custom);
+    if (adv.nw !== 'none' && !(custom && custom.nw)) placeNaturalWonders(earth ? earthSize(o.size) : null, o.size, avoid, adv.nw);
     if (!earth) makeRegions((o.seed || 0) + S.w * 31 + S.h);
     if (custom) S.mapName = custom.name;
     if (o.scenario) scenarioSetup(o.scenario);
     if (o.daily) S.daily = { date: o.daily, until: S.turn + R.DAILY.turns };
+    if (o.weekly) S.weekly = { week: o.weekly };
+    if (hot.length && !o.allAI) { S.hot = 1; S.hotCur = 0; }
     placeAncientDigs(Math.random);
     avoid = avoid.concat(S.nws);
     while (nv > 0 && tries++ < 3000) {

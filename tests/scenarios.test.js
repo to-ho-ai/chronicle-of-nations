@@ -55,3 +55,29 @@ test('a map from the editor plays: its terrain, rivers, resources and start posi
   var back = E.mapFromState('Square');
   eq(back.t, t, 'the map round-trips');
 });
+
+test('an editor map can place cities, city-states, camps and natural wonders, set the nations and carry a scenario', function () {
+  var g = L.game({}), E = g.Engine, R = g.RULES;
+  var w = 30, h = 20, t = '';
+  for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) t += x > 2 && x < 27 && y > 2 && y < 17 ? 'g' : 'o';
+  var nwKey = Object.keys(R.NATURAL).filter(function (k) { return R.NATURAL[k].kind !== 'water'; })[0];
+  var m = { v: 1, name: 'Isle', w: w, h: h, t: t, r: new Array(w * h + 1).join('0'), sp: { 0: 'none' },
+    starts: [[6, 6], [22, 6], [6, 14]], startCivs: ['Romans', 'Greeks', null],
+    cities: [{ x: 6, y: 6, slot: 0, size: 5, name: 'Roma' }, { x: 9, y: 8, slot: 0, size: 3 }, { x: 22, y: 6, slot: 1, size: 4 }],
+    cs: [[14, 12]], camps: [12 * w + 20], nw: {} };
+  m.nw[15 * w + 12] = nwKey;
+  var civStarts = { Romans: [6, 6], Greeks: [22, 6] };
+  E.newGame({ civ: R.CIVS.map(function (c) { return c.name; }).indexOf('Romans'), rivals: 2, size: 'small', map: Object.assign({}, m, { civStarts: civStarts }), civs: ['Romans', 'Greeks'],
+    scenario: { id: 'custom', name: 'Isle', turns: 80, goals: [{ k: 'cities', n: 5, text: 'Rule 5 cities' }], you: ['Romans', 'Greeks'] } });
+  var S = E.S, rom = S.civs[0], gre = S.civs.filter(function (c) { return c.name === 'Greeks'; })[0];
+  eq(rom.name, 'Romans'); ok(gre, 'the Greeks are in the game');
+  eq(rom.start.join(), '6,6', 'the Romans take their start'); eq(gre.start.join(), '22,6', 'and the Greeks theirs');
+  var roma = E.cityAt(6, 6); ok(roma && roma.civ === rom.id && roma.name === 'Roma' && roma.size === 5 && roma.b.palace, 'Roma, the capital, size 5');
+  ok(E.cityAt(9, 8) && E.cityAt(9, 8).civ === rom.id, 'a second Roman city');
+  ok(E.cityAt(22, 6) && E.cityAt(22, 6).civ === gre.id, 'a Greek city');
+  ok(E.cityAt(14, 12) && E.civ(E.cityAt(14, 12).civ).cs, 'a city-state');
+  ok(E.tile(20, 12).camp, 'a barbarian camp');
+  eq(E.tile(12, 15).nw, nwKey, 'a natural wonder');
+  ok(E.scenarioStatus(0) && E.scenarioStatus(0).goals[0].have === 2, 'the scenario counts the cities');
+  for (var i = 0; i < 3; i++) E.endTurn();
+});

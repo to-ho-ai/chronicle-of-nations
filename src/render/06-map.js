@@ -690,7 +690,7 @@
         gg.addColorStop(0, 'rgba(255,226,140,' + 0.75 * fade + ')'); gg.addColorStop(1, 'rgba(255,200,100,0)');
         ctx.fillStyle = gg; ctx.fillRect(p[0] - 80, p[1] - 90, 160, 160);
         ctx.globalAlpha = 0.35 * fade; ctx.fillStyle = '#fff3c4'; ctx.beginPath(); ctx.moveTo(p[0] - 10, p[1]); ctx.lineTo(p[0] - 3, p[1] - 160); ctx.lineTo(p[0] + 3, p[1] - 160); ctx.lineTo(p[0] + 10, p[1]); ctx.fill();
-        for (var b = 0; b < 5; b++) {
+        if (!calmFx) for (var b = 0; b < 5; b++) {
           var bt0 = 0.12 + b * 0.13, bf = (f - bt0) / 0.35; if (bf < 0 || bf > 1) continue;
           var bx = p[0] + Math.sin(b * 2.4) * 44, by = p[1] - 70 - Math.cos(b * 1.7) * 22, cols = ['#ffd34d', '#ff7a6b', '#7ad0ff', '#b8ff8a', '#ff9fe0'];
           ctx.globalAlpha = Math.max(0, 1 - bf); ctx.fillStyle = cols[b];
