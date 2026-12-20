@@ -19,7 +19,7 @@
     centerOn(list[0].x, list[0].y);
     waitPulse = performance.now();
   }
-  function updateVis() { vis = E.visibility(me).vis; dirty = miniDirty = true; }
+  function updateVis() { vis = watching() ? new Uint8Array(E.S.w * E.S.h).fill(1) : E.visibility(me).vis; dirty = miniDirty = true; }
   function afterAction() {
     updateVis(); flushEvents(); renderTop(); renderPanel(); renderAdvisor(); dirty = true;
     if (E.S.over) { setTimeout(showGameOver, 600); return; }
@@ -30,6 +30,7 @@
     runModalQueue();
   }
   function startHumanTurn() {
+    if (watching()) return watchTurn();
     skipped = {}; inputLock = false;
     if (window.Sound) Sound.play('turn');
     E.unitsOf(me).slice().forEach(function (u) { if (u.auto && E.unitById(u.id)) { try { AI.workerTurn(u); } catch (e) { console.error(e); } } });
@@ -95,6 +96,7 @@
       try { while (k < steps.length && performance.now() - t0 < 12) steps[k++](); }
       catch (err) { console.error(err); k = steps.length; setTimeout(function () { throw err; }, 0); }
       dirty = miniDirty = true;
+      watchFollow();
       if (k < steps.length) {
         var nx = steps[k], who = nx.civ != null ? E.civ(nx.civ) : null;
         label.textContent = who && E.isNation(who) && (myCiv().met[who.id]) ? 'The ' + who.name + ' are moving\u2026' : who && E.isNation(who) ? 'An unknown nation is moving\u2026' : who ? 'Distant peoples are moving\u2026' : 'The world turns\u2026';
@@ -138,6 +140,7 @@
     return false;
   }
   function autosave() {
+    if (E.S && E.S.watch) return;           // a game you only watch is never saved over yours
     var data = E.save(), who = me, turn = E.S.turn;
     saving = pack(data).then(function (z) {
       storeSafe(SAVE, JSON.stringify({ me: who, data: z }));

@@ -126,6 +126,10 @@
   function flushEvents() {
     var q = queue; queue = [];
     q.forEach(function (e) {
+      if (watching()) {
+        if (e.type === 'combat' && e.x != null) Render.clash(e.fx != null ? e.fx : e.x, e.fy != null ? e.fy : e.y, e.x, e.y, { win: e.win, aLoss: e.aLoss, dLoss: e.dLoss });
+        watchNews(e); return;
+      }
       eventSound(e);
       var mine = e.civ === me || e.other === me, seen = vis && e.x != null && vis[idx(e.x, e.y)];
       if (e.type === 'combat') {
@@ -164,10 +168,15 @@
       if (legacyEvent(e)) return;
       if (e.type === 'gov' && e.civ === me) { toast(e.text + (myCiv().polFree ? ' Choose your policies in the Government screen.' : ''), 'good', e); return; }
       if ((e.type === 'landing' || e.type === 'fleet') && e.other === me) { toast(e.text, 'alert', e); centerOn(e.x, e.y); return; }
+      if (e.type === 'historic') {
+        if (e.civ === me) { modalQueue.push(function () { showModal(e.name, '<p style="font-size:17px;margin-top:0">' + esc(e.flavour) + '</p><p style="font-size:15px">Your nation has reached its historic moment. A golden age begins: +1 shield and +1 trade on every productive tile for ' + (myCiv().golden || 0) + ' turns.</p><div class="go"><button class="btn primary" data-close>Glory to the ' + esc(myCiv().name) + '</button></div>'); if (window.Sound) Sound.play('fanfare'); }); return; }
+        if (myCiv().met[e.civ]) toast(e.text, 'info', e);
+        return;
+      }
       if (e.type === 'war' && e.other === me) {
         var foe = E.civ(e.civ);
-        var cry = e.cry;
-        modalQueue.push(function () { showModal('War!', '<div class="talkhead"><canvas id="warPortrait" width="288" height="288" style="width:144px;height:144px"></canvas><div><p style="font-size:17px;margin:0">' + esc(foe.leader) + ' of the ' + esc(foe.name) + ' has declared war on you. Guard your cities.</p>' + (cry ? '<p class="greet">\u201c' + esc(cry) + '\u201d</p>' : '') + '</div></div><div class="go"><button class="btn primary" data-close>To arms</button></div>'); var wp = $('warPortrait'); if (wp) Render.liveLeader(wp, foe.name, foe.color, E.eraOf(foe), 'war', { talk: cry ? 2600 : 1200 }); });
+        var cry = e.cry, why0 = E.whyFor(me, 6).filter(function (w) { return w.a === e.civ && w.b === me && w.act === 'war' && w.t === e.turn; })[0];
+        modalQueue.push(function () { showModal('War!', '<div class="talkhead"><canvas id="warPortrait" width="288" height="288" style="width:144px;height:144px"></canvas><div><p style="font-size:17px;margin:0">' + esc(foe.leader) + ' of the ' + esc(foe.name) + ' has declared war on you. Guard your cities.</p>' + (cry ? '<p class="greet">\u201c' + esc(cry) + '\u201d</p>' : '') + (why0 ? '<p style="font-size:14px;color:var(--mute);margin:8px 0 0">Why: ' + esc(why0.r.join('; ')) + '.</p>' : '') + '</div></div><div class="go"><button class="btn primary" data-close>To arms</button></div>'); var wp = $('warPortrait'); if (wp) Render.liveLeader(wp, foe.name, foe.color, E.eraOf(foe), 'war', { talk: cry ? 2600 : 1200 }); });
       }
       if (!relevant(e)) return;
       var kind = '';

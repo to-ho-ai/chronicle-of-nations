@@ -6,6 +6,7 @@
     if (t.road && (t.t === 'grass' || t.t === 'plains' || t.t === 'desert')) tr += 1;
     if (t.river) tr += 1;
     if (t.farm) f += 1;
+    if (t.flood && t.flood > S.turn) f += t.t === 'desert' ? 2 : 1;
     if (t.mine) p += t.t === 'hills' ? 2 : 1;
     if (t.ash) f += 1;
     var ty0 = c ? fx(c.civ) : null;

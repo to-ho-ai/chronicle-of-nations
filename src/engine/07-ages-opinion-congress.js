@@ -354,8 +354,10 @@
       S.civs.forEach(function (o) {
         if (!isNation(o) || !o.alive) return;
         var d = delegates(o.id), v;
+        var lob = sess.lobby && sess.lobby[ri] && sess.lobby[ri][o.id];
         if (o.human) v = humanVotes ? humanVotes[ri] : null;
-        else { var s = AI.congressVote(o, r); v = s > 0.5 ? 'yes' : s < -0.5 ? 'no' : null; }
+        else if (lob) v = lob;
+        else { var s = wcLean(o, r, ri, sess); v = s > 0.5 ? 'yes' : s < -0.5 ? 'no' : null; }
         votes[o.id] = v;
         if (v === 'yes') yes += d; else if (v === 'no') no += d;
       });

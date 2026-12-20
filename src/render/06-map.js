@@ -272,6 +272,7 @@
     // seasons: snow and sea ice in winter, blossom in spring, dry grass in summer, red and gold woods in autumn
     if (seasonsOn && !flatOn) drawSeasons(ctx, S, list, vis);
     drawWater(ctx, S, list, vis, fc, z, now);
+    if (!flatOn) drawFloods(ctx, S, list, exp, now);
     // canals dug by the Panama Canal: a channel of water across the land
     for (k = 0; k < list.length; k++) {
       i = list[k]; var ct = S.tiles[i]; if (!ct.canal || T[ct.t].water) continue;
@@ -448,7 +449,7 @@
     }
     if (st.hover && E.inb(st.hover[0], st.hover[1])) { p = worldOf(st.hover[0], st.hover[1]); ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 1.2; dia(ctx, p[0], p[1], 60, 30); ctx.stroke(); }
     // pass 2: things that stand up, back to front
-    var sel = st.sel, unitsByTile = {};
+    var sel = st.sel, unitsByTile = {}, SUB = !flatOn ? suburbMap(S) : {};
     S.units.forEach(function (u) { var j = Engine.idx(u.x, u.y); (unitsByTile[j] = unitsByTile[j] || []).push(u); });
     var labels = [];
     for (k = 0; k < list.length; k++) {
@@ -463,8 +464,10 @@
         if (water(x, y + 1)) ctx.drawImage(cliffSprite(1), p[0] - 32, p[1] - 16, 64, 40);
       }
       if (t.dk && !c) drawDistrict(ctx, t, p, seen);
-      var ds = (c || fc || t.dk || t.pole || flatOn) ? null : decorSprite(t.t, t.v);
+      var sb = SUB[i];
+      var ds = (c || fc || t.dk || t.pole || flatOn || sb) ? null : decorSprite(t.t, t.v);
       if (ds) ctx.drawImage(seen ? ds : dim(ds), p[0] - 32, p[1] - 64, 64, 96);
+      if (sb && !c) drawSuburb(ctx, sb, p, seen, i);
       if (fc) {} else if (t.hut && !c) { var hs = hutSprite(); ctx.drawImage(seen ? hs : dim(hs), p[0] - 20, p[1] - 28, 40, 36); }
       if (t.camp && !c) { var cs0 = campSprite(); ctx.drawImage(seen ? cs0 : dim(cs0), p[0] - 24, p[1] - 30, 48, 40); }
       if (digsOn && S.digs[Engine.idx(x, y)] && !c) { var dgs = digSprite(); ctx.drawImage(seen ? dgs : dim(dgs), p[0] - 14, p[1] - 30, 28, 28); }
@@ -531,6 +534,7 @@
     // weather: a few storm fronts each turn, with clouds and rain (or snow in winter far from the equator)
     if (!flatOn) { drawWeather(ctx, S, exp, wx0, wx1, wy0, wy1, now); drawWildlife(ctx, S, list, vis, now, z); } else WX.live = false;
     drawScars(ctx, S, exp, vis, now, wx0, wx1, wy0, wy1);
+    if (!flatOn) drawTraffic(ctx, S, exp, vis, now, z, wx0, wx1, wy0, wy1);
     drawRegionNames(ctx, S, exp, z, wx0, wx1, wy0, wy1);
     // a gentle day and night: most turns are day; dusk, night and dawn come round every eight turns
     var dn = dayNight && st.showBuild ? S.turn % 8 : 0;
@@ -586,6 +590,12 @@
         ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillRect(at[0] - 9, at[1] - 35, 18, 3.4);
         ctx.fillStyle = hp > 0.6 ? '#7ed36b' : hp > 0.3 ? '#f0c040' : '#ec5a3c'; ctx.fillRect(at[0] - 8.5, at[1] - 34.5, 17 * hp, 2.4);
         if (u.vet) { ctx.fillStyle = '#ffd34d'; ctx.font = '700 7px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('★', at[0] + 13, at[1] - 33.5); }
+        if (u.corps) {      // a corps wears two chevrons, an army three
+          ctx.strokeStyle = 'rgba(0,0,0,.7)'; ctx.lineWidth = 3.2; ctx.lineJoin = 'round';
+          for (var ch = 0; ch <= u.corps; ch++) { var cy0 = at[1] - 30 + ch * 3.4; ctx.beginPath(); ctx.moveTo(at[0] - 18, cy0 - 2); ctx.lineTo(at[0] - 14.5, cy0 + 0.6); ctx.lineTo(at[0] - 11, cy0 - 2); ctx.stroke(); }
+          ctx.strokeStyle = '#ffd34d'; ctx.lineWidth = 1.5;
+          for (var ch2 = 0; ch2 <= u.corps; ch2++) { var cy1 = at[1] - 30 + ch2 * 3.4; ctx.beginPath(); ctx.moveTo(at[0] - 18, cy1 - 2); ctx.lineTo(at[0] - 14.5, cy1 + 0.6); ctx.lineTo(at[0] - 11, cy1 - 2); ctx.stroke(); }
+        }
         var npr = u.pr ? u.pr.filter(function (p) { return p !== 'veteran'; }).length : 0;
         if (npr) { ctx.fillStyle = '#ffd34d'; for (var pi = 0; pi < Math.min(npr, 5); pi++) ctx.fillRect(at[0] - 8.5 + pi * 3.6, at[1] - 38.6, 2.6, 2.2); }
         if (Engine.S.civs[u.civ].human && Engine.promoPending(u)) { ctx.fillStyle = '#7ed36b'; ctx.font = '700 9px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('\u2191', at[0] + 13, at[1] - 25); }

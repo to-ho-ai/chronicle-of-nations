@@ -28,7 +28,9 @@
     var h = '<div class="seg" id="uFilt" style="margin-bottom:10px">' + Object.keys(F).map(function (k) { return '<button data-f="' + k + '"' + (k === filter ? ' class="on"' : '') + '>' + F[k][0] + ' (' + all.filter(F[k][1]).length + ')</button>'; }).join('') + '</div>';
     var upTypes = {};
     all.forEach(function (u) { var to = E.upgradeOf(u); if (to && !E.canUpgrade(u)) { var k = u.type; upTypes[k] = upTypes[k] || { to: to, n: 0, cost: 0 }; upTypes[k].n++; upTypes[k].cost += E.upgradeCost(u); } });
+    var mergeable = all.filter(function (u) { return E.isMil(u) && !E.corpsMate(u).err; }).length;
     var ups = Object.keys(upTypes);
+    if (mergeable) h += '<div class="go" style="margin:0 0 10px"><button class="btn" id="uMerge" title="Every pair of the same unit type standing together joins into a corps, and a corps with a third into an army">Form corps and armies wherever possible (' + mergeable + ' units can join)</button></div>';
     if (ups.length) h += '<div class="go" style="margin:0 0 10px">' + ups.map(function (k) { var q = upTypes[k]; return '<button class="btn" data-upall="' + k + '" title="Every ' + esc(U[k].name) + ' standing in one of your cities"' + (q.cost > myCiv().gold ? ' disabled' : '') + '>Upgrade ' + q.n + ' ' + esc(U[k].name) + ' to ' + esc(U[q.to].name) + ' (' + q.cost + ' gold)</button>'; }).join('') + '</div>';
     h += '<div class="scroll"><table><thead><tr><th>Unit</th><th>Class</th><th>Where</th><th class="r">Health</th><th class="r">Moves</th><th>Promotions</th><th>Orders</th></tr></thead><tbody>' +
       (list.length ? list.map(function (u) {
@@ -39,6 +41,14 @@
     showModal('Units (' + all.length + ')', h);
     $('mbody').querySelectorAll('[data-f]').forEach(function (b) { b.onclick = function () { openUnits(b.dataset.f); }; });
     $('mbody').querySelectorAll('[data-unit]').forEach(function (r) { r.onclick = function () { var u = E.unitById(+r.dataset.unit); closeModal(); if (u) { select(u); centerOn(u.x, u.y); } }; });
+    if ($('uMerge')) $('uMerge').onclick = function () {
+      var n = 0, guard = 0;
+      for (var again = true; again && guard < 200; guard++) {
+        again = false;
+        E.unitsOf(me).slice().sort(function (a, b) { return (b.corps | 0) - (a.corps | 0); }).forEach(function (u) { if (E.unitById(u.id) && E.isMil(u) && !E.corpsMate(u).err) { var r0 = E.formCorps(u); if (!r0.err) { n++; again = true; } } });
+      }
+      if (n) { Sound.play('promote'); toast(n + ' corps and armies formed.', 'good'); } dirty = true; openUnits(filter);
+    };
     $('mbody').querySelectorAll('[data-upall]').forEach(function (b) { b.onclick = function () {
       var n = 0, spent = 0;
       E.unitsOf(me).filter(function (u) { return u.type === b.dataset.upall && !E.canUpgrade(u); }).forEach(function (u) { if (E.upgradeCost(u) > myCiv().gold) return; var r = E.upgrade(u); if (!r.err) { n++; spent += r.cost; } });

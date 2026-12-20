@@ -108,12 +108,12 @@
     Engine.grieve(cv.id, other, R.GRIEVANCE.tribute, 'demanded tribute', true);
     if (ratio < 0.6 && cv.gold >= amount) { Engine.adjAtt(cv.id, other, -25); return true; }
     Engine.adjAtt(cv.id, other, -15);
-    if (ratio > 1.2 && Math.random() < cv.aggr * 0.6) Engine.declareWar(cv.id, other);
+    if (ratio > 1.2 && Math.random() < cv.aggr * 0.6 && !Engine.ceasefireBlocks(cv.id, other)) { Engine.whyHint('the ' + S().civs[other].name + ' demanded tribute from them'); Engine.declareWar(cv.id, other); }
     return false;
   }
   function tributeRefused(cv, other) {
     Engine.adjAtt(cv.id, other, -20);
-    if (Math.random() < 0.35 + cv.aggr * 0.4) Engine.declareWar(cv.id, other);
+    if (Math.random() < 0.35 + cv.aggr * 0.4 && !Engine.ceasefireBlocks(cv.id, other)) { Engine.whyHint('the ' + S().civs[other].name + ' refused to pay them tribute'); Engine.declareWar(cv.id, other); }
   }
   function pickResSwap(a, b) {
     var give = Engine.resOnlyA(a, b), get = Engine.resOnlyA(b, a);

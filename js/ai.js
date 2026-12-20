@@ -614,6 +614,7 @@ var AI = (function () {
     if (!o || !o.alive || Engine.allied(cv.id, oid)) return false;
     if (cv.peaceAt && cv.peaceAt[oid] && s.turn - cv.peaceAt[oid] < 20) return false;
     if (Engine.masterOf(cv.id) != null || o.master === cv.id) return false;
+    if (Engine.ceasefireBlocks(cv.id, oid) && Math.random() < 0.9) return false;
     return true;
   }
 
@@ -1492,12 +1493,12 @@ var AI = (function () {
     Engine.grieve(cv.id, other, R.GRIEVANCE.tribute, 'demanded tribute', true);
     if (ratio < 0.6 && cv.gold >= amount) { Engine.adjAtt(cv.id, other, -25); return true; }
     Engine.adjAtt(cv.id, other, -15);
-    if (ratio > 1.2 && Math.random() < cv.aggr * 0.6) Engine.declareWar(cv.id, other);
+    if (ratio > 1.2 && Math.random() < cv.aggr * 0.6 && !Engine.ceasefireBlocks(cv.id, other)) { Engine.whyHint('the ' + S().civs[other].name + ' demanded tribute from them'); Engine.declareWar(cv.id, other); }
     return false;
   }
   function tributeRefused(cv, other) {
     Engine.adjAtt(cv.id, other, -20);
-    if (Math.random() < 0.35 + cv.aggr * 0.4) Engine.declareWar(cv.id, other);
+    if (Math.random() < 0.35 + cv.aggr * 0.4 && !Engine.ceasefireBlocks(cv.id, other)) { Engine.whyHint('the ' + S().civs[other].name + ' refused to pay them tribute'); Engine.declareWar(cv.id, other); }
   }
   function pickResSwap(a, b) {
     var give = Engine.resOnlyA(a, b), get = Engine.resOnlyA(b, a);
@@ -1793,6 +1794,15 @@ var AI = (function () {
       }
       case 'urban': v = 0.8 + (fl(cv, 'expand') - 5) / 6; break;
       case 'mercs': v = (wars(cv).length ? 1.2 : -0.3) + (fl(cv, 'war') - 5) / 4; break;
+      case 'seas': { var cst = Engine.citiesOf(me).filter(function (c) { return Engine.coastal(c); }).length; v = cst / Math.max(1, Engine.citiesOf(me).length) * 2 - 0.4 + (fl(cv, 'navy') - 5) / 5; break; }
+      case 'ceasefire': {
+        var avg2 = 0; nations.forEach(function (o) { avg2 += Engine.militaryPower(o.id); }); avg2 /= Math.max(1, nations.length);
+        v = (Engine.militaryPower(me) / Math.max(1, avg2) < 0.9 ? 1.5 : -0.5) - (fl(cv, 'war') - 5) / 2.5 + (cv.wp ? -2 : 0); break;
+      }
+      case 'relief': {
+        var rk = nations.slice().sort(function (p, q) { return q.gold - p.gold; }).indexOf(cv);
+        v = rk < 3 ? -1.5 : rk >= nations.length - 3 ? 2 : 0.2; break;
+      }
       case 'climate': {
         var pol = 0, risk = 0; Engine.citiesOf(me).forEach(function (c) { pol += Engine.pollutionChance(c); var fr = Engine.cityFloodRisk(c); risk += fr[1] + fr[2] + fr[3] + (fr.center ? 3 : 0); });
         v = (pol > 20 ? -2 : 1) + Math.min(3, risk / 6) + Engine.climateStage() * 0.3; break;
