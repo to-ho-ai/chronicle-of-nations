@@ -32,6 +32,7 @@
         if (site) tip = 'City site, rated ' + site.rank + '/10' + (site.why.length ? ': ' + site.why.join(', ') : '') + (tip ? ' \u00b7 ' + tip : '');
         var rk = od && od.risk && od.risk.units.filter(function (q) { return q.x === t[0] && q.y === t[1]; })[0];
         if (rk) tip = 'At risk: an enemy in reach would win ' + Math.round(rk.p * 100) + '% of the time' + (tip ? ' \u00b7 ' + tip : '');
+        var fbt = E.inb(t[0], t[1]) && E.famousAt(t[0], t[1]); if (fbt && myCiv().explored && myCiv().explored[idx(t[0], t[1])]) who = (who ? who + ' \u00b7 ' : '') + '\u2694 ' + fbt.name + ', ' + E.yearOf(fbt.t0) + ' (click to read)';
         tip = tip && who ? who + ' \u00b7 ' + tip : tip || who;
         if (tip) showTip(tip, e.clientX, e.clientY); else hideTip();
         renderTileInfo(t);
@@ -105,6 +106,7 @@
     if (c && c.civ === me) { openCity(c); return; }
     if (mine.length) { select(mine.filter(needsOrders)[0] || mine.filter(function (v) { return !v.on; })[0] || mine[0]); return; }
     if (c && E.civ(c.civ).cs && myCiv().met[c.civ]) { openCS(E.civ(c.civ)); return; }
+    var fb = !c && E.famousAt(x, y); if (fb && (!myCiv().explored || myCiv().explored[idx(x, y)])) { openBattle(fb); return; }
     renderPanel(); renderTileInfo([x, y]);
   }
 
@@ -126,6 +128,7 @@
     }
     if (e.target.tagName === 'INPUT') return;
     var k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    if (cgKey(e)) return;
     var dir = DIRK[e.code] || (e.code.indexOf('Numpad') < 0 && DIRK[k]);
     if (dir && sel && !e.metaKey && !e.ctrlKey && !e.shiftKey) { e.preventDefault(); moveSel(sel.x + dir[0], sel.y + dir[1]); return; }
     if (kbCursor && kbCursorKey(e, k)) return;

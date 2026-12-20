@@ -88,6 +88,7 @@
 
   /* ---------- unit panel ---------- */
   function renderPanel() {
+    renderGroups();
     var p = $('panel'), u = sel && E.unitById(sel.id) ? sel : null;
     if (!started) return;
     var h = '';
@@ -125,7 +126,7 @@
       var upTo = E.upgradeOf(u), upC = E.cityAt(u.x, u.y);
       if (upTo && upC && upC.civ === me) { var whyU = E.canUpgrade(u); h += '<button class="btn" data-act="upgrade"' + (whyU ? ' disabled title="' + esc(whyU) + '"' : ' title="Become ' + esc(U[upTo].name) + '"') + '>Upgrade to ' + esc(U[upTo].name) + ' (' + E.upgradeCost(u) + 'g)</button>'; }
       if (u.on && !E.isWater(u.x, u.y)) h += '<button class="btn" data-act="unload">Disembark<kbd>L</kbd></button>';
-      if (ut.kind === 'great') {
+      if (ut.kind === 'great' || ut.admiral) {
         E.greatActs(u).forEach(function (k) { var ga = E.GREAT_ACT[k]; h += '<button class="btn' + (k !== 'golden' ? ' primary' : '') + '" data-act="gp:' + k + '" title="' + esc(ga[1]) + '">' + esc(ga[0]) + '</button>'; });
       }
       if (ut.kind === 'caravan') {

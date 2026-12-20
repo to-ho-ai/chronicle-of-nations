@@ -286,6 +286,73 @@
     if (any) WX.live = true;
   }
 
+  /* ---------- celebrations ----------
+     During a golden age (or just after a nation's historic moment) its cities fly banners and fill with crowds;
+     at night strings of lanterns glow over the streets and fireworks go up now and then. */
+  function drawCelebrations(ctx, S, exp, vis, now, z, wx0, wx1, wy0, wy1) {
+    if (z < 0.5) return;
+    var secs = now / 1000, dn = S.turn % 8, night = dayNight && (dn === 5 || dn === 6), any = false;
+    S.cities.forEach(function (c) {
+      var cv = S.civs[c.civ]; if (!cv || !(cv.golden > 0 || (cv.hist0 != null && S.turn - cv.hist0 < 3))) return;
+      var i = Engine.idx(c.x, c.y); if (exp && !exp[i]) return;
+      var p = worldOf(c.x, c.y); if (p[0] < wx0 - 60 || p[0] > wx1 + 60 || p[1] < wy0 - 90 || p[1] > wy1 + 40) return;
+      any = true;
+      var r = lcg(c.id * 31 + 3), col = cv.color || '#ffd34d';
+      // banners on poles, fluttering
+      [[-30, -6], [28, -4], [-14, 10], [16, 12]].forEach(function (o, k) {
+        var bx = p[0] + o[0], by = p[1] + o[1], fl = Math.sin(secs * 4 + k * 1.7) * 2;
+        ctx.strokeStyle = '#4a3420'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(bx, by - 18); ctx.stroke();
+        ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(bx, by - 18); ctx.lineTo(bx + 9, by - 16 + fl * 0.4); ctx.lineTo(bx + 8 + fl * 0.3, by - 11.5 + fl * 0.5); ctx.lineTo(bx, by - 12); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = 'rgba(255,230,140,.85)'; ctx.fillRect(bx + 1, by - 17, 2, 4.5);
+      });
+      // the crowd
+      for (var q = 0; q < 10; q++) {
+        var cx = p[0] + (r() - 0.5) * 50, cy = p[1] + 8 + r() * 8 + Math.sin(secs * 3 + q) * 0.6;
+        ctx.fillStyle = ['#c84a3a', '#3a6ac8', '#e8c050', '#4aa860', '#f0f0e8'][q % 5]; ctx.fillRect(cx - 0.8, cy - 3, 1.6, 2.6);
+        ctx.fillStyle = '#e0b896'; ctx.fillRect(cx - 0.7, cy - 4.4, 1.4, 1.4);
+      }
+      if (night) {
+        ctx.globalCompositeOperation = 'lighter';
+        for (var s = 0; s < 2; s++) {        // two strings of lanterns across the streets
+          var x0 = p[0] - 26, x1 = p[0] + 26, y0 = p[1] - 2 + s * 10;
+          for (var l = 0; l <= 9; l++) {
+            var f = l / 9, lx = x0 + (x1 - x0) * f, ly = y0 + Math.sin(f * Math.PI) * 5, tw = 0.6 + 0.4 * Math.sin(secs * 3 + l + s * 2);
+            var g = ctx.createRadialGradient(lx, ly, 0.3, lx, ly, 4); g.addColorStop(0, 'rgba(255,' + (180 + l * 6) + ',110,' + (0.8 * tw).toFixed(2) + ')'); g.addColorStop(1, 'rgba(255,160,80,0)');
+            ctx.fillStyle = g; ctx.fillRect(lx - 4, ly - 4, 8, 8);
+          }
+        }
+        // a firework every few seconds
+        var ph = (secs + c.id * 1.37) % 4.2;
+        if (ph < 1.6) {
+          var fx = p[0] + ((c.id * 37) % 30 - 15), fy = p[1] - 60 - ((c.id * 11) % 14), rad = 4 + ph * 12, al = Math.max(0, 1 - ph / 1.6);
+          var hue = ['255,120,90', '255,220,120', '140,200,255', '200,140,255'][(Math.floor((secs + c.id) / 4.2)) % 4];
+          for (var sp = 0; sp < 14; sp++) { var an = sp / 14 * Math.PI * 2; ctx.fillStyle = 'rgba(' + hue + ',' + al.toFixed(2) + ')'; ctx.fillRect(fx + Math.cos(an) * rad, fy + Math.sin(an) * rad + ph * ph * 3, 1.8, 1.8); }
+        }
+        ctx.globalCompositeOperation = 'source-over';
+      }
+    });
+    if (any) WX.live = true;
+  }
+
+  /* ---------- famous battles: crossed swords and a name where they were fought ---------- */
+  function drawBattleNames(ctx, S, exp, z, wx0, wx1, wy0, wy1) {
+    if (!S.famous || !S.famous.length || z < 0.85) return;
+    ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    S.famous.forEach(function (f) {
+      if (exp && !exp[Engine.idx(f.x, f.y)]) return;
+      var p = worldOf(f.x, f.y); if (p[0] < wx0 - 80 || p[0] > wx1 + 80 || p[1] < wy0 - 40 || p[1] > wy1 + 40) return;
+      var y0 = p[1] + (Engine.cityAt(f.x, f.y) ? 38 : 13);      // below a city's name and what it is building
+      ctx.strokeStyle = 'rgba(60,20,10,.85)'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(p[0] - 5, y0 - 13); ctx.lineTo(p[0] + 5, y0 - 3); ctx.moveTo(p[0] + 5, y0 - 13); ctx.lineTo(p[0] - 5, y0 - 3); ctx.stroke();
+      ctx.strokeStyle = '#e8d8b0'; ctx.lineWidth = 1.4; ctx.stroke();
+      ctx.font = 'italic 700 10px Georgia, serif';
+      var lab = f.name + ', ' + Engine.yearOf(f.t0), w = ctx.measureText(lab).width + 10;
+      ctx.fillStyle = 'rgba(40,18,10,.62)'; ctx.fillRect(p[0] - w / 2, y0 + 1, w, 13);
+      ctx.fillStyle = '#f2dcb0'; ctx.fillText(lab, p[0], y0 + 8);
+    });
+    ctx.restore();
+  }
+
   /* ---------- region names on the map ---------- */
   var REG_COL = { mountains: '#efe4cc', desert: '#f6dca6', forest: '#d2ebc2', jungle: '#c8eab8', lake: '#d4ecff', sea: '#cfe4ff', ocean: '#bcd8ff' };
   function drawRegionNames(ctx, S, exp, z, wx0, wx1, wy0, wy1) {

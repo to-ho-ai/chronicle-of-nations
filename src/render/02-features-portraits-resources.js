@@ -92,8 +92,9 @@
   var SKIN = { Egyptians: '#b07a4f', Malians: '#6b4428', Zulus: '#5a3a24', Ethiopians: '#6e4a2e', Aztecs: '#a8714a', Incas: '#a8714a', Indians: '#a06e48', Arabs: '#b8875c', Persians: '#c09068', Babylonians: '#b8875c', Ottomans: '#c79a72', Khmer: '#a8714a', Byzantines: '#d0a07a' };
   function skinOf(civName) { return SKIN[civName] || '#e0b896'; }
   /* mood: 'happy' | 'neutral' | 'angry' | 'sad' changes the brows and mouth */
-  function portrait(civName, color, size, mood) {
-    var key = 'pt' + civName + color + size + (mood || ''); if (cache[key]) return cache[key];
+  function portrait(civName, color, size, mood, age) {
+    if (age == null) age = window.Engine && Engine.S && Engine.leaderAgeByName ? Engine.leaderAgeByName(civName) : 0;
+    var key = 'pt' + civName + color + size + (mood || '') + 'a' + age; if (cache[key]) return cache[key];
     var o = mk(size, size), c = o[0], x = o[1], k = size / 96, d = DRESS[civName] || ['crown', '#444', '#c9a040'];
     x.scale(k, k);
     var g = x.createRadialGradient(48, 40, 8, 48, 48, 70); g.addColorStop(0, shade(color, 0.25)); g.addColorStop(1, shade(color, -0.35));
@@ -119,6 +120,22 @@
     else if (mood === 'happy') { x.beginPath(); x.arc(42.5, 37.5, 3, Math.PI * 1.15, Math.PI * 1.85); x.stroke(); x.beginPath(); x.arc(53.5, 37.5, 3, Math.PI * 1.15, Math.PI * 1.85); x.stroke(); }
     else { line(x, 40, 36.5, 45, 36.5); line(x, 51, 36.5, 56, 36.5); }
     if (!female && /Persians|Babylonians|Vikings|Ottomans|Americans|Mongols|Ethiopians|Arabs|Greeks/.test(civName)) { x.fillStyle = civName === 'Vikings' ? '#b5652a' : '#2b2018'; x.beginPath(); x.moveTo(35, 44); x.quadraticCurveTo(48, 70, 61, 44); x.quadraticCurveTo(48, 52, 35, 44); x.fill(); }
+    // the years of the reign: lines on the face, then grey at the temples and in the beard, then white
+    if (age > 0) {
+      x.strokeStyle = 'rgba(70,35,25,' + (0.18 + age * 0.1) + ')'; x.lineWidth = 0.8;
+      line(x, 37.5, 41.5, 39.5, 43); line(x, 58.5, 41.5, 56.5, 43);                 // crow's feet
+      if (age >= 2) { line(x, 42, 31, 54, 31); line(x, 44, 33.2, 52, 33.2); line(x, 43.5, 45.5, 42, 49); line(x, 52.5, 45.5, 54, 49); }
+      if (age >= 2) {
+        var grey = age >= 3 ? 'rgba(240,240,236,.95)' : 'rgba(196,196,192,.9)';
+        x.fillStyle = grey; x.beginPath(); x.ellipse(34.6, 39, 2.8, 8, 0, 0, 7); x.fill(); x.beginPath(); x.ellipse(61.4, 39, 2.8, 8, 0, 0, 7); x.fill();
+        if (!female && /Persians|Babylonians|Vikings|Ottomans|Americans|Mongols|Ethiopians|Arabs|Greeks/.test(civName)) {
+          x.globalAlpha = age >= 3 ? 0.85 : 0.55; x.fillStyle = '#dcdcd8';
+          x.beginPath(); x.moveTo(36, 45); x.quadraticCurveTo(48, 69, 60, 45); x.quadraticCurveTo(48, 56, 36, 45); x.fill(); x.globalAlpha = 1;
+        }
+        if (female) { x.strokeStyle = grey; x.lineWidth = 1.6; line(x, 34, 33, 34, 48); line(x, 62, 33, 62, 48); line(x, 41, 22, 46, 21); }
+      }
+      if (age >= 3) { x.fillStyle = 'rgba(255,250,240,.08)'; x.beginPath(); x.ellipse(48, 40, 14, 17, 0, 0, 7); x.fill(); }
+    }
     // headgear
     var h = d[0], a = d[1], b = d[2];
     x.fillStyle = a;

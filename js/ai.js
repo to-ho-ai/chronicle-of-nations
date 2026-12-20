@@ -910,7 +910,17 @@ var AI = (function () {
     for (var i = 0; i < opts.length; i++) { var p = Engine.findPath(u, opts[i][0], opts[i][1], 5000); if (p) return p; }
     return null;
   }
+  /* a Great Admiral: raises a fleet in wartime, otherwise sails on a famous voyage */
+  function admiralTurn(u, cv) {
+    var acts = Engine.greatActs(u);
+    if (wars(cv).length && acts.indexOf('fleet') >= 0 && !Engine.greatAct(u, 'fleet').err) return;
+    if (Engine.S.turn - (u.born || 0) < 4) return;          // stay with the fleet a little first
+    if (Math.random() < 0.5 && !Engine.greatAct(u, 'voyage').err) return;
+    if (!Engine.greatAct(u, 'fleet').err) return;
+    Engine.greatAct(u, 'golden');
+  }
   function shipTurn(u, cv) {
+    if (u.type === 'gadmiral') { admiralTurn(u, cv); return; }
     var ut = U[u.type], foes = wars(cv);
     if (u.inv && invShipTurn(u, cv)) return;
     if (foes.length && Engine.rangeOf(u) && !ut.cap && tryRangedShot(u)) return;
@@ -1469,6 +1479,23 @@ var AI = (function () {
       if (Object.keys(adds[i])[0] === Object.keys(adds[j])[0]) continue;
       var g2 = merge(merge(give, adds[i]), adds[j]); if (considerTrade(cv, other, g2, ask)) return { give: g2, ask: ask };
     }
+    return null;
+  }
+  /* when an offer is turned down: the nearest deal they would take, either by adding from your side
+     (as balanceDeal does) or by asking them for less. null if there is none. */
+  function counterOffer(cv, other, give, ask) {
+    var b = balanceDeal(cv, other, give, ask);
+    if (b && (b.ask.tech || b.ask.res || b.ask.gold || b.ask.gpt || !(ask.tech || ask.res || ask.gold || ask.gpt))) return { give: b.give, ask: b.ask, how: 'more' };
+    if (Engine.atWar(cv.id, other)) return null;
+    function copy(d) { var o = {}; for (var k in d) o[k] = d[k]; return o; }
+    var tries = [];
+    if (ask.gold) [400, 200, 100, 50, 25].filter(function (g) { return g < ask.gold; }).forEach(function (g) { var a = copy(ask); a.gold = g; tries.push(a); });
+    if (ask.gpt) R.DEALS.gpt.filter(function (g) { return g < ask.gpt; }).reverse().forEach(function (g) { var a = copy(ask); a.gpt = g; tries.push(a); });
+    if (ask.tech) Engine.techsOnlyA(cv.id, other).filter(function (t) { return Engine.techValue(t) < Engine.techValue(ask.tech); })
+      .sort(function (a, b) { return Engine.techValue(b) - Engine.techValue(a); }).forEach(function (t) { var a = copy(ask); a.tech = t; tries.push(a); });
+    var parts = ['tech', 'res', 'gold', 'gpt'].filter(function (k) { return ask[k]; });
+    if (parts.length > 1) parts.forEach(function (k) { var a = copy(ask); delete a[k]; tries.push(a); });
+    for (var i = 0; i < tries.length; i++) if (considerTrade(cv, other, give, tries[i])) return { give: give, ask: tries[i], how: 'less' };
     return null;
   }
   function considerResearchDeal(cv, other) {
@@ -2142,6 +2169,6 @@ var AI = (function () {
     }
   }
 
-  return { balanceDeal: balanceDeal, considerTerms: considerTerms, considerPact: considerPact, cancelPlan: function (cv) { if (cv.wp && cv.wp.stage === 'muster') { endPlan(cv); cv.tired = S().turn; return true; } return false; }, considerOpenBorders: considerOpenBorders, joinEmergency: joinEmergency, governors: governors, choosePromotions: choosePromotions, chooseDedications: chooseDedications, congressVote: congressVote, choosePantheon: choosePantheon, polScore: polScore, takeTurn: takeTurn, barbTurn: barbTurn, csTurn: csTurn, csPeace: csPeace, csBuild: csBuild, considerTrade: considerTrade, resValue: resValue, pickResSwap: pickResSwap, considerAlliance: considerAlliance,
+  return { counterOffer: counterOffer, balanceDeal: balanceDeal, considerTerms: considerTerms, considerPact: considerPact, cancelPlan: function (cv) { if (cv.wp && cv.wp.stage === 'muster') { endPlan(cv); cv.tired = S().turn; return true; } return false; }, considerOpenBorders: considerOpenBorders, joinEmergency: joinEmergency, governors: governors, choosePromotions: choosePromotions, chooseDedications: chooseDedications, congressVote: congressVote, choosePantheon: choosePantheon, polScore: polScore, takeTurn: takeTurn, barbTurn: barbTurn, csTurn: csTurn, csPeace: csPeace, csBuild: csBuild, considerTrade: considerTrade, resValue: resValue, pickResSwap: pickResSwap, considerAlliance: considerAlliance,
     considerTribute: considerTribute, tributeRefused: tributeRefused, pickSwap: pickSwap, GOV_RANK: GOV_RANK, workerTurn: workerTurn, chooseBuild: chooseBuild, chooseTech: chooseTech, considerSurrender: considerSurrender, considerResearchDeal: considerResearchDeal, considerPeace: considerPeace, bestUnit: bestUnit };
 })();

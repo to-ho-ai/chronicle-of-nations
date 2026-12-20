@@ -3,8 +3,8 @@
    Sound.play(name) plays an effect; Sound.setEra(n) picks the music for era n (0 Ancient ... 5 Modern).
    Settings (music and effects, on/off and volume) are remembered in localStorage under 'con.audio'. */
 var Sound = (function () {
-  var ac = null, master, sfxBus, musBus, rev, revIn, meter;
-  var prefs = { music: true, sfx: true, mv: 0.45, sv: 0.7 };
+  var ac = null, master, sfxBus, musBus, ambBus, rev, revIn, meter;
+  var prefs = { music: true, sfx: true, mv: 0.45, sv: 0.7, amb: true, av: 0.5 };
   try { var sp = JSON.parse(localStorage.getItem('con.audio') || 'null'); if (sp) for (var k in sp) prefs[k] = sp[k]; } catch (e) { }
   function save() { try { localStorage.setItem('con.audio', JSON.stringify(prefs)); } catch (e) { } }
 
@@ -17,6 +17,7 @@ var Sound = (function () {
     var comp = ac.createDynamicsCompressor(); comp.threshold.value = -16; comp.ratio.value = 4; comp.connect(master);
     sfxBus = ac.createGain(); sfxBus.gain.value = prefs.sfx ? prefs.sv : 0; sfxBus.connect(comp);
     musBus = ac.createGain(); musBus.gain.value = prefs.music ? prefs.mv * 0.9 : 0; musBus.connect(comp);
+    ambBus = ac.createGain(); ambBus.gain.value = prefs.amb !== false ? (prefs.av == null ? 0.5 : prefs.av) : 0; ambBus.connect(comp);
     // a soft hall: a convolver fed with decaying noise
     rev = ac.createConvolver(); var len = ac.sampleRate * 2.6, buf = ac.createBuffer(2, len, ac.sampleRate);
     for (var ch = 0; ch < 2; ch++) { var d = buf.getChannelData(ch); for (var i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.4); }
@@ -207,9 +208,52 @@ var Sound = (function () {
     if (!ac) return;
     sfxBus.gain.setTargetAtTime(prefs.sfx ? prefs.sv : 0, now(), 0.05);
     musBus.gain.setTargetAtTime(prefs.music ? prefs.mv * 0.9 : 0, now(), 0.2);
+    if (ambBus) ambBus.gain.setTargetAtTime(prefs.amb !== false ? (prefs.av == null ? 0.5 : prefs.av) : 0, now(), 0.3);
   }
+
+  /* ---------- the sounds of the world ----------
+     Beds of filtered noise for the sea (swelling with the surf), the wind, and the murmur of cities, faded to match
+     what is on screen; birdsong over forests by day and crickets by night are short synthesized calls. */
+  var amb = null;
+  function ambBuild() {
+    if (amb || !ac) return;
+    var len = ac.sampleRate * 4, buf = ac.createBuffer(1, len, ac.sampleRate), d = buf.getChannelData(0), last = 0;
+    for (var i = 0; i < len; i++) { var w = Math.random() * 2 - 1; last = last * 0.6 + w * 0.4; d[i] = last * 1.6; }   // softened noise
+    function bed(type, f, q, at) {
+      var s = ac.createBufferSource(); s.buffer = buf; s.loop = true; s.playbackRate.value = 0.94 + Math.random() * 0.12;
+      var fl = ac.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q;
+      var g = ac.createGain(); g.gain.value = 0; s.connect(fl); fl.connect(g); g.connect(ambBus); s.start(ac.currentTime, at || 0);
+      return { f: fl, g: g };
+    }
+    amb = { sea: bed('lowpass', 520, 0.7, 0), wind: bed('bandpass', 380, 0.9, 1.3), city: bed('bandpass', 950, 0.5, 2.6), lv: null };
+    var sw = ac.createOscillator(), sg = ac.createGain(); sw.frequency.value = 0.11; sg.gain.value = 0; sw.connect(sg); sg.connect(amb.sea.g.gain); sw.start(); amb.surf = sg;
+    var ww = ac.createOscillator(), wg = ac.createGain(); ww.frequency.value = 0.07; wg.gain.value = 170; ww.connect(wg); wg.connect(amb.wind.f.frequency); ww.start();
+  }
+  function chirp(t, f, k) {
+    note(f, t, 0.05 + Math.random() * 0.05, { bus: ambBus, type: 'sine', gain: 0.012 + 0.02 * k, glide: f * (1.15 + Math.random() * 0.3), r: 0.04, sus: 0.4 });
+  }
+  /* lv: { sea, wind, forest, city, night } each 0-1 */
+  function ambient(lv) {
+    if (!ac || prefs.amb === false) return;
+    ambBuild();
+    var t = ac.currentTime;
+    amb.sea.g.gain.setTargetAtTime(0.13 * lv.sea, t, 1.2); amb.surf.gain.setTargetAtTime(0.06 * lv.sea, t, 1.2);
+    amb.wind.g.gain.setTargetAtTime(0.08 * lv.wind, t, 1.5);
+    amb.city.g.gain.setTargetAtTime(0.05 * lv.city, t, 1.2);
+    // calls for the next second or so
+    if (!lv.night && lv.forest > 0.04) {
+      var n = Math.random() < lv.forest * 2 ? 1 + Math.floor(Math.random() * 3) : 0, f0 = 2400 + Math.random() * 1800;
+      for (var i = 0; i < n; i++) chirp(t + Math.random() * 0.9 + i * 0.12, f0 * (0.9 + Math.random() * 0.25), lv.forest);
+    }
+    if (lv.night && lv.land > 0.2 && Math.random() < 0.8) {
+      for (var j = 0; j < 3; j++) note(4300, t + 0.2 + j * 0.07, 0.03, { bus: ambBus, type: 'square', lp: 5200, gain: 0.006 + 0.008 * lv.land, r: 0.02, sus: 0.5 });
+    }
+    if (lv.city > 0.25 && Math.random() < lv.city * 0.5) note(1500 + Math.random() * 900, t + Math.random() * 0.8, 0.03, { bus: ambBus, type: 'triangle', gain: 0.012 * lv.city, r: 0.15, wet: 0.3 });
+    amb.lv = lv;
+  }
+  function ambientLevels() { return amb && amb.lv; }
   /* the current output level (0-1), for testing */
   function level() { if (!meter) return 0; var d = new Float32Array(meter.fftSize); meter.getFloatTimeDomainData(d); var m = 0; for (var i = 0; i < d.length; i++) m = Math.max(m, Math.abs(d[i])); return m; }
-  return { init: init, play: play, setEra: setEra, setCulture: setCulture, set: set, prefs: prefs, level: level, ready: function () { return !!ac; } };
+  return { ambient: ambient, ambientLevels: ambientLevels, init: init, play: play, setEra: setEra, setCulture: setCulture, set: set, prefs: prefs, level: level, ready: function () { return !!ac; } };
 })();
 if (typeof window !== 'undefined') window.Sound = Sound;

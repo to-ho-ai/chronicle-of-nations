@@ -170,16 +170,73 @@
     if (t === 'liberated') { if (e.civ === me) toast(e.you, 'good', e); else if (met[e.other] || met[e.civ]) toast(e.text, '', e); return true; }
     return false;
   }
+  /* ---------- notifications ----------
+     Each message from the world belongs to a kind (war, cities, science...). For each kind the player chooses:
+     pop up (default), keep until clicked, or log only (counted on the Log button). Messages from the interface
+     itself (no event) always pop up. */
+  var NOTE_KINDS = {
+    war: ['War and battles', '\u2694', /^(war|peace|captured|razed|combat|landing|fleet|barbs|sacked|nuke|battle|coalition|dmzbroken|civilwar|retire|corps)$/],
+    cities: ['Your cities', '\u2302', /^(city|growth|famine|unrest|order|built|starve|pollution|flood|depleted|plague|refugees|disorder|harvest|focus|district|governor|route|hut|loyalty|free)$/],
+    science: ['Science and eras', '\u2697', /^(tech|era|age|agestart|research)$/],
+    wonders: ['Wonders', '\u2605', /^(wonder|wonderrace|nwfound|artifact)$/],
+    diplomacy: ['Diplomacy and the Congress', '\u2696', /^(alliance|pact|deal|congress|vassal|independence|cs|liberated|elim|contact|monopoly|corp|unvote|emergency)$/],
+    religion: ['Religion', '\u271a', /^(religion|pantheon|convert|prophet|belief)$/],
+    great: ['Great people and golden ages', '\u2726', /^(great|golden|historic|gw)$/],
+    other: ['Everything else', '\u2022', null]
+  };
+  var NOTE_MODES = { show: 'Pop up', pin: 'Keep until clicked', log: 'Log only' };
+  function notePrefs() { try { return JSON.parse(localStorage.getItem('con.notify') || '{}') || {}; } catch (x) { return {}; } }
+  function noteKind(e) {
+    if (!e || !e.type) return null;
+    for (var k in NOTE_KINDS) if (NOTE_KINDS[k][2] && NOTE_KINDS[k][2].test(e.type)) return k;
+    return 'other';
+  }
+  var unreadNotes = 0;
+  function markUnread(n) {
+    unreadNotes = n == null ? unreadNotes + 1 : n;
+    var b = $('bLog'); if (!b) return;
+    var bd = b.querySelector('.nbadge');
+    if (!unreadNotes) { if (bd) bd.remove(); return; }
+    if (!bd) { bd = document.createElement('span'); bd.className = 'nbadge'; b.appendChild(bd); }
+    bd.textContent = unreadNotes > 99 ? '99+' : unreadNotes;
+  }
   function toast(text, kind, e) {
+    var nk = noteKind(e), mode = nk ? (notePrefs()[nk] || 'show') : 'show';
+    if (mode === 'log') { markUnread(); return; }
     var box = $('toasts'), d = document.createElement('div');
-    d.className = 'toast ' + (kind || ''); d.textContent = text;
+    d.className = 'toast ' + (kind || '') + (mode === 'pin' ? ' pin' : '');
+    var ic = document.createElement('b'); ic.className = 'tic'; ic.textContent = nk ? NOTE_KINDS[nk][1] : kind === 'alert' ? '!' : kind === 'good' ? '\u2713' : 'i';
+    var tx = document.createElement('span'); tx.className = 'ttx'; tx.textContent = text;
+    var x0 = document.createElement('i'); x0.className = 'tx'; x0.textContent = '\u00d7'; x0.title = 'Dismiss';
+    d.appendChild(ic); d.appendChild(tx); d.appendChild(x0);
+    var life = mode === 'pin' ? 0 : kind === 'alert' ? 12000 : 8000;
+    if (life) { var bar = document.createElement('u'); bar.className = 'tbar'; bar.style.animationDuration = life + 'ms'; d.appendChild(bar); }
+    x0.onclick = function (ev) { ev.stopPropagation(); gone(); };
     d.onclick = function () {
       if (e && e.city && E.cityById(e.city) && E.cityById(e.city).civ === me) openCity(E.cityById(e.city));
       else if (e && e.x != null) centerOn(e.x, e.y);
-      d.remove();
+      gone();
     };
+    var left = life, t0 = performance.now(), timer = null;
+    function gone() { clearTimeout(timer); d.style.opacity = '0'; d.style.transform = 'translateX(-14px)'; setTimeout(function () { d.remove(); }, 400); }
+    function arm() { if (!life) return; t0 = performance.now(); timer = setTimeout(gone, left); }
+    d.onmouseenter = function () { if (!life) return; clearTimeout(timer); left -= performance.now() - t0; d.classList.add('held'); };
+    d.onmouseleave = function () { if (!life) return; d.classList.remove('held'); arm(); };
     box.prepend(d);
-    while (box.children.length > 5) box.lastChild.remove();
-    setTimeout(function () { d.style.opacity = '0'; setTimeout(function () { d.remove(); }, 450); }, 7000);
+    var pinned = box.querySelectorAll('.toast.pin').length;
+    while (box.children.length > 6 + Math.min(4, pinned)) box.lastChild.remove();
+    arm();
+  }
+  function openNotifySettings() {
+    var p = notePrefs();
+    var h = '<p style="margin-top:0;font-size:15px">Choose how each kind of message reaches you. \u201cLog only\u201d messages are counted on the Log button.</p><table><thead><tr><th>Kind</th>' + Object.keys(NOTE_MODES).map(function (m) { return '<th style="text-align:center">' + NOTE_MODES[m] + '</th>'; }).join('') + '</tr></thead><tbody>' +
+      Object.keys(NOTE_KINDS).map(function (k) {
+        return '<tr><td><b style="display:inline-block;width:22px;text-align:center">' + NOTE_KINDS[k][1] + '</b>' + NOTE_KINDS[k][0] + '</td>' + Object.keys(NOTE_MODES).map(function (m) {
+          return '<td style="text-align:center"><input type="radio" name="nk_' + k + '" value="' + m + '"' + ((p[k] || 'show') === m ? ' checked' : '') + '></td>';
+        }).join('') + '</tr>';
+      }).join('') + '</tbody></table><div class="go"><button class="btn" id="ntTest">Show an example</button><button class="btn primary" data-close>Done</button></div>';
+    showModal('Notifications', h);
+    $('mbody').querySelectorAll('input[type=radio]').forEach(function (r) { r.onchange = function () { var q = notePrefs(); q[r.name.slice(3)] = r.value; try { localStorage.setItem('con.notify', JSON.stringify(q)); } catch (x) { } }; });
+    $('ntTest').onclick = function () { toast('The Greeks declared war on the Persians!', 'alert', { type: 'war' }); toast('Your scholars discovered Writing.', 'good', { type: 'tech' }); };
   }
 

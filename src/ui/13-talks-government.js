@@ -79,8 +79,16 @@
           E.histAdd(me, o.id, 'Trade: you gave ' + dealText(give) + ' for ' + dealText(get) + '.', 'deal');
           E.adjAtt(o.id, me, 5); msg = esc(o.leader) + ' agrees.' + (get.tech ? ' Your scholars learn ' + esc(E.TECH[get.tech].name) + '.' : '');
           renderTop();
-        } else msg = esc(o.leader) + ' declines. Offer more, or ask for less.';
+        } else {
+          var co = AI.counterOffer(o, me, give, get);
+          if (co) {
+            preset = co;
+            msg = esc(o.leader) + ' declines, but makes a counter-offer: you give <b>' + esc(dealText(co.give) || 'nothing') + '</b> for <b>' + esc(dealText(co.ask) || 'nothing') + '</b>.' +
+              ' <button class="btn primary" id="tCoAcc" style="min-height:30px">Accept the counter-offer</button>';
+          } else msg = esc(o.leader) + ' declines, and has no counter-offer. Ask for something smaller, or improve relations first.';
+        }
         render();
+        if ($('tCoAcc')) $('tCoAcc').onclick = function () { $('tProp').click(); };
       };
       if (preset) { [['tGiveT', preset.give.tech], ['tGiveR', preset.give.res], ['tGiveG', preset.give.gold], ['tGiveP', preset.give.gpt], ['tGetT', preset.ask.tech], ['tGetR', preset.ask.res], ['tGetG', preset.ask.gold], ['tGetP', preset.ask.gpt]].forEach(function (q) { var el = $(q[0]); if (el && q[1] != null && q[1] !== '' && q[1] !== 0) el.value = String(q[1]); }); preset = null; }
       if ($('tBal')) $('tBal').onclick = function () {

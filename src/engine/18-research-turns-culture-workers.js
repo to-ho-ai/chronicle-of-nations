@@ -228,6 +228,7 @@
     if (g === 'gold') out.push(c && c.civ !== u.civ && !atWar(u.civ, c.civ) ? 'mission' : 'fortune');
     if (g === 'production' && own && c.build && !PJ[c.build]) out.push('hurry');
     if (g === 'war') { out.push('inspire'); if (own && !c.b.gpschool) out.push('school'); if (canCitadel(u)) out.push('citadel'); }
+    if (g === 'navy') { out.push('fleet'); out.push('voyage'); }
     if (g === 'faith') {
       if (!canFoundReligion(u)) out.push('found');
       if (!canEnhance(u)) out.push('enhance');
@@ -249,6 +250,8 @@
     found: ['Found a religion', 'Found a new religion with this city as its holy city, and choose its beliefs.'],
     enhance: ['Enhance religion', 'Add a second follower belief to your religion.'],
     spread: ['Spread religion', 'Preach powerfully in this or a neighbouring city.'],
+    fleet: ['Raise a fleet', R.GA.fleet + ' veteran warships of the best kind you can build join the admiral\u2019s flag here.'],
+    voyage: ['A famous voyage', 'Charts the seas and coasts for 14 tiles around, and brings home gold and culture.'],
     school: ['Found a Military Academy', 'Every unit built in this city starts as a veteran.'],
     golden: ['Start a celebration', '+1 shield and +1 trade on productive tiles and +50% culture for ' + R.GOLDEN_TURNS + ' turns.']
   };
@@ -276,6 +279,8 @@
     } else if (act === 'school') { c.b.gpschool = 1; text = c.name + ' founded a Military Academy.'; }
     else if (act === 'citadel') { if (!canCitadel(u) || !buildCitadel(u)) return { err: 'A citadel cannot be built here.' }; text = 'Your Great General built a citadel.'; }
     else if (act === 'golden') { startGolden(cv); text = 'A celebration begins.'; }
+    else if (act === 'fleet') { var rf = raiseFleet(u); if (rf.err) return rf; text = (u.nick || 'Your admiral') + ' raised a fleet of ' + R.GA.fleet + ' ' + U[rf.k].name + 's.'; }
+    else if (act === 'voyage') { var vy = voyage(u); text = (u.nick || 'Your admiral') + '\u2019s voyage charted ' + vy.seen + ' tiles and brought home ' + vy.gold + ' gold and ' + vy.cul + ' culture.'; }
     removeUnit(u);
     if (!cv.human) emit({ type: 'info', civ: cv.id, text: 'The ' + cv.name + ': ' + text, quiet: true });
     return { ok: true, text: text };
