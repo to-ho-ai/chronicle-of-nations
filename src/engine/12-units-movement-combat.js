@@ -114,6 +114,7 @@
     if (x === undefined) return T[tile(ax, ay).t].move * 3;
     if (hasRail(ax, ay) && hasRail(x, y)) return 0;
     if (hasRoad(ax, ay) && hasRoad(x, y)) return 1;
+    if (riverBlocks(ax, ay, x, y, u)) return 99;          // a river with no ford or bridge takes all of a unit's moves
     var tt = tile(x, y).t, m = T[tt].move * 3;
     if (u) {
       var ut = U[u.type];
@@ -149,7 +150,7 @@
         if (ak === 'ship') d *= Math.max(1, bMax(c, 'defSea'));
         else if (ak === 'air') d *= Math.max(1, bMax(c, 'defAir'));
         else if (!(att && U[att.type].ignoreWalls)) d *= wallMul(c);
-        d *= 1 + (f.cityDef || 0);
+        d *= 1 + (f.cityDef || 0) + (c.path === 'fortress' && c.civ === v.civ ? CPATH.kinds.fortress.def : 0);
       } else if (t.fortress) d *= 2;
     }
     if (v.fort || c) d *= 1.5;

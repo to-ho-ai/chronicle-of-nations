@@ -55,6 +55,14 @@
     marks.forEach(function (k, mi) { drawMark(x, k, slots[mi], rowY, era, style, cv.color); });
     // walls in front
     if (c.b.walls || E.hasWonder(c.civ, 'greatwall')) { x.fillStyle = era >= 3 ? '#8a8478' : '#b0a088'; x.fillRect(left, gy - 10, W0 - left, 12); for (var cx0 = left; cx0 < W0; cx0 += 8) x.fillRect(cx0, gy - 14, 4, 4); x.fillStyle = 'rgba(0,0,0,.15)'; x.fillRect(left, gy - 2, W0 - left, 4); }
+    // the city's path shows in its skyline
+    var pth = c.path, px0 = Math.round(W0 * 0.78);
+    if (pth === 'scholar') { x.fillStyle = '#d8d0bc'; x.fillRect(px0 - 10, gy - 26, 20, 26); x.fillStyle = '#9fb7c8'; x.beginPath(); x.arc(px0, gy - 26, 10, Math.PI, 0); x.fill(); x.fillStyle = '#3a3a3a'; x.fillRect(px0 - 1, gy - 40, 2, 6); }
+    else if (pth === 'holy') { x.fillStyle = '#e6dcc4'; x.fillRect(px0 - 6, gy - 40, 12, 40); x.beginPath(); x.moveTo(px0 - 8, gy - 40); x.lineTo(px0, gy - 64); x.lineTo(px0 + 8, gy - 40); x.fill(); x.fillStyle = '#c9a040'; x.fillRect(px0 - 1, gy - 70, 2, 7); x.fillRect(px0 - 3, gy - 68, 6, 2); }
+    else if (pth === 'fortress') { x.fillStyle = '#8f8778'; [px0 - 16, px0 + 8].forEach(function (tx) { x.fillRect(tx, gy - 38, 10, 38); for (var q = 0; q < 3; q++) x.fillRect(tx - 1 + q * 4, gy - 42, 3, 4); }); x.fillRect(px0 - 8, gy - 26, 18, 26); }
+    else if (pth === 'port') { x.strokeStyle = '#5a4630'; x.lineWidth = 2; [px0 - 10, px0 + 6].forEach(function (mx) { x.beginPath(); x.moveTo(mx, gy); x.lineTo(mx, gy - 44); x.stroke(); x.fillStyle = 'rgba(240,236,224,.9)'; x.beginPath(); x.moveTo(mx + 1, gy - 42); x.lineTo(mx + 13, gy - 26); x.lineTo(mx + 1, gy - 14); x.fill(); }); }
+    else if (pth === 'market') { ['#c8432a', '#e2b440', '#2a7a6a'].forEach(function (cl, q) { var ax = px0 - 18 + q * 13; x.fillStyle = cl; x.beginPath(); x.moveTo(ax, gy - 16); x.lineTo(ax + 12, gy - 16); x.lineTo(ax + 14, gy - 10); x.lineTo(ax - 2, gy - 10); x.fill(); x.fillStyle = '#6a5030'; x.fillRect(ax, gy - 10, 1.5, 10); x.fillRect(ax + 10, gy - 10, 1.5, 10); }); }
+    else if (pth === 'industry') { x.fillStyle = '#6a5a50'; x.fillRect(px0 - 14, gy - 22, 28, 22); [px0 - 8, px0 + 6].forEach(function (sx) { x.fillRect(sx, gy - 46, 5, 24); x.fillStyle = 'rgba(120,120,120,.45)'; x.beginPath(); x.arc(sx + 3, gy - 52, 6, 0, 7); x.arc(sx + 9, gy - 60, 8, 0, 7); x.fill(); x.fillStyle = '#6a5a50'; }); }
     // memorials: a statue on a plinth for each great figure the city remembers
     (c.mems || []).slice(-4).forEach(function (m, mi) {
       var sx = W0 - 16 - mi * 20, sy = gy + 16, bronze = m.g === 'war' || m.g === 'navy' ? '#6f7a5a' : '#cfc6b0';

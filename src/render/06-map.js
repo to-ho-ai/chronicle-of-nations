@@ -383,6 +383,12 @@
       if (t.fortress) { ctx.strokeStyle = '#8f8778'; ctx.lineWidth = 3; dia(ctx, p[0], p[1], 50, 25); ctx.stroke(); ctx.strokeStyle = '#5b554b'; ctx.lineWidth = 1; dia(ctx, p[0], p[1], 50, 25); ctx.stroke(); }
       if (t.citadel) citadelFlag(ctx, p);
     }
+    // fords: stepping stones across the river (when rivers are crossed at fords and bridges)
+    if (Engine.fordsOn && Engine.fordsOn()) for (k = 0; k < list.length; k++) {
+      i = list[k]; t = S.tiles[i]; if (!t.ford) continue;
+      p = worldOf(LX[k], LY[k]); ctx.fillStyle = 'rgba(214,206,186,.9)';
+      [[-10, 2], [-3, -1], [4, 2], [11, -1]].forEach(function (q) { ctx.beginPath(); ctx.ellipse(p[0] + q[0], p[1] + 8 + q[1], 3, 2, 0, 0, 7); ctx.fill(); });
+    }
     // national parks: a little green sign with a tree
     for (k = 0; k < list.length; k++) {
       i = list[k]; t = S.tiles[i]; if (!t.park) continue;

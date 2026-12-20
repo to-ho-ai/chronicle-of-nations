@@ -95,6 +95,14 @@
   var LEADER_SKIN = { Maya: '#a8714a', Polynesians: '#a8714a', Swahili: '#6e4a2e', Kush: '#5a3a24', Vietnamese: '#e0b896', Mapuche: '#a8714a', Carthaginians: '#c09068', Egyptians: '#b07a4f', Malians: '#6b4428', Zulus: '#5a3a24', Ethiopians: '#6e4a2e', Aztecs: '#a8714a', Incas: '#a8714a', Indians: '#a06e48', Arabs: '#b8875c', Persians: '#c09068', Babylonians: '#b8875c', Ottomans: '#c79a72', Khmer: '#a8714a', Byzantines: '#d0a07a' };
   var HATS = ['laurel', 'crown', 'tiara', 'turban', 'turbancrown', 'helmet', 'vhelm', 'furhat', 'feathers', 'headband', 'nemes', 'mianguan', 'eboshi', 'gat', 'keffiyeh', 'llautu', 'bicorne', 'tophat', 'pickelhaube'];
   /* a nation of your own: how its leader looks, and the style of its cities */
+  /* alternative leaders change a nation's portrait for one game; leaderLooks puts every nation back first */
+  var DRESS0 = null, SKIN0 = null;
+  function leaderLooks(list) {
+    if (!DRESS0) { DRESS0 = JSON.parse(JSON.stringify(DRESS)); SKIN0 = JSON.parse(JSON.stringify(LEADER_SKIN)); }
+    for (var k in DRESS0) DRESS[k] = DRESS0[k].slice();
+    (list || []).forEach(function (q) { if (q.look) DRESS[q.name] = q.look.slice(); });
+    for (var c in cache) if (c.indexOf('pt') === 0) delete cache[c];
+  }
   function addLook(name, look, style) {
     look = look || {};
     DRESS[name] = [HATS.indexOf(look.hat) >= 0 ? look.hat : 'crown', look.trim || '#c9a040', look.robe || '#444444', look.female ? 1 : 0];     // [headwear, its colour, robe, long hair]

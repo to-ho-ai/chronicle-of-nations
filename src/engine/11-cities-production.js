@@ -102,12 +102,15 @@
     if (dy) p += dy.prod;
     f = Math.floor(f * (1 + bSum(c, 'foodPct') + (gf ? gf.foodPct || 0 : 0)));
     if (hasWonder(c.civ, 'eiffel')) t += 2;
+    if (c.path === 'port') t += CPATH.kinds.port.trade;
     var pm = 1 + bSum(c, 'pm') + (f0.prodMul || 0) + (hasWonder(c.civ, 'hoover') ? 0.25 : 0);
     if (S.nws && S.nws.length) pm += nwCityPow(c, 'prodPct');
     if (B[c.build] && B[c.build].wonder) pm += (f0.wonderProd || 0) + (S.nws && S.nws.length ? nwCityPow(c, 'wonderPct') : 0);
     if (U[c.build] && U[c.build].a > 0) pm += (f0.milProd || 0) + (gf ? gf.milPct || 0 : 0) + (fc === 'war' ? 0.2 : 0);
     if (B[c.build] && fc === 'industry') pm += 0.15;
     if (B[c.build] && B[c.build].space) pm += f0.spaceProd || 0;
+    if (c.path === 'port' && U[c.build] && U[c.build].kind === 'ship') pm += CPATH.kinds.port.ships;
+    if (c.path === 'fortress' && U[c.build] && U[c.build].a > 0) pm += CPATH.kinds.fortress.mil;
     if (gf) { pm += gf.prodPct || 0; if (B[c.build] && B[c.build].wonder) pm += gf.wonderPct || 0; }
     var prod = Math.floor(p * pm);
     var gv = govOf(cv), sciPct = Math.min(cv.sci, gv.rate), luxPct = Math.min(cv.lux || 0, gv.rate, 100 - sciPct);
@@ -309,7 +312,7 @@
       emit({ type: 'razed', civ: newCiv, other: old, text: c.name + ' was destroyed by the ' + nv.name + '.', x: c.x, y: c.y });
       destroyCity(c);
     } else {
-      c.civ = newCiv; delete c.b.palace; delete c.b.barracks;
+      c.civ = newCiv; delete c.b.palace; delete c.b.barracks; c.takenFrom = old; c.takenT = S.turn;
       for (var ub in c.b) if (B[ub] && B[ub].civ && Math.random() < 0.5) delete c.b[ub];
       if (c.b.walls && Math.random() < 0.5) delete c.b.walls;
       c.stolen = {};

@@ -36,9 +36,13 @@ fs.readdirSync(src).filter(function (d) { return fs.statSync(path.join(src, d)).
   var seen = {}, clash = [];
   parts.forEach(function (f) {
     fs.readFileSync(path.join(dir, f), 'utf8').split('\n').forEach(function (ln) {
-      var m = /^  (?:var|function) ([A-Za-z_$][\w$]*)/.exec(ln); if (!m) return;
-      if (seen[m[1]] && seen[m[1]] !== f) clash.push(m[1] + ' (src/' + mod + '/' + seen[m[1]] + ' and src/' + mod + '/' + f + ')');
-      else seen[m[1]] = seen[m[1]] || f;
+      var names = [], m = /^  function ([A-Za-z_$][\w$]*)/.exec(ln);
+      if (m) names.push(m[1]);
+      else if (/^  var /.test(ln)) { var re = /(?:^  var |, )([A-Za-z_$][\w$]*)(?= =|,|;)/g, q; while ((q = re.exec(ln))) names.push(q[1]); }
+      names.forEach(function (nm) {
+        if (seen[nm] && seen[nm] !== f) clash.push(nm + ' (src/' + mod + '/' + seen[nm] + ' and src/' + mod + '/' + f + ')');
+        else seen[nm] = seen[nm] || f;
+      });
     });
   });
   if (clash.length) { console.error('The same name is declared in two parts of ' + mod + ': ' + clash.join('; ')); failed = true; return; }

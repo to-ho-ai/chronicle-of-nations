@@ -17,6 +17,7 @@
   function declareWar(a, b, join) {
     if (!join && civ(a) && isNation(civ(a)) && civ(b) && isNation(civ(b))) civ(a).lastDecl = S.turn;
     if (atWar(a, b)) return;
+    S.warT = S.warT || {}; S.warT[Math.min(a, b) + ',' + Math.max(a, b)] = S.turn;
     if (civ(b).master === a) freeVassal(b, 'betrayed');          // a master who attacks its vassal ends the bond
     if (civ(a).master === b) freeVassal(a, 'revolt');            // a vassal who attacks its master breaks free
     var wasAlly = allied(a, b), just = justified(a, b) || join != null || isCS(b) || isBarb(b);

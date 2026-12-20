@@ -38,7 +38,7 @@ test('their abilities work', function () {
   // Maya: the long count
   become('Maya'); S.turn = 41; var a = E.cityYield(c).sci; S.turn = 50; var b2 = E.cityYield(c).sci; ok(E.fx(0).calendar, 'calendar'); ok(a >= b2, 'more science in the long count');
   // Carthaginians: cheap harbours
-  become('Carthaginians'); me.techs.seafaring = 1; ok(E.itemCost('cothon', 0, c) < E.itemCost('harbour', 1, c), 'half-price harbour: ' + E.itemCost('cothon', 0, c) + ' vs ' + E.itemCost('harbour', 1, c));
+  me.techs.seafaring = 1; become('Romans'); var h0 = E.itemCost('harbour', 0, c); become('Carthaginians'); ok(E.itemCost('cothon', 0, c) < h0, 'half-price harbour: ' + E.itemCost('cothon', 0, c) + ' vs ' + h0);
   // Vietnamese: defence in the forest
   become('Vietnamese');
   var p = L.findTile(E, function (x, y, t) { return t.t === 'forest' && !E.cityAt(x, y); });

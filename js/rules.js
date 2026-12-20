@@ -646,6 +646,50 @@ var RULES = {
   FLOODS: { chance: 0.3, rivers: 2, damage: 0.12, startTurn: 20, great: 0.05, greatClimate: 0.03 },
   /* A historic moment for each nation: when it first meets its goal it begins a golden age of `turns` turns. */
   HISTORIC_TURNS: 10,
+  /* Alternative leaders: some nations can be led by a second historical leader, with a trait of their own, another
+     historical agenda and personality, and a different portrait. look: [headwear, its colour, robe, long hair]. */
+  ALT_LEADERS: {
+    Romans: { leader: 'Julius Caesar', trait: { name: 'Veni, Vidi, Vici', desc: 'Land units attack with +10% strength.', fx: { attackMul: 0.1 } }, agenda: ['army', 'Crossing the Rubicon'], pers: [9, 8, 5, 4, 3, 5, 4, 4], look: ['laurel', '#3a7a2a', '#7a1a1a'] },
+    Egyptians: { leader: 'Ramesses II', trait: { name: 'Builder of Abu Simbel', desc: '+1 culture in every city.', fx: { cityCul: 1 } }, agenda: ['army', 'Victor of Kadesh'], pers: [8, 6, 8, 4, 6, 5, 2, 5], look: ['nemes', '#2a4a9a', '#f0ece0'] },
+    Chinese: { leader: 'Wu Zetian', trait: { name: 'The Examinations', desc: 'Great people come 15% faster.', fx: { gpMul: 0.15 } }, agenda: ['loyal', 'Eyes of the Empress'], pers: [5, 6, 6, 7, 7, 5, 3, 7], look: ['mianguan', '#1b1b1b', '#c9a040', 1] },
+    Persians: { leader: 'Darius I', trait: { name: 'The Royal Road', desc: 'Trade routes give 15% more.', fx: { tradeMul: 0.15 } }, agenda: ['wide', 'King of Lands'], pers: [6, 8, 6, 5, 4, 7, 3, 6], look: ['turbancrown', '#d9b24a', '#4a2a7a'] },
+    English: { leader: 'Victoria', trait: { name: 'Workshop of the World', desc: '+10% production.', fx: { prodMul: 0.1 } }, agenda: ['wide', 'Empire Builder'], pers: [5, 8, 6, 6, 4, 8, 9, 6], look: ['crown', '#e2c045', '#1a1a1a', 1] },
+    Japanese: { leader: 'Hōjō Tokimune', trait: { name: 'Divine Wind', desc: 'Units in your territory get +15% defence.', fx: { homeDef: 0.15 } }, agenda: ['loyal', 'Shield of the Islands'], pers: [7, 4, 4, 5, 8, 4, 7, 9], look: ['eboshi', '#1b1b1b', '#6a2a2a'] },
+    Greeks: { leader: 'Gorgo', trait: { name: 'Spartan Discipline', desc: 'Land units attack with +5% strength and heal 1 more a turn.', fx: { attackMul: 0.05, healPlus: 1 } }, agenda: ['army', 'Thermopylae'], pers: [9, 4, 3, 5, 5, 3, 3, 8], look: ['helmet', '#9a2b22', '#5a3a2a', 1] },
+    Mongols: { leader: 'Kublai Khan', trait: { name: 'Yuan Emperor', desc: 'Trade routes give 20% more.', fx: { tradeMul: 0.2 } }, agenda: ['merchant', 'Great Khan of Cathay'], pers: [6, 7, 6, 6, 4, 8, 4, 5], look: ['furhat', '#c9a040', '#2a3a6a'] },
+    French: { leader: 'Louis XIV', trait: { name: 'The Sun King', desc: '+1 culture in every city.', fx: { cityCul: 1 } }, agenda: ['wonders', 'Versailles'], pers: [5, 6, 9, 5, 6, 6, 5, 5], look: ['crown', '#e2c045', '#2a3f8f'] },
+    Germans: { leader: 'Frederick Barbarossa', trait: { name: 'Holy Roman Emperor', desc: 'Land units attack with +10% strength.', fx: { attackMul: 0.1 } }, agenda: ['territory', 'Imperial Crown'], pers: [8, 6, 5, 4, 6, 5, 3, 5], look: ['crown', '#e2c045', '#8a2a1a'] },
+    Russians: { leader: 'Peter the Great', trait: { name: 'The Grand Embassy', desc: '+10% science.', fx: { sciMul: 0.1 } }, agenda: ['scholar', 'Window on the West'], pers: [6, 8, 5, 8, 4, 6, 6, 4], look: ['bicorne', '#1b1b1b', '#2a5a3a'] },
+    Indians: { leader: 'Chandragupta', trait: { name: 'The Arthashastra', desc: '+10% gold.', fx: { goldMul: 0.1 } }, agenda: ['territory', 'Mauryan Empire'], pers: [7, 8, 5, 5, 6, 6, 3, 5], look: ['turbancrown', '#e2c045', '#c8682a'] },
+    Americans: { leader: 'Theodore Roosevelt', trait: { name: 'The Big Stick', desc: 'Units in your territory get +15% defence.', fx: { homeDef: 0.15 } }, agenda: ['army', 'Rough Rider'], pers: [6, 7, 5, 6, 4, 7, 7, 6], look: ['tophat', '#3a2a1a', '#4a3a2a'] },
+    Spanish: { leader: 'Philip II', trait: { name: 'The Armada', desc: 'Ships get +1 move.', fx: { shipMoves: 1 } }, agenda: ['navy', 'The Invincible Fleet'], pers: [6, 6, 6, 4, 9, 6, 9, 5], look: ['crown', '#e2c045', '#1a1a1a'] },
+    Ottomans: { leader: 'Mehmed II', trait: { name: 'The Conqueror', desc: 'Gunpowder units attack with +10% more strength.', fx: { gunAtk: 0.1 } }, agenda: ['army', 'Conqueror of Cities'], pers: [9, 7, 6, 5, 6, 5, 5, 4], look: ['turban', '#f5f2ea', '#8e1d4f'] },
+    Arabs: { leader: 'Saladin', trait: { name: 'Chivalrous Sultan', desc: '+1 faith in every city.', fx: { cityFaith: 1 } }, agenda: ['loyal', 'Defender of the Faithful'], pers: [7, 6, 5, 6, 9, 6, 4, 8], look: ['keffiyeh', '#f3f0e6', '#7a5a2a'] }
+  },
+  /* City paths (a game option): at size `size` a city chooses what it will be known for; the choice is for good. */
+  CITYPATH: { size: 10, kinds: {
+    scholar: { name: 'University town', desc: '+25% science and +2 culture.', sm: 0.25, cult: 2 },
+    port: { name: 'Port city', desc: '+25% gold and +3 trade; ships are built 25% faster. Coastal cities only.', gm: 0.25, trade: 3, ships: 0.25, coastal: 1 },
+    holy: { name: 'Holy city', desc: '+3 faith, +1 culture and 2 content citizens.', faith: 3, cult: 1, calm: 2 },
+    fortress: { name: 'Fortress city', desc: 'Defenders get +50% strength, and military units are built 25% faster.', def: 0.5, mil: 0.25 },
+    market: { name: 'Market town', desc: '+30% gold and +20% luxuries.', gm: 0.3, lm: 0.2 },
+    industry: { name: 'Industrial town', desc: '+20% production.', pm: 0.2 }
+  } },
+  /* Trade goods: what each trade route carries. A city sends a luxury from its own land if it has one, otherwise a
+     good of its culture (by era). A good from a foreign partner that your nation does not have itself is in fashion:
+     each one counts as a luxury, up to `max`. */
+  GOODS: {
+    max: 2,
+    culture: { classical: ['Olive oil', 'Fine pottery', 'Bronze ware', 'Marble'], european: ['Wool cloth', 'Glassware', 'Clocks', 'Printed books'], asian: ['Porcelain', 'Tea', 'Lacquerware', 'Paper'],
+               babylonian: ['Incense', 'Carpets', 'Dates', 'Cotton'], tropical: ['Cocoa', 'Feathers', 'Obsidian', 'Vanilla'], celtic: ['Amber', 'Torcs', 'Mead', 'Tin'] }
+  },
+  /* Rivers you cross at fords and bridges (a game option): a land unit that steps onto a river with no road or ford
+     needs all its moves for it. About one river tile in `every` is a ford. */
+  FORDS: { every: 6 },
+  /* Peace conferences: when `wars` or more wars are going on among at least `nations` nations, every `every` turns
+     a conference may be called. Each side keeps the cities it took in these wars if it took more than it lost; otherwise
+     it gives them back. */
+  CONFERENCE: { wars: 2, nations: 3, every: 20, minWar: 10 },
   /* Sailing round the world: a ship that touches every one of `sectors` slices of longitude and comes home to one of
      its nation's cities has sailed round the world (on a flat map: from one edge to the other and back).
      The first nation earns `gold` gold and `cul` culture in that city; later ones `later` gold. */
@@ -1450,6 +1494,9 @@ var RULES = {
       delete o.base; if (o.coast === 0) delete o.coast; T[k] = o;
     });
   });
+  var CP = RULES.CITYPATH.kinds;
+  Object.keys(CP).forEach(function (k) { var K = CP[k], b = { name: K.name, path: 1, tech: 'nobuild', cost: 0, up: 0, desc: K.desc };
+    ['sm', 'gm', 'lm', 'pm', 'cult', 'faith', 'calm'].forEach(function (f) { if (K[f]) b[f] = K[f]; }); RULES.BUILDINGS['path_' + k] = b; });
   ['archer', 'crossbowman', 'bowman', 'chukonu'].forEach(function (k) { if (RULES.UNITS[k]) RULES.UNITS[k].bow = 1; });
 })();
 /* each district is also a buildable item (d_campus, d_holy, ...) so it appears in a city's build list */
