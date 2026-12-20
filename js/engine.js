@@ -2490,18 +2490,19 @@ var Engine = (function () {
     var st = cv.start; if (!st) return;
     var sets = unitsOf(cv.id).filter(function (u) { return U[u.type].kind === 'settler'; });
     if (sets.length && !cityAt(st[0], st[1])) { relocate(sets[0], st[0], st[1]); foundCity(sets[0]); }
-    var home = tile(st[0], st[1]).c;
+    var home = tile(st[0], st[1]).c, seedFails = 0;
     for (var k = 1; k < n; k++) {
       var best = null, bs = -1;
       for (var dy = -9; dy <= 9; dy++) for (var dx = -9; dx <= 9; dx++) {
         var x = st[0] + dx, y = st[1] + dy; if (!inb(x, y)) continue;
-        var t = tile(x, y); if (T[t.t].water || t.t === 'mountains' || t.t === 'glacier' || t.pole || t.c !== home || cityAt(x, y)) continue;
+        var t = tile(x, y); if (T[t.t].water || t.t === 'mountains' || t.t === 'glacier' || t.pole || t.c !== home || cityAt(x, y) || t.nw || t.camp || t.noSeed) continue;   // nor on a natural wonder or a barbarian camp, where no city can stand
         if (S.cities.some(function (c) { return dist(c.x, c.y, x, y) < 4; })) continue;
         var sc0 = siteScore(x, y) - dist(x, y, st[0], st[1]) * 0.3; if (sc0 > bs) { bs = sc0; best = [x, y]; }
       }
       if (!best) break;
-      var s0 = addUnit(cv.id, 'settlers', best[0], best[1]); foundCity(s0);
+      var s0 = addUnit(cv.id, 'settlers', best[0], best[1]); if (foundCity(s0).err) { removeUnit(s0); tile(best[0], best[1]).noSeed = 1; k--; if (++seedFails > 20) break; }
     }
+    if (seedFails) S.tiles.forEach(function (t) { delete t.noSeed; });
     unitsOf(cv.id).filter(function (u) { return U[u.type].kind === 'settler' || isMil(u); }).forEach(removeUnit);    // troops of the age replace the old ones
     citiesOf(cv.id).forEach(function (c, i) {
       c.size = Math.max(c.size, size - (i ? 2 : 0)); assign(c);
