@@ -32,6 +32,16 @@ fs.readdirSync(src).filter(function (d) { return fs.statSync(path.join(src, d)).
     console.error('Syntax error in ' + (at ? 'src/' + at.file + ' (line ' + (line - at.from + 1) + ')' : 'js/' + mod + '.js') + ': ' + e.message);
     failed = true; return;
   }
+  // the parts share one scope, so a name declared at the top of two parts would silently replace the other
+  var seen = {}, clash = [];
+  parts.forEach(function (f) {
+    fs.readFileSync(path.join(dir, f), 'utf8').split('\n').forEach(function (ln) {
+      var m = /^  (?:var|function) ([A-Za-z_$][\w$]*)/.exec(ln); if (!m) return;
+      if (seen[m[1]] && seen[m[1]] !== f) clash.push(m[1] + ' (src/' + mod + '/' + seen[m[1]] + ' and src/' + mod + '/' + f + ')');
+      else seen[m[1]] = seen[m[1]] || f;
+    });
+  });
+  if (clash.length) { console.error('The same name is declared in two parts of ' + mod + ': ' + clash.join('; ')); failed = true; return; }
   var out = path.join(root, 'js', mod + '.js');
   var old = fs.existsSync(out) ? fs.readFileSync(out, 'utf8') : null;
   if (old === text) { console.log('js/' + mod + '.js is up to date (' + parts.length + ' parts)'); return; }

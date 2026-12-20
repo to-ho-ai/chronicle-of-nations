@@ -146,6 +146,11 @@ The game is designed for PC (mouse and keyboard). Press **F1** in game for the C
 - **A rival's view of you:** in the Talk screen, leaders say in their own words what they think of you and what would change their mind.
 - **Ambassadors' letters:** rivals write now and then about what you did lately, warmly or coldly as they feel about you.
 - **City nicknames:** the City of Scholars, the Iron Port, the Eternal City and other titles go to the city in the world that earns each.
+- **Sailing round the world:** a race for the first ship to pass through every slice of longitude and come home.
+- **Memorials:** great figures who die or are spent get a statue in their home city, and a little culture.
+- **Obituaries and declarations of war:** a newspaper notice when a nation falls; a rival's declaration of war is kept, with its reasons, among its letters.
+- **National anthems:** each nation has its own tune, made up from its name in its culture's scale; heard on meeting, in golden ages, at great deeds and at victory, and slowly when a nation falls.
+- **History as a video:** save the world replay as a video file (WebM, or MP4 where the browser only records that).
 - **Hotseat:** two to four players take turns on one computer. Choose the number of players and their nations on the start screen; a screen hides the map between turns, and each player sees only their own map and news.
 - **Advanced setup:** starting era, game length, barbarians, villages, natural wonders, random events, number of city-states, AI temperament, sea level, climate, rainfall, world age, start distance (close, normal, far or isolated), distance between all nations (5 to 24 tiles), optional rules, victory conditions and map seed.
 

@@ -103,6 +103,7 @@
     var live0 = uixLive(); S.units.push(u); UV++; if (live0) { uixPut(u); UIX.id.set(u.id, u); UIX.n = S.units.length; UIX.v = UV; } u.mv = fullMv(u); return u;
   }
   function removeUnit(u) {
+    if (U[u.type] && U[u.type].gp && !u.noMem && S.units.indexOf(u) >= 0) memorialFor(u);
     var live1 = uixLive(), i = S.units.indexOf(u); if (i >= 0) { S.units.splice(i, 1); if (live1) { uixDrop(u); UIX.id.delete(u.id); UIX.n = S.units.length; } } UV++; if (live1 && i >= 0) UIX.v = UV;
     if (isShip(u)) S.units = S.units.filter(function (c) { return c.on !== u.id; });   // cargo (and aircraft) go down with the ship
   }
@@ -288,6 +289,7 @@
     if (u.mv < cost && u.mv < fullMv(u)) return { err: 'Not enough movement left.', wait: true };
     if (S.recMoves && !civ(u.civ).human) (u.trail = u.trail || [[u.x, u.y]]).push([x, y]);     // shown to the player as a replay of the moves they saw
     relocate(u, x, y); u.mv = Math.max(0, u.mv - cost); u.fort = 0; u.moved = 1; u.job = null; u.sentry = 0;
+    if (isShip(u)) voyageStep(u);
     if (u.on) { u.on = 0; if (!u.mv) u.mv = 0; }
     if (tile(x, y).camp && !isBarb(u.civ)) return { moved: true, camp: clearCamp(u) };
     if (tile(x, y).hut && !isBarb(u.civ) && !isCS(u.civ)) return { moved: true, hut: enterVillage(u) };

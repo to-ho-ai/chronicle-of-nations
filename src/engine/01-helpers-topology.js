@@ -7,7 +7,7 @@
       return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
     };
   }
-  var CHRON = { moon: 1, nickname: 1, battle: 1, historic: 1, independence: 1, dmzbroken: 1, coalition: 1, pact: 1, nuke: 1, civilwar: 1, succession: 1, disaster: 1, corp: 1, vassal: 1, monopoly: 1, age: 1, agestart: 1, congress: 1, religion: 1, nwfound: 1, liberated: 1, disaster: 1, wonder: 1, captured: 1, razed: 1, elim: 1, war: 1, peace: 1, alliance: 1, flip: 1, unvote: 1, warming: 1, space: 1, golden: 1, great: 1, gov: 1 };
+  var CHRON = { voyage: 1, memorial: 1, moon: 1, nickname: 1, battle: 1, historic: 1, independence: 1, dmzbroken: 1, coalition: 1, pact: 1, nuke: 1, civilwar: 1, succession: 1, disaster: 1, corp: 1, vassal: 1, monopoly: 1, age: 1, agestart: 1, congress: 1, religion: 1, nwfound: 1, liberated: 1, disaster: 1, wonder: 1, captured: 1, razed: 1, elim: 1, war: 1, peace: 1, alliance: 1, flip: 1, unvote: 1, warming: 1, space: 1, golden: 1, great: 1, gov: 1 };
   function emit(e) {
     e.turn = S.turn;
     if (S.age) momentOf(e);
@@ -23,7 +23,7 @@
     for (var i = 0; i < listeners.length; i++) listeners[i](e);
   }
   /* the player's own story, for the end-of-game timeline: S.story = [{ t, type, text, x, y, k }] */
-  var STORY = { moon: 1, nickname: 1, historic: 1, city: 1, wonder: 1, war: 1, peace: 1, captured: 1, razed: 1, age: 1, great: 1, religion: 1, gov: 1, vassal: 1, artifact: 1, monopoly: 1, alliance: 1, contact: 1, elim: 1, nwfound: 1, space: 1, era: 1, golden: 1 };
+  var STORY = { voyage: 1, memorial: 1, moon: 1, nickname: 1, historic: 1, city: 1, wonder: 1, war: 1, peace: 1, captured: 1, razed: 1, age: 1, great: 1, religion: 1, gov: 1, vassal: 1, artifact: 1, monopoly: 1, alliance: 1, contact: 1, elim: 1, nwfound: 1, space: 1, era: 1, golden: 1 };
   function storyOf(e) {
     if (!STORY[e.type] || !S.civs) return;
     var hu = -1; for (var i = 0; i < S.civs.length; i++) if (S.civs[i].human) { hu = i; break; }

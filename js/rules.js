@@ -640,6 +640,13 @@ var RULES = {
   FLOODS: { chance: 0.3, rivers: 2, damage: 0.12, startTurn: 20, great: 0.05, greatClimate: 0.03 },
   /* A historic moment for each nation: when it first meets its goal it begins a golden age of `turns` turns. */
   HISTORIC_TURNS: 10,
+  /* Sailing round the world: a ship that touches every one of `sectors` slices of longitude and comes home to one of
+     its nation's cities has sailed round the world (on a flat map: from one edge to the other and back).
+     The first nation earns `gold` gold and `cul` culture in that city; later ones `later` gold. */
+  VOYAGE: { sectors: 12, gold: 250, cul: 120, later: 60 },
+  /* Memorials: a Great General, Admiral or great person who dies or is spent is remembered in its home city:
+     +`cul` culture each, counting at most `max` memorials in one city. */
+  MEMORIAL: { cul: 1, max: 4, keep: 8 },
   /* The space age beyond the spaceship: the first nation to land on the Moon starts a golden age of `golden` turns. */
   ORBIT: { moonFirst: 300, moonLater: 100, golden: 10 },
   /* National parks: each park gives its city `cul` culture (`nw` more beside or on a natural wonder);

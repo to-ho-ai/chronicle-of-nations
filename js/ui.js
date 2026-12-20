@@ -228,10 +228,14 @@
         if (myCiv().met[e.civ]) toast(e.text, 'info', e);
         return;
       }
+      if (e.type === 'elim' && e.obit != null && E.S.obits && E.S.obits[e.obit] && myCiv().met[e.civ]) { var ob = E.S.obits[e.obit]; modalQueue.push(function () { showObit(ob); }); turnNews.push('<b>' + esc(e.text) + '</b> <a href="#" onclick="return false" data-obit="' + e.obit + '">Read the obituary</a>'); return; }
+      if (e.type === 'voyage') { toast(e.civ === me ? e.you : e.text, e.civ === me ? 'good' : '', e); turnNews.push(esc(e.civ === me ? e.you : e.text)); if (e.civ === me && e.first && window.Sound && Sound.anthem) Sound.anthem(myCiv().name, styleOf(myCiv()), false); return; }
+      if (e.type === 'memorial' && e.civ === me) { toast(e.text, 'good', e); return; }
+      if (e.civ === me && window.Sound && Sound.anthem && ((e.type === 'golden' && /begins/.test(e.text || '')) )) setTimeout(function () { Sound.anthem(myCiv().name, styleOf(myCiv()), false); }, 400);
       if (e.type === 'war' && e.other === me) {
         var foe = E.civ(e.civ);
         var cry = e.cry, why0 = E.whyFor(me, 6).filter(function (w) { return w.a === e.civ && w.b === me && w.act === 'war' && w.t === e.turn; })[0];
-        modalQueue.push(function () { showModal('War!', '<div class="talkhead"><canvas id="warPortrait" width="288" height="288" style="width:144px;height:144px"></canvas><div><p style="font-size:17px;margin:0">' + esc(foe.leader) + ' of the ' + esc(foe.name) + ' has declared war on you. Guard your cities.</p>' + (cry ? '<p class="greet">\u201c' + esc(cry) + '\u201d</p>' : '') + (why0 ? '<p style="font-size:14px;color:var(--mute);margin:8px 0 0">Why: ' + esc(why0.r.join('; ')) + '.</p>' : '') + '</div></div><div class="go"><button class="btn primary" data-close>To arms</button></div>'); var wp = $('warPortrait'); if (wp) Render.liveLeader(wp, foe.name, foe.color, E.eraOf(foe), 'war', { talk: cry ? 2600 : 1200 }); });
+        modalQueue.push(function () { showModal('War!', '<div class="talkhead"><canvas id="warPortrait" width="288" height="288" style="width:144px;height:144px"></canvas><div><p style="font-size:17px;margin:0">' + esc(foe.leader) + ' of the ' + esc(foe.name) + ' has declared war on you. Guard your cities.</p>' + (cry ? '<p class="greet">\u201c' + esc(cry) + '\u201d</p>' : '') + (why0 ? '<p style="font-size:14px;color:var(--mute);margin:8px 0 0">Why: ' + esc(why0.r.join('; ')) + '.</p>' : '') + '</div></div><div class="go"><button class="btn primary" data-close>To arms</button>' + (e.letter ? '<button class="btn" data-letter="' + (E.S.letters || []).indexOf(e.letter) + '">Read their declaration</button>' : '') + '</div>'); var wp = $('warPortrait'); if (wp) Render.liveLeader(wp, foe.name, foe.color, E.eraOf(foe), 'war', { talk: cry ? 2600 : 1200 }); });
       }
       if (!relevant(e)) return;
       var kind = '';
@@ -1523,6 +1527,7 @@
       if (multi.length > 1) h += '<div style="font-size:14px;margin-bottom:8px;padding:6px 9px;border-radius:9px;background:#28322d;border:1px solid var(--gold)"><b>' + multi.length + ' units selected.</b> Click or right-click a destination to send them all. Shift-click units to add or remove; Esc clears.</div>';
       h += '<div class="ucard"><canvas id="ucv" width="128" height="128"></canvas><div><h3>' + (u.nick ? '\u201c' + esc(u.nick) + '\u201d ' : '') + esc(E.corpsName(u)) + (u.vet ? ' <span style="color:#ffd34d">★</span>' : '') + (ucl !== 'civilian' ? ' <span style="font:600 12px var(--sans,sans-serif);color:var(--mute);text-transform:capitalize">' + ucl + (rng ? ', range ' + rng : '') + '</span>' : '') + '</h3>' +
         '<p>Attack ' + +(ut.a * E.corpsMul(u)).toFixed(1) + ' · Defence ' + +(ut.d * E.corpsMul(u)).toFixed(1) + ' · Moves ' + ut.m + (ut.civ ? ' · <span style="color:var(--gold)">unique</span>' : '') + '</p><p>Health ' + u.hp + '/10 · ' + status + '</p>' + (u.trait && R.GGT[u.trait] ? '<p style="color:var(--gold)">' + esc(R.GGT[u.trait].desc) + ' \u00b7 age ' + E.generalAge(u) + ' \u00b7 ' + (u.wins || 0) + ' battle' + (u.wins === 1 ? '' : 's') + (u.retire ? ' \u00b7 retires in about ' + Math.max(1, u.retire - E.S.turn) + ' turns' : '') + '</p>' : '') + (u.nosup ? '<p style="color:#f07a5a">Out of supply: loses 1 health a turn and cannot heal. Bring it within ' + E.SUPPLY + ' tiles of your cities, or near a Great General.</p>' : '') + xpLine(u) + '</div></div>';
+      if (E.isShip(u) && u.voy) { var vg = E.voyageOf(u); if (vg.n >= 2) h += '<p class="voy" title="A ship that sails through every slice of the world\u2019s longitude and comes home to one of your cities has ' + (vg.round ? 'sailed round the world' : 'crossed the world and come back') + '.">Voyage: ' + vg.n + ' of ' + vg.of + ' slices of the world' + (vg.n >= vg.of ? ' \u00b7 <b style="color:var(--gold)">now sail home to one of your cities</b>' : '') + '</p>'; }
       h += '<div class="acts">';
       if (E.promoPending(u)) h += '<button class="btn primary" data-act="promote" title="This unit has earned a promotion">Promote \u2191</button>';
       if (ut.kind === 'diplomat' && E.opt('spy')) { var oc = E.cityAt(u.x, u.y); if (oc && oc.civ === me && !E.agentsOf(me).some(function (a) { return a.city === oc.id; })) h += '<button class="btn" data-act="counter" title="Stay in ' + esc(oc.name) + ' to catch enemy agents in nearby cities">Station as counter-agent</button>'; }
@@ -1874,7 +1879,7 @@
         var ch = (S.chron || []).filter(function (e) { return e.civ === me || e.civ === -1 || e.civ == null || c.met[e.civ] || e.type === 'wonder' || e.type === 'space' || e.type === 'unvote'; });
         h += '<div class="scroll" style="max-height:470px">' + (ch.length ? ch.slice().reverse().map(function (e) { return '<div class="row" style="font-size:14px;justify-content:flex-start;gap:12px"><span class="num" style="color:var(--mute);min-width:76px">' + esc(E.yearOf(e.t)) + '</span><span>' + esc(e.text) + '</span></div>'; }).join('') : '<p style="color:var(--mute)">History has yet to be written.</p>') + '</div>';
       } else if (t === 'replay') {
-        h += '<div style="display:flex;gap:12px;align-items:center;margin-bottom:8px"><button class="btn primary" id="rpPlay">Play</button><span class="seg" id="rpSpeed" style="margin:0"><button data-sp="280">Slow</button><button data-sp="140" class="on">Normal</button><button data-sp="50">Fast</button></span><input type="range" id="rpSlide" min="0" max="0" value="0" style="flex:1"><b id="rpYear" class="num" style="min-width:90px;text-align:right"></b></div>' +
+        h += '<div style="display:flex;gap:12px;align-items:center;margin-bottom:8px"><button class="btn primary" id="rpPlay">Play</button><span class="seg" id="rpSpeed" style="margin:0"><button data-sp="280">Slow</button><button data-sp="140" class="on">Normal</button><button data-sp="50">Fast</button></span><input type="range" id="rpSlide" min="0" max="0" value="0" style="flex:1"><b id="rpYear" class="num" style="min-width:90px;text-align:right"></b><button class="btn" id="rpVideo" title="Save this history as a video file to keep or share">Save as video</button></div>' +
           '<canvas id="rpMap" style="max-width:100%;border-radius:10px;background:#0d1a26;image-rendering:pixelated"></canvas><div id="rpNews" style="font-size:14px;min-height:42px;margin-top:6px;color:#e9e1cc"></div>' +
           '<p style="color:var(--mute);font-size:12.5px;margin:4px 0 0">The world as historians will remember it: every nation’s land, ' + (S.over ? 'from the first cities to the end of the age.' : 'up to today. Only lands you have explored are shown; the whole world is revealed when the game ends.') + '</p>';
       }
@@ -1946,6 +1951,7 @@
         if (news.length) $('rpNews').textContent = news.map(function (e) { return e.text; }).join('  ·  ');
       }
       frame(0);
+      $('rpVideo').onclick = function () { stopReplay(); historyVideoNow(); };
       sl.oninput = function () { stopReplay(); $('rpPlay').textContent = 'Play'; frame(+sl.value); };
       $('rpPlay').onclick = function () {
         if (rpTimer) { stopReplay(); this.textContent = 'Play'; return; }
@@ -2052,6 +2058,11 @@
       wevents: ['World events', 'The Olympic Games, the Grand Tour, the great Expedition and the World\u2019s Fair come round about every ' + R.WORLD_EVENTS.every + ' turns from turn ' + R.WORLD_EVENTS.start + '. Each lasts ' + R.WORLD_EVENTS.lasts + ' turns: pay the entry fee (it rises with your era) and the entrant who does best at what the event measures (happiness, culture, science or production) wins a prize. Press Event at the top of the screen.'],
       polders: ['Polders and new forests', 'Workers can drain a marsh or shallow coastal water next to your land into a polder (rich farmland, Economics, ' + R.IMPROVE.polder.time._ + ' turns) and plant a forest on open grassland or plains (Natural History, ' + R.IMPROVE.plant.time._ + ' turns). The Dutch build polders twice as fast.'],
       airlift: ['Airlifts', 'A land unit that has not moved this turn, in a city with an Airport, can fly to any other of your cities with an Airport. Each airport sends one unit a turn.'],
+      voyage: ['Sailing round the world', 'A ship that sails through every one of the ' + R.VOYAGE.sectors + ' slices of the world\u2019s longitude and then comes home to one of your cities has sailed round the world (on a flat map: across it and back). The unit panel shows how far a ship has got. The first nation to do it wins ' + R.VOYAGE.gold + ' gold (more in later eras) and ' + R.VOYAGE.cul + ' culture in the home port; later nations win ' + R.VOYAGE.later + ' gold.'],
+      memorials: ['Memorials', 'When a Great General, Great Admiral or other great person dies or is spent, their home city raises a memorial: a statue in the city view and +' + R.MEMORIAL.cul + ' culture (up to ' + R.MEMORIAL.max + ' memorials count in one city). Hover over the memorials in the city screen to read whom they honour.'],
+      obituaries: ['Obituaries and declarations', 'When a nation you know falls, the World Chronicle prints its obituary: how long it lasted, how large it grew, its wonders, its faith and who took its last city. When a rival declares war on you, its declaration is written down with its reasons and kept with its letters.'],
+      anthems: ['National anthems', 'Every nation has its own short anthem, made up from its name in the musical scale of its culture. You hear a nation\u2019s anthem when you meet it, your own at the start of a golden age, after a great deed and when you win, and a slow, sad version when a nation falls. In the Nations screen the \u266a button plays any nation\u2019s anthem. Turn them off in the Menu.'],
+      histvideo: ['History as a video', 'Reports \u2192 World replay (and games in the Hall of Fame) can save the history of borders as a video file, with the years and the great news of each moment, to keep or share. It plays the history once while it records, so it takes about half a minute.'],
       yournation: ['Nations of your own', 'On the start screen, \u201cYour own\u2026\u201d makes a nation: its name, land, leader, colour and city names; an ability, a unique unit and a unique building borrowed from the nations of the game; the look of its cities and of its leader; and where it begins on the Earth map. It is kept in this browser and can be played like any other nation (also in hotseat). It never turns up as a rival unless you choose it. A saved game carries it with it.'],
       spaceage: ['The space age', 'Once the Apollo Program is built anywhere in the world, every nation with the right technology can launch its own projects, one of each per nation: Spy Satellites (you see the whole world as it is), Weather Satellites (storms, blizzards and droughts no longer hurt you), the Moon Landing (the first nation to land begins a golden age and gains ' + R.ORBIT.moonFirst + ' culture), Communication Satellites (+1 content and +1 culture in every city), the Orbital Telescope (+10% science everywhere) and the Space Station (spaceship parts built 25% faster).'],
       parks: ['National parks', 'Workers who know Natural History can make a national park on unspoiled wild land of your own (forest, jungle, hills, mountains, marsh, tundra, glacier or desert with nothing built on it). Nothing may be built there again. Each park gives its city +' + R.PARKS.cul + ' culture (+' + R.PARKS.nw + ' more beside a natural wonder); a city with ' + R.PARKS.content[0] + ' park gains a content citizen, with ' + R.PARKS.content[1] + ' a second.'],
@@ -2226,6 +2237,7 @@
   /* ---------- first contact and the turn report ---------- */
   var turnNews = [];
   function firstContact(o) {
+    if (!o.cs && window.Sound && Sound.anthem) Sound.anthem(o.name, styleOf(o), false);
     if (o.cs) {
       var ty = R.CS.TYPES[o.cs.type];
       showModal('A city-state', '<div class="talkhead"><canvas id="fcPortrait" width="192" height="192"></canvas><div>' +
@@ -2527,8 +2539,9 @@
       if (typeof blocked !== 'undefined' && blocked.length) h += '<div style="font-size:13px;color:var(--mute);margin:-2px 0 6px">Needs resources you lack: ' + esc(blocked.join(', ')) + '. Connect them with roads or mines, or trade for them in Nations.</div>';
       h += '</div></div>';
       var i = cs.indexOf(c);
-      var nks = E.nicksOf(c);
-      $('mtitle').innerHTML = esc(c.name) + (c.b.palace ? ' ★' : '') + (nks.length ? ' <i class="nick" title="' + esc(nks.map(function (n) { return n.name + ': ' + n.why; }).join('\n')) + '">' + esc(nks.map(function (n) { return n.name; }).join(', ')) + '</i>' : '') + ' <button class="btn" id="cRen" style="font:600 12.5px sans-serif;padding:2px 10px;min-height:26px;vertical-align:middle;margin-left:6px" title="Rename this city">Rename</button>';
+      var nks = E.nicksOf(c), mems = c.mems || [];
+      $('mtitle').innerHTML = esc(c.name) + (c.b.palace ? ' ★' : '') + (nks.length ? ' <i class="nick" title="' + esc(nks.map(function (n) { return n.name + ': ' + n.why; }).join('\n')) + '">' + esc(nks.map(function (n) { return n.name; }).join(', ')) + '</i>' : '') +
+        (mems.length ? ' <span class="memo" title="' + esc('Memorials in ' + c.name + ' (+' + E.memorialCulture(c) + ' culture):\n' + mems.map(function (m) { return m.n + ', ' + E.yearOf(m.t) + (m.w ? ' (' + m.w + ')' : ''); }).join('\n')) + '">' + mems.length + ' memorial' + (mems.length > 1 ? 's' : '') + '</span>' : '') + ' <button class="btn" id="cRen" style="font:600 12.5px sans-serif;padding:2px 10px;min-height:26px;vertical-align:middle;margin-left:6px" title="Rename this city">Rename</button>';
       $('cRen').onclick = function () { renameThing('city', c, function () { openCity(c); }); };
       cityNav = cs.length > 1 ? function (d) { c = cs[(cs.indexOf(c) + d + cs.length) % cs.length]; render(); } : null;
       $('mbody').innerHTML = explainHtml('city') + (cs.length > 1 ? '<div style="display:flex;gap:6px;margin-bottom:12px"><button class="btn" id="cprev">← ' + esc(cs[(i - 1 + cs.length) % cs.length].name) + '</button><button class="btn" id="cnext">' + esc(cs[(i + 1) % cs.length].name) + ' →</button></div>' : '') + h;
@@ -2846,7 +2859,7 @@
         var extra = emb ? '<br><span style="color:var(--mute);font-size:12px">' + o.gold + ' gold · ' + Object.keys(o.techs).length + ' techs · culture ' + (o.culture || 0) + (o.ship ? ' · ' + esc(shipLine(o)) : '') + '</span>' : (o.ship && o.ship.launched ? '<br><span style="color:#ff8a70;font-size:12px">' + esc(shipLine(o)) + '</span>' : '');
         h += '<tr><td><span class="sw" style="background:' + o.color + '"></span><b>' + esc(o.name) + '</b>' + (emb ? ' <span title="Embassy" style="color:var(--gold)">\u2691</span>' : '') + '<br><span style="color:var(--mute);font-size:13px">' + esc(o.leader) + ' \u00b7 ' + esc(E.temperament(o).join(', ')) + '</span><br><span style="font-size:12px;color:var(--mute)">' + esc(E.agendaName(o, 'h')) + (E.agendaKnown(o.id, me) ? ' \u00b7 ' + esc(R.AGENDAS[o.agx].name) : ' \u00b7 ?') + ' \u00b7 ' + ageChip(E.ageKind(o)) + '</span>' + extra + '</td>' +
           '<td>' + (war ? '<span class="war">At war</span>' : o.master === me ? '<span class="peace" style="color:var(--gold)">Your vassal</span>' : myCiv().master === o.id ? '<span class="war" style="color:#f0b050">Your master</span>' : E.allied(me, o.id) ? '<span class="peace" style="color:var(--gold)">Allied</span>' : '<span class="peace">Peace</span>') + (E.masterOf(o.id) != null && o.master !== me ? '<br><span style="color:var(--mute);font-size:12.5px">vassal of the ' + esc(E.civ(o.master).name) + '</span>' : '') + '<br><span style="color:var(--mute);font-size:12.5px">' + esc(E.govOf(o).name) + '</span></td><td title="' + esc(opinionTip(o)) + '" style="cursor:help">' + mood2(E.att(o.id, me)) + (E.grievances(o.id, me) ? '<br><span style="font-size:12px;color:#f0b050">' + E.grievances(o.id, me) + ' grievances</span>' : '') + (E.grievances(me, o.id) >= R.GRIEVANCE.justify || E.condemned(o.id) ? '<br><span style="font-size:12px;color:var(--gold)">war justified</span>' : '') + '</td><td class="r num">' + E.citiesOf(o.id).length + '</td><td>' + arm + '</td><td class="r num">' + E.score(o.id) + '</td>' +
-          '<td class="r" style="white-space:nowrap"><button class="btn primary" data-talk="' + o.id + '">Talk</button> ' + (war ? '<button class="btn" data-peace="' + o.id + '">Propose peace</button>' : '<button class="btn" data-war="' + o.id + '">Declare war</button>') + '</td></tr>';
+          '<td class="r" style="white-space:nowrap"><button class="btn" data-anthem="' + o.id + '" title="Hear the anthem of the ' + esc(o.name) + '" style="min-width:38px">\u266a</button> <button class="btn primary" data-talk="' + o.id + '">Talk</button> ' + (war ? '<button class="btn" data-peace="' + o.id + '">Propose peace</button>' : '<button class="btn" data-war="' + o.id + '">Declare war</button>') + '</td></tr>';
       });
       h += '</tbody></table>';
       if (E.opt('spy')) h += '<div class="go" style="margin:8px 0 0"><button class="btn" id="nEsp">Espionage (' + E.agentsOf(me).length + ' agent' + (E.agentsOf(me).length === 1 ? '' : 's') + ')</button><button class="btn" id="nNews">World news</button></div>';
@@ -2872,6 +2885,7 @@
       if ($('nNews')) $('nNews').onclick = function () { openNews(); };
       $('mbody').querySelectorAll('[data-war]').forEach(function (b) { b.onclick = function () { confirmWar(+b.dataset.war, function () { openNations(); }); return; E.declareWar(me, +b.dataset.war); flushEvents(); render(); }; });
       $('mbody').querySelectorAll('[data-talk]').forEach(function (b) { b.onclick = function () { openTalk(E.civ(+b.dataset.talk)); }; });
+      $('mbody').querySelectorAll('[data-anthem]').forEach(function (b) { b.onclick = function () { var k = E.civ(+b.dataset.anthem); if (window.Sound) { Sound.init(); if (Sound.prefs.anthem === false) toast('Anthems are turned off in the Menu.'); else if (!Sound.prefs.sfx) toast('Sound effects are turned off in the Menu.'); else Sound.anthem(k.name, styleOf(k), true); } }; });
       $('mbody').querySelectorAll('[data-emj]').forEach(function (b) { b.onclick = function () { var i = +b.dataset.emj, e = E.S.wc.em[i]; E.joinEmergency(me, i, true); if (e) E.grieve(e.target, me, 10, 'joined an emergency against them', true); openNations(); }; });
       $('mbody').querySelectorAll('[data-cs]').forEach(function (b) { b.onclick = function () { openCS(E.civ(+b.dataset.cs)); }; });
       $('mbody').querySelectorAll('[data-peace]').forEach(function (b) {
@@ -3604,6 +3618,7 @@
       '<div class="lbl">Sound</div><div class="audrow"><label><input type="checkbox" id="auM"' + (Sound.prefs.music ? ' checked' : '') + '> Music</label><input type="range" id="auMv" min="0" max="1" step="0.05" value="' + Sound.prefs.mv + '" aria-label="Music volume">' +
       '<label><input type="checkbox" id="auS"' + (Sound.prefs.sfx ? ' checked' : '') + '> Sound effects</label><input type="range" id="auSv" min="0" max="1" step="0.05" value="' + Sound.prefs.sv + '" aria-label="Effects volume">' +
         '<label><input type="checkbox" id="auA"' + (Sound.prefs.amb !== false ? ' checked' : '') + '> Sounds of the world</label><input type="range" id="auAv" min="0" max="1" step="0.05" value="' + (Sound.prefs.av == null ? 0.5 : Sound.prefs.av) + '" aria-label="Volume of the sounds of the world"></div>' +
+      '<label style="display:flex;gap:8px;align-items:center;font-size:14.5px;margin:4px 0 6px"><input type="checkbox" id="auAnthem"' + (Sound.prefs.anthem !== false ? ' checked' : '') + '> National anthems: when you meet a nation, at the start of your golden ages, for great deeds and when a nation falls</label>' +
       '<label style="display:flex;gap:8px;align-items:center;font-size:14.5px;margin:4px 0 10px"><input type="checkbox" id="auCrier"' + (crierOn() ? ' checked' : '') + (window.speechSynthesis ? '' : ' disabled') + '> Town crier: the great news read aloud' + (window.speechSynthesis ? '' : ' (this browser has no voice)') + '</label>' +
       '<div class="lbl">Notifications</div><div class="go" style="margin:0 0 10px;justify-content:flex-start"><button class="btn" id="mNotify">Choose which messages pop up\u2026</button></div>' +
       '<label style="display:flex;gap:8px;align-items:center;font-size:14.5px;margin:0 0 10px"><input type="checkbox" id="mSeasons"' + (seasonsOn() ? ' checked' : '') + '> Seasons on the map (snow, blossom, autumn woods, sea ice)</label>' +
@@ -3675,6 +3690,7 @@
     $('auS').onchange = function () { Sound.init(); Sound.set('sfx', this.checked); Sound.play('click'); };
     $('auMv').oninput = function () { Sound.set('mv', +this.value); };
     $('auSv').oninput = function () { Sound.set('sv', +this.value); };
+    $('auAnthem').onchange = function () { Sound.init(); Sound.set('anthem', this.checked); if (this.checked) Sound.anthem(myCiv().name, styleOf(myCiv()), false); };
     $('auA').onchange = function () { Sound.init(); Sound.set('amb', this.checked); };
     $('auAv').oninput = function () { Sound.set('av', +this.value); };
     $('auCrier').onchange = function () { try { localStorage.setItem('con.crier', this.checked ? 'on' : 'off'); } catch (e) { } if (this.checked) { cryQ = []; cryQ.push(crierLine({ text: 'The town crier is at your service.' })); crierNext(); } else if (window.speechSynthesis) window.speechSynthesis.cancel(); };
@@ -3728,6 +3744,7 @@
     if (overShown) return; overShown = true;
     var o = E.S.over;
     if (o.hot && o.win && o.leader != null) me = o.leader;     // hotseat: the winning player's view
+    if (o.win && window.Sound && Sound.anthem) setTimeout(function () { Sound.anthem(myCiv().name, styleOf(myCiv()), true); }, 600);
     var c = myCiv();
     var title = o.win ? (o.hot ? 'Victory for the ' + c.name : 'Victory') : o.how === 'defeat' ? 'Defeat' : 'The age has ended';
     var dres = o.how === 'daily' ? recordDaily() : null;
@@ -4045,7 +4062,7 @@
     var band = d.band, cell = band ? Math.max(4, Math.min(24, Math.floor(860 / (d.w + 0.5)), Math.floor(470 * 4 / d.h))) : Math.max(2, Math.min(8, Math.floor(860 / d.w), Math.floor(470 / d.h))), chh = band ? cell / 4 : cell;
     showModal('Replay', '<div class="row" style="margin-bottom:8px"><b id="hrYear" style="font-size:18px"></b><span><button class="btn" id="hrPlay">Play</button></span></div>' +
       '<canvas id="hrMap" style="max-width:100%;border-radius:8px;background:#070a0e"></canvas><input type="range" id="hrSlide" min="0" value="0" style="width:100%"><p id="hrNews" style="min-height:2.6em;font-size:14px;color:var(--mute)"></p>' +
-      '<div class="go"><button class="btn" id="hrBack">Back to the Hall of Fame</button></div>', function () { clearInterval(timer); });
+      '<div class="go"><button class="btn" id="hrBack">Back to the Hall of Fame</button><button class="btn" id="hrVideo">Save as video</button></div>', function () { clearInterval(timer); });
     var cvs = $('hrMap'), x = cvs.getContext('2d'), sl = $('hrSlide'), timer = 0;
     cvs.width = Math.ceil(band ? (d.w + 0.5) * cell : d.w * cell); cvs.height = Math.ceil(d.h * chh); sl.max = d.snaps.length - 1;
     function frame(i) {
@@ -4068,6 +4085,11 @@
       timer = setInterval(function () { var v = +sl.value + 1; if (v >= d.snaps.length) { clearInterval(timer); timer = 0; btn.textContent = 'Play'; return; } sl.value = v; frame(v); }, 160);
     };
     $('hrBack').onclick = function () { clearInterval(timer); openHall('hof'); };
+    $('hrVideo').onclick = function () {
+      clearInterval(timer); timer = 0;
+      recordHistoryVideo({ title: d.title || 'A game of Chronicle of Nations', file: d.title || 'Chronicle of Nations history', w: d.w, h: d.h, band: band, cols: d.cols, news: d.news,
+        snaps: d.snaps.map(function (sn) { return { t: sn[0], m: E.unRLE(sn[1], d.w * d.h), year: sn[2] || ('Turn ' + sn[0]) }; }) });
+    };
   }
 
   /* ---------- hints for the later systems ----------
@@ -5112,7 +5134,7 @@
       return true;
     }
     if (e.type === 'moon' && e.civ === me) {
-      modalQueue.push(function () { playScene('moon', { a: e.civ, seed: e.turn, text: e.you || e.text }); });
+      modalQueue.push(function () { playScene('moon', { a: e.civ, seed: e.turn, text: e.you || e.text }); if (e.first && window.Sound && Sound.anthem) setTimeout(function () { Sound.anthem(myCiv().name, styleOf(myCiv()), true); }, 2500); });
       return true;
     }
     if (e.type === 'battle' && (e.civ === me || e.other === me)) {
@@ -5609,6 +5631,99 @@
     var L = (E.S.letters || [])[+a.dataset.letter]; if (!L) return;
     e.preventDefault(); if (modalOpen) closeModal(); setTimeout(function () { showLetter(L); }, 30);
   });
+  /* ---------- obituaries: a newspaper notice when a nation falls ---------- */
+  function showObit(o) {
+    if (!o) return runModalQueue();
+    var yrs = function (t) { return E.yearOf(Math.max(1, t)); };
+    var lines = [];
+    lines.push('The ' + esc(o.name) + ' of ' + esc(o.land || o.name) + ' are no more. Their story began in ' + esc(yrs(1)) + ' and ended in ' + esc(yrs(o.t)) + '.');
+    if (o.peak) lines.push('At their height' + (o.peakT ? ', around ' + esc(yrs(o.peakT)) : '') + ', they held ' + o.peak + ' cit' + (o.peak === 1 ? 'y' : 'ies') + '.');
+    if (o.wonders.length) lines.push('They raised ' + (o.wonders.length === 1 ? 'the ' + esc(o.wonders[0]) : o.wonders.length + ' wonders of the world, among them the ' + esc(o.wonders.slice(0, 3).join(', the '))) + '.');
+    if (o.faith) lines.push('Their people kept the faith of ' + esc(o.faith) + '.');
+    if (o.moon) lines.push('They were the first people to walk on the Moon.');
+    if (o.voyage) lines.push('Their sailors went round the world.');
+    if (o.greats) lines.push('They gave the world ' + o.greats + ' great ' + (o.greats === 1 ? 'figure' : 'figures') + (o.golden ? ', and knew ' + o.golden + ' golden age' + (o.golden > 1 ? 's' : '') : '') + '.');
+    else if (o.golden) lines.push('They knew ' + o.golden + ' golden age' + (o.golden > 1 ? 's' : '') + '.');
+    if (o.wars) lines.push('They began ' + o.wars + ' war' + (o.wars > 1 ? 's' : '') + '.');
+    lines.push(o.byName ? 'Their last city fell to the ' + esc(o.byName) + (o.by === me ? ' \u2014 that is, to you' : '') + '.' : 'Their last people scattered into history.');
+    var h = '<div class="paper"><div class="mast">The World Chronicle</div><div class="dateline"><span>' + esc(yrs(o.t)) + '</span><span>Obituaries</span></div>' +
+      '<h2><i style="background:' + o.color + '"></i>The ' + esc(o.name) + '</h2><p class="lede">' + esc(o.leader) + ' and the ' + esc(o.name) + ' pass into history</p>' +
+      lines.map(function (l) { return '<p>' + l + '</p>'; }).join('') + '</div><div class="go"><button class="btn primary" data-close>Close</button></div>';
+    showModal('A nation falls', h);
+    if (window.Sound && Sound.anthem) Sound.anthem(o.name, (R.CIVS.filter(function (t) { return t.name === o.name; })[0] || {}).style, false, true);
+  }
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest && e.target.closest('[data-obit]'); if (!a || !E.S) return;
+    var o = (E.S.obits || [])[+a.dataset.obit]; if (!o) return;
+    e.preventDefault(); if (modalOpen) closeModal(); setTimeout(function () { showObit(o); }, 30);
+  });
+  function styleOf(cv) { var t = R.CIVS[cv.ci]; return t && t.style; }
+  /* ---------- the history of a game as a video ----------
+     The replay of borders (Reports → History, or a game in the Hall of Fame) is drawn frame by frame onto a 1280×720
+     canvas with the title, the year and the news of the moment, and recorded with the browser's MediaRecorder
+     into a WebM (or MP4) file to keep or share. d = { title, w, h, band, cols, snaps: [{ t, m, year }], news: [[t, text]] } */
+  function videoType() {
+    if (!window.MediaRecorder) return null;
+    var types = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm', 'video/mp4'];
+    for (var i = 0; i < types.length; i++) if (!MediaRecorder.isTypeSupported || MediaRecorder.isTypeSupported(types[i])) return types[i];
+    return null;
+  }
+  function recordHistoryVideo(d) {
+    var type = videoType(), probe = document.createElement('canvas');
+    if (!type || !probe.captureStream) { toast('This browser cannot record video. Chrome, Edge and Firefox can.', 'alert'); return; }
+    var W = 1280, H = 720, top = 92, bottom = 74, cvs = document.createElement('canvas'); cvs.width = W; cvs.height = H;
+    var x = cvs.getContext('2d'), band = d.band, mw = W - 80, mh = H - top - bottom;
+    var cell = band ? Math.min(mw / (d.w + 0.5), mh * 4 / d.h) : Math.min(mw / d.w, mh / d.h), chh = band ? cell / 4 : cell;
+    var ox = (W - (band ? (d.w + 0.5) * cell : d.w * cell)) / 2, oy = top + (mh - d.h * chh) / 2;
+    var ticker = '', frameMs = Math.max(90, Math.min(260, 26000 / Math.max(1, d.snaps.length))), i = 0, stopped = false;
+    function draw(k) {
+      var sn = d.snaps[k], m = sn.m;
+      var g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#141a20'); g.addColorStop(1, '#0a0d10'); x.fillStyle = g; x.fillRect(0, 0, W, H);
+      for (var q = 0; q < m.length; q++) {
+        var ch = m[q], rk = (q / d.w) | 0, X = ox + (band ? ((q % d.w) + (rk & 1) * 0.5) * cell : (q % d.w) * cell), Y = oy + rk * chh;
+        x.fillStyle = ch === '#' ? '#070a0e' : ch === '.' ? '#123247' : ch === '-' ? '#4c5b45' : d.cols[E.snapId(ch)] || '#888';
+        x.fillRect(X, Y, cell + 0.6, (band ? chh : cell) + 0.6);
+        if (ch !== '.' && ch !== '-' && ch !== '#' && E.snapCity(ch) && cell >= 3) { x.fillStyle = '#fff'; x.fillRect(X + cell * 0.2, Y + (band ? 0 : cell * 0.2), Math.max(1.5, cell * 0.6), Math.max(1.5, band ? chh : cell * 0.6)); }
+      }
+      x.fillStyle = '#e8dcbc'; x.font = '700 34px Cinzel, Georgia, serif'; x.textAlign = 'left'; x.fillText(d.title, 40, 56);
+      x.textAlign = 'right'; x.font = '700 40px Georgia, serif'; x.fillStyle = '#f0d28a'; x.fillText(sn.year, W - 40, 58);
+      var prev = k ? d.snaps[k - 1].t : -1, now0 = d.news.filter(function (n) { return n[0] > prev && n[0] <= sn.t; });
+      if (now0.length) ticker = now0.map(function (n) { return n[1]; }).join('  \u00b7  ');
+      x.fillStyle = 'rgba(0,0,0,.5)'; x.fillRect(0, H - bottom + 10, W, bottom - 10);
+      x.fillStyle = '#d8ccb0'; x.font = '20px Georgia, serif'; x.textAlign = 'center';
+      var tk = ticker.length > 120 ? ticker.slice(0, 118) + '\u2026' : ticker; x.fillText(tk, W / 2, H - 28);
+      x.fillStyle = 'rgba(255,255,255,.35)'; x.fillRect(0, H - 4, W * (k + 1) / d.snaps.length, 4);
+    }
+    var stream = cvs.captureStream(30), rec, chunks = [];
+    try { rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 4000000 }); } catch (e) { toast('This browser could not start recording.', 'alert'); return; }
+    rec.ondataavailable = function (e) { if (e.data && e.data.size) chunks.push(e.data); };
+    rec.onstop = function () {
+      if (stopped === 'cancel') return;
+      var blob = new Blob(chunks, { type: type.split(';')[0] }), ext = /mp4/.test(type) ? 'mp4' : 'webm';
+      var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = (d.file || 'Chronicle of Nations history') + '.' + ext; document.body.appendChild(a); a.click();
+      setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+      if ($('hvP')) $('hvP').textContent = 'Done: the video (' + (blob.size / 1048576).toFixed(1) + ' MB) has been saved to your downloads.';
+      if ($('hvX')) $('hvX').textContent = 'Close';
+    };
+    showModal('Saving the history as a video', '<p id="hvP" style="font-size:16px">Recording\u2026 0%</p><div id="hvPrev" style="text-align:center"></div><p style="color:var(--mute);font-size:13.5px">The video plays the history in about ' + Math.round(d.snaps.length * frameMs / 1000 + 3) + ' seconds and is recorded as it plays.</p><div class="go"><button class="btn" id="hvX">Cancel</button></div>',
+      function () { if (rec.state !== 'inactive') { stopped = 'cancel'; rec.stop(); } });
+    cvs.style.cssText = 'width:100%;max-width:640px;border-radius:8px'; $('hvPrev').appendChild(cvs);
+    $('hvX').onclick = function () { closeModal(); };
+    draw(0); rec.start(500);
+    (function step() {
+      if (stopped) return;
+      if (i < d.snaps.length) { draw(i); if ($('hvP')) $('hvP').textContent = 'Recording\u2026 ' + Math.round(i / d.snaps.length * 100) + '%'; i++; setTimeout(step, frameMs); return; }
+      setTimeout(function () { if (!stopped) { stopped = true; if ($('hvP')) $('hvP').textContent = 'Finishing\u2026'; rec.stop(); } }, 2500);     // hold the last picture
+    })();
+  }
+  /* the history of the game in progress (fogged during play, like the replay) */
+  function historyVideoNow() {
+    var S = E.S, c = myCiv(), snaps = (S.snaps || []).slice(); snaps.push({ t: S.turn, m: E.snapOwners() });
+    var fog = !S.over && c && c.explored ? c.explored : null, n = S.w * S.h;
+    var list = snaps.map(function (sn) { var m = E.unRLE(sn.m); if (fog) { var a = m.split(''); for (var k = 0; k < n; k++) if (!fog[k]) a[k] = '#'; m = a.join(''); } return { t: sn.t, m: m, year: E.yearOf(sn.t) }; });
+    var news = (S.chron || []).filter(function (e) { return (e.type === 'wonder' || e.type === 'captured' || e.type === 'elim' || e.type === 'war' || e.type === 'space' || e.type === 'moon' || e.type === 'voyage' || e.type === 'religion' || e.type === 'peace') && (e.civ == null || e.civ < 0 || e.civ === me || c.met[e.civ] || S.over); }).map(function (e) { return [e.t, e.text]; });
+    recordHistoryVideo({ title: 'The history of the ' + c.name, file: 'History of the ' + c.name, w: S.w, h: S.h, band: S.topo === 'band', cols: S.civs.map(function (k) { return k.color; }), snaps: list, news: news });
+  }
   /* ---------- start screen ---------- */
   var MAP_ORDER = ['continents', 'pangaea', 'smallcont', 'archipelago', 'terra', 'inland', 'highlands', 'lakes', 'serpent', 'shattered', 'mirror', 'hemispheres', 'iceage', 'islandcont', 'fractal', 'earth', 'random'];
   var MAP_NAME = { continents: 'Continents', pangaea: 'One landmass', smallcont: 'Small continents', archipelago: 'Archipelago', terra: 'Old & New World', inland: 'Inland sea', highlands: 'Highlands', fractal: 'Fractal', lakes: 'Lakeland', serpent: 'Serpent', shattered: 'Shattered lands', mirror: 'Mirrored', hemispheres: 'Hemispheres', iceage: 'Ice age', islandcont: 'Islands and a continent', earth: 'Earth', random: 'Random' };

@@ -195,6 +195,64 @@ var Sound = (function () {
     musBus.gain.linearRampToValueAtTime(v * 0.15, n0 + 0.3); musBus.gain.setValueAtTime(v * 0.15, n0 + sec); musBus.gain.linearRampToValueAtTime(v, n0 + sec + 2);
   }
   function setCulture(style) { music.cult = style || null; }
+
+  /* ---------- national anthems ----------
+     Every nation has its own short anthem, made up from its name (so it never changes) in its culture's scale:
+     a brass melody over chords and a bass line, opened by a timpani roll. A mournful version, slower and in a
+     minor key, is played when a nation falls. */
+  function nameHash(s) { var h = 2166136261; for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+  function anthemScore(name, style, mournful) {
+    var h = nameHash(String(name || '')) || 1;
+    function rnd() { h = (Math.imul(h ^ (h >>> 15), 2246822507) + 0x6D2B79F5) >>> 0; return h / 4294967296; }
+    var C = CULT[style], scale = mournful ? [0, 2, 3, 5, 7, 8, 10] : (C && C.scale) || [0, 2, 4, 5, 7, 9, 11];
+    var five = scale.length === 5, root = 55 + Math.floor(rnd() * 6), bpm = (mournful ? 60 : 86) + Math.floor(rnd() * 16);
+    var RH = [[1, 1, 1, 1], [1.5, 0.5, 1, 1], [2, 1, 1], [1, 1, 2], [0.5, 0.5, 1, 2], [1, 0.5, 0.5, 2], [1.5, 0.5, 2]];
+    var prog = five ? [0, 2, 3, 0, 0, 3, 2, 0] : [0, 3, 4, 0, 0, 5, 3, 4];
+    var steps = [-2, -1, -1, 0, 1, 1, 2, 3], bars = [], d = rnd() < 0.5 ? 0 : (five ? 2 : 4), motif = [];
+    for (var b = 0; b < 8; b++) {
+      var rh, notes = [];
+      if (b >= 4 && b < 7 && rnd() < 0.7) { rh = motif[b - 4].rh; notes = motif[b - 4].notes.map(function (n) { return { d: n.d + (rnd() < 0.2 ? 1 : 0), dur: n.dur }; }); }
+      else {
+        rh = b === 3 || b === 7 ? (rnd() < 0.5 ? [2, 2] : [1, 1, 2]) : RH[Math.floor(rnd() * RH.length)];
+        rh.forEach(function (dur, i) {
+          d += steps[Math.floor(rnd() * steps.length)]; d = Math.max(-2, Math.min(scale.length + 3, d));
+          if (i === rh.length - 1 && b === 3) d = five ? 3 : 4;              // a half cadence on the fifth
+          if (i === rh.length - 1 && b === 7) d = scale.length;              // home, an octave up
+          notes.push({ d: d, dur: dur });
+        });
+      }
+      if (b < 4) motif.push({ rh: rh, notes: notes });
+      bars.push({ chord: prog[b], notes: notes });
+    }
+    bars[7].notes[bars[7].notes.length - 1].d = scale.length;
+    return { root: root, scale: scale, bpm: bpm, bars: bars };
+  }
+  function anthemPitch(sc, d) { var n = sc.scale.length, o = Math.floor(d / n); return sc.root + sc.scale[((d % n) + n) % n] + 12 * o; }
+  function anthem(name, style, full, mournful) {
+    if (!ac || !prefs.sfx || prefs.anthem === false) return 0;
+    var sc = anthemScore(name, style, mournful), beat = 60 / sc.bpm, t = now() + 0.15;
+    var bars = full ? sc.bars : sc.bars.slice(0, 3).concat([sc.bars[7]]);
+    var total = bars.length * 4 * beat + 1.5;
+    duck(total);
+    for (var r = 0; r < 10; r++) noise(t + r * 0.045, 0.08, { f: 120, ftype: 'lowpass', gain: 0.12 + r * 0.02, wet: 0.3 });   // a timpani roll
+    note(hz(sc.root - 24), t + 0.45, 0.4, { type: 'sine', gain: 0.4, r: 0.8, glide: hz(sc.root - 25) });
+    t += 0.6;
+    bars.forEach(function (bar, bi) {
+      var tb = t + bi * 4 * beat;
+      [0, 2, 4].forEach(function (k, i) { note(hz(anthemPitch(sc, bar.chord + k) - 12), tb, 4 * beat * 0.95, { type: 'triangle', lp: 1500, gain: 0.03, a: 0.08, sus: 0.8, r: 0.5, wet: 0.5, bus: musBus }); });
+      note(hz(anthemPitch(sc, bar.chord) - 24), tb, 2 * beat * 0.9, { type: 'sawtooth', lp: 500, gain: 0.07, sus: 0.6, r: 0.2 });
+      note(hz(anthemPitch(sc, bar.chord + 4) - 24), tb + 2 * beat, 2 * beat * 0.9, { type: 'sawtooth', lp: 500, gain: 0.06, sus: 0.6, r: 0.2 });
+      var at = tb;
+      bar.notes.forEach(function (n) {
+        var f = hz(anthemPitch(sc, n.d) + (mournful ? 0 : 12)), last = bi === bars.length - 1 && n === bar.notes[bar.notes.length - 1];
+        note(f, at, n.dur * beat * (last ? 1.6 : 0.9), { type: 'sawtooth', lp: mournful ? 1400 : 2300, q: 1.1, gain: 0.07, a: 0.03, sus: 0.7, r: last ? 1.2 : 0.18, wet: 0.45, vib: last ? 5 : 0 });
+        note(f / 2, at, n.dur * beat * (last ? 1.6 : 0.9), { type: 'square', lp: 1200, gain: 0.025, a: 0.03, sus: 0.6, r: 0.2 });
+        at += n.dur * beat;
+      });
+      if (!mournful && (bi === 0 || bi === bars.length - 1)) noise(tb, 0.5, { f: 4200, q: 0.6, gain: 0.05, wet: 0.5 });   // a cymbal
+    });
+    return total;
+  }
   function setEra(n) {
     if (n === music.era) return;
     var first = music.era == null;
@@ -262,6 +320,6 @@ var Sound = (function () {
   function ambientLevels() { return amb && amb.lv; }
   /* the current output level (0-1), for testing */
   function level() { if (!meter) return 0; var d = new Float32Array(meter.fftSize); meter.getFloatTimeDomainData(d); var m = 0; for (var i = 0; i < d.length; i++) m = Math.max(m, Math.abs(d[i])); return m; }
-  return { duck: duck, ambient: ambient, ambientLevels: ambientLevels, init: init, play: play, setEra: setEra, setCulture: setCulture, set: set, prefs: prefs, level: level, ready: function () { return !!ac; } };
+  return { anthem: anthem, anthemScore: anthemScore, duck: duck, ambient: ambient, ambientLevels: ambientLevels, init: init, play: play, setEra: setEra, setCulture: setCulture, set: set, prefs: prefs, level: level, ready: function () { return !!ac; } };
 })();
 if (typeof window !== 'undefined') window.Sound = Sound;

@@ -133,7 +133,7 @@
       return true;
     }
     if (e.type === 'moon' && e.civ === me) {
-      modalQueue.push(function () { playScene('moon', { a: e.civ, seed: e.turn, text: e.you || e.text }); });
+      modalQueue.push(function () { playScene('moon', { a: e.civ, seed: e.turn, text: e.you || e.text }); if (e.first && window.Sound && Sound.anthem) setTimeout(function () { Sound.anthem(myCiv().name, styleOf(myCiv()), true); }, 2500); });
       return true;
     }
     if (e.type === 'battle' && (e.civ === me || e.other === me)) {

@@ -166,7 +166,7 @@
      Now and then a rival writes to a player about something they did lately. What the letter says depends on
      what the writer thinks of them and what the writer cares about. h.deedsL keeps the player's recent deeds. */
   var LT = R.LETTERS;
-  var LETTER_DEEDS = { wonder: 1, battle: 1, captured: 1, golden: 1, religion: 1, space: 1, moon: 1, peace: 1, war: 1, nickname: 1, great: 1, historic: 1, razed: 1, liberated: 1 };
+  var LETTER_DEEDS = { voyage: 1, wonder: 1, battle: 1, captured: 1, golden: 1, religion: 1, space: 1, moon: 1, peace: 1, war: 1, nickname: 1, great: 1, historic: 1, razed: 1, liberated: 1 };
   function letterNote(e) {
     if (!LETTER_DEEDS[e.type] || e.civ == null || !S.civs) return;
     var who = [e.civ]; if ((e.type === 'battle' || e.type === 'war') && e.other != null) who.push(e.other);
@@ -201,6 +201,8 @@
         return warm ? 'They say your cities are full of music and lanterns. Long may your golden age last!' : cold ? 'Your people celebrate. Ours remember that fortune turns.' : 'We hear the ' + h.name + ' are celebrating. Our ambassador sends his greetings, and asks for a lantern.';
       case 'religion':
         return ag === 'zealot' ? 'A new faith from the ' + h.name + '? There is only one truth, and it is not yours.' : warm ? 'We hear a new faith has been born among you. Our priests are curious to learn its teachings.' : 'We note the new faith of the ' + h.name + '. We hope it is a peaceable one.';
+      case 'voyage':
+        return warm ? 'We have heard that one of your ships sailed round the whole world and came home. Our sailors drink to your captain.' : cold ? 'So your ship went round the world. Ships that go anywhere can come anywhere; we will keep watch on our coasts.' : 'Your famous voyage is the talk of our harbours.';
       case 'space': case 'moon':
         return warm ? 'Your people reach for the stars! Our children watched the skies all night when the news came.' : cold ? 'Rockets and moons. We wonder what else your rockets might carry.' : 'The ' + h.name + ' look to the heavens. We look to the earth, and to our borders.';
       case 'peace':

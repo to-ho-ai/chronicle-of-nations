@@ -37,7 +37,7 @@
       if (wasAlly || mem(b, a) >= 40) { civ(b).betray = civ(b).betray || {}; civ(b).betray[a] = S.turn; }
     }
     if (join != null) emit({ type: 'war', civ: a, other: b, join: join, text: civ(a).name + ' joined ' + nm(civ(join)) + ' in their war against ' + nm(civ(b)) + '.' });
-    else emit({ type: 'war', civ: a, other: b, text: Nm(civ(a)) + ' declared war on ' + nm(civ(b)) + '!', cry: civ(b).human && !civ(a).human && isNation(civ(a)) ? warCry(a, b, just) : null });
+    else { var ev0 = { type: 'war', civ: a, other: b, text: Nm(civ(a)) + ' declared war on ' + nm(civ(b)) + '!', cry: civ(b).human && !civ(a).human && isNation(civ(a)) ? warCry(a, b, just) : null }; emit(ev0); if (ev0.cry) ev0.letter = warLetter(a, b, ev0.cry); }
     if (isCS(b) && isNation(civ(a))) {      // the city-state turns against the attacker and asks the world for help
       var cs = civ(b), cc = csCity(cs);
       cs.inf = cs.inf || {}; cs.inf[a] = Math.min(inf(cs, a), CSR.war);
@@ -141,7 +141,8 @@
     if (S.units.some(function (u) { return u.civ === cid && U[u.type].kind === 'settler'; })) return;
     cv.alive = false;
     S.units = S.units.filter(function (u) { return u.civ !== cid; }); UV++;
-    emit({ type: 'elim', civ: cid, text: cv.cs ? 'The city-state of ' + cv.name + ' is no more.' : 'The ' + cv.name + ' have been wiped from history.' });
+    var obit = isNation(cv) ? obituary(cid) : null;
+    emit({ type: 'elim', civ: cid, obit: obit ? S.obits.length - 1 : undefined, text: cv.cs ? 'The city-state of ' + cv.name + ' is no more.' : 'The ' + cv.name + ' have been wiped from history.' });
     if (cv.cs) { cv.q = null; cv.help = null; cv.csAlly = -1; resChanged(); }
     checkOver();
   }
