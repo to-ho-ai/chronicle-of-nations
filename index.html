@@ -37,6 +37,14 @@ h1,h2,h3{font-family:Cinzel,Georgia,serif;font-weight:700;margin:0;line-height:1
 body.watching #endturn,body.watching #advisor,body.watching #panel{display:none!important}
 #cgBar{position:fixed;left:356px;bottom:16px;z-index:5;display:flex;gap:6px}#cgBar .btn{min-height:30px;padding:2px 10px;font-size:14px}body.watching #cgBar{display:none}
 #watchbar .btn{min-height:30px;padding:2px 10px}#watchbar .wb-turn{color:var(--gold);font-weight:700}#watchbar select{font:inherit;background:var(--panel2,#2a2216);color:inherit;border:1px solid var(--line);border-radius:6px;padding:2px 4px}#watchbar label{display:flex;gap:5px;align-items:center}
+#ecoPop{position:fixed;z-index:30;background:rgba(28,23,16,.97);border:1px solid rgba(226,192,96,.5);border-radius:10px;padding:9px 12px;font-size:13.5px;min-width:240px;box-shadow:0 10px 26px rgba(0,0,0,.5);pointer-events:none}#ecoPop table{width:100%;margin-top:4px}#ecoPop td{padding:1px 4px}
+.savegrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:10px}.savecard{display:flex;gap:10px;border:1px solid var(--line);border-radius:10px;padding:8px;background:rgba(0,0,0,.18);font-size:13.5px;line-height:1.45}.savecard img,.savecard .nothumb{width:132px;height:78px;border-radius:7px;flex:none;object-fit:cover;background:#1b2a30}.savecard .nothumb{display:grid;place-items:center;font:700 26px Cinzel,serif;color:var(--mute)}.savecard.empty{opacity:.7}.sc-news{color:var(--mute);font-size:12.5px;margin-top:3px;font-style:italic}.savecard .btn{min-height:28px;padding:2px 10px;font-size:13px}
+.dwk{display:inline-block;width:22px;height:4px;margin-right:8px;vertical-align:middle;border-radius:2px}.dwk.dash{height:0;border-top:2px dashed;background:none}
+.scgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}.sccard{border:1px solid var(--line);border-radius:12px;padding:12px;background:rgba(0,0,0,.18);font-size:14.5px;line-height:1.45}.sccard select{font:inherit;background:#151a18;color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:2px 4px}
+.pbar{height:7px;border-radius:4px;background:rgba(255,255,255,.1);margin-top:3px;overflow:hidden}.pbar i{display:block;height:100%}
+#edPanel{position:fixed;right:12px;top:12px;bottom:12px;width:300px;z-index:20;overflow:auto;background:rgba(28,23,16,.96);border:1px solid var(--line);border-radius:12px;padding:12px;font-size:14px;box-shadow:0 10px 30px rgba(0,0,0,.5)}#edPanel .lbl{margin-top:10px}#edPanel select{font:inherit;background:#151a18;color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:2px 4px}
+.edgrid{display:grid;grid-template-columns:1fr 1fr;gap:5px}.edtool{display:flex;gap:6px;align-items:center;font:600 13px inherit;color:var(--ink);background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:7px;padding:5px 7px;cursor:pointer;text-align:left}.edtool.on{border-color:var(--gold);background:rgba(255,211,77,.15)}.edtool i{width:14px;height:14px;border-radius:3px;flex:none;border:1px solid rgba(0,0,0,.4)}
+body.editing #cgBar,body.editing #watchbar,body.editing #advisor{display:none!important}
 </style>
 </head>
 <body>
@@ -68,7 +76,7 @@ body.watching #endturn,body.watching #advisor,body.watching #panel{display:none!
     <span style="margin-left:8px">Luxury</span><button id="ldown" aria-label="Less luxury">&minus;</button><b id="luxv" class="y-l"></b><button id="lup" aria-label="More luxury">+</button>
     <span style="margin-left:8px">Tax</span><b id="taxv" class="y-t"></b></div>
   <nav id="nav">
-    <button class="btn" id="bGov" title="Government (V)">Despotism</button>
+    <button class="btn primary" id="bGoals" hidden>Goals</button><button class="btn" id="bGov" title="Government (V)">Despotism</button>
     <button class="btn" id="bResearch">Research</button>
     <button class="btn" id="bUnits" title="All your units (Shift A)">Units</button>
     <button class="btn" id="bCities">Cities</button>
@@ -159,7 +167,7 @@ body.turning #top .btn:not(#bReports):not(#bLog),body.turning #panel,body.turnin
 .wtile{display:flex;flex-direction:column;gap:3px;padding:6px;border-radius:10px;background:#202824;border:1px solid var(--line);text-align:left;cursor:pointer}.wtile:hover{border-color:#c9a24a}
 .wtile canvas{width:100%;aspect-ratio:16/9;border-radius:7px}.wtile b{font-size:13.5px;line-height:1.2}.wtile small{color:var(--mute);font-size:12px}
 .wtile.unbuilt{cursor:default;opacity:.55}.wtile.unbuilt canvas{filter:grayscale(1) brightness(.45)}.wtile.mine{border-color:#8a7440}
-#modal{position:fixed;inset:0;background:rgba(6,9,12,.62);display:grid;place-items:center;z-index:10;padding:14px}
+#modal{position:fixed;inset:0;background:rgba(6,9,12,.62);display:grid;place-items:center;z-index:25;padding:14px}
 #modal.wide .sheet{width:min(1400px,100%)}
 .season{font-size:12px;font-family:"Alegreya Sans",sans-serif;color:#cfe3ef;margin-left:4px;font-weight:600}
 .agent{padding:8px 10px;border-radius:10px;background:#1c2420;border:1px solid var(--line);margin:0 0 8px}.agent .row{gap:10px;align-items:center}
@@ -323,7 +331,7 @@ td.r,th.r{text-align:right}
     </details>
     <div id="setups" class="setups"></div>
     <label style="display:flex;gap:8px;align-items:center;font-size:15px;margin-top:10px"><input type="checkbox" id="tutOn"> Show the tutorial (recommended for a first game)</label>
-    <div class="go"><button class="btn primary" id="begin">Begin</button><button class="btn" id="watchBtn" title="Every nation is played by the computer; watch the world unfold, and take over a nation whenever you like">Watch a game</button><button class="btn" id="cont" hidden>Continue saved game</button><button class="btn" id="loadFile" title="Load a game from a .chron save file">Load save file</button><button class="btn" id="hallBtn">Hall of Fame</button><button class="btn" id="installBtn" hidden title="Install the game as a desktop app with its own window; it then works offline">Install as an app</button></div>
+    <div class="go"><button class="btn primary" id="begin">Begin</button><button class="btn" id="scenBtn" title="Set starts on the map of the real world, with goals and a time limit">Scenarios</button><button class="btn" id="dailyBtn" title="The same world for everyone today">Daily challenge</button><button class="btn" id="editBtn" title="Paint your own world and play it">Map editor</button><button class="btn" id="watchBtn" title="Every nation is played by the computer; watch the world unfold, and take over a nation whenever you like">Watch a game</button><button class="btn" id="savesBtn" title="Every save slot and autosave, with a little map of each">Saved games</button><button class="btn" id="cont" hidden>Continue saved game</button><button class="btn" id="loadFile" title="Load a game from a .chron save file">Load save file</button><button class="btn" id="hallBtn">Hall of Fame</button><button class="btn" id="installBtn" hidden title="Install the game as a desktop app with its own window; it then works offline">Install as an app</button></div>
     <p class="note">The world also holds independent city-states to befriend and barbarian camps to clear. Win by conquest, by landing the first spaceship on Alpha Centauri, by cultural dominance (tourism), by a United Nations vote, or by holding the highest score in 2000 AD. Huge and Gigantic worlds with many rivals take longer between turns. Your game is saved in this browser at the start of each turn.</p>
   </div>
 </div>
@@ -345,6 +353,8 @@ td.r,th.r{text-align:right}
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(function () { });
 </script>
 <div id="watchbar" hidden></div>
+<div id="edPanel" hidden></div>
 <div id="cgBar" hidden></div>
+<div id="ecoPop" hidden></div>
 </body>
 </html>

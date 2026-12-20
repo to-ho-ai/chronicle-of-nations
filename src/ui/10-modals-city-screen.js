@@ -13,6 +13,17 @@
     });
     return n;
   }
+  /* the template a newly founded city starts with: one kept for coastal cities, inland cities, or every city */
+  var TPL_AUTO = { '': 'not for new cities', all: 'start every new city with it', coastal: 'start new coastal cities with it', inland: 'start new inland cities with it' };
+  function autoTplFor(c) {
+    var l = tplList(), coast = E.coastal(c);
+    return l.filter(function (t) { return t.auto === (coast ? 'coastal' : 'inland'); })[0] || l.filter(function (t) { return t.auto === 'all'; })[0] || null;
+  }
+  function startFromTemplate(c) {
+    var t = autoTplFor(c); if (!t) return null;
+    c.queue = []; c.pick = 1; var n = applyTpl(c, t); if (!n) return null;
+    return t;
+  }
   /* ---------- modal plumbing ---------- */
   function showModal(title, html, onClose) {
     $('mtitle').textContent = title; $('mbody').innerHTML = explainHtml(title) + html; cityNav = null;
@@ -20,7 +31,7 @@
     $('mbody').scrollTop = 0; $('modal').querySelector('.sheet').scrollTop = 0;
   }
   function closeModal() {
-    $('modal').hidden = true; modalOpen = false; cityNav = null;
+    $('modal').hidden = true; modalOpen = false; cityNav = null; if ($('ecoPop')) $('ecoPop').hidden = true;
     var f = modalOnClose; modalOnClose = null; if (f) f();
     renderTop(); renderPanel(); dirty = miniDirty = true;
     setTimeout(runModalQueue, 50);
@@ -38,8 +49,8 @@
     tutFlag('cityOpened');
     var cs = E.citiesOf(me);
     var picking = !!(c.pick || c.justFounded);
-    var note = c.justFounded ? 'Welcome to ' + c.name + '! Choose what it should build first.' : c.pick ? (c.lastBuilt ? c.lastBuilt + ' is finished in ' + c.name + '. ' : '') + 'Choose what to build next.' : '';
-    c.pick = 0; c.justFounded = 0;
+    var note = c.justFounded ? 'Welcome to ' + c.name + '! ' + (c.tplStart ? 'It starts with your \u201c' + c.tplStart + '\u201d template; change it if you like.' : 'Choose what it should build first.') : c.pick ? (c.lastBuilt ? c.lastBuilt + ' is finished in ' + c.name + '. ' : '') + 'Choose what to build next.' : '';
+    c.pick = 0; c.justFounded = 0; c.tplStart = null;
     function render() {
       if (!E.cityById(c.id) || c.civ !== me) { closeModal(); return; }
       E.assign(c);
@@ -81,7 +92,9 @@
       c.queue = (c.queue || []).filter(function (q) { return E.canBuild(c, q) || U[q]; });
       h += '<div class="lbl">Queue</div><div class="tags">' + (c.queue.length ? c.queue.map(function (q, qi) { return '<button class="chip" draggable="true" data-unq="' + qi + '" title="Drag to reorder; click to remove">' + (qi + 1) + '. ' + esc(E.itemName(q)) + ' \u00d7</button>'; }).join('') : '<span style="color:var(--mute);font-size:13.5px">Empty. Use + on an item to queue it after the current build.</span>') + '</div>';
       h += '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;align-items:center"><select id="cTpl" style="max-width:190px"><option value="">Queue templates\u2026</option>' + tplList().map(function (t, ti) { return '<option value="' + ti + '">' + esc(t.name) + ' (' + t.items.length + ')</option>'; }).join('') + '</select>' +
-        '<button class="btn" id="cTplUse" title="Add the template\u2019s items this city can build to its queue">Use</button><button class="btn" id="cTplSave" title="Save the current build and queue as a template"' + (c.queue.length || c.build ? '' : ' disabled') + '>Save queue as template</button><button class="btn" id="cTplDel" title="Delete the chosen template">Delete</button></div>';
+        '<button class="btn" id="cTplUse" title="Add the template\u2019s items this city can build to its queue">Use</button><button class="btn" id="cTplSave" title="Save the current build and queue as a template"' + (c.queue.length || c.build ? '' : ' disabled') + '>Save queue as template</button><button class="btn" id="cTplDel" title="Delete the chosen template">Delete</button>' +
+          '<select id="cTplAuto" title="Have newly founded cities start with the chosen template" style="max-width:250px"><option value="">\u2014 choose a template first \u2014</option></select></div>' +
+          (tplList().some(function (t) { return t.auto; }) ? '<div style="font-size:12.5px;color:var(--mute);margin-top:3px">New cities start with: ' + tplList().filter(function (t) { return t.auto; }).map(function (t) { return '\u201c' + esc(t.name) + '\u201d (' + ({ all: 'every city', coastal: 'coastal', inland: 'inland' })[t.auto] + ')'; }).join(', ') + '</div>' : '');
       if (U[c.build]) h += '<label style="display:flex;gap:8px;align-items:center;font-size:14px;margin-top:6px;cursor:pointer"><input type="checkbox" id="cRepeat"' + (c.repeat ? ' checked' : '') + '> Repeat: keep building ' + esc(U[c.build].name) + ' (and the queue) over and over</label>';
       h += '<div class="row" style="margin-top:8px;font-size:14px"><span>Rally point: ' + (c.rally ? '<b>set</b>' : 'none') + '</span><span style="display:flex;gap:6px"><button class="btn" id="cRally" style="min-height:32px">' + (c.rally ? 'Move' : 'Set') + ' rally point</button>' + (c.rally ? '<button class="btn" id="cRallyX" style="min-height:32px">Clear</button>' : '') + '</span></div>';
       h += districtRows(c) + worksRow(c);
@@ -127,6 +140,7 @@
       $('mbody').innerHTML = explainHtml('city') + (cs.length > 1 ? '<div style="display:flex;gap:6px;margin-bottom:12px"><button class="btn" id="cprev">← ' + esc(cs[(i - 1 + cs.length) % cs.length].name) + '</button><button class="btn" id="cnext">' + esc(cs[(i + 1) % cs.length].name) + ' →</button></div>' : '') + h;
       drawCityView(c);
       var sky = $('cSky'); if (sky) sky.getContext('2d').drawImage(Render.skyline(c, 448, 100), 0, 0, 1792, 400);
+      bindWhatIf(c);
       $('mbody').querySelectorAll('[data-build]').forEach(function (b) { b.onclick = function (ev) { if (ev.shiftKey) { c.queue.push(b.dataset.build); } else { E.setBuild(c, b.dataset.build); if (picking) { toast(c.name + ' will build ' + E.itemName(b.dataset.build) + '.', 'good'); closeModal(); return; } } note = ''; render(); }; });
       $('mbody').querySelectorAll('[data-queue]').forEach(function (b) { b.onclick = function () { c.queue.push(b.dataset.queue); render(); }; });
       $('mbody').querySelectorAll('[data-unq]').forEach(function (b) {
@@ -145,6 +159,19 @@
         $('tplOk').onclick = function () { var l = tplList(); l.push({ name: $('tplName').value.trim() || 'Template', items: items }); tplSave(l); toast('Template saved. Use it from any city\u2019s screen, or set it for several cities at once in the Cities list.', 'good'); openCity(c); };
       };
       if ($('cTplUse')) $('cTplUse').onclick = function () { var t = tplList()[+$('cTpl').value]; if (!t) return; var n = applyTpl(c, t); note = n ? n + ' item' + (n === 1 ? '' : 's') + ' added from \u201c' + t.name + '\u201d.' : 'Nothing in that template can be built here now.'; render(); };
+      if ($('cTpl')) {
+        var fillAuto = function () {
+          var t = tplList()[+$('cTpl').value], s0 = $('cTplAuto');
+          s0.innerHTML = t ? Object.keys(TPL_AUTO).map(function (k) { return '<option value="' + k + '"' + ((t.auto || '') === k ? ' selected' : '') + '>' + TPL_AUTO[k] + '</option>'; }).join('') : '<option value="">\u2014 choose a template first \u2014</option>';
+          s0.disabled = !t;
+        };
+        $('cTpl').addEventListener('change', fillAuto); fillAuto();
+        $('cTplAuto').onchange = function () {
+          var v = $('cTpl').value; if (v === '') return; var l = tplList(), k = this.value;
+          l.forEach(function (t, i) { if (i === +v) t.auto = k || undefined; else if (k && (t.auto === k)) t.auto = undefined; });     // one template per kind of city
+          tplSave(l); note = k ? 'New ' + (k === 'all' ? '' : k + ' ') + 'cities will start with \u201c' + l[+v].name + '\u201d.' : '\u201c' + l[+v].name + '\u201d is no longer used for new cities.'; render();
+        };
+      }
       if ($('cTplDel')) $('cTplDel').onclick = function () { var v = $('cTpl').value; if (v === '') return; var l = tplList(); l.splice(+v, 1); tplSave(l); render(); };
       $('cRally').onclick = function () { rallyFor = c.id; closeModal(); toast('Click a land tile to set the rally point for ' + c.name + '.'); };
       if ($('cRallyX')) $('cRallyX').onclick = function () { c.rally = null; render(); };

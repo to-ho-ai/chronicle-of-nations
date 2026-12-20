@@ -213,7 +213,13 @@
     if (a === 'found') {
       var r = E.foundCity(u); if (r.err) { toast(r.err, 'alert'); return; }
       sel = null; afterAction();
-      var nc = E.cityAt(u.x, u.y); if (nc) { nc.pick = 0; nc.justFounded = 1; openCity(nc); }
+      var nc = E.cityAt(u.x, u.y);
+      if (nc) {
+        var tp = startFromTemplate(nc);
+        nc.pick = 0; nc.justFounded = 1; nc.tplStart = tp ? tp.name : null;
+        if (tp) toast(nc.name + ' starts with your \u201c' + tp.name + '\u201d template: ' + E.itemName(nc.build) + (nc.queue.length ? ', then ' + nc.queue.length + ' more' : '') + '.', 'good', { x: nc.x, y: nc.y, city: nc.id });
+        openCity(nc);
+      }
       return;
     }
     if (a === 'fort') { u.fort = 1; u.path = null; afterAction(); return; }

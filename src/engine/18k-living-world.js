@@ -32,7 +32,7 @@
       });
     });
     if (S.redep && S.redep.length) S.redep = S.redep.filter(function (q) { if (S.turn < q.at) return true; if (placeDeposit(q.k, q.from)) changed = true; return false; });
-    if (changed) turnCache = { S: null };
+    if (changed) { S.resGen = (S.resGen || 0) + 1; turnCache = { S: null }; }
   }
   function placeDeposit(k, from) {
     var sp = R.SPECIALS[k], fx0 = xOf(from), fy0 = yOf(from), cands = [];
@@ -69,6 +69,14 @@
       var safe = hasB(c, 'floodbarrier') || hasWonder(c.civ, 'hoover'), lost = 0;
       riv.forEach(function (i) { var t = S.tiles[i]; t.flood = S.turn + 2; if (!safe && t.farm && Math.random() < FLD.damage) { t.farm = 0; lost++; } });
       var cv = civ(c.civ);
+      // now and then (more often as the climate warms) the river bursts into the city itself: a great flood
+      var onRiver = tile(c.x, c.y).river || DIR8.some(function (d) { var X = c.x + d[0], Y = c.y + d[1]; return inb(X, Y) && tile(X, Y).river; });
+      if (onRiver && !safe && S.events !== 'off' && Math.random() < (FLD.great + FLD.greatClimate * (S.cstage || 0)) * (S.events === 'few' ? 0.5 : S.events === 'many' ? 1.6 : 1)) {
+        c.food = Math.floor(c.food / 2); var drown = c.size > 4 && Math.random() < 0.4; if (drown) { c.size--; assign(c); }
+        c.silt = S.turn + 15;
+        emit({ type: 'flood', civ: c.civ, quiet: !cv.human, x: c.x, y: c.y, city: c.id, text: 'A great flood! The river burst its banks at ' + c.name + ': half the stored food was lost' + (drown ? ' and the city shrank' : '') + (lost ? ', and ' + lost + ' farm' + (lost > 1 ? 's were' : ' was') + ' washed away' : '') + '. The silt left behind will feed the fields: +2 food for 15 turns.' });
+        return;
+      }
       emit({ type: 'flood', civ: c.civ, quiet: !cv.human, x: c.x, y: c.y, text: 'The spring flood spreads over the fields near ' + c.name + ': +1 food on ' + riv.length + ' river tiles this spring' + (lost ? ', but it washed away ' + lost + ' farm' + (lost > 1 ? 's' : '') + '.' : '.') });
     });
   }

@@ -469,7 +469,7 @@
       if (ds) ctx.drawImage(seen ? ds : dim(ds), p[0] - 32, p[1] - 64, 64, 96);
       if (sb && !c) drawSuburb(ctx, sb, p, seen, i);
       if (fc) {} else if (t.hut && !c) { var hs = hutSprite(); ctx.drawImage(seen ? hs : dim(hs), p[0] - 20, p[1] - 28, 40, 36); }
-      if (t.camp && !c) { var cs0 = campSprite(); ctx.drawImage(seen ? cs0 : dim(cs0), p[0] - 24, p[1] - 30, 48, 40); }
+      if (t.camp && !c) { var cs0 = campSprite(); ctx.drawImage(seen ? cs0 : dim(cs0), p[0] - 24, p[1] - 30, 48, 40); if (t.cove) jollyRoger(ctx, p[0] + 12, p[1] - 30, 1.2); }
       if (digsOn && S.digs[Engine.idx(x, y)] && !c) { var dgs = digSprite(); ctx.drawImage(seen ? dgs : dim(dgs), p[0] - 14, p[1] - 30, 28, 28); }
       if (t.nw && !c) { var nws = nwSprite(t.nw); ctx.drawImage(seen ? nws : dim(nws), p[0] - 32, p[1] - 44, 64, 56); labels.push({ nw: t.nw, at: [p[0], p[1] + 10] }); }
       if (!fc && t.mine && !c) { var ms = mineSprite(); ctx.drawImage(seen ? ms : dim(ms), p[0] - 26, p[1] - 22, 32, 32); }
@@ -537,6 +537,7 @@
     if (!flatOn) drawTraffic(ctx, S, exp, vis, now, z, wx0, wx1, wy0, wy1);
     drawRegionNames(ctx, S, exp, z, wx0, wx1, wy0, wy1);
     drawBattleNames(ctx, S, exp, z, wx0, wx1, wy0, wy1);
+    drawEditorMarks(ctx, S);
     if (!flatOn) drawCelebrations(ctx, S, exp, vis, now, z, wx0, wx1, wy0, wy1);
     // a gentle day and night: most turns are day; dusk, night and dawn come round every eight turns
     var dn = dayNight && st.showBuild ? S.turn % 8 : 0;
@@ -601,6 +602,7 @@
         var npr = u.pr ? u.pr.filter(function (p) { return p !== 'veteran'; }).length : 0;
         if (npr) { ctx.fillStyle = '#ffd34d'; for (var pi = 0; pi < Math.min(npr, 5); pi++) ctx.fillRect(at[0] - 8.5 + pi * 3.6, at[1] - 38.6, 2.6, 2.2); }
         if (Engine.S.civs[u.civ].human && Engine.promoPending(u)) { ctx.fillStyle = '#7ed36b'; ctx.font = '700 9px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('\u2191', at[0] + 13, at[1] - 25); }
+        if (u.pirate) jollyRoger(ctx, at[0] + 4, at[1] - 44, 0.9);
         if (u.type === 'gadmiral') {     // the admiral's flag: a gold pennant, and the reach of the admiral's command
           ctx.strokeStyle = 'rgba(255,211,77,.5)'; ctx.lineWidth = 1; ctx.setLineDash([2, 2]); dia(ctx, at[0], at[1] - 4, 100, 50); ctx.stroke(); ctx.setLineDash([]);
           ctx.fillStyle = '#ffd34d'; ctx.beginPath(); ctx.moveTo(at[0] + 2, at[1] - 44); ctx.lineTo(at[0] + 12, at[1] - 41); ctx.lineTo(at[0] + 2, at[1] - 38); ctx.closePath(); ctx.fill();

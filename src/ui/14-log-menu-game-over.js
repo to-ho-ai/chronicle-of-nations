@@ -35,11 +35,12 @@
     }).join('');
     var artOn = Render.art.on;
     var h = '<div class="row" style="margin-bottom:10px;font-size:15px"><span>Graphics: <b>' + (artOn ? 'Freeciv Amplio2 artwork' : 'Hand-drawn') + '</b></span><button class="btn" id="mArt">' + (artOn ? 'Use hand-drawn art' : 'Use Freeciv artwork') + '</button></div>' +
-      '<div class="go" style="margin-top:0"><button class="btn" id="mSave">Quick save</button><button class="btn" id="mLoad">Load autosave</button><button class="btn" id="mFileSave" title="Download this game as a file you can keep or move to another browser">Download save file</button><button class="btn" id="mFileLoad" title="Load a game from a .chron save file">Load save file</button><button class="btn" id="mExport">Export save</button><button class="btn" id="mImport">Import save</button><button class="btn primary" id="mNew">New game</button></div>' +
+      '<div class="go" style="margin-top:0"><button class="btn" id="mSaves">Saved games\u2026</button><button class="btn" id="mSave">Quick save</button><button class="btn" id="mLoad">Load autosave</button><button class="btn" id="mFileSave" title="Download this game as a file you can keep or move to another browser">Download save file</button><button class="btn" id="mFileLoad" title="Load a game from a .chron save file">Load save file</button><button class="btn" id="mExport">Export save</button><button class="btn" id="mImport">Import save</button><button class="btn primary" id="mNew">New game</button></div>' +
       '<div class="lbl">Save slots</div>' + slots + autoList() + '<div id="mIO"></div>' +
       '<div class="lbl">Sound</div><div class="audrow"><label><input type="checkbox" id="auM"' + (Sound.prefs.music ? ' checked' : '') + '> Music</label><input type="range" id="auMv" min="0" max="1" step="0.05" value="' + Sound.prefs.mv + '" aria-label="Music volume">' +
       '<label><input type="checkbox" id="auS"' + (Sound.prefs.sfx ? ' checked' : '') + '> Sound effects</label><input type="range" id="auSv" min="0" max="1" step="0.05" value="' + Sound.prefs.sv + '" aria-label="Effects volume">' +
         '<label><input type="checkbox" id="auA"' + (Sound.prefs.amb !== false ? ' checked' : '') + '> Sounds of the world</label><input type="range" id="auAv" min="0" max="1" step="0.05" value="' + (Sound.prefs.av == null ? 0.5 : Sound.prefs.av) + '" aria-label="Volume of the sounds of the world"></div>' +
+      '<label style="display:flex;gap:8px;align-items:center;font-size:14.5px;margin:4px 0 10px"><input type="checkbox" id="auCrier"' + (crierOn() ? ' checked' : '') + (window.speechSynthesis ? '' : ' disabled') + '> Town crier: the great news read aloud' + (window.speechSynthesis ? '' : ' (this browser has no voice)') + '</label>' +
       '<div class="lbl">Notifications</div><div class="go" style="margin:0 0 10px;justify-content:flex-start"><button class="btn" id="mNotify">Choose which messages pop up\u2026</button></div>' +
       '<label style="display:flex;gap:8px;align-items:center;font-size:14.5px;margin:0 0 10px"><input type="checkbox" id="mSeasons"' + (seasonsOn() ? ' checked' : '') + '> Seasons on the map (snow, blossom, autumn woods, sea ice)</label>' +
       '<label style="display:flex;gap:8px;align-items:center;font-size:14.5px;margin:0 0 10px"><input type="checkbox" id="mWeather"' + (prefOn('con.weather') ? ' checked' : '') + '> Weather: rain, snow, storms at sea, sandstorms and morning fog</label>' +
@@ -80,6 +81,7 @@
       '<p style="color:var(--mute);font-size:13px;margin-top:6px">Saves live in this browser only. World ' + (E.S.topo === 'band' ? 'globe, ' + E.S.w + ' tiles round × ' + E.S.h + ' rows' : E.S.w + '×' + E.S.h) + ' · ' + esc(MAP_NAME[E.S.mapType] || E.S.mapType) + (E.S.size ? ' · ' + (E.S.size === 'custom' ? 'custom size' : esc(SIZE_NAME[E.S.size] || E.S.size)) : '') + (E.S.startGap && E.S.startGap < 999 ? ' · nations started ' + E.S.startGap + '+ tiles apart' + (E.S.gap && E.S.startGap < E.S.gap ? ' (you asked for ' + E.S.gap + '; the map had no more room)' : '') : '') + ' · difficulty ' + esc(E.diff().name) + '.</p>';
     showModal('Menu', h);
     $('mSave').onclick = function () { autosave(); toast('Game saved.'); closeModal(); };
+    $('mSaves').onclick = function () { closeModal(); openSaves(); };
     $('mPedia').onclick = function () { closeModal(); setTimeout(openPedia, 80); };
     $('mAdv').onclick = function () { closeModal(); setTimeout(openAdvisors, 80); };
     $('mMods').onclick = function () { closeModal(); setTimeout(openMods, 80); };
@@ -105,6 +107,7 @@
     $('auSv').oninput = function () { Sound.set('sv', +this.value); };
     $('auA').onchange = function () { Sound.init(); Sound.set('amb', this.checked); };
     $('auAv').oninput = function () { Sound.set('av', +this.value); };
+    $('auCrier').onchange = function () { try { localStorage.setItem('con.crier', this.checked ? 'on' : 'off'); } catch (e) { } if (this.checked) { cryQ = []; cryQ.push(crierLine({ text: 'The town crier is at your service.' })); crierNext(); } else if (window.speechSynthesis) window.speechSynthesis.cancel(); };
     $('mNotify').onclick = function () { closeModal(); openNotifySettings(); };
     $('auSv').onchange = function () { Sound.play('coin'); };
     $('mReports').onclick = function () { closeModal(); setTimeout(function () { openReports('demo'); }, 80); };
@@ -116,7 +119,7 @@
     };
     $('mbody').querySelectorAll('[data-save]').forEach(function (b) { b.onclick = function () {
       var n = b.dataset.save;
-      var meta = JSON.stringify({ civ: myCiv().name, year: E.yearOf(E.S.turn), turn: E.S.turn });
+      var meta = JSON.stringify(saveMeta());
       pack(E.save()).then(function (z) {
         if (storeSafe(SAVE + '-slot-' + n, z) && storeSafe(SAVE + '-meta-' + n, meta)) toast('Saved to slot ' + n + '.', 'good');
       });
@@ -155,7 +158,12 @@
     if (overShown) return; overShown = true;
     var o = E.S.over, c = myCiv();
     var title = o.win ? 'Victory' : o.how === 'defeat' ? 'Defeat' : 'The age has ended';
-    var why = o.how === 'conquest' ? 'Every rival has fallen. The world is yours.' :
+    var dres = o.how === 'daily' ? recordDaily() : null;
+    if (o.how === 'scenario') title = o.win ? 'Scenario won' : 'Scenario lost';
+    if (o.how === 'daily') title = 'Daily challenge, ' + E.S.daily.date;
+    var why = o.how === 'scenario' ? (o.win ? 'You have met every goal of ' + E.S.scen.name + '.' : o.why === 'lostcap' ? 'Your capital has fallen, and with it your hopes in ' + E.S.scen.name + '.' : 'Time ran out before every goal of ' + E.S.scen.name + ' was met.') :
+      o.how === 'daily' ? 'Your score is ' + E.score(me) + (dres ? ', ' + ordinal(dres.rank) + ' of ' + dres.of + ' nations. Your best today is ' + dres.score + '.' : '.') + ' Come back tomorrow for a new world.' :
+      o.how === 'conquest' ? 'Every rival has fallen. The world is yours.' :
       o.how === 'defeat' ? 'Your last city has fallen and your people are scattered.' :
       o.how === 'culture' ? (o.win ? 'Your culture dominates every nation on Earth. The works and wonders of the ' + c.name + ' are the envy of every people.' : 'The culture of the ' + E.civ(o.leader).name + ' has become the world\u2019s own.') :
       o.how === 'diplomatic' ? (o.win ? 'The United Nations has elected you World Leader.' : 'The United Nations has elected the ' + E.civ(o.leader).name + ' World Leader.') :

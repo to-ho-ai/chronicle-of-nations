@@ -146,12 +146,7 @@
       } },
     earthquake: { w: 3, ok: function (cv, c) { return near(c, function (t) { return t.t === 'mountains' || t.t === 'hills'; }) && S.turn > 30; },
       run: function (cv, c) { var lost = loseBuilding(c); if (!lost) c.shields = Math.floor(c.shields / 2); evEmit(cv, c, 'earthquake', 'An earthquake struck ' + c.name + '.', 'An earthquake shook ' + c.name + '! ' + (lost ? 'The ' + lost + ' collapsed.' : 'Half the work on ' + itemName(c.build || 'wealth') + ' was lost.'), false, true); } },
-    flood: { w: 3, climate: 1, ok: function (cv, c) { return tile(c.x, c.y).river || near(c, function (t, X, Y) { return t.river && dist(X, Y, c.x, c.y) <= 1; }); },
-      run: function (cv, c) {
-        c.food = Math.floor(c.food / 2); var drown = c.size > 4 && Math.random() < 0.4; if (drown) { c.size--; assign(c); }
-        c.silt = S.turn + 15;
-        evEmit(cv, c, 'flood', 'The river flooded ' + c.name + '.', 'The river burst its banks at ' + c.name + '! Half the stored food was lost' + (drown ? ', and the city shrank' : '') + '. When the waters go down the silt will feed the fields: +2 food for 15 turns.', false, true);
-      } },
+    // river floods are no longer a random event: they come with the spring (see floodTick)
     plague: { w: 2, ok: function (cv, c) { return c.size >= 7 && eraOf(cv) >= 1 && !(hasB(c, 'aqueduct') && knows(cv, 'medicine')) && (!hasB(c, 'aqueduct') || Math.random() < 0.5); },
       run: function (cv, c) { var n = c.size >= 12 ? 2 : 1; c.size -= n; assign(c); evEmit(cv, c, 'plague', 'Plague broke out in ' + c.name + '.', 'Plague has broken out in ' + c.name + '! ' + n + ' population lost. Aqueducts and Medicine protect cities.', false, true); } },
     drought: { w: 2, climate: 1, ok: function (cv, c) { var t = tile(c.x, c.y); return !t.river && (t.t === 'plains' || t.t === 'desert' || t.t === 'grass') && !(c.drought > S.turn); },
@@ -324,13 +319,14 @@
   }
   function campAt(x, y) { return inb(x, y) && !!tile(x, y).camp; }
   function clearCamp(u) {
-    var t = tile(u.x, u.y), i = idx(u.x, u.y), cv = civ(u.civ);
-    t.camp = 0; delete t.cn;
+    var t = tile(u.x, u.y), i = idx(u.x, u.y), cv = civ(u.civ), cove = t.cove;
+    t.camp = 0; delete t.cn; delete t.cove;
     if (Math.random() < 0.5) addDig(u.x, u.y, 'camp', u.civ);
     S.camps = (S.camps || []).filter(function (j) { return j !== i; });
     S.units.forEach(function (v) { if (v.from === i) v.from = -1; });
-    var g = R.BARB.reward + 15 * eraOf(cv); cv.gold += g;
-    emit({ type: 'camp', civ: u.civ, text: Nm(cv) + ' destroyed a barbarian camp.', you: 'You destroyed a barbarian camp and found ' + g + ' gold.', x: u.x, y: u.y, quiet: !cv.human });
+    var g = (R.BARB.reward + 15 * eraOf(cv)) * (cove ? R.PIRATES.reward : 1); cv.gold += g;
+    if (cove) emit({ type: 'camp', civ: u.civ, text: Nm(cv) + ' burned a pirate cove.', you: 'You burned a pirate cove and seized its treasure: ' + g + ' gold. Its ships will raid no more from here.', x: u.x, y: u.y, quiet: !cv.human });
+    else emit({ type: 'camp', civ: u.civ, text: Nm(cv) + ' destroyed a barbarian camp.', you: 'You destroyed a barbarian camp and found ' + g + ' gold.', x: u.x, y: u.y, quiet: !cv.human });
     S.civs.forEach(function (cs) {
       if (!cs.cs || !cs.alive || !cs.q || cs.q.k !== 'camp' || cs.q.x !== u.x || cs.q.y !== u.y) return;
       if (isNation(cv) && cv.met[cs.id] && !atWar(cs.id, u.civ)) questDone(cs, u.civ); else cs.q = null;
@@ -343,6 +339,7 @@
     var start = R.BARB.raidStart[lvl] || 40;
     S.camps.forEach(function (i) {
       var x = xOf(i), y = yOf(i), t = S.tiles[i], here = unitsAt(x, y), era = barbEra(x, y), defT = CAMP_DEF[era];
+      if (t.cove) return;                 // pirate coves send out ships instead (pirateTick)
       var def = here.filter(function (u) { return u.civ === S.barb && u.camp; })[0];
       if (def && U[defT].d > U[def.type].d && Math.random() < 0.03) def.type = defT;    // camps slowly re-arm as their neighbours advance
       if (S.turn < (t.cn || 0)) return;

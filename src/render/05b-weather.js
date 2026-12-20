@@ -51,24 +51,7 @@
   }
 
   /* weather fronts: each lives for an "epoch" of 6 turns, then a new set forms; within it the front moves with the wind */
-  function frontsOf(S) {
-    if (cache.fronts && cache.fronts.t === S.turn && cache.fronts.S === S) return cache.fronts.v;
-    var ep = Math.floor(S.turn / 6), r = lcg((ep * 9301 + (S.seed || 7) * 49297) % 2147483646 + 1), v = [], sea = seasonOf(S.turn);
-    var n = Math.max(3, Math.round(S.tiles.length / 380));
-    var wind = [(r() - 0.5) * 1.6 + 0.9, (r() - 0.5) * 1.6 - 0.4];     // tiles per turn, mostly from the west
-    for (var k = 0; k < n; k++) {
-      var ti = Math.floor(r() * S.tiles.length), x0 = Engine.xOf(ti), y0 = Engine.yOf(ti), age = S.turn - ep * 6;
-      var x = Math.round(x0 + wind[0] * age), y = Math.round(y0 + wind[1] * age);
-      if (!Engine.inb(x, y)) { x = x0; y = y0; }
-      var cx = Engine.canon ? Engine.canon(x, y) : [x, y]; x = cx[0]; y = cx[1];
-      var t = Engine.tile(x, y); if (!t) continue;
-      var lat0 = Engine.latOf(x, y), lat = Math.abs(lat0), s = hemiSeason(sea, lat0), water = T[t.t].water, roll = r();
-      var kind = water ? (roll < 0.55 ? 'storm' : 'rain') : t.t === 'desert' ? (s === 1 || roll < 0.4 ? 'sand' : null) : (s === 3 && lat > 0.38) || lat > 0.7 ? 'snow' : roll < 0.22 ? 'fog' : 'rain';
-      if (!kind) continue;
-      v.push({ x: x, y: y, kind: kind, rx: 3 + r() * (kind === 'storm' ? 5 : 4), ry: 2 + r() * 3, ph: r() * 1000, wind: wind });
-    }
-    cache.fronts = { t: S.turn, S: S, v: v }; return v;
-  }
+  function frontsOf(S) { return Engine.weatherFronts(S.turn); }     // the engine decides the weather, so what is drawn is what happens
   /* a cloud: soft puffs, lit from above and shaded beneath; storm clouds dark, snow clouds pale */
   function cloudSprite(kind, v) {
     var key = 'cloud:' + kind + v; if (cache[key]) return cache[key];
@@ -286,6 +269,17 @@
     if (any) WX.live = true;
   }
 
+  /* the pirates' black flag: a pole, a flag and a little white skull */
+  function jollyRoger(ctx, x, y, k) {
+    ctx.save(); ctx.translate(x, y); ctx.scale(k, k);
+    ctx.strokeStyle = '#3a2a1a'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, 17); ctx.stroke();
+    var fl = Math.sin(performance.now() / 300 + x) * 0.8;
+    ctx.fillStyle = '#111'; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(12, 1 + fl); ctx.lineTo(11 + fl * 0.5, 8); ctx.lineTo(0, 8); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#f2f2ea'; ctx.beginPath(); ctx.arc(5.8, 3.6, 1.7, 0, 7); ctx.fill(); ctx.fillRect(5, 5, 1.6, 1.2);
+    ctx.strokeStyle = '#f2f2ea'; ctx.lineWidth = 0.7; ctx.beginPath(); ctx.moveTo(3, 5); ctx.lineTo(8.6, 7); ctx.moveTo(8.6, 5); ctx.lineTo(3, 7); ctx.stroke();
+    ctx.restore();
+  }
+
   /* ---------- celebrations ----------
      During a golden age (or just after a nation's historic moment) its cities fly banners and fill with crowds;
      at night strings of lanterns glow over the streets and fireworks go up now and then. */
@@ -332,6 +326,19 @@
       }
     });
     if (any) WX.live = true;
+  }
+
+  /* ---------- the map editor: numbered start positions ---------- */
+  function drawEditorMarks(ctx, S) {
+    if (!S.edit || !S.edStarts) return;
+    ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    S.edStarts.forEach(function (p, i) {
+      var q = worldOf(p[0], p[1]);
+      ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.ellipse(q[0], q[1] + 4, 14, 6, 0, 0, 7); ctx.fill();
+      ctx.fillStyle = '#ffd34d'; ctx.strokeStyle = '#3a2a10'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(q[0], q[1] - 12, 11, 0, 7); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#2a1d08'; ctx.font = '800 12px sans-serif'; ctx.fillText(String(i + 1), q[0], q[1] - 11.5);
+    });
+    ctx.restore();
   }
 
   /* ---------- famous battles: crossed swords and a name where they were fought ---------- */

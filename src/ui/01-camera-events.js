@@ -100,11 +100,13 @@
   var ambAt = 0;
   function ambientTick() {
     if (!window.Sound || !Sound.ready() || !Sound.ambient || Sound.prefs.amb === false) return;
-    var S = E.S, ex = myCiv().explored, n = 0, sea = 0, wind = 0, forest = 0, land = 0, city = 0, w = innerWidth, h = innerHeight;
+    var S = E.S, ex = myCiv().explored, n = 0, sea = 0, wind = 0, forest = 0, land = 0, city = 0, rain = 0, storm = 0, w = innerWidth, h = innerHeight;
+    var fronts = prefOn('con.weather') && E.weatherFronts ? E.weatherFronts(S.turn).filter(function (f) { return f.kind === 'rain' || f.kind === 'storm'; }) : [];
     for (var gy = 1; gy <= 5; gy++) for (var gx = 1; gx <= 7; gx++) {
       var t = Render.pick(view, w * gx / 8, h * gy / 6); if (!t || !E.inb(t[0], t[1])) continue;
       var i = idx(t[0], t[1]); if (ex && !ex[i]) continue;
       var tl = S.tiles[i]; n++;
+      for (var fi = 0; fi < fronts.length; fi++) if (E.inFront(fronts[fi], t[0], t[1])) { rain++; if (fronts[fi].kind === 'storm') storm++; break; }
       if (R.TERRAIN[tl.t].water) { sea += tl.deep ? 0.7 : 1; continue; }
       land++;
       if (/^(mountains|hills|glacier|tundra|desert)$/.test(tl.t)) wind++;
@@ -113,7 +115,7 @@
     }
     if (!n) { Sound.ambient({ sea: 0, wind: 0.2, forest: 0, city: 0, land: 0, night: false }); return; }
     var far = view.z < 0.6 ? 0.5 : 1, dn = S.turn % 8, night = dn === 5 || dn === 6;
-    Sound.ambient({ sea: Math.min(1, sea / n * 1.3), wind: Math.min(1, (wind / n) * 1.4 + (far < 1 ? 0.3 : 0.05)), forest: Math.min(1, forest / n * 2) * far, city: Math.min(1, city / n * 3) * far * (night ? 0.6 : 1), land: land / n, night: night });
+    Sound.ambient({ sea: Math.min(1, sea / n * 1.3), wind: Math.min(1, (wind / n) * 1.4 + (far < 1 ? 0.3 : 0.05)), forest: Math.min(1, forest / n * 2) * far, city: Math.min(1, city / n * 3) * far * (night ? 0.6 : 1), land: land / n, night: night, rain: Math.min(1, rain / n * 2.2), storm: Math.min(1, storm / n * 2.5) });
   }
 
   /* ---------- events from the engine ---------- */
@@ -146,6 +148,8 @@
   function flushEvents() {
     var q = queue; queue = [];
     q.forEach(function (e) {
+      crierNews(e);
+      if (sceneFromEvent(e)) { toast(e.text, e.other === me ? 'alert' : 'good', e); return; }
       if (watching()) {
         if (e.type === 'combat' && e.x != null) Render.clash(e.fx != null ? e.fx : e.x, e.fy != null ? e.fy : e.y, e.x, e.y, { win: e.win, aLoss: e.aLoss, dLoss: e.dLoss });
         watchNews(e); return;

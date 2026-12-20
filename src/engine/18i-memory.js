@@ -11,7 +11,7 @@
     var last = l[l.length - 1];
     if (last && last.x === text && S.turn - last.t <= 3) { last.v = Math.max(-MEM.cap, Math.min(MEM.cap, last.v + v)); last.t = S.turn; }
     else { l.push({ t: S.turn, v: v, x: text }); if (l.length > MEM.keep) l.shift(); }
-    turnCache = { S: null };      // opinions are cached per turn; this changes them
+    for (var tk in turnCache) if (tk.charAt(0) === 'o') delete turnCache[tk];      // opinions are cached per turn; this changes them
   }
   /* everyone who knows b sees it: they remember too, at `share` of the weight */
   function witnessed(b, v, text, share, except) {

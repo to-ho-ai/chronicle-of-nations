@@ -168,10 +168,12 @@
   var LY = R.LOYALTY;
   function ageMul(cv) { var k = ageKind(cv); return k === 'golden' || k === 'heroic' ? LY.golden : k === 'dark' ? LY.dark : 1; }
   /* the parts of a city's loyalty change: { v: total, parts: [{ v, x }], pull: { civ: pressure } } */
+  /* the cities within r tiles of c, worked out once a turn (city positions do not change within a turn) */
+  function citiesNear(c, r) { return tc('cn' + c.id + ':' + r + ':' + S.cities.length, function () { return S.cities.filter(function (o) { return dist(o.x, o.y, c.x, c.y) <= r; }); }); }
   function loyalty(c) {
-    var cv = civ(c.civ), own = 0, pull = {}, foreign = 0, parts = [];
-    S.cities.forEach(function (o) {
-      var d = dist(o.x, o.y, c.x, c.y); if (d > LY.range) return;
+    var cv = civ(c.civ), own = 0, pull = {}, foreign = 0, parts = [], near = citiesNear(c, LY.range);
+    near.forEach(function (o) {
+      var d = dist(o.x, o.y, c.x, c.y);
       var oc = civ(o.civ); if (oc.barb) return;
       var w = (LY.range + 1 - d) / (LY.range + 1) * o.size * (oc.cs ? LY.csW : 1) * (isNation(oc) ? ageMul(oc) : 1) * (o === c ? LY.home : 1);
       if (o.civ === c.civ) own += w; else { foreign += w; pull[o.civ] = (pull[o.civ] || 0) + w; }
@@ -182,8 +184,8 @@
     if (c.b.palace) parts.push({ v: LY.capital, x: 'The capital' });
     var gk = gvrOf(c);
     if (gk) parts.push({ v: LY.governor, x: GV[gk].name + ' governs here' });
-    S.cities.forEach(function (o) {
-      if (o === c || dist(o.x, o.y, c.x, c.y) > LY.range) return;
+    near.forEach(function (o) {
+      if (o === c) return;
       var a = gvrF(o, 'aura'), pg = gvrF(o, 'propaganda');
       if (a && o.civ === c.civ) parts.push({ v: a, x: 'The Envoy in ' + o.name });
       if (pg && o.civ !== c.civ && isNation(civ(o.civ))) parts.push({ v: -pg, x: 'Propaganda from ' + o.name });
