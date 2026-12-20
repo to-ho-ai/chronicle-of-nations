@@ -113,6 +113,15 @@ The game is designed for PC (mouse and keyboard). Press **F1** in game for the C
 - **A livelier World Congress:** see how each nation is expected to vote and pay delegations to vote with you; new resolutions for Freedom of the Seas, a Global Ceasefire and a World Relief Fund.
 - **Trade traffic and suburbs:** caravans and merchant ships travel the trade routes, and houses spread onto the land around growing cities, changing with the era.
 - **Watch a game:** a spectator mode where every nation is played by the computer, with speed control, a camera that follows the action, and the option to take over any nation.
+- **Great Admirals:** won by fighting at sea; they strengthen and heal nearby ships and can raise a fleet or make a famous voyage.
+- **Counter-offers:** when a leader turns down your offer in Talks, they say what they would accept instead, and you can take it with one click.
+- **Find anything (Ctrl+F):** cities, your units, wonders, natural wonders, resources, regions and battles.
+- **Control groups:** Shift+1 to 9 keeps the selected units as a group; Alt+1 to 9 or the group bar selects them again.
+- **Clearer notifications:** larger messages with an icon for each kind, a timer bar that pauses while you hover, a close button, and a glow for bad news. Menu → Notifications chooses, for each kind, pop up, keep until clicked, or log only (counted on the Log button).
+- **Sounds of the world:** surf on the coasts, wind over hills and open land, birdsong in forests, crickets at night and the bustle of cities, following the camera (Menu → Sound).
+- **Leaders who age:** portraits grey over a long reign; an heir looks young again.
+- **Famous battles:** long fights are named after the nearest city or region and marked on the map; click one to read about it.
+- **Golden age celebrations:** banners and crowds in your cities, lanterns and fireworks at night.
 - **Advanced setup:** starting era, game length, barbarians, villages, natural wonders, random events, number of city-states, AI temperament, sea level, climate, rainfall, world age, start distance (close, normal, far or isolated), distance between all nations (5 to 24 tiles), optional rules, victory conditions and map seed.
 
 ## Code layout

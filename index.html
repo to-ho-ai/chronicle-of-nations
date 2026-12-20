@@ -35,6 +35,7 @@ h1,h2,h3{font-family:Cinzel,Georgia,serif;font-weight:700;margin:0;line-height:1
 .setups{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:10px;font-size:14px}.setups .lbl{margin:0 4px 0 0}.setups .chipbtn{display:inline-flex;align-items:center;gap:6px;padding:3px 4px 3px 10px;border-radius:16px;border:1px solid var(--line);background:#24221c}.setups .chipbtn button{border:0;background:none;color:inherit;cursor:pointer;font:inherit;padding:2px 6px}.setups .chipbtn .go1{color:var(--gold);font-weight:600}
 #watchbar{position:fixed;left:50%;transform:translateX(-50%);bottom:16px;z-index:40;display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:rgba(24,18,10,.9);border:1px solid var(--line);border-radius:12px;padding:7px 12px;font-size:14px;box-shadow:0 6px 20px rgba(0,0,0,.4)}
 body.watching #endturn,body.watching #advisor,body.watching #panel{display:none!important}
+#cgBar{position:fixed;left:356px;bottom:16px;z-index:5;display:flex;gap:6px}#cgBar .btn{min-height:30px;padding:2px 10px;font-size:14px}body.watching #cgBar{display:none}
 #watchbar .btn{min-height:30px;padding:2px 10px}#watchbar .wb-turn{color:var(--gold);font-weight:700}#watchbar select{font:inherit;background:var(--panel2,#2a2216);color:inherit;border:1px solid var(--line);border-radius:6px;padding:2px 4px}#watchbar label{display:flex;gap:5px;align-items:center}
 </style>
 </head>
@@ -121,10 +122,20 @@ body.uiz #top,body.uiz #panel,body.uiz #right,body.uiz #toasts,body.uiz #tip,bod
 body.turning #top .btn:not(#bReports):not(#bLog),body.turning #panel,body.turning #endturn{pointer-events:none;opacity:.6}
 .btn:focus-visible,.tab:focus-visible,select:focus-visible,input:focus-visible,[data-hm]:focus-visible{outline:2px solid #e2c060;outline-offset:2px}
 #errBar{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:60;max-width:min(720px,calc(100vw - 24px));background:#2a1512;border:1px solid #b0503a;border-radius:12px;padding:12px 16px;box-shadow:0 6px 24px rgba(0,0,0,.5);font-size:14.5px}#errBar span{color:#f0c0b0}
-#toasts{position:fixed;left:12px;top:86px;display:flex;flex-direction:column;gap:6px;z-index:4;max-width:min(380px,calc(100vw - 24px))}
-.toast{background:var(--chrome);border:1px solid var(--line);border-left:4px solid var(--acc2);border-radius:10px;padding:7px 11px;font-size:14px;cursor:pointer;animation:tin .25s ease-out;transition:opacity .4s}
-.toast.alert{border-left-color:var(--acc)}.toast.good{border-left-color:var(--gold)}
-@keyframes tin{from{opacity:0;transform:translateY(-6px)}}
+#toasts{position:fixed;left:12px;top:86px;display:flex;flex-direction:column;gap:7px;z-index:4;max-width:min(420px,calc(100vw - 24px))}
+.toast{position:relative;display:flex;gap:9px;align-items:flex-start;background:linear-gradient(90deg,rgba(60,48,26,.97),rgba(30,26,18,.96));border:1px solid rgba(226,192,96,.45);border-left:5px solid var(--acc2);border-radius:11px;padding:9px 30px 11px 10px;font-size:15px;line-height:1.35;cursor:pointer;animation:tin .3s cubic-bezier(.2,.9,.3,1.2);transition:opacity .4s,transform .4s;box-shadow:0 8px 22px rgba(0,0,0,.45);overflow:hidden}
+.toast .tic{flex:none;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-size:14px;background:rgba(255,255,255,.1);color:var(--acc2)}
+.toast .ttx{flex:1}.toast .tx{position:absolute;right:8px;top:5px;font-style:normal;font-size:17px;color:var(--mute);padding:0 3px}.toast .tx:hover{color:#fff}
+.toast .tbar{position:absolute;left:0;bottom:0;height:3px;width:100%;background:currentColor;opacity:.35;transform-origin:left;animation:tbar linear forwards;color:var(--acc2)}
+.toast.held .tbar{animation-play-state:paused}
+.toast.alert{border-left-color:#ff6a4a;background:linear-gradient(90deg,rgba(92,34,22,.97),rgba(40,22,16,.96));border-color:rgba(255,120,90,.5);animation:tin .3s cubic-bezier(.2,.9,.3,1.2),tglow 1.4s ease-out .3s}
+.toast.alert .tic{background:rgba(255,106,74,.25);color:#ffb49e}.toast.alert .tbar{color:#ff8a70}
+.toast.good{border-left-color:var(--gold)}.toast.good .tic{background:rgba(255,211,77,.18);color:var(--gold)}.toast.good .tbar{color:var(--gold)}
+.toast.pin{border-style:solid;outline:1px dashed rgba(255,211,77,.45);outline-offset:-4px}
+.nbadge{display:inline-block;min-width:18px;height:18px;padding:0 5px;margin-left:6px;border-radius:9px;background:#e0543e;color:#fff;font:700 11px/18px sans-serif;text-align:center;vertical-align:1px}
+@keyframes tbar{from{transform:scaleX(1)}to{transform:scaleX(0)}}
+@keyframes tglow{0%{box-shadow:0 0 0 0 rgba(255,106,74,.7),0 8px 22px rgba(0,0,0,.45)}100%{box-shadow:0 0 0 14px rgba(255,106,74,0),0 8px 22px rgba(0,0,0,.45)}}
+@keyframes tin{from{opacity:0;transform:translateX(-24px) scale(.97)}}
 
 #busy{position:fixed;inset:0;display:grid;place-items:center;pointer-events:none;z-index:7}
 #busy span{background:var(--chrome);border:1px solid var(--line);padding:10px 18px;border-radius:12px;font:700 15px Cinzel,serif}
@@ -334,5 +345,6 @@ td.r,th.r{text-align:right}
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(function () { });
 </script>
 <div id="watchbar" hidden></div>
+<div id="cgBar" hidden></div>
 </body>
 </html>

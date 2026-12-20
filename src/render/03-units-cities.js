@@ -161,7 +161,7 @@
     mandekalu: { arm: 'lance', helm: 'kettle' }, keshik: { arm: 'saber', helm: 'kettle' }, camelarcher: { arm: 'saber', helm: 'none' }, conquistador: { arm: 'saber', helm: 'kettle' },
     dragoon: { arm: 'saber', helm: 'tricorn' }, cavalry: { arm: 'saber', helm: 'kepi' }, cossack: { arm: 'saber', helm: 'kepi' },
     catapult: { arm: 'catapult' }, cannon: { arm: 'cannon' }, artillery: { arm: 'artillery' }, howitzer: { arm: 'artillery' },
-    trireme: { hull: 'trireme' }, longship: { hull: 'trireme' }, caravel: { hull: 'galleon' }, galleon: { hull: 'galleon' }, frigate: { hull: 'frigate' }, shipline: { hull: 'frigate' }, turtleship: { hull: 'frigate' },
+    gadmiral: { hull: 'galleon' }, trireme: { hull: 'trireme' }, longship: { hull: 'trireme' }, caravel: { hull: 'galleon' }, galleon: { hull: 'galleon' }, frigate: { hull: 'frigate' }, shipline: { hull: 'frigate' }, turtleship: { hull: 'frigate' },
     ironclad: { hull: 'ironclad' }, transport: { hull: 'transport' }, destroyer: { hull: 'destroyer' }, cruiser: { hull: 'destroyer' }, submarine: { hull: 'ironclad' }, aegis: { hull: 'destroyer' }, battleship: { hull: 'battleship' }, carrier: { hull: 'battleship' }
   };
   function plane(x, px, py, type, color) {

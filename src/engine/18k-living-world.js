@@ -205,7 +205,7 @@
     return { ok: 1, cost: lc.cost };
   }
 
-  function livingWorldTick() { depleteTick(); floodTick(); historicTick(); reliefTick(); }
+  function livingWorldTick() { depleteTick(); floodTick(); historicTick(); reliefTick(); admiralHeal(); }
   function livingFromEvent(e) {
     if (e.type === 'captured' && e.civ != null && civ(e.civ) && isNation(civ(e.civ))) civ(e.civ).takenN = (civ(e.civ).takenN || 0) + 1;
   }

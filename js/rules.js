@@ -613,6 +613,11 @@ var RULES = {
     teacher: { name: 'the Teacher', desc: '+1 more experience per battle for units nearby', xp: 1 }
   },
   GG_LIFE: 60,
+  /* Great Admirals come from experience won at sea: ships within auraR get +aura strength and heal +heal a turn.
+     An admiral can raise a fleet (`fleet` veteran warships of the best kind you can build) or make a famous voyage. */
+  GA: { base: 20, growth: 1.6, aura: 0.15, auraR: 2, heal: 2, fleet: 2 },
+  /* A famous battle: `clashes` fights within `r` tiles of each other, no more than `gap` turns apart. */
+  BATTLES: { clashes: 24, r: 2, gap: 5 },
   GG_NAMES: ['Aldric', 'Bertran', 'Casimir', 'Darius', 'Edmund', 'Faro', 'Gaius', 'Hakon', 'Idris', 'Jorund', 'Kasim', 'Leontes', 'Marek', 'Nikolai', 'Osric', 'Pyrrhus', 'Quintus', 'Rurik', 'Sancho', 'Tariq',
     'Ulric', 'Valens', 'Wenceslas', 'Xian', 'Yusuf', 'Zoran', 'Ansgar', 'Brennus', 'Corvin', 'Daumantas', 'Eamon', 'Florian', 'Galen', 'Hamid', 'Ingvar', 'Jaromir', 'Kenji', 'Lucan', 'Mateus', 'Nestor', 'Orhan', 'Piet', 'Radu', 'Stellan', 'Tomas', 'Vidar'],
   /* A demilitarized border, part of peace terms: for `turns` turns the loser keeps its armies (`units` or more
@@ -926,6 +931,7 @@ var RULES = {
     gmusician:  { name: 'Great Musician',  tech: 'nobuild', cost: 0, a: 0, d: 1, m: 1, kind: 'great', art: 'operative', gp: 'culture', work: 'music' },
     gmerchant:  { name: 'Great Merchant',  tech: 'nobuild', cost: 0, a: 0, d: 1, m: 2, kind: 'great', art: 'explorer', gp: 'gold' },
     gengineer:  { name: 'Great Engineer',  tech: 'nobuild', cost: 0, a: 0, d: 1, m: 1, kind: 'great', art: 'migrants', gp: 'production' },
+    gadmiral:   { name: 'Great Admiral',   tech: 'nobuild', cost: 0, a: 0, d: 2, m: 5, kind: 'ship', art: 'galleon', gp: 'navy', admiral: 1 },
     ggeneral:   { name: 'Great General',   tech: 'nobuild', cost: 0, a: 0, d: 2, m: 2, kind: 'great', art: 'leader', gp: 'war' },
     diplomat:   { name: 'Diplomat',     tech: 'writing',      cost: 30,  a: 0,  d: 1,  m: 2,  kind: 'diplomat', art: 'diplomat', up: 'spy' },
     spy:        { name: 'Spy',          tech: 'espionage',    cost: 30,  a: 0,  d: 2,  m: 3,  kind: 'diplomat', art: 'spy', spy: 1 },

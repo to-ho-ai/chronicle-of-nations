@@ -536,6 +536,8 @@
     drawScars(ctx, S, exp, vis, now, wx0, wx1, wy0, wy1);
     if (!flatOn) drawTraffic(ctx, S, exp, vis, now, z, wx0, wx1, wy0, wy1);
     drawRegionNames(ctx, S, exp, z, wx0, wx1, wy0, wy1);
+    drawBattleNames(ctx, S, exp, z, wx0, wx1, wy0, wy1);
+    if (!flatOn) drawCelebrations(ctx, S, exp, vis, now, z, wx0, wx1, wy0, wy1);
     // a gentle day and night: most turns are day; dusk, night and dawn come round every eight turns
     var dn = dayNight && st.showBuild ? S.turn % 8 : 0;
     if (dn >= 5) {
@@ -599,6 +601,11 @@
         var npr = u.pr ? u.pr.filter(function (p) { return p !== 'veteran'; }).length : 0;
         if (npr) { ctx.fillStyle = '#ffd34d'; for (var pi = 0; pi < Math.min(npr, 5); pi++) ctx.fillRect(at[0] - 8.5 + pi * 3.6, at[1] - 38.6, 2.6, 2.2); }
         if (Engine.S.civs[u.civ].human && Engine.promoPending(u)) { ctx.fillStyle = '#7ed36b'; ctx.font = '700 9px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('\u2191', at[0] + 13, at[1] - 25); }
+        if (u.type === 'gadmiral') {     // the admiral's flag: a gold pennant, and the reach of the admiral's command
+          ctx.strokeStyle = 'rgba(255,211,77,.5)'; ctx.lineWidth = 1; ctx.setLineDash([2, 2]); dia(ctx, at[0], at[1] - 4, 100, 50); ctx.stroke(); ctx.setLineDash([]);
+          ctx.fillStyle = '#ffd34d'; ctx.beginPath(); ctx.moveTo(at[0] + 2, at[1] - 44); ctx.lineTo(at[0] + 12, at[1] - 41); ctx.lineTo(at[0] + 2, at[1] - 38); ctx.closePath(); ctx.fill();
+          ctx.strokeStyle = '#3a2a1a'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(at[0] + 2, at[1] - 45); ctx.lineTo(at[0] + 2, at[1] - 30); ctx.stroke();
+        }
         if (u.type === 'ggeneral') { ctx.strokeStyle = 'rgba(255,211,77,.55)'; ctx.lineWidth = 1; ctx.setLineDash([2, 2]); dia(ctx, at[0], at[1] - 4, 100, 50); ctx.stroke(); ctx.setLineDash([]); }
         if (L.job != null) { ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillRect(at[0] - 9, at[1] - 31, 18, 3); ctx.fillStyle = '#d8b76a'; ctx.fillRect(at[0] - 8.5, at[1] - 30.5, 17 * Math.max(0.08, L.job), 2);
           if (L.left != null) { ctx.fillStyle = 'rgba(20,16,8,.85)'; circ(ctx, at[0] + 14, at[1] - 30, 6.5); ctx.fill(); ctx.strokeStyle = '#d8b76a'; ctx.lineWidth = 1; ctx.stroke(); ctx.fillStyle = '#ffe7a8'; ctx.font = '700 8.5px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(L.left, at[0] + 14, at[1] - 27); } }

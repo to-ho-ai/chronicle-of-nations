@@ -390,8 +390,9 @@ var Render = (function () {
   var SKIN = { Egyptians: '#b07a4f', Malians: '#6b4428', Zulus: '#5a3a24', Ethiopians: '#6e4a2e', Aztecs: '#a8714a', Incas: '#a8714a', Indians: '#a06e48', Arabs: '#b8875c', Persians: '#c09068', Babylonians: '#b8875c', Ottomans: '#c79a72', Khmer: '#a8714a', Byzantines: '#d0a07a' };
   function skinOf(civName) { return SKIN[civName] || '#e0b896'; }
   /* mood: 'happy' | 'neutral' | 'angry' | 'sad' changes the brows and mouth */
-  function portrait(civName, color, size, mood) {
-    var key = 'pt' + civName + color + size + (mood || ''); if (cache[key]) return cache[key];
+  function portrait(civName, color, size, mood, age) {
+    if (age == null) age = window.Engine && Engine.S && Engine.leaderAgeByName ? Engine.leaderAgeByName(civName) : 0;
+    var key = 'pt' + civName + color + size + (mood || '') + 'a' + age; if (cache[key]) return cache[key];
     var o = mk(size, size), c = o[0], x = o[1], k = size / 96, d = DRESS[civName] || ['crown', '#444', '#c9a040'];
     x.scale(k, k);
     var g = x.createRadialGradient(48, 40, 8, 48, 48, 70); g.addColorStop(0, shade(color, 0.25)); g.addColorStop(1, shade(color, -0.35));
@@ -417,6 +418,22 @@ var Render = (function () {
     else if (mood === 'happy') { x.beginPath(); x.arc(42.5, 37.5, 3, Math.PI * 1.15, Math.PI * 1.85); x.stroke(); x.beginPath(); x.arc(53.5, 37.5, 3, Math.PI * 1.15, Math.PI * 1.85); x.stroke(); }
     else { line(x, 40, 36.5, 45, 36.5); line(x, 51, 36.5, 56, 36.5); }
     if (!female && /Persians|Babylonians|Vikings|Ottomans|Americans|Mongols|Ethiopians|Arabs|Greeks/.test(civName)) { x.fillStyle = civName === 'Vikings' ? '#b5652a' : '#2b2018'; x.beginPath(); x.moveTo(35, 44); x.quadraticCurveTo(48, 70, 61, 44); x.quadraticCurveTo(48, 52, 35, 44); x.fill(); }
+    // the years of the reign: lines on the face, then grey at the temples and in the beard, then white
+    if (age > 0) {
+      x.strokeStyle = 'rgba(70,35,25,' + (0.18 + age * 0.1) + ')'; x.lineWidth = 0.8;
+      line(x, 37.5, 41.5, 39.5, 43); line(x, 58.5, 41.5, 56.5, 43);                 // crow's feet
+      if (age >= 2) { line(x, 42, 31, 54, 31); line(x, 44, 33.2, 52, 33.2); line(x, 43.5, 45.5, 42, 49); line(x, 52.5, 45.5, 54, 49); }
+      if (age >= 2) {
+        var grey = age >= 3 ? 'rgba(240,240,236,.95)' : 'rgba(196,196,192,.9)';
+        x.fillStyle = grey; x.beginPath(); x.ellipse(34.6, 39, 2.8, 8, 0, 0, 7); x.fill(); x.beginPath(); x.ellipse(61.4, 39, 2.8, 8, 0, 0, 7); x.fill();
+        if (!female && /Persians|Babylonians|Vikings|Ottomans|Americans|Mongols|Ethiopians|Arabs|Greeks/.test(civName)) {
+          x.globalAlpha = age >= 3 ? 0.85 : 0.55; x.fillStyle = '#dcdcd8';
+          x.beginPath(); x.moveTo(36, 45); x.quadraticCurveTo(48, 69, 60, 45); x.quadraticCurveTo(48, 56, 36, 45); x.fill(); x.globalAlpha = 1;
+        }
+        if (female) { x.strokeStyle = grey; x.lineWidth = 1.6; line(x, 34, 33, 34, 48); line(x, 62, 33, 62, 48); line(x, 41, 22, 46, 21); }
+      }
+      if (age >= 3) { x.fillStyle = 'rgba(255,250,240,.08)'; x.beginPath(); x.ellipse(48, 40, 14, 17, 0, 0, 7); x.fill(); }
+    }
     // headgear
     var h = d[0], a = d[1], b = d[2];
     x.fillStyle = a;
@@ -665,7 +682,7 @@ var Render = (function () {
     mandekalu: { arm: 'lance', helm: 'kettle' }, keshik: { arm: 'saber', helm: 'kettle' }, camelarcher: { arm: 'saber', helm: 'none' }, conquistador: { arm: 'saber', helm: 'kettle' },
     dragoon: { arm: 'saber', helm: 'tricorn' }, cavalry: { arm: 'saber', helm: 'kepi' }, cossack: { arm: 'saber', helm: 'kepi' },
     catapult: { arm: 'catapult' }, cannon: { arm: 'cannon' }, artillery: { arm: 'artillery' }, howitzer: { arm: 'artillery' },
-    trireme: { hull: 'trireme' }, longship: { hull: 'trireme' }, caravel: { hull: 'galleon' }, galleon: { hull: 'galleon' }, frigate: { hull: 'frigate' }, shipline: { hull: 'frigate' }, turtleship: { hull: 'frigate' },
+    gadmiral: { hull: 'galleon' }, trireme: { hull: 'trireme' }, longship: { hull: 'trireme' }, caravel: { hull: 'galleon' }, galleon: { hull: 'galleon' }, frigate: { hull: 'frigate' }, shipline: { hull: 'frigate' }, turtleship: { hull: 'frigate' },
     ironclad: { hull: 'ironclad' }, transport: { hull: 'transport' }, destroyer: { hull: 'destroyer' }, cruiser: { hull: 'destroyer' }, submarine: { hull: 'ironclad' }, aegis: { hull: 'destroyer' }, battleship: { hull: 'battleship' }, carrier: { hull: 'battleship' }
   };
   function plane(x, px, py, type, color) {
@@ -1686,6 +1703,73 @@ var Render = (function () {
     if (any) WX.live = true;
   }
 
+  /* ---------- celebrations ----------
+     During a golden age (or just after a nation's historic moment) its cities fly banners and fill with crowds;
+     at night strings of lanterns glow over the streets and fireworks go up now and then. */
+  function drawCelebrations(ctx, S, exp, vis, now, z, wx0, wx1, wy0, wy1) {
+    if (z < 0.5) return;
+    var secs = now / 1000, dn = S.turn % 8, night = dayNight && (dn === 5 || dn === 6), any = false;
+    S.cities.forEach(function (c) {
+      var cv = S.civs[c.civ]; if (!cv || !(cv.golden > 0 || (cv.hist0 != null && S.turn - cv.hist0 < 3))) return;
+      var i = Engine.idx(c.x, c.y); if (exp && !exp[i]) return;
+      var p = worldOf(c.x, c.y); if (p[0] < wx0 - 60 || p[0] > wx1 + 60 || p[1] < wy0 - 90 || p[1] > wy1 + 40) return;
+      any = true;
+      var r = lcg(c.id * 31 + 3), col = cv.color || '#ffd34d';
+      // banners on poles, fluttering
+      [[-30, -6], [28, -4], [-14, 10], [16, 12]].forEach(function (o, k) {
+        var bx = p[0] + o[0], by = p[1] + o[1], fl = Math.sin(secs * 4 + k * 1.7) * 2;
+        ctx.strokeStyle = '#4a3420'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(bx, by - 18); ctx.stroke();
+        ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(bx, by - 18); ctx.lineTo(bx + 9, by - 16 + fl * 0.4); ctx.lineTo(bx + 8 + fl * 0.3, by - 11.5 + fl * 0.5); ctx.lineTo(bx, by - 12); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = 'rgba(255,230,140,.85)'; ctx.fillRect(bx + 1, by - 17, 2, 4.5);
+      });
+      // the crowd
+      for (var q = 0; q < 10; q++) {
+        var cx = p[0] + (r() - 0.5) * 50, cy = p[1] + 8 + r() * 8 + Math.sin(secs * 3 + q) * 0.6;
+        ctx.fillStyle = ['#c84a3a', '#3a6ac8', '#e8c050', '#4aa860', '#f0f0e8'][q % 5]; ctx.fillRect(cx - 0.8, cy - 3, 1.6, 2.6);
+        ctx.fillStyle = '#e0b896'; ctx.fillRect(cx - 0.7, cy - 4.4, 1.4, 1.4);
+      }
+      if (night) {
+        ctx.globalCompositeOperation = 'lighter';
+        for (var s = 0; s < 2; s++) {        // two strings of lanterns across the streets
+          var x0 = p[0] - 26, x1 = p[0] + 26, y0 = p[1] - 2 + s * 10;
+          for (var l = 0; l <= 9; l++) {
+            var f = l / 9, lx = x0 + (x1 - x0) * f, ly = y0 + Math.sin(f * Math.PI) * 5, tw = 0.6 + 0.4 * Math.sin(secs * 3 + l + s * 2);
+            var g = ctx.createRadialGradient(lx, ly, 0.3, lx, ly, 4); g.addColorStop(0, 'rgba(255,' + (180 + l * 6) + ',110,' + (0.8 * tw).toFixed(2) + ')'); g.addColorStop(1, 'rgba(255,160,80,0)');
+            ctx.fillStyle = g; ctx.fillRect(lx - 4, ly - 4, 8, 8);
+          }
+        }
+        // a firework every few seconds
+        var ph = (secs + c.id * 1.37) % 4.2;
+        if (ph < 1.6) {
+          var fx = p[0] + ((c.id * 37) % 30 - 15), fy = p[1] - 60 - ((c.id * 11) % 14), rad = 4 + ph * 12, al = Math.max(0, 1 - ph / 1.6);
+          var hue = ['255,120,90', '255,220,120', '140,200,255', '200,140,255'][(Math.floor((secs + c.id) / 4.2)) % 4];
+          for (var sp = 0; sp < 14; sp++) { var an = sp / 14 * Math.PI * 2; ctx.fillStyle = 'rgba(' + hue + ',' + al.toFixed(2) + ')'; ctx.fillRect(fx + Math.cos(an) * rad, fy + Math.sin(an) * rad + ph * ph * 3, 1.8, 1.8); }
+        }
+        ctx.globalCompositeOperation = 'source-over';
+      }
+    });
+    if (any) WX.live = true;
+  }
+
+  /* ---------- famous battles: crossed swords and a name where they were fought ---------- */
+  function drawBattleNames(ctx, S, exp, z, wx0, wx1, wy0, wy1) {
+    if (!S.famous || !S.famous.length || z < 0.85) return;
+    ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    S.famous.forEach(function (f) {
+      if (exp && !exp[Engine.idx(f.x, f.y)]) return;
+      var p = worldOf(f.x, f.y); if (p[0] < wx0 - 80 || p[0] > wx1 + 80 || p[1] < wy0 - 40 || p[1] > wy1 + 40) return;
+      var y0 = p[1] + (Engine.cityAt(f.x, f.y) ? 38 : 13);      // below a city's name and what it is building
+      ctx.strokeStyle = 'rgba(60,20,10,.85)'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(p[0] - 5, y0 - 13); ctx.lineTo(p[0] + 5, y0 - 3); ctx.moveTo(p[0] + 5, y0 - 13); ctx.lineTo(p[0] - 5, y0 - 3); ctx.stroke();
+      ctx.strokeStyle = '#e8d8b0'; ctx.lineWidth = 1.4; ctx.stroke();
+      ctx.font = 'italic 700 10px Georgia, serif';
+      var lab = f.name + ', ' + Engine.yearOf(f.t0), w = ctx.measureText(lab).width + 10;
+      ctx.fillStyle = 'rgba(40,18,10,.62)'; ctx.fillRect(p[0] - w / 2, y0 + 1, w, 13);
+      ctx.fillStyle = '#f2dcb0'; ctx.fillText(lab, p[0], y0 + 8);
+    });
+    ctx.restore();
+  }
+
   /* ---------- region names on the map ---------- */
   var REG_COL = { mountains: '#efe4cc', desert: '#f6dca6', forest: '#d2ebc2', jungle: '#c8eab8', lake: '#d4ecff', sea: '#cfe4ff', ocean: '#bcd8ff' };
   function drawRegionNames(ctx, S, exp, z, wx0, wx1, wy0, wy1) {
@@ -2273,6 +2357,8 @@ var Render = (function () {
     drawScars(ctx, S, exp, vis, now, wx0, wx1, wy0, wy1);
     if (!flatOn) drawTraffic(ctx, S, exp, vis, now, z, wx0, wx1, wy0, wy1);
     drawRegionNames(ctx, S, exp, z, wx0, wx1, wy0, wy1);
+    drawBattleNames(ctx, S, exp, z, wx0, wx1, wy0, wy1);
+    if (!flatOn) drawCelebrations(ctx, S, exp, vis, now, z, wx0, wx1, wy0, wy1);
     // a gentle day and night: most turns are day; dusk, night and dawn come round every eight turns
     var dn = dayNight && st.showBuild ? S.turn % 8 : 0;
     if (dn >= 5) {
@@ -2336,6 +2422,11 @@ var Render = (function () {
         var npr = u.pr ? u.pr.filter(function (p) { return p !== 'veteran'; }).length : 0;
         if (npr) { ctx.fillStyle = '#ffd34d'; for (var pi = 0; pi < Math.min(npr, 5); pi++) ctx.fillRect(at[0] - 8.5 + pi * 3.6, at[1] - 38.6, 2.6, 2.2); }
         if (Engine.S.civs[u.civ].human && Engine.promoPending(u)) { ctx.fillStyle = '#7ed36b'; ctx.font = '700 9px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('\u2191', at[0] + 13, at[1] - 25); }
+        if (u.type === 'gadmiral') {     // the admiral's flag: a gold pennant, and the reach of the admiral's command
+          ctx.strokeStyle = 'rgba(255,211,77,.5)'; ctx.lineWidth = 1; ctx.setLineDash([2, 2]); dia(ctx, at[0], at[1] - 4, 100, 50); ctx.stroke(); ctx.setLineDash([]);
+          ctx.fillStyle = '#ffd34d'; ctx.beginPath(); ctx.moveTo(at[0] + 2, at[1] - 44); ctx.lineTo(at[0] + 12, at[1] - 41); ctx.lineTo(at[0] + 2, at[1] - 38); ctx.closePath(); ctx.fill();
+          ctx.strokeStyle = '#3a2a1a'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(at[0] + 2, at[1] - 45); ctx.lineTo(at[0] + 2, at[1] - 30); ctx.stroke();
+        }
         if (u.type === 'ggeneral') { ctx.strokeStyle = 'rgba(255,211,77,.55)'; ctx.lineWidth = 1; ctx.setLineDash([2, 2]); dia(ctx, at[0], at[1] - 4, 100, 50); ctx.stroke(); ctx.setLineDash([]); }
         if (L.job != null) { ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillRect(at[0] - 9, at[1] - 31, 18, 3); ctx.fillStyle = '#d8b76a'; ctx.fillRect(at[0] - 8.5, at[1] - 30.5, 17 * Math.max(0.08, L.job), 2);
           if (L.left != null) { ctx.fillStyle = 'rgba(20,16,8,.85)'; circ(ctx, at[0] + 14, at[1] - 30, 6.5); ctx.fill(); ctx.strokeStyle = '#d8b76a'; ctx.lineWidth = 1; ctx.stroke(); ctx.fillStyle = '#ffe7a8'; ctx.font = '700 8.5px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(L.left, at[0] + 14, at[1] - 27); } }

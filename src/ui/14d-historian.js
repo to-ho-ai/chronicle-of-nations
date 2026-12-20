@@ -163,3 +163,18 @@
       p.map(function (t) { return '<p style="font-size:16px;line-height:1.55;margin:0 0 10px">' + t + '</p>'; }).join('') +
       '<p style="font-size:16px;line-height:1.55;font-style:italic;margin:12px 0 0">' + judge + '</p></div>';
   }
+
+  /* ---------- famous battles ---------- */
+  function openBattle(f) {
+    var r = E.famousReport(f), me0 = me;
+    var rows = r.sides.map(function (s0) {
+      var o = E.civ(s0.civ);
+      return '<tr><td><span class="sw" style="background:' + o.color + '"></span>' + (s0.civ === me0 ? '<b>You</b>' : 'The ' + esc(o.name)) + '</td><td class="r num">' + s0.attacks + '</td><td class="r num">' + s0.lost + '</td></tr>';
+    }).join('');
+    var span = r.from === r.to ? 'in ' + E.yearOf(r.from) : 'from ' + E.yearOf(r.from) + ' to ' + E.yearOf(r.to);
+    var verdict = r.victor ? (r.victor.civ === me0 ? 'You carried the day, losing fewer men than your enemy.' : 'The ' + esc(r.victor.name) + ' carried the day, losing fewer men than their enemy.') : 'Neither side could claim victory.';
+    showModal(r.name, '<p style="font-size:16px;margin-top:0">Fought ' + span + ': ' + r.clashes + ' clashes in all. ' + verdict + '</p>' +
+      '<table><thead><tr><th>Side</th><th class="r">Attacks</th><th class="r">Units lost</th></tr></thead><tbody>' + rows + '</tbody></table>' +
+      '<div class="go"><button class="btn" id="fbGo">Show on the map</button><button class="btn primary" data-close>Close</button></div>');
+    $('fbGo').onclick = function () { closeModal(); centerOn(f.x, f.y); };
+  }

@@ -71,7 +71,17 @@
     for (var i = 0; i < opts.length; i++) { var p = Engine.findPath(u, opts[i][0], opts[i][1], 5000); if (p) return p; }
     return null;
   }
+  /* a Great Admiral: raises a fleet in wartime, otherwise sails on a famous voyage */
+  function admiralTurn(u, cv) {
+    var acts = Engine.greatActs(u);
+    if (wars(cv).length && acts.indexOf('fleet') >= 0 && !Engine.greatAct(u, 'fleet').err) return;
+    if (Engine.S.turn - (u.born || 0) < 4) return;          // stay with the fleet a little first
+    if (Math.random() < 0.5 && !Engine.greatAct(u, 'voyage').err) return;
+    if (!Engine.greatAct(u, 'fleet').err) return;
+    Engine.greatAct(u, 'golden');
+  }
   function shipTurn(u, cv) {
+    if (u.type === 'gadmiral') { admiralTurn(u, cv); return; }
     var ut = U[u.type], foes = wars(cv);
     if (u.inv && invShipTurn(u, cv)) return;
     if (foes.length && Engine.rangeOf(u) && !ut.cap && tryRangedShot(u)) return;

@@ -93,7 +93,27 @@
       }
     }
     if (E.S && started && miniDirty) { Render.drawMini(mini, view, { explored: myCiv().explored, vis: vis }); miniDirty = false; }
+    if (E.S && started && now - ambAt > 1000) { ambAt = now; ambientTick(); }
     requestAnimationFrame(frame);
+  }
+  /* what is on screen sets the sounds of the world: sea, wind over hills and open land, forests, cities, night */
+  var ambAt = 0;
+  function ambientTick() {
+    if (!window.Sound || !Sound.ready() || !Sound.ambient || Sound.prefs.amb === false) return;
+    var S = E.S, ex = myCiv().explored, n = 0, sea = 0, wind = 0, forest = 0, land = 0, city = 0, w = innerWidth, h = innerHeight;
+    for (var gy = 1; gy <= 5; gy++) for (var gx = 1; gx <= 7; gx++) {
+      var t = Render.pick(view, w * gx / 8, h * gy / 6); if (!t || !E.inb(t[0], t[1])) continue;
+      var i = idx(t[0], t[1]); if (ex && !ex[i]) continue;
+      var tl = S.tiles[i]; n++;
+      if (R.TERRAIN[tl.t].water) { sea += tl.deep ? 0.7 : 1; continue; }
+      land++;
+      if (/^(mountains|hills|glacier|tundra|desert)$/.test(tl.t)) wind++;
+      if (tl.t === 'forest' || tl.t === 'jungle') forest++;
+      if (tl.own >= 0) { var c = E.cityById(tl.own); if (c && E.dist(c.x, c.y, t[0], t[1]) <= 1) city += Math.min(1.5, 0.4 + c.size / 14); }
+    }
+    if (!n) { Sound.ambient({ sea: 0, wind: 0.2, forest: 0, city: 0, land: 0, night: false }); return; }
+    var far = view.z < 0.6 ? 0.5 : 1, dn = S.turn % 8, night = dn === 5 || dn === 6;
+    Sound.ambient({ sea: Math.min(1, sea / n * 1.3), wind: Math.min(1, (wind / n) * 1.4 + (far < 1 ? 0.3 : 0.05)), forest: Math.min(1, forest / n * 2) * far, city: Math.min(1, city / n * 3) * far * (night ? 0.6 : 1), land: land / n, night: night });
   }
 
   /* ---------- events from the engine ---------- */

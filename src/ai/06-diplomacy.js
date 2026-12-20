@@ -86,6 +86,23 @@
     }
     return null;
   }
+  /* when an offer is turned down: the nearest deal they would take, either by adding from your side
+     (as balanceDeal does) or by asking them for less. null if there is none. */
+  function counterOffer(cv, other, give, ask) {
+    var b = balanceDeal(cv, other, give, ask);
+    if (b && (b.ask.tech || b.ask.res || b.ask.gold || b.ask.gpt || !(ask.tech || ask.res || ask.gold || ask.gpt))) return { give: b.give, ask: b.ask, how: 'more' };
+    if (Engine.atWar(cv.id, other)) return null;
+    function copy(d) { var o = {}; for (var k in d) o[k] = d[k]; return o; }
+    var tries = [];
+    if (ask.gold) [400, 200, 100, 50, 25].filter(function (g) { return g < ask.gold; }).forEach(function (g) { var a = copy(ask); a.gold = g; tries.push(a); });
+    if (ask.gpt) R.DEALS.gpt.filter(function (g) { return g < ask.gpt; }).reverse().forEach(function (g) { var a = copy(ask); a.gpt = g; tries.push(a); });
+    if (ask.tech) Engine.techsOnlyA(cv.id, other).filter(function (t) { return Engine.techValue(t) < Engine.techValue(ask.tech); })
+      .sort(function (a, b) { return Engine.techValue(b) - Engine.techValue(a); }).forEach(function (t) { var a = copy(ask); a.tech = t; tries.push(a); });
+    var parts = ['tech', 'res', 'gold', 'gpt'].filter(function (k) { return ask[k]; });
+    if (parts.length > 1) parts.forEach(function (k) { var a = copy(ask); delete a[k]; tries.push(a); });
+    for (var i = 0; i < tries.length; i++) if (considerTrade(cv, other, give, tries[i])) return { give: give, ask: tries[i], how: 'less' };
+    return null;
+  }
   function considerResearchDeal(cv, other) {
     if (Engine.atWar(cv.id, other)) return false;
     return Engine.att(cv.id, other) >= 5 && cv.gold >= Engine.researchCost(cv.id) + 30 && fl(cv, 'science') >= 4;

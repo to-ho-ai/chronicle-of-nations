@@ -100,20 +100,72 @@
   }
 
   /* find a city by name (Ctrl F) */
+  /* Find anything (Ctrl+F): cities, your units, wonders, natural wonders, resources, regions and battles you know of */
+  function findEntries() {
+    var S = E.S, cv = myCiv(), ex = cv.explored, seen = function (x, y) { return !ex || ex[idx(x, y)]; }, out = [];
+    S.cities.forEach(function (c) {
+      if (c.civ !== me && !seen(c.x, c.y)) return;
+      var o = E.civ(c.civ);
+      out.push({ k: 'City', n: c.name, sub: c.civ === me ? 'your city, size ' + c.size : (o.cs ? 'city-state' : 'the ' + o.name) + ', size ' + c.size, x: c.x, y: c.y, c: c, rank: c.civ === me ? 0 : 1 });
+    });
+    E.unitsOf(me).forEach(function (u) {
+      out.push({ k: 'Unit', n: unitName(u), sub: 'yours, ' + u.hp + '/10 health', x: u.x, y: u.y, u: u, rank: 2, alt: U[u.type].name });
+    });
+    Object.keys(S.wonders || {}).forEach(function (w) {
+      var c = S.wonders[w] != null && S.wonders[w] >= 0 ? E.cityById(S.wonders[w]) : null; if (!c || (c.civ !== me && !seen(c.x, c.y))) return;
+      out.push({ k: 'Wonder', n: B[w].name, sub: 'in ' + c.name, x: c.x, y: c.y, rank: 3 });
+    });
+    var res = {};
+    for (var i = 0; i < S.tiles.length; i++) {
+      var t = S.tiles[i], x = E.xOf(i), y = E.yOf(i);
+      if (t.nw && seen(x, y)) out.push({ k: 'Natural wonder', n: (R.NATURAL[t.nw] ? R.NATURAL[t.nw].name : t.nw), sub: '', x: x, y: y, rank: 3 });
+      if (t.sp && seen(x, y) && R.SPECIALS[t.sp] && (!R.SPECIALS[t.sp].reveal || cv.techs[R.SPECIALS[t.sp].reveal])) {
+        var key = t.sp, own = E.tileOwner(x, y);
+        (res[key] = res[key] || []).push({ x: x, y: y, own: own });
+      }
+    }
+    Object.keys(res).forEach(function (k) {
+      var l = res[k], mine = l.filter(function (q) { return q.own === me; });
+      var free = l.filter(function (q) { return q.own < 0; });
+      var pick = (mine[0] || free[0] || l[0]);
+      out.push({ k: 'Resource', n: R.SPECIALS[k].name, sub: l.length + ' known' + (mine.length ? ', ' + mine.length + ' in your land' : '') + (free.length ? ', ' + free.length + ' unclaimed' : ''), x: pick.x, y: pick.y, rank: 4, list: l });
+    });
+    (S.regions || []).forEach(function (rg) { var x = E.xOf(rg.i), y = E.yOf(rg.i); if (seen(x, y)) out.push({ k: 'Region', n: rg.n, sub: rg.k, x: x, y: y, rank: 5 }); });
+    (S.famous || []).forEach(function (f) { if (seen(f.x, f.y)) out.push({ k: 'Battle', n: f.name, sub: E.yearOf(f.t0), x: f.x, y: f.y, f: f, rank: 5 }); });
+    return out;
+  }
+  var FIND_COL = { City: 'var(--gold)', Unit: 'var(--acc2)', Wonder: '#e6b85a', 'Natural wonder': '#8fd18a', Resource: '#c9a8ff', Region: '#9ab8c8', Battle: '#ff9f80' };
   function openFind() {
-    var known = E.S.cities.filter(function (c) { return c.civ === me || myCiv().explored[idx(c.x, c.y)]; });
-    showModal('Find a city', '<input id="fcTxt" style="width:100%;font-size:17px;padding:9px 11px;border-radius:9px;border:1px solid var(--line);background:#151a18;color:var(--ink)" placeholder="Type part of a name\u2026" autocomplete="off"><div id="fcList" class="scroll" style="margin-top:10px;max-height:52vh"></div>');
-    var inp = $('fcTxt'), pick = 0, cur = [];
+    var all = findEntries(), cycle = {};
+    showModal('Find', '<input id="fcTxt" style="width:100%;font-size:17px;padding:9px 11px;border-radius:9px;border:1px solid var(--line);background:#151a18;color:var(--ink)" placeholder="A city, unit, wonder, resource, region or battle\u2026" autocomplete="off">' +
+      '<div id="fcKinds" class="seg" style="margin:8px 0 6px"></div><div id="fcList" style="max-height:52vh;overflow:auto;margin-top:4px"></div>' +
+      '<p style="font-size:12.5px;color:var(--mute);margin:8px 0 0">\u2191 \u2193 to choose, Enter to go. A resource found more than once: Enter again to go to the next.</p>');
+    var inp = $('fcTxt'), pick = 0, cur = [], kind = '';
+    var kinds = ['', 'City', 'Unit', 'Wonder', 'Resource', 'Region', 'Battle'];
     function draw() {
       var q = inp.value.trim().toLowerCase();
-      cur = known.filter(function (c) { return !q || c.name.toLowerCase().indexOf(q) >= 0; }).sort(function (a, b) { return (a.civ === me ? 0 : 1) - (b.civ === me ? 0 : 1) || a.name.localeCompare(b.name); }).slice(0, 40);
+      $('fcKinds').innerHTML = kinds.map(function (k) { return '<button data-fk="' + k + '"' + (k === kind ? ' class="on"' : '') + '>' + (k || 'All') + '</button>'; }).join('');
+      $('fcKinds').querySelectorAll('[data-fk]').forEach(function (b) { b.onclick = function () { kind = b.dataset.fk; pick = 0; draw(); inp.focus(); }; });
+      cur = all.filter(function (r) { return (!kind || r.k === kind || (kind === 'Wonder' && r.k === 'Natural wonder')) && (!q || r.n.toLowerCase().indexOf(q) >= 0 || (r.alt && r.alt.toLowerCase().indexOf(q) >= 0)); })
+        .sort(function (a, b) { var as = q && a.n.toLowerCase().indexOf(q) === 0 ? 0 : 1, bs = q && b.n.toLowerCase().indexOf(q) === 0 ? 0 : 1; return as - bs || a.rank - b.rank || a.n.localeCompare(b.n); }).slice(0, 80);
       pick = Math.min(pick, Math.max(0, cur.length - 1));
-      $('fcList').innerHTML = cur.length ? cur.map(function (c, i) { var o = E.civ(c.civ); return '<div class="row" data-fc="' + i + '" style="padding:6px 8px;border-radius:8px;cursor:pointer;' + (i === pick ? 'background:#26302b' : '') + '"><span><span class="sw" style="background:' + o.color + '"></span><b>' + esc(c.name) + '</b> <span style="color:var(--mute)">' + (c.civ === me ? 'yours' : esc(o.name)) + ', size ' + c.size + '</span></span><span style="color:var(--mute);font-size:12.5px">Enter</span></div>'; }).join('') : '<p style="color:var(--mute)">No city you know of by that name.</p>';
+      $('fcList').innerHTML = cur.length ? cur.map(function (r, i) {
+        return '<div class="row" data-fc="' + i + '" style="padding:6px 8px;border-radius:8px;cursor:pointer;gap:10px;' + (i === pick ? 'background:rgba(255,211,77,.14)' : '') + '"><span><b style="color:' + (FIND_COL[r.k] || 'inherit') + ';font-size:11.5px;text-transform:uppercase;letter-spacing:.04em;display:inline-block;min-width:92px">' + r.k + '</b><b>' + esc(r.n) + '</b></span><span style="color:var(--mute);font-size:13px">' + esc(r.sub || '') + '</span></div>';
+      }).join('') : '<p style="color:var(--mute)">Nothing you know of matches.</p>';
       $('fcList').querySelectorAll('[data-fc]').forEach(function (r) { r.onclick = function () { go(cur[+r.dataset.fc]); }; });
+      var on = $('fcList').querySelector('[data-fc="' + pick + '"]'); if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest' });
     }
-    function go(c) { if (!c) return; closeModal(); centerOn(c.x, c.y); info = [c.x, c.y]; renderTileInfo([c.x, c.y]); if (c.civ === me) openCity(c); }
+    function go(r) {
+      if (!r) return;
+      var x = r.x, y = r.y;
+      if (r.list && r.list.length > 1) { var n = cycle[r.n] = ((cycle[r.n] == null ? -1 : cycle[r.n]) + 1) % r.list.length; x = r.list[n].x; y = r.list[n].y; }
+      closeModal(); centerOn(x, y); info = [x, y]; renderTileInfo([x, y]);
+      if (r.u && E.unitById(r.u.id)) select(r.u);
+      else if (r.c && r.c.civ === me) openCity(r.c);
+      else if (r.f) openBattle(r.f);
+    }
     inp.oninput = function () { pick = 0; draw(); };
-    inp.onkeydown = function (e) { e.stopPropagation(); if (e.key === 'ArrowDown') { pick++; draw(); e.preventDefault(); } else if (e.key === 'ArrowUp') { pick = Math.max(0, pick - 1); draw(); e.preventDefault(); } else if (e.key === 'Enter') go(cur[pick]); else if (e.key === 'Escape') closeModal(); };
+    inp.onkeydown = function (e) { e.stopPropagation(); if (e.key === 'ArrowDown') { pick = Math.min(cur.length - 1, pick + 1); draw(); e.preventDefault(); } else if (e.key === 'ArrowUp') { pick = Math.max(0, pick - 1); draw(); e.preventDefault(); } else if (e.key === 'Enter') { e.preventDefault(); go(cur[pick]); } else if (e.key === 'Escape') closeModal(); };
     draw(); inp.focus();
   }
 

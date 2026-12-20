@@ -98,3 +98,41 @@
   }
   function stopWatching() { clearTimeout(watch.t); watch.paused = true; if (E.S) E.S.watch = 0; $('watchbar').hidden = true; document.body.classList.remove('watching'); backToStart(); }
   $('watchBtn').onclick = startWatching;
+
+  /* ---------- control groups ----------
+     Shift+1..9 keeps the selected units (or the selected unit and those on its tile) as a numbered group; Alt+1..9,
+     or a click on the group bar, selects the group again. Groups are saved with the game. */
+  function cgroups() { var S = E.S; S.cg = S.cg || {}; S.cg[me] = S.cg[me] || {}; return S.cg[me]; }
+  function cgAlive(n) { return (cgroups()[n] || []).map(function (id) { return E.unitById(id); }).filter(function (u) { return u && u.civ === me; }); }
+  function cgAssign(n) {
+    var ids = multi.length > 1 ? multi.slice() : sel && sel.civ === me ? [sel.id].concat(E.unitsAt(sel.x, sel.y).filter(function (v) { return v !== sel && v.civ === me && !v.on && E.isMil(v) === E.isMil(sel); }).map(function (v) { return v.id; })) : [];
+    if (!ids.length) { toast('Select a unit first, then press Shift+' + n + ' to keep it as group ' + n + '.'); return; }
+    cgroups()[n] = ids; renderGroups();
+    toast('Group ' + n + ': ' + ids.length + ' unit' + (ids.length > 1 ? 's' : '') + '. Press Alt+' + n + ' (or click it below) to select them again.', 'good');
+  }
+  function cgRecall(n) {
+    var l = cgAlive(n);
+    if (!l.length) { delete cgroups()[n]; renderGroups(); toast('Group ' + n + ' is empty. Select units and press Shift+' + n + ' to make it.'); return; }
+    cgroups()[n] = l.map(function (u) { return u.id; });
+    var lead = l.filter(needsOrders)[0] || l[0];
+    select(lead); centerOn(lead.x, lead.y);
+    multi = l.length > 1 ? l.map(function (u) { return u.id; }) : [];
+    renderPanel(); renderGroups(); dirty = true;
+  }
+  function renderGroups() {
+    var bar = $('cgBar'); if (!bar) return;
+    if (!started || !E.S || (E.S.watch)) { bar.hidden = true; return; }
+    var g = cgroups(), keys = Object.keys(g).filter(function (k) { return cgAlive(k).length; }).sort();
+    bar.hidden = !keys.length;
+    bar.innerHTML = keys.map(function (k) {
+      var l = cgAlive(k), on = sel && l.some(function (u) { return u.id === sel.id; });
+      return '<button class="btn' + (on ? ' primary' : '') + '" data-cg="' + k + '" title="Group ' + k + ': ' + esc(l.slice(0, 6).map(function (u) { return U[u.type].name; }).join(', ')) + (l.length > 6 ? '\u2026' : '') + ' (Alt+' + k + ')"><b>' + k + '</b> \u00d7' + l.length + '</button>';
+    }).join('');
+    bar.querySelectorAll('[data-cg]').forEach(function (b) { b.onclick = function () { cgRecall(b.dataset.cg); }; });
+  }
+  function cgKey(e) {
+    var m = /^Digit([1-9])$/.exec(e.code || ''); if (!m || e.ctrlKey || e.metaKey) return false;
+    if (e.shiftKey && !e.altKey) { e.preventDefault(); cgAssign(m[1]); return true; }
+    if (e.altKey && !e.shiftKey) { e.preventDefault(); cgRecall(m[1]); return true; }
+    return false;
+  }

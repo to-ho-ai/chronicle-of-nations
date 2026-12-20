@@ -57,7 +57,8 @@
     if (gl) { n += R.XP.gg + ((ggTraitOf(gl) || {}).xp || 0); gl.wins = (gl.wins || 0) + 1; }
     var before = unitLevel(u), cv = civ(u.civ);
     u.xp = (u.xp || 0) + n;
-    if (isNation(cv)) {
+    if (isNation(cv) && unitDom(u) === 'sea') seaXp(u, n);
+    else if (isNation(cv)) {
       cv.ggp = (cv.ggp || 0) + n * (1 + (hasWonder(u.civ, 'suntzu') ? R.GG.sunTzu : 0));
       if (cv.ggp >= ggNeed(cv)) bornGeneral(cv, u);
     }
@@ -84,6 +85,7 @@
       if (P.vsMounted && foe && (U[foe.type].mounted || U[foe.type].kind === 'tank')) m += P.vsMounted;
       if (P.vsAir && foe && isAir(foe)) m += P.vsAir;
     }
+    if (isShip(u) && admiralNear(u)) m += GA.aura;
     var gl = generalNear(u);
     if (gl) {
       m += R.GG.aura;
