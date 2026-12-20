@@ -85,6 +85,7 @@
     f += bSum(c, 'food');
     if (!cv.cs && !cv.barb) { var cb = csBonus(c.civ); f += c.b.palace ? cb.food : cb.foodAll; }   // maritime city-states
     f += f0.cityF || 0; p += f0.cityP || 0; t += f0.cityT || 0;
+    if (f0.capFood && c.b.palace) f += f0.capFood;
     if (S.corps) t += corpTrade(c);
     var fc = c.focus; if (fc === 'trade') t += 1; else if (fc === 'growth') f += 2;
     if (f0.riverCityP && tile(c.x, c.y).river) p += f0.riverCityP;
@@ -281,7 +282,7 @@
     S.cities.forEach(function (k) { if (k.routes) k.routes = k.routes.filter(function (id) { return id !== c.id; }); });
     S.tiles.forEach(function (t) { if (t.own === c.id) t.own = -1; });
     S.cities.splice(S.cities.indexOf(c), 1);
-    for (var w in S.wonders) if (S.wonders[w] === c.id) S.wonders[w] = -1;
+    for (var w in S.wonders) if (S.wonders[w] === c.id) { S.wonders[w] = -1; fxChanged(); }
     reindex();
   }
   function captureCity(c, newCiv) {
@@ -459,7 +460,7 @@
         if (dp) placeDistrict(c, b.district, dp[0], dp[1]); else delete c.b[c.build];
       }
       if (b.wonder) {
-        S.wonders[c.build] = c.id;
+        S.wonders[c.build] = c.id; fxChanged();
         S.wonderT = S.wonderT || {}; S.wonderT[c.build] = { t: S.turn, civ: c.civ, city: c.name };
         emit({ type: 'wonder', civ: c.civ, w: c.build, text: 'The ' + cv.name + ' completed the ' + b.name + ' in ' + c.name + '.', x: c.x, y: c.y, city: c.id });
         wonderLostElsewhere(c, c.build);
@@ -517,7 +518,7 @@
   function wonderBuilt(c, w) {
     var cv = civ(c.civ);
     if (w === 'marcopolo') S.civs.forEach(function (o) { if (o !== cv && o.alive && !o.barb && !cv.met[o.id]) { cv.met[o.id] = 1; o.met[cv.id] = 1; emit({ type: 'contact', civ: cv.id, other: o.id, text: 'Marco Polo brought the ' + cv.name + ' into contact with the ' + o.name + '.' }); } });
-    if (w === 'darwin') for (var i = 0; i < 2; i++) { var o = researchOptions(cv); if (!o.length) break; var t = cv.research && o.indexOf(cv.research) >= 0 ? cv.research : o[Math.floor(Math.random() * o.length)]; cv.techs[t] = S.turn; if (cv.research === t) cv.research = null; emit({ type: 'tech', civ: cv.id, tech: t, text: "Darwin's Voyage revealed " + TECH[t].name + ' to the ' + cv.name + '.', quiet: !cv.human }); }
+    if (w === 'darwin') for (var i = 0; i < 2; i++) { var o = researchOptions(cv); if (!o.length) break; var t = cv.research && o.indexOf(cv.research) >= 0 ? cv.research : o[Math.floor(Math.random() * o.length)]; cv.techs[t] = S.turn; fxChanged(); if (cv.research === t) cv.research = null; emit({ type: 'tech', civ: cv.id, tech: t, text: "Darwin's Voyage revealed " + TECH[t].name + ' to the ' + cv.name + '.', quiet: !cv.human }); }
     if (w === 'apollo' && cv.explored) for (var k = 0; k < cv.explored.length; k++) cv.explored[k] = 1;
     if (w === 'apollo') emit({ type: 'space', civ: cv.id, text: 'The Apollo Program has begun the space race: every nation with Space Flight can now build spaceship parts.' });
     S.civs.forEach(function (cs) {      // a city-state that asked for this wonder

@@ -21,9 +21,9 @@ The game is designed for PC (mouse and keyboard). Press **F1** in game for the C
 ## Features
 
 - **Nations:** 24 nations, each with a unique ability, unit and building, and stylised leader portraits.
-- **Research:** 84 technologies across six eras, from Bronze Working to Fusion Power.
+- **Research:** 98 technologies across six eras, from Bronze Working to Fusion Power, including side branches such as Calendar, Drama and Poetry, Civil Service, Architecture, Guilds, Printing Press, Humanism, Acoustics, Absolutism, Military Science, Natural History, Mass Media, Globalization and Particle Physics. Costs follow a curve tuned to the size of the tree, so new branches (or a mod's) don't make the game longer.
 - **Military:** land, sea and air units, including aircraft with fuel and carriers. Units earn experience and choose from 23 promotions; battles bring Great Generals, who lead armies and build citadels.
-- **Wonders:** 27 wonders, each announced with an original picture drawn in code, a quotation and a fanfare; the camera visits the city when you can see it. Lost races refund shields or gold, advisors warn when a rival is close to finishing a wonder you're building, and Reports has a wonder gallery.
+- **Wonders:** 48 wonders (including Stonehenge, the Oracle, the Colosseum, Petra, Angkor Wat, the Forbidden Palace, Notre Dame, Hagia Sophia, the Porcelain Tower, Versailles, the Louvre, the Panama Canal and the Large Hadron Collider), each announced with an original picture drawn in code, a quotation and a fanfare; the camera visits the city when you can see it. Lost races refund shields or gold, advisors warn when a rival is close to finishing a wonder you're building, and Reports has a wonder gallery.
 - **Vassals:** a nation beaten badly in war can surrender as a vassal: it pays tribute, fights its master's wars and may later break free.
 - **Archaeology:** battles, ruins, camps and old villages leave dig sites; Archaeologists dig up Artifacts for Museums.
 - **Resources:** strategic resources come in amounts (each source supports a number of units), and holding most of a luxury gives a monopoly bonus.

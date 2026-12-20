@@ -147,6 +147,8 @@
     }
     if (isNation(cv)) { monopolyFx(o, cid); heirFx(o, cv); }
     for (var tb in R.TECH_BONUS) if (cv.techs[tb]) fxMerge(o, R.TECH_BONUS[tb].fx);
+    // wonders with a nation-wide bonus, while their owner holds them and has not outgrown them
+    for (var wd in S.wonders) { var wb = B[wd]; if (wb && wb.fx && hasWonder(cid, wd) && !(wb.obs && cv.techs[wb.obs])) fxMerge(o, wb.fx); }
     fxCache[cid] = { S: S, g: S.fxGen || 0, v: o };
     return o;
   }

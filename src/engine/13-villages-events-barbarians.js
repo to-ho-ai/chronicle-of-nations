@@ -40,7 +40,7 @@
     for (var i = 0; i < W.length; i++) { r -= Math.max(0, W[i][1]); if (r < 0) { pick = W[i][0]; break; } }
     function amt(lo, hi) { return Math.round((lo + Math.floor(Math.random() * (hi - lo + 1))) * es); }
     if (pick === 'gold') { var g = amt(25, 75); cv.gold += g; text = 'The villagers offered ' + g + ' gold.'; }
-    else if (pick === 'tech') { var tk = opts[Math.floor(Math.random() * opts.length)]; cv.techs[tk] = S.turn; if (cv.research === tk) cv.research = null; text = 'The villagers taught your people ' + TECH[tk].name + '.'; }
+    else if (pick === 'tech') { var tk = opts[Math.floor(Math.random() * opts.length)]; cv.techs[tk] = S.turn; fxChanged(); if (cv.research === tk) cv.research = null; text = 'The villagers taught your people ' + TECH[tk].name + '.'; }
     else if (pick === 'unit') { var ty = ['warrior', 'horseman', 'swordsman', 'knight', 'musketman', 'cavalry'][Math.min(5, era)]; if (!knows(cv, U[ty].tech) && U[ty].tech) ty = 'horseman'; addUnit(u.civ, ty, u.x, u.y); text = 'A friendly tribe of ' + U[ty].name + ' joined your cause.'; }
     else if (pick === 'settlers') { addUnit(u.civ, 'settlers', u.x, u.y); text = 'Nomads joined you as Settlers.'; }
     else if (pick === 'worker') { addUnit(u.civ, 'workers', u.x, u.y); text = 'Skilled farmers joined you as Workers.'; }

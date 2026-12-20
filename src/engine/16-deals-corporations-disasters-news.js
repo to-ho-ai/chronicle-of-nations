@@ -32,7 +32,7 @@
         if (d.k === 'research') [d.a, d.b].forEach(function (k) {
           var cv = civ(k), o = researchOptions(cv);
           var t = cv.research && o.indexOf(cv.research) >= 0 ? cv.research : o[Math.floor(Math.random() * o.length)];
-          if (t) { cv.techs[t] = S.turn; if (cv.research === t) { cv.research = null; cv.beakers = 0; } emit({ type: 'tech', civ: k, tech: t, quiet: !cv.human, text: (cv.human ? 'Your' : 'The ' + cv.name) + ' research agreement bore fruit: ' + TECH[t].name + '.' }); }
+          if (t) { cv.techs[t] = S.turn; fxChanged(); if (cv.research === t) { cv.research = null; cv.beakers = 0; } emit({ type: 'tech', civ: k, tech: t, quiet: !cv.human, text: (cv.human ? 'Your' : 'The ' + cv.name) + ' research agreement bore fruit: ' + TECH[t].name + '.' }); }
         });
         else emit({ type: 'deal', civ: d.a, other: d.b, quiet: !(A.human || B0.human), text: 'The gold deal between ' + nm(A) + ' and ' + nm(B0) + ' has ended.' });
         return false;
