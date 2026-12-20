@@ -41,7 +41,7 @@
   }
   /* on a globe the view may not be wider than the world, or the far side would show twice */
   function prefOn(k) { try { return localStorage.getItem(k) !== 'off'; } catch (e) { return true; } }
-  Render.setWaterAnim(prefOn('con.water')); Render.setDayNight(prefOn('con.daynight'));
+  Render.setWaterAnim(prefOn('con.water')); Render.setWeather(prefOn('con.weather')); Render.setDayNight(prefOn('con.daynight'));
   /* Zooming out past the closest whole-map view switches to the strategic (political) map, which can go much
      further: a globe may then show more than once across the screen, which is fine on a political map. */
   function detailZoom() { var S = E.S; return S && S.topo === 'band' ? Math.max(0.45, view.W / (S.w * 64 - 160)) : 0.45; }
@@ -106,7 +106,7 @@
       dirty = miniDirty = true;
     }
     if (!started && E.S) { view.cx += 0.12; view.cy += 0.04; dirty = true; if (view.cx > E.S.w * 32 * 0.8) view.cx = -E.S.h * 16; }
-    var want = dirty || Render.busy() || (sel && now - lastDraw > Math.max(40, drawCost * 2.5)) || (started && Render.ambient() && now - lastDraw > Math.max(110, drawCost * 6));
+    var want = dirty || Render.busy() || (sel && now - lastDraw > Math.max(40, drawCost * 2.5)) || (started && Render.ambient() && now - lastDraw > Math.max(Render.weatherLive() ? 45 : 110, drawCost * (Render.weatherLive() ? 3 : 6)));
     if (E.S && want) { Render.draw(ctx, view, drawState()); dirty = false; drawCost = drawCost * 0.8 + (performance.now() - now) * 0.2; lastDraw = now;
       if (mapQuality() === 'auto' && (window.devicePixelRatio || 1) > 1.2 && now - qSwitch > 4000) {
         if (!lowRes && drawCost > 30) { lowRes = true; qSwitch = now; resize(); }
@@ -3260,7 +3260,8 @@
       '<div class="lbl">Save slots</div>' + slots + autoList() + '<div id="mIO"></div>' +
       '<div class="lbl">Sound</div><div class="audrow"><label><input type="checkbox" id="auM"' + (Sound.prefs.music ? ' checked' : '') + '> Music</label><input type="range" id="auMv" min="0" max="1" step="0.05" value="' + Sound.prefs.mv + '" aria-label="Music volume">' +
       '<label><input type="checkbox" id="auS"' + (Sound.prefs.sfx ? ' checked' : '') + '> Sound effects</label><input type="range" id="auSv" min="0" max="1" step="0.05" value="' + Sound.prefs.sv + '" aria-label="Effects volume"></div>' +
-      '<label style="display:flex;gap:8px;align-items:center;font-size:14.5px;margin:0 0 10px"><input type="checkbox" id="mSeasons"' + (seasonsOn() ? ' checked' : '') + '> Seasons and weather on the map</label>' +
+      '<label style="display:flex;gap:8px;align-items:center;font-size:14.5px;margin:0 0 10px"><input type="checkbox" id="mSeasons"' + (seasonsOn() ? ' checked' : '') + '> Seasons on the map (snow, blossom, autumn woods, sea ice)</label>' +
+      '<label style="display:flex;gap:8px;align-items:center;font-size:14.5px;margin:0 0 10px"><input type="checkbox" id="mWeather"' + (prefOn('con.weather') ? ' checked' : '') + '> Weather: rain, snow, storms at sea, sandstorms and morning fog</label>' +
       '<label style="display:flex;gap:8px;align-items:center;font-size:14.5px;margin:0 0 10px"><input type="checkbox" id="mWater"' + (prefOn('con.water') ? ' checked' : '') + '> Moving water, surf and idle units (turn off if the map feels slow)</label>' +
       a11yHtml() + '<div class="lbl">Pace and view</div><div class="row" style="font-size:14.5px;margin:0 0 10px;justify-content:flex-start;gap:8px">Animation speed <select id="mSpeed">' + [['normal', 'Normal'], ['fast', 'Fast'], ['instant', 'Instant (no animation)']].map(function (o) { return '<option value="' + o[0] + '"' + (prefGet('speed', 'normal') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></div>' +
       '<div class="row" style="font-size:14.5px;margin:0 0 10px;justify-content:flex-start;gap:8px">Map sharpness <select id="mQuality">' + [['auto', 'Auto (sharp, softer when the map is slow)'], ['sharp', 'Always sharp'], ['fast', 'Fast (normal density)']].map(function (o) { return '<option value="' + o[0] + '"' + (prefGet('quality', 'auto') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></div>' +
@@ -3312,6 +3313,7 @@
     $('mFlat').onchange = function () { Render.setFlat(this.checked); prefSet('flat', this.checked ? 'on' : 'off'); dirty = miniDirty = true; };
     $('mGrid').onchange = function () { Render.setGrid(this.checked); prefSet('grid', this.checked ? 'on' : 'off'); dirty = true; };
     $('mDay').onchange = function () { try { localStorage.setItem('con.daynight', this.checked ? 'on' : 'off'); } catch (e) { } Render.setDayNight(this.checked); dirty = true; };
+    $('mWeather').onchange = function () { try { localStorage.setItem('con.weather', this.checked ? 'on' : 'off'); } catch (e) { } Render.setWeather(this.checked); dirty = true; };
     $('mWater').onchange = function () { try { localStorage.setItem('con.water', this.checked ? 'on' : 'off'); } catch (e) { } Render.setWaterAnim(this.checked); dirty = true; };
     $('mSeasons').onchange = function () { try { localStorage.setItem('con.seasons', this.checked ? 'on' : 'off'); } catch (e) { } Render.setSeasons(this.checked); dirty = true; renderTop(); };
     $('wfxSeg').onclick = function (ev) { var b = ev.target.closest('button'); if (!b) return; try { localStorage.setItem(WFX_KEY, b.dataset.v); } catch (e) { } this.querySelectorAll('button').forEach(function (x) { x.classList.toggle('on', x === b); }); };
