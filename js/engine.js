@@ -2136,7 +2136,7 @@ var Engine = (function () {
             var c = cands[k], md = 1e9;
             for (var j = 0; j < out.length; j++) { var d = dist(out[j].x, out[j].y, c.x, c.y); if (d < md) md = d; if (md < gp) break; }
             if (md < gp) continue;
-            var key = c.s - Math.max(0, md - gp - 2) * 4;
+            var key = out.length === 1 ? c.s - Math.max(0, md - gp) * 20 : c.s - Math.max(0, md - gp - 2) * 4;   // the first pair sits right at the gap; the rest may spread a little for better land
             if (key > bk) { bk = key; best = c; }
           }
           if (!best) break;
