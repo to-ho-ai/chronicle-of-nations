@@ -629,8 +629,9 @@ var RULES = {
   DEPLETE: { life: { iron: 220, saltpeter: 200, coal: 260, oil: 240, aluminium: 260, uranium: 300 }, warn: 0.85, refind: 12 },
   /* Spring floods: each spring, a city with at least `rivers` river tiles near it may see the river flood (`chance`).
      Flooded tiles give +1 food (+2 in desert) that spring; `damage` of flooded farms are washed away unless the city
-     has a Flood Barrier or its nation has the Hoover Dam. */
-  FLOODS: { chance: 0.3, rivers: 2, damage: 0.12, startTurn: 20 },
+     has a Flood Barrier or its nation has the Hoover Dam. A city on the river may suffer a great flood (`great`, more
+     with each stage of warming): half its stored food lost, perhaps a citizen, then +2 food for 15 turns from the silt. */
+  FLOODS: { chance: 0.3, rivers: 2, damage: 0.12, startTurn: 20, great: 0.05, greatClimate: 0.03 },
   /* A historic moment for each nation: when it first meets its goal it begins a golden age of `turns` turns. */
   HISTORIC_TURNS: 10,
   HISTORIC: {
@@ -665,6 +666,14 @@ var RULES = {
     Khmer: { name: 'The Builders of Angkor', cond: 'size', n: 12, text: 'Reservoirs and temples feed a great city.' },
     Celts: { name: 'The La T\u00e8ne Age', cond: 'captured', n: 2, text: 'Warriors and smiths win fame across the land.' }
   },
+  /* Each world wonder a nation already holds beyond the first WONDER_FREE makes its next one WONDER_SCALE dearer, so one
+     nation cannot easily take them all. */
+  WONDER_SCALE: 0.06, WONDER_FREE: 3,
+  /* Weather that matters: a storm at sea costs ships in open water `storm` health (`stormOld` for early galleys). */
+  WEATHER: { storm: 2, stormOld: 3 },
+  /* Pirates: coves appear from turn `start` once someone knows `tech`, about one per `tilesPerCove` tiles, at least
+     `minDist` from any city; each sends up to `perCove` ships, one every `sail`+ turns. A cove pays `reward` times a camp. */
+  PIRATES: { start: 50, tech: 'mapmaking', tilesPerCove: 2200, every: 10, minDist: 5, sail: 8, perCove: 2, loot: 15, reward: 2, raidEvery: 10, ships: ['trireme', 'trireme', 'caravel', 'privateer', 'ironclad', 'destroyer', 'destroyer'] },
   MEMORY: { half: 60, cap: 30, keep: 14 },
   PACT: { turns: 30 },
   COALITION: { from: 120, near: 0.7, scoreLead: 1.45, lasts: 80 },

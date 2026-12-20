@@ -1,9 +1,32 @@
   /* ---------- barbarians ---------- */
+  /* pirates: fight weak ships next to them, sit on sea trade routes (which robs them), raid farms and mines on the
+     shore, and otherwise prowl the waters near their cove */
+  function pirateTurn(u) {
+    u.age = (u.age || 0) + 1;
+    if (tryAdjacentAttack(u, 0.6) && (!Engine.unitById(u.id) || u.mv <= 0)) return;
+    if (!Engine.unitById(u.id)) return;
+    var here = Engine.idx(u.x, u.y), rt = Engine.seaRouteNear(u, 0);
+    if (rt === here) { u.sit = (u.sit || 0) + 1; if (u.sit <= 5) return; }
+    u.sit = 0;
+    var tgt = Engine.seaRouteNear(u, 9);
+    if (tgt >= 0 && tgt !== here) { u.path = Engine.findPath(u, Engine.xOf(tgt), Engine.yOf(tgt), 2500); if (u.path && u.path.length) { Engine.followPath(u); return; } }
+    var loot = (S().turn - (u.raidAt || -99) >= R.PIRATES.raidEvery) ? Engine.shoreLoot(u, 7) : null;
+    if (loot) {
+      if (Engine.dist(u.x, u.y, loot.x, loot.y) <= 1) { if (Math.random() < 0.5) { Engine.pirateRaid(u, loot.x, loot.y); u.raidAt = S().turn; u.mv = 0; return; } u.raidAt = S().turn - R.PIRATES.raidEvery + 2; }
+      u.path = Engine.findPath(u, loot.sea[0], loot.sea[1], 2500); if (u.path && u.path.length) { Engine.followPath(u); return; }
+    }
+    if (u.age > 60 && Math.random() < 0.1) { Engine.removeUnit(u); return; }
+    // prowl: a step or two in a random direction, staying near the cove
+    var cove = u.from >= 0 ? [Engine.xOf(u.from), Engine.yOf(u.from)] : [u.x, u.y];
+    var opts = Engine.DIR8.map(function (d) { return [u.x + d[0], u.y + d[1]]; }).filter(function (p) { return Engine.inb(p[0], p[1]) && Engine.isWater(p[0], p[1]) && !Engine.unitsAt(p[0], p[1]).length && Engine.dist(p[0], p[1], cove[0], cove[1]) <= 8; });
+    if (opts.length) { var p0 = opts[Math.floor(Math.random() * opts.length)]; Engine.step(u, p0[0], p0[1]); }
+  }
   function barbTurn(cv) {
     var s = S();
     Engine.unitsOf(cv.id).slice().forEach(function (u) {
       if (!Engine.unitById(u.id)) return;
       if (u.camp) { campGuard(u); return; }
+      if (u.pirate) { pirateTurn(u); return; }
       u.age = (u.age || 0) + 1;
       if (u.age > 40) { Engine.removeUnit(u); return; }
       var tgt = u.raid && Engine.cityById(u.raid);

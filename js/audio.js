@@ -225,7 +225,7 @@ var Sound = (function () {
       var g = ac.createGain(); g.gain.value = 0; s.connect(fl); fl.connect(g); g.connect(ambBus); s.start(ac.currentTime, at || 0);
       return { f: fl, g: g };
     }
-    amb = { sea: bed('lowpass', 520, 0.7, 0), wind: bed('bandpass', 380, 0.9, 1.3), city: bed('bandpass', 950, 0.5, 2.6), lv: null };
+    amb = { sea: bed('lowpass', 520, 0.7, 0), wind: bed('bandpass', 380, 0.9, 1.3), city: bed('bandpass', 950, 0.5, 2.6), rain: bed('highpass', 2600, 0.5, 0.7), rainLo: bed('bandpass', 1100, 0.6, 3.1), lv: null, lastThunder: 0 };
     var sw = ac.createOscillator(), sg = ac.createGain(); sw.frequency.value = 0.11; sg.gain.value = 0; sw.connect(sg); sg.connect(amb.sea.g.gain); sw.start(); amb.surf = sg;
     var ww = ac.createOscillator(), wg = ac.createGain(); ww.frequency.value = 0.07; wg.gain.value = 170; ww.connect(wg); wg.connect(amb.wind.f.frequency); ww.start();
   }
@@ -240,8 +240,16 @@ var Sound = (function () {
     amb.sea.g.gain.setTargetAtTime(0.13 * lv.sea, t, 1.2); amb.surf.gain.setTargetAtTime(0.06 * lv.sea, t, 1.2);
     amb.wind.g.gain.setTargetAtTime(0.08 * lv.wind, t, 1.5);
     amb.city.g.gain.setTargetAtTime(0.05 * lv.city, t, 1.2);
+    var rn = lv.rain || 0;
+    amb.rain.g.gain.setTargetAtTime(0.09 * rn, t, 1.4); amb.rainLo.g.gain.setTargetAtTime(0.04 * rn, t, 1.4);
+    // thunder under storm clouds: a crack, then a long low rumble
+    if ((lv.storm || 0) > 0.05 && t - amb.lastThunder > 4 && Math.random() < 0.12 + lv.storm * 0.25) {
+      amb.lastThunder = t; var d0 = t + Math.random() * 0.6, near = 0.4 + Math.random() * 0.6;
+      noise(d0, 0.25, { bus: ambBus, f: 900 + Math.random() * 500, q: 0.7, gain: 0.08 * near * lv.storm, a: 0.004 });
+      noise(d0 + 0.08, 2.6 + Math.random(), { bus: ambBus, f: 110 + Math.random() * 40, ftype: 'lowpass', q: 0.4, gain: 0.32 * near * Math.min(1, lv.storm * 1.5), a: 0.12, wet: 0.35 });
+    }
     // calls for the next second or so
-    if (!lv.night && lv.forest > 0.04) {
+    if (!lv.night && lv.forest > 0.04 && (lv.rain || 0) < 0.4) {
       var n = Math.random() < lv.forest * 2 ? 1 + Math.floor(Math.random() * 3) : 0, f0 = 2400 + Math.random() * 1800;
       for (var i = 0; i < n; i++) chirp(t + Math.random() * 0.9 + i * 0.12, f0 * (0.9 + Math.random() * 0.25), lv.forest);
     }
@@ -254,6 +262,6 @@ var Sound = (function () {
   function ambientLevels() { return amb && amb.lv; }
   /* the current output level (0-1), for testing */
   function level() { if (!meter) return 0; var d = new Float32Array(meter.fftSize); meter.getFloatTimeDomainData(d); var m = 0; for (var i = 0; i < d.length; i++) m = Math.max(m, Math.abs(d[i])); return m; }
-  return { ambient: ambient, ambientLevels: ambientLevels, init: init, play: play, setEra: setEra, setCulture: setCulture, set: set, prefs: prefs, level: level, ready: function () { return !!ac; } };
+  return { duck: duck, ambient: ambient, ambientLevels: ambientLevels, init: init, play: play, setEra: setEra, setCulture: setCulture, set: set, prefs: prefs, level: level, ready: function () { return !!ac; } };
 })();
 if (typeof window !== 'undefined') window.Sound = Sound;

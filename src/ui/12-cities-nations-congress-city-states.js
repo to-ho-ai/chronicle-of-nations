@@ -104,7 +104,7 @@
     tutFlag('nationsOpened');
     function render() {
       var c = myCiv(), myP = E.militaryPower(me);
-      var h = '<table><thead><tr><th>Nation</th><th>Relations</th><th>Attitude</th><th class="r">Cities</th><th>Army vs yours</th><th class="r">Score</th><th></th></tr></thead><tbody>';
+      var h = '<div class="go" style="margin:0 0 8px;justify-content:flex-start"><button class="btn" id="nWeb">The web of nations: who is at war, allied or trading</button></div><table><thead><tr><th>Nation</th><th>Relations</th><th>Attitude</th><th class="r">Cities</th><th>Army vs yours</th><th class="r">Score</th><th></th></tr></thead><tbody>';
       h += '<tr><td><span class="sw" style="background:' + c.color + '"></span><b>' + esc(c.name) + '</b> <span style="color:var(--mute)">(you)</span></td><td></td><td>' + esc(E.govOf(c).name) + '</td><td class="r num">' + E.citiesOf(me).length + '</td><td></td><td class="r num">' + E.score(me) + '</td><td></td></tr>';
       h += '<tr><td colspan="7" style="font-size:13px;color:var(--mute);padding-top:0">Culture ' + (c.culture || 0) + ' \u00b7 Great People ' + Math.floor(c.gpp || 0) + ' / ' + E.gpNeed(c) + ' points to the next' + (c.golden > 0 ? ' \u00b7 <b style="color:var(--gold)">celebrating, ' + c.golden + ' turns left</b>' : '') + '</td></tr>';
       E.S.civs.forEach(function (o) {
@@ -137,6 +137,7 @@
       }
       h += '<p style="color:var(--mute);font-size:13px">Nations you meet start at peace. Attacking a nation at peace declares war. Rivals may sue for peace when a war goes badly for them. Each leader judges you by their agendas and by the grievances they hold: declaring war, conquering, breaking alliances, spying and settling too close all leave grievances, and other nations see it too. Hover over a mood to see why; Talk shows it in full.</p>';
       $('mbody').innerHTML = '<div class="scroll">' + h + '</div>';
+      if ($('nWeb')) $('nWeb').onclick = function () { closeModal(); openDiploWeb(); };
       if ($('launch')) $('launch').onclick = function () { var r = E.launch(myCiv()); if (r.err) toast(r.err, 'alert'); flushEvents(); render(); };
       if ($('nEsp')) $('nEsp').onclick = function () { openEspionage(); };
       if ($('nNews')) $('nNews').onclick = function () { openNews(); };

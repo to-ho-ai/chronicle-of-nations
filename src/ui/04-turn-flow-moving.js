@@ -150,7 +150,7 @@
       if (!lm || lm.turn !== turn || lm.seed !== E.S.seed) {
         var slot = 0, ot = 1e18;
         for (k = 0; k < AUTO_N; k++) { var m2 = autoMeta(k); if (!m2) { slot = k; ot = -1; break; } if (m2.at < ot) { ot = m2.at; slot = k; } }
-        var meta = JSON.stringify({ civ: myCiv().name, year: E.yearOf(turn), turn: turn, at: Date.now(), seed: E.S.seed });
+        var meta = JSON.stringify(saveMeta());
         if (storeSafe(SAVE + '-auto-' + slot, JSON.stringify({ me: who, data: z }))) storeSafe(SAVE + '-ameta-' + slot, meta);
       }
       saving = null;

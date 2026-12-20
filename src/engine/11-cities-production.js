@@ -315,7 +315,7 @@
       c.taken = S.turn;
       c.queue = []; c.rally = null;
       c.shields = 0; c.food = 0; reindex(); assign(c); c.build = AI.chooseBuild(c);
-      emit({ type: 'captured', civ: newCiv, other: old, text: Nm(nv) + ' captured ' + c.name + (loot ? ' and seized ' + loot + ' gold' : '') + '.', x: c.x, y: c.y });
+      emit({ type: 'captured', civ: newCiv, other: old, capital: wasCap ? 1 : 0, city: c.id, text: Nm(nv) + ' captured ' + c.name + (loot ? ' and seized ' + loot + ' gold' : '') + '.', x: c.x, y: c.y });
       emergencyCapture(c, newCiv, old, wasCap, wasHoly);
     }
     // conquering a city-state outrages all the others
@@ -354,6 +354,7 @@
       if (U[id].kind === 'worker' && f.workerCost) c *= f.workerCost;
     } else if ((id === 'walls' || B[id].replaces === 'walls') && f.cheapWalls) c /= 2;
     if (B[id] && B[id].wonder && !S.civs[cid].human && D().wonderCost) c *= D().wonderCost;     // easier levels: wonders cost rivals more
+    if (B[id] && B[id].wonder && R.WONDER_SCALE) c *= 1 + R.WONDER_SCALE * Math.max(0, wonderCount(cid) - R.WONDER_FREE);   // each wonder held beyond a few makes the next dearer
     return Math.round(c);
   }
   function itemName(id) { return PJ[id] ? PJ[id].name : (U[id] || B[id]).name; }
@@ -362,8 +363,8 @@
     if (PJ[id]) return !PJ[id].tech || knows(cv, PJ[id].tech);
     if (U[id]) {
       var u = U[id];
+      if (!knows(cv, u.tech)) return false;                       // the cheap test first
       if (u.civ ? u.civ !== cv.name : ownU(c.civ, id) !== id) return false;
-      if (!knows(cv, u.tech)) return false;
       if (u.up) { var nu = U[ownU(c.civ, u.up)]; if (knows(cv, nu.tech) && resFree(c.civ, nu.res)) return false; }
       if (u.res && !resFree(c.civ, u.res)) return false;
       if (u.kind === 'ship' && !coastal(c)) return false;
@@ -372,8 +373,9 @@
       return true;
     }
     var b = B[id]; if (!b) return false;
-    if (b.civ ? b.civ !== cv.name : ownB(c.civ, id) !== id) return false;
     if (!knows(cv, b.tech)) return false;
+    if (c.b[id]) return false;
+    if (b.civ ? b.civ !== cv.name : ownB(c.civ, id) !== id) return false;
     if (b.res && !haveRes(c.civ, b.res)) return false;
     if (b.space) {
       var sp = cv.ship || {}, lim = { s: 16, c: 8, m: 6 };
@@ -561,3 +563,12 @@
     return { ok: true, to: to, cost: cost };
   }
 
+  /* what a building would change in this city: yields and mood now, and with the building (worked tiles as they are) */
+  function whatIf(c, id) {
+    var b = B[id]; if (!b || b.district || b.space) return null;
+    function snap() { var y = cityYield(c), h = happiness(c, y); return { f: y.surplus, p: y.p, t: y.t, gold: y.gold - y.upkeep, sci: y.sci, cul: cultureYield(c), happy: h.happy, unhappy: h.unhappy, disorder: h.disorder }; }
+    var before = snap(), had = c.b[id];
+    c.b[id] = 1;
+    var after; try { after = snap(); } finally { if (had) c.b[id] = had; else delete c.b[id]; }
+    return { before: before, after: after, up: b.up || 0 };
+  }

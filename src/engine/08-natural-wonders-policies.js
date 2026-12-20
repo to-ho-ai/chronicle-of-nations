@@ -103,6 +103,7 @@
     if (ut.kind === 'ship') m += (f.shipMoves || 0) + (hasWonder(u.civ, 'lighthouse') && eraOf(civ(u.civ)) < 4 ? 1 : 0) + (hasWonder(u.civ, 'magellan') ? 2 : 0);
     if (ut.mounted) m += f.mountedMoves || 0;
     if (u.pr) m += promoMoves(u);
+    if (u.chill === S.turn && m > 1) m -= 1;                  // caught in a blizzard
     return m * 3;
   }
   function coastal(c) { for (var k = 0; k < 8; k++) { var X = c.x + DIR8[k][0], Y = c.y + DIR8[k][1]; if (inb(X, Y) && isWater(X, Y)) return true; } return false; }
