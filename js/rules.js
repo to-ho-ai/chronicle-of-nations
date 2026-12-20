@@ -388,7 +388,10 @@ var RULES = {
     French: ['culture', 'Grand Tour'], Germans: ['patron', 'Iron Crown'], Spanish: ['zealot', 'Counter-Reformer'], Indians: ['peace', 'Peacekeeper'],
     Koreans: ['scholar', 'Seowon Scholars'], Babylonians: ['wonders', 'Ziggurat Builders'], Americans: ['peace', 'Big Stick Policy'], Ethiopians: ['loyal', 'Solomonic Dynasty'],
     Dutch: ['merchant', 'Golden Age of Trade'], Portuguese: ['navy', 'Navigators'], Polish: ['loyal', 'Commonwealth'], Byzantines: ['zealot', 'Second Rome'],
-    Khmer: ['wonders', 'Temple Builders'], Celts: ['army', 'Warrior Queen']
+    Khmer: ['wonders', 'Temple Builders'], Celts: ['army', 'Warrior Queen'],
+    Maya: ['scholar', 'Keepers of the Count'], Carthaginians: ['merchant', 'Queen of the Sea Lanes'], Vietnamese: ['territory', 'Unbowed'], Polynesians: ['navy', 'Children of the Sea'],
+    Swahili: ['merchant', 'Lords of the Monsoon'], Hungarians: ['patron', 'The Raven King'], Swedes: ['scholar', 'Patron of Learning'], Mapuche: ['army', 'Never Conquered'],
+    Hittites: ['territory', 'Great Kingdom'], Venetians: ['merchant', 'Most Serene'], Kush: ['army', 'Candace of Kush'], Brazilians: ['culture', 'Carnival Spirit']
   },
   /* Grievances: wrongs a nation remembers. They lower its opinion (by half their value, up to 40) and fade each turn
      (`decay` of the total, at least 1; slower at war). Third parties who see it happen think worse of the wrongdoer too
@@ -406,7 +409,10 @@ var RULES = {
     French: [5, 6, 9, 6, 5, 6, 6, 5], Germans: [7, 6, 5, 8, 4, 6, 4, 4], Spanish: [6, 7, 5, 4, 10, 6, 7, 4], Indians: [2, 7, 5, 5, 8, 5, 3, 8],
     Koreans: [3, 5, 5, 10, 5, 5, 5, 6], Babylonians: [5, 5, 6, 9, 5, 5, 3, 5], Americans: [5, 8, 5, 7, 4, 8, 6, 5], Ethiopians: [4, 5, 5, 5, 9, 6, 2, 8],
     Dutch: [4, 6, 5, 7, 4, 10, 9, 5], Portuguese: [4, 7, 5, 5, 6, 9, 10, 5], Polish: [6, 7, 5, 5, 7, 5, 2, 7], Byzantines: [6, 6, 7, 5, 9, 7, 5, 5],
-    Khmer: [4, 6, 9, 5, 8, 4, 2, 6], Celts: [8, 6, 3, 3, 7, 4, 3, 6]
+    Khmer: [4, 6, 9, 5, 8, 4, 2, 6], Celts: [8, 6, 3, 3, 7, 4, 3, 6],
+    Maya: [6, 6, 7, 8, 8, 4, 2, 5], Carthaginians: [5, 7, 5, 5, 5, 9, 9, 5], Vietnamese: [7, 6, 5, 5, 5, 5, 4, 8], Polynesians: [4, 8, 4, 4, 6, 5, 10, 6],
+    Swahili: [3, 6, 6, 5, 6, 10, 8, 6], Hungarians: [7, 6, 6, 6, 5, 5, 2, 6], Swedes: [5, 6, 5, 8, 4, 6, 6, 6], Mapuche: [8, 5, 3, 3, 6, 4, 2, 8],
+    Hittites: [8, 7, 5, 5, 5, 5, 2, 6], Venetians: [4, 4, 6, 6, 5, 10, 8, 5], Kush: [7, 6, 7, 4, 6, 6, 1, 7], Brazilians: [3, 7, 6, 5, 6, 7, 5, 5]
   },
   /* The World Congress opens when the first nation reaches the Medieval era and meets every `every` turns (scaled to game
      length). Each session votes on two resolutions; they last until the next session. Every nation has 1 delegate, plus
@@ -703,7 +709,19 @@ var RULES = {
     Polish: { name: 'The Polish Golden Age', cond: 'culture', n: 1800, text: 'A commonwealth of nobles, scholars and astronomers.' },
     Byzantines: { name: 'The Macedonian Renaissance', cond: 'wonders', n: 3, text: 'Domes of gold rise over the Queen of Cities.' },
     Khmer: { name: 'The Builders of Angkor', cond: 'size', n: 12, text: 'Reservoirs and temples feed a great city.' },
-    Celts: { name: 'The La T\u00e8ne Age', cond: 'captured', n: 2, text: 'Warriors and smiths win fame across the land.' }
+    Celts: { name: 'The La T\u00e8ne Age', cond: 'captured', n: 2, text: 'Warriors and smiths win fame across the land.' },
+    Maya: { name: 'The Classic Age', cond: 'techs', n: 20, text: 'Astronomers count the days of the world, and stone cities rise above the forest.' },
+    Carthaginians: { name: 'Mistress of the Western Sea', cond: 'routes', n: 5, text: 'Carthaginian ships carry the trade of a whole sea.' },
+    Vietnamese: { name: 'The Lý Dynasty', cond: 'cities', n: 8, text: 'A free kingdom from the mountains to the delta.' },
+    Polynesians: { name: 'The Long Voyages', cond: 'cities', n: 8, text: 'Canoes steered by the stars settle the farthest islands.' },
+    Swahili: { name: 'The Golden Age of Kilwa', cond: 'routes', n: 5, text: 'Gold, ivory and porcelain pass through the coral towns.' },
+    Hungarians: { name: 'The Corvinian Renaissance', cond: 'culture', n: 1500, text: 'A royal library and a court of scholars on the Danube.' },
+    Swedes: { name: 'The Age of Greatness', cond: 'great', n: 4, text: 'Scholars, generals and naturalists make the north famous.' },
+    Mapuche: { name: 'The Arauco War', cond: 'captured', n: 2, text: 'Invaders learn that this land does not yield.' },
+    Hittites: { name: 'The New Kingdom of Hatti', cond: 'cities', n: 8, text: 'Iron and chariots make Hatti a great kingdom.' },
+    Venetians: { name: 'Queen of the Adriatic', cond: 'routes', n: 5, text: 'The lagoon city grows rich on the trade of East and West.' },
+    Kush: { name: 'The Meroitic Age', cond: 'wonders', n: 2, text: 'Pyramids rise by the Nile, and the archers of Kush are feared.' },
+    Brazilians: { name: 'The Tropical Belle Époque', cond: 'culture', n: 2000, text: 'Opera houses in the rainforest and music in every street.' }
   },
   /* Each world wonder a nation already holds beyond the first WONDER_FREE makes its next one WONDER_SCALE dearer, so one
      nation cannot easily take them all. */
@@ -1064,6 +1082,18 @@ var RULES = {
     wingedhussar: { name: 'Winged Hussar', res: 'horses', civ: 'Polish', replaces: 'dragoon', tech: 'leadership', cost: 50, a: 6, d: 2, m: 3, kind: 'horse', art: 'uhlan', up: 'cavalry', mounted: 1 },
     cataphract: { name: 'Cataphract', res: 'horses', civ: 'Byzantines', replaces: 'knight', tech: 'chivalry', cost: 45, a: 5, d: 3, m: 2, kind: 'horse', art: 'knights', up: 'dragoon', mounted: 1 },
     domrey:     { name: 'Domrey',       civ: 'Khmer',      replaces: 'catapult',  tech: 'math', cost: 45, a: 7, d: 2, m: 1, kind: 'siege', art: 'elephants', up: 'trebuchet' },
+    holkan:     { name: 'Holkan', base: 'spearman', civ: 'Maya', replaces: 'spearman', a: 2, d: 2, art: 'militia' },
+    quinquereme:{ name: 'Quinquereme', base: 'trireme', civ: 'Carthaginians', replaces: 'trireme', a: 3, d: 2, cost: 35, art: 'trireme' },
+    voichien:   { name: 'Voi Chiến', base: 'chariot', civ: 'Vietnamese', replaces: 'chariot', a: 4, d: 3, m: 1, art: 'elephants' },
+    waka:       { name: 'Waka', base: 'trireme', civ: 'Polynesians', replaces: 'trireme', coast: 0, m: 4, art: 'longboat' },
+    mtepe:      { name: 'Mtepe', base: 'caravel', civ: 'Swahili', replaces: 'caravel', m: 4, cost: 30, cap: 4, art: 'caravel' },
+    blackarmy:  { name: 'Black Army Hussar', base: 'knight', civ: 'Hungarians', replaces: 'knight', a: 5, d: 2, m: 3, art: 'uhlan' },
+    carolean:   { name: 'Carolean', base: 'musketman', civ: 'Swedes', replaces: 'musketman', a: 4, d: 3, art: 'grenadier' },
+    malon:      { name: 'Malón Raider', base: 'horseman', civ: 'Mapuche', replaces: 'horseman', a: 3, d: 1, m: 3, art: 'mounted_archers' },
+    hchariot:   { name: 'Heavy Chariot', base: 'chariot', civ: 'Hittites', replaces: 'chariot', a: 4, d: 2, m: 2, cost: 30, art: 'chariot' },
+    galleass:   { name: 'Galleass', base: 'caravel', civ: 'Venetians', replaces: 'caravel', a: 4, d: 3, art: 'flagship' },
+    pitati:     { name: 'Pítati Archers', base: 'archer', civ: 'Kush', replaces: 'archer', a: 4, d: 2, m: 2, art: 'archers', bow: 1 },
+    minasgeraes:{ name: 'Minas Geraes', base: 'battleship', civ: 'Brazilians', replaces: 'battleship', a: 14, d: 12, cost: 150, art: 'battleship' },
     gaesatae:   { name: 'Gaesatae',     civ: 'Celts',      replaces: 'swordsman', tech: 'iron', cost: 35, a: 5, d: 2, m: 1, kind: 'foot', art: 'gladiators', up: 'musketman' },
     paratroopers: { name: 'Paratroopers', tech: 'combinedarms', cost: 60, a: 6, d: 4, m: 1,  kind: 'foot',  art: 'paratroopers', gun: 1 },
     nuke:       { name: 'Nuclear Missile', tech: 'rocketry', res: 'uranium', cost: 160, a: 0, d: 1, m: 0, kind: 'missile', art: 'nuclear', reqWonder: 'manhattan', range: 12, desc: 'Launched once from the city it stands in at any tile within 12: destroys every unit there and around it, halves a city, and leaves fallout. Needs the Manhattan Project to exist somewhere in the world.' },
@@ -1215,6 +1245,18 @@ var RULES = {
     clothhall:   { name: 'Cloth Hall', cult: 2, civ: 'Polish',     replaces: 'market',   tech: 'currency',   cost: 60,  up: 0, gm: 0.5, lm: 0.5, desc: '+50% gold and luxuries, and +2 culture.' },
     hippodrome:  { name: 'Hippodrome', cult: 2, civ: 'Byzantines', replaces: 'amphitheatre', tech: 'construction', cost: 70, up: 2, calm: 4, desc: 'Makes 4 unhappy citizens content; +2 culture.' },
     prasat:      { name: 'Prasat', cult: 2, faith: 2, civ: 'Khmer', replaces: 'temple', tech: 'ceremonial', cost: 35, up: 1, calm: 2, desc: 'Makes 2 unhappy citizens content, +2 faith.' },
+    egroup:      { name: 'E-Group', base: 'library', civ: 'Maya', replaces: 'library', faith: 1, cult: 2, desc: '+50% science, +1 faith and +2 culture: a plaza for watching the sun.' },
+    cothon:      { name: 'Cothon', base: 'harbour', civ: 'Carthaginians', replaces: 'harbour', gm: 0.2, desc: '+1 food on ocean tiles and +20% gold. Coastal cities only.' },
+    thanh:       { name: 'Thành', base: 'walls', civ: 'Vietnamese', replaces: 'walls', calm: 1, desc: 'Doubles defence against land attacks; makes 1 unhappy citizen content.' },
+    marae:       { name: 'Marae', base: 'temple', civ: 'Polynesians', replaces: 'temple', faith: 2, cult: 2, desc: 'Makes 2 unhappy citizens content; +2 faith and +2 culture.' },
+    coralhouse:  { name: 'Coral Stone House', base: 'market', civ: 'Swahili', replaces: 'market', gm: 0.6, cult: 1, desc: '+60% gold, +50% luxuries and +1 culture.' },
+    thermalbath: { name: 'Thermal Bath', base: 'aqueduct', civ: 'Hungarians', replaces: 'aqueduct', calm: 1, cult: 1, desc: 'Lets the city grow past size 8; makes 1 unhappy citizen content; +1 culture.' },
+    royalacademy:{ name: 'Royal Academy of Sciences', base: 'university', civ: 'Swedes', replaces: 'university', sm: 0.6, cult: 3, desc: '+60% science and +3 culture.' },
+    chemamull:   { name: 'Chemamüll', base: 'courthouse', civ: 'Mapuche', replaces: 'courthouse', calm: 2, cult: 2, desc: 'Makes 2 unhappy citizens content; +2 culture.' },
+    liongate:    { name: 'Lion Gate', base: 'walls', civ: 'Hittites', replaces: 'walls', cult: 1, pm: 0.05, desc: 'Doubles defence against land attacks; +5% production and +1 culture.' },
+    arsenale:    { name: 'Arsenale', base: 'harbour', civ: 'Venetians', replaces: 'harbour', pm: 0.25, desc: '+1 food on ocean tiles and +25% production. Coastal cities only.' },
+    nubianpyramid:{ name: 'Nubian Pyramid', base: 'temple', civ: 'Kush', replaces: 'temple', faith: 2, cult: 2, pm: 0.05, desc: 'Makes 2 unhappy citizens content; +2 faith, +2 culture and +5% production.' },
+    sambaschool: { name: 'Samba School', base: 'amphitheatre', civ: 'Brazilians', replaces: 'amphitheatre', cult: 4, calm: 4, desc: 'Makes 4 unhappy citizens content; +4 culture.' },
     oppidum:     { name: 'Oppidum', cult: 1,  civ: 'Celts',      replaces: 'walls',    tech: 'masonry',    cost: 35,  up: 0, def: 2, desc: 'Doubles defence against land attacks; +1 culture.' },
     // wonders added with the wider tree. Local effects use the building fields (sm, gm, pm, calm, faith, cult);
     // fx is a lasting bonus for the owner's whole nation, and stops at `obs` (a technology the owner learns)
@@ -1294,7 +1336,7 @@ var RULES = {
       cities: ['Kyoto','Edo','Osaka','Nara','Kamakura','Nagasaki','Sendai','Kanazawa','Hiroshima','Nagoya','Sakai','Hakata','Himeji','Kagoshima','Hakodate','Matsue'] },
     { name: 'Aztecs', land: 'Aztec Empire', leader: 'Montezuma', color: '#17a7a3', flag: 'aztec', style: 'tropical',
       ability: { name: 'Flower War', desc: 'Every enemy unit you defeat brings 15 gold.', fx: { plunder: 15 } }, uu: 'jaguar', ub: 'floatinggardens',
-      cities: ['Tenochtitlan','Texcoco','Tlacopan','Tlatelolco','Xochimilco','Coyoacan','Chalco','Cholula','Tula','Teotihuacan','Tlaxcala','Malinalco','Tollan','Cuauhnahuac','Iztapalapa','Huexotla'] },
+      cities: ['Tenochtitlan','Texcoco','Tlacopan','Tlatelolco','Xochimilco','Coyoacan','Chalco','Cholula','Teotenango','Teotihuacan','Tlaxcala','Malinalco','Tollan','Cuauhnahuac','Iztapalapa','Huexotla'] },
     { name: 'Greeks', land: 'Greece', leader: 'Pericles', color: '#86bde9', flag: 'greece', style: 'classical',
       ability: { name: 'Hellenic League', desc: '+15% science, and rivals start out friendlier.', fx: { sciMul: 0.15, charm: 15 } }, uu: 'hoplite', ub: 'odeon',
       cities: ['Athens','Sparta','Corinth','Argos','Delphi','Olympia','Miletus','Ephesus','Rhodes','Syracuse','Knossos','Megara','Pylos','Mycenae','Byzantium','Massalia'] },
@@ -1354,15 +1396,62 @@ var RULES = {
       cities: ['Krakow','Warszawa','Gniezno','Poznan','Wroclaw','Gdansk','Lublin','Torun','Plock','Sandomierz','Lodz','Lwow','Wilno','Kalisz','Bydgoszcz','Szczecin'] },
     { name: 'Byzantines', land: 'Byzantium', leader: 'Theodora', color: '#7a3a9a', flag: 'byzantium', style: 'classical',
       ability: { name: 'Purple Born', desc: '+1 faith in every city; City Walls cost half as much.', fx: { cityFaith: 1, cheapWalls: 1 } }, uu: 'cataphract', ub: 'hippodrome',
-      cities: ['Constantinople','Thessalonica','Nicaea','Trebizond','Antioch','Ephesus','Smyrna','Nicomedia','Adrianople','Chalcedon','Mistra','Dyrrachium','Sinope','Attaleia','Cherson','Iconium'] },
+      cities: ['Constantinople','Thessalonica','Nicaea','Trebizond','Antioch','Amorium','Smyrna','Nicomedia','Adrianople','Chalcedon','Mistra','Dyrrachium','Sinope','Attaleia','Cherson','Iconium'] },
     { name: 'Khmer', land: 'the Khmer Empire', leader: 'Jayavarman VII', color: '#c8963a', flag: 'khmer', style: 'asian',
       ability: { name: 'Grand Barays', desc: 'Temples calm 1 more citizen and give +1 faith.', fx: { templeContent: 1, templeFaith: 1 } }, uu: 'domrey', ub: 'prasat',
       cities: ['Yasodharapura','Hariharalaya','Koh Ker','Banteay Srei','Preah Khan','Sambor Prei Kuk','Phimai','Lopburi','Wat Phu','Banteay Chhmar','Beng Mealea','Prei Nokor','Angkor Borei','Kampong Svay','Ta Prohm','Prasat Hin'] },
     { name: 'Celts', land: 'the Celtic lands', leader: 'Boudica', color: '#3a8a5a', flag: 'celts', style: 'celtic',
       ability: { name: 'Druid Lore', desc: 'Units heal 1 more a turn; +1 faith in every city.', fx: { healPlus: 1, cityFaith: 1 } }, uu: 'gaesatae', ub: 'oppidum',
-      cities: ['Alesia','Bibracte','Gergovia','Camulodunum','Emain Macha','Tara','Dun Aengus','Cashel','Avaricum','Lutetia','Cenabum','Durocortorum','Eburacum','Lindum','Isca','Deva'] }
+      cities: ['Alesia','Bibracte','Gergovia','Camulodunum','Emain Macha','Tara','Dun Aengus','Cashel','Avaricum','Lutetia','Cenabum','Durocortorum','Eburacum','Lindum','Isca','Deva'] }    ,
+    { name: 'Maya', land: 'the Maya lowlands', leader: 'Lady Six Sky', color: '#e0562e', flag: 'maya', style: 'tropical',
+      ability: { name: 'The Long Count', desc: '+5% science; when the long count turns over (5 turns in every 20), +50% science.', fx: { sciMul: 0.05, calendar: 1 } }, uu: 'holkan', ub: 'egroup',
+      cities: ['Mutal', 'Calakmul', 'Palenque', 'Copán', 'Caracol', 'Yaxchilan', 'Naranjo', 'Uxmal', 'Mayapan', 'Tulum', 'Cobá', 'Piedras Negras', 'Quiriguá', 'Bonampak', 'Dzibilchaltun', 'El Mirador'] },
+    { name: 'Carthaginians', land: 'Carthage', leader: 'Dido', color: '#5a1f5f', flag: 'carthage', style: 'babylonian',
+      ability: { name: 'Phoenician Heritage', desc: 'Harbours cost half; each trade route gives +1 trade.', fx: { cheapHarbour: 1, routeBonus: 1 } }, uu: 'quinquereme', ub: 'cothon',
+      cities: ['Carthage', 'Utica', 'Hadrumetum', 'Leptis Magna', 'Gades', 'Motya', 'Panormus', 'Lilybaeum', 'Carthago Nova', 'Hippo Regius', 'Tingis', 'Sabratha', 'Thapsus', 'Kerkouane', 'Ebusus', 'Malaca'] },
+    { name: 'Vietnamese', land: 'Đại Việt', leader: 'Bà Triệu', color: '#d8c23a', flag: 'vietnam', style: 'asian',
+      ability: { name: 'Nine Dragon River Delta', desc: 'Units in jungle, marsh and forest get +25% defence.', fx: { wildDef: 0.25 } }, uu: 'voichien', ub: 'thanh',
+      cities: ['Thăng Long', 'Huế', 'Cổ Loa', 'Hội An', 'Hoa Lư', 'Gia Định', 'Đà Nẵng', 'Vinh', 'Nha Trang', 'Hải Phòng', 'Thanh Hóa', 'Quy Nhơn', 'Mỹ Sơn', 'Óc Eo', 'Cần Thơ', 'Lạng Sơn'] },
+    { name: 'Polynesians', land: 'the islands of the Pacific', leader: 'Kupe', color: '#18b8c8', flag: 'polynesia', style: 'tropical',
+      ability: { name: 'Wayfinders', desc: 'Ships get +1 move; coastal cities get +1 food. The Waka can cross the open ocean from the start.', fx: { shipMoves: 1, coastF: 1 } }, uu: 'waka', ub: 'marae',
+      cities: ['Hawaiki', 'Raiatea', 'Tongatapu', 'Upolu', 'Rangiroa', 'Nuku Hiva', 'Rapa Nui', 'Rarotonga', 'Hilo', 'Lahaina', 'Mangareva', 'Taputapuātea', 'Mangaia', 'Kona', 'Hiva Oa', 'Aitutaki'] },
+    { name: 'Swahili', land: 'the Swahili coast', leader: 'al-Hasan ibn Sulaiman', color: '#b86a3a', flag: 'swahili', style: 'babylonian',
+      ability: { name: 'Monsoon Trade', desc: 'Trade routes give 30% more, and +10% gold.', fx: { tradeMul: 0.3, goldMul: 0.1 } }, uu: 'mtepe', ub: 'coralhouse',
+      cities: ['Kilwa Kisiwani', 'Mombasa', 'Unguja', 'Lamu', 'Malindi', 'Sofala', 'Pate', 'Mogadishu', 'Gedi', 'Pemba', 'Mafia', 'Bagamoyo', 'Barawa', 'Siyu', 'Takwa', 'Ngazidja'] },
+    { name: 'Hungarians', land: 'Hungary', leader: 'Matthias Corvinus', color: '#4a5a20', flag: 'hungary', style: 'european',
+      ability: { name: 'Pearl of the Danube', desc: 'Cities on a river get +2 production; mounted units get +15% attack.', fx: { riverCityP: 2, mountedAtk: 0.15 } }, uu: 'blackarmy', ub: 'thermalbath',
+      cities: ['Esztergom', 'Buda', 'Pest', 'Székesfehérvár', 'Pécs', 'Debrecen', 'Szeged', 'Győr', 'Eger', 'Kassa', 'Pozsony', 'Kolozsvár', 'Visegrád', 'Tokaj', 'Veszprém', 'Sopron'] },
+    { name: 'Swedes', land: 'Sweden', leader: 'Kristina', color: '#2058b0', flag: 'sweden', style: 'european',
+      ability: { name: 'Nobel Prize', desc: 'Great people come 25% faster; +5% science.', fx: { gpMul: 0.25, sciMul: 0.05 } }, uu: 'carolean', ub: 'royalacademy',
+      cities: ['Stockholm', 'Gävle', 'Göteborg', 'Kalmar', 'Kristianstad', 'Helsingborg', 'Malmö', 'Västerås', 'Örebro', 'Norrköping', 'Linköping', 'Jönköping', 'Falun', 'Umeå', 'Luleå', 'Karlskrona'] },
+    { name: 'Mapuche', land: 'Wallmapu', leader: 'Lautaro', color: '#6a8ae8', flag: 'mapuche', style: 'tropical',
+      ability: { name: 'Toqui', desc: 'Units attack with +25% strength against nations in a golden age; units in your territory get +15% defence.', fx: { goldenFoe: 0.25, homeDef: 0.15 } }, uu: 'malon', ub: 'chemamull',
+      cities: ['Arauco', 'Purén', 'Tirúa', 'Angol', 'Cañete', 'Temuco', 'Villarrica', 'Ainil', 'Osorno', 'Imperial', 'Lumaco', 'Traiguén', 'Collipulli', 'Loncoche', 'Lonquimay', 'Pucón'] },
+    { name: 'Hittites', land: 'Hatti', leader: 'Šuppiluliuma', color: '#8a3a10', flag: 'hittites', style: 'babylonian',
+      ability: { name: 'Iron of Hattusa', desc: 'Forges cost half; +10% production.', fx: { cheapForge: 1, prodMul: 0.1 } }, uu: 'hchariot', ub: 'liongate',
+      cities: ['Hattusa', 'Kanesh', 'Sapinuwa', 'Šamuḫa', 'Kuššara', 'Nerik', 'Arinna', 'Karkemish', 'Tarhuntassa', 'Zippalanda', 'Ankuwa', 'Hakpiš', 'Kizzuwatna', 'Ḫalpa', 'Hurma', 'Purušḫanda'] },
+    { name: 'Venetians', land: 'the Most Serene Republic', leader: 'Enrico Dandolo', color: '#b01838', flag: 'venice', style: 'european',
+      ability: { name: 'La Serenissima', desc: 'The capital makes 50% more gold; each trade route gives +1 trade.', fx: { capitalGold: 0.5, routeBonus: 1 } }, uu: 'galleass', ub: 'arsenale',
+      cities: ['Venezia', 'Padua', 'Belluno', 'Treviso', 'Vicenza', 'Zara', 'Candia', 'Negroponte', 'Corfu', 'Bergamo', 'Brescia', 'Spalato', 'Modone', 'Famagusta', 'Chioggia', 'Rovigo'] },
+    { name: 'Kush', land: 'Kush', leader: 'Amanirenas', color: '#e0c088', flag: 'kush', style: 'babylonian',
+      ability: { name: 'Land of the Bow', desc: 'Archers and their kind attack with +25% strength; +5% production.', fx: { bowAtk: 0.25, prodMul: 0.05 } }, uu: 'pitati', ub: 'nubianpyramid',
+      cities: ['Meroë', 'Napata', 'Kerma', 'Jebel Barkal', 'Musawwarat', 'Naqa', 'Kawa', 'Sanam', 'Soba', 'Faras', 'Qasr Ibrim', 'Dongola', 'Semna', 'Buhen', 'Amara', 'Tabo'] },
+    { name: 'Brazilians', land: 'Brazil', leader: 'Pedro II', color: '#20a020', flag: 'brazil', style: 'european',
+      ability: { name: 'Amazônia', desc: 'Each jungle tile a city works gives +1 culture (up to +4 a city).', fx: { jungleCul: 1 } }, uu: 'minasgeraes', ub: 'sambaschool',
+      cities: ['Rio de Janeiro', 'São Paulo', 'Salvador', 'Recife', 'Belém', 'Manaus', 'Ouro Preto', 'Porto Alegre', 'Fortaleza', 'Curitiba', 'Belo Horizonte', 'Brasília', 'Santos', 'Olinda', 'São Luís', 'Natal'] }
   ]
 };
+/* the unique units and buildings of the later nations are written as changes to the thing they replace (base) */
+(function () {
+  [RULES.UNITS, RULES.BUILDINGS].forEach(function (T) {
+    Object.keys(T).forEach(function (k) {
+      var u = T[k]; if (!u.base) return;
+      var b = T[u.base], o = {}; for (var f in b) o[f] = b[f]; for (var g in u) o[g] = u[g];
+      delete o.base; if (o.coast === 0) delete o.coast; T[k] = o;
+    });
+  });
+  ['archer', 'crossbowman', 'bowman', 'chukonu'].forEach(function (k) { if (RULES.UNITS[k]) RULES.UNITS[k].bow = 1; });
+})();
 /* each district is also a buildable item (d_campus, d_holy, ...) so it appears in a city's build list */
 (function () {
   var D = RULES.DISTRICTS;

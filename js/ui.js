@@ -5572,7 +5572,7 @@
       '</div><div><canvas id="nmPortrait" width="192" height="192" style="width:144px;height:144px;border-radius:12px;display:block;margin:0 auto 10px"></canvas>' +
       row('Headwear', '<select id="nmHat">' + Render.hats.map(function (k) { return opt(k, HAT_NAMES[k] || k, k === t.look.hat); }).join('') + '</select>') +
       row('Robe', '<input type="color" id="nmRobe" value="' + esc(t.look.robe) + '">') +
-      row('Trim', '<input type="color" id="nmTrim" value="' + esc(t.look.trim) + '">') +
+      row('Headwear colour', '<input type="color" id="nmTrim" value="' + esc(t.look.trim) + '">') +
       row('Skin', '<select id="nmSkin">' + SKINS.map(function (s) { return opt(s[0], s[1], s[0] === t.look.skin); }).join('') + '</select>') +
       '<label class="nm-row"><span>Long hair</span><input type="checkbox" id="nmFem"' + (t.look.female ? ' checked' : '') + '></label>' +
       '</div></div>' +

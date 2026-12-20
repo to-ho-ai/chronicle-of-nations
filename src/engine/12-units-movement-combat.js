@@ -133,6 +133,8 @@
     if (ut.kind !== 'ship' && ut.kind !== 'air') m += f.attackMul || 0;
     if (ut.mounted) m += f.mountedAtk || 0;
     if (ut.gun) m += f.gunAtk || 0;
+    if (ut.bow) m += f.bowAtk || 0;
+    if (f.goldenFoe && foe && civ(foe.civ) && civ(foe.civ).golden > 0) m += f.goldenFoe;
     return a * m;
   }
   function defStrength(v, att) {
@@ -142,6 +144,7 @@
     if (!isShip(v)) {
       d *= T[t.t].def;
       if (t.river) d *= 1.25;
+      if (f.wildDef && (t.t === 'jungle' || t.t === 'swamp' || t.t === 'forest')) d *= 1 + f.wildDef;
       if (c) {
         if (ak === 'ship') d *= Math.max(1, bMax(c, 'defSea'));
         else if (ak === 'air') d *= Math.max(1, bMax(c, 'defAir'));
