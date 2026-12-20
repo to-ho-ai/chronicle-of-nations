@@ -189,6 +189,12 @@
       if (e.type === 'over') return;
       if (wonderEvent(e, q)) return;
       if (csEvent(e)) return;
+      if (e.type === 'letter' && e.civ === me) {
+        turnNews.push('A letter from ' + esc(E.civ(e.other).leader) + ' of the ' + esc(E.civ(e.other).name) + '. <a href="#" onclick="return false" data-letter="' + ((E.S.letters || []).indexOf(e.letter)) + '">Read it</a>');
+        if (prefOn('con.letters')) modalQueue.push(function () { showLetter(e.letter); }); else toast(e.text + ' Read it in the Nations screen.', 'good', e);
+        return;
+      }
+      if (e.type === 'nickname' && e.civ === me) { toast(e.you || e.text, 'good', e); turnNews.push(esc(e.you || e.text)); return; }
       if (e.type === 'era' && e.civ === me) modalQueue.push(function () { eraReport(); });
       if (e.quiet && !(e.type === 'tech' && e.civ === me)) return;
       if (e.type === 'tech' && e.civ === me && e.tech) techCard(e.tech);
@@ -1527,7 +1533,7 @@
         else if (u.roadTo) h += '<button class="btn primary" data-act="stoproad">Stop the road to ' + esc((E.cityById(u.roadTo) || {}).name || '?') + '</button>';
         else {
           var tl0 = E.tile(u.x, u.y), jobs = [tl0.road && E.knows(myCiv(), 'railroad') ? 'rail' : 'road', 'farm', 'mine'];
-          ['clean', 'clear', 'transform', 'polder', 'plant', 'fortress', 'airbase'].forEach(function (k) { if (!E.canImprove(u, k)) jobs.push(k); });
+          ['clean', 'clear', 'transform', 'polder', 'plant', 'park', 'fortress', 'airbase'].forEach(function (k) { if (!E.canImprove(u, k)) jobs.push(k); });
           jobs.forEach(function (k) { var I = R.IMPROVE[k], why = E.canImprove(u, k); h += '<button class="btn' + (u.job === k ? ' primary' : '') + '" data-act="' + k + '"' + (why ? ' disabled title="' + esc(why) + '"' : ' title="' + esc(I.desc) + '"') + '>' + I.name + (I.key ? '<kbd>' + I.key + '</kbd>' : '') + '</button>'; });
           h += '<button class="btn" data-act="auto" title="Let the worker improve your land on its own">Auto<kbd>U</kbd></button>';
           h += '<button class="btn" data-act="autogentle" title="Work on its own, but never fell forests or change land you improved yourself">Auto (leave my work)</button>';
@@ -2046,6 +2052,12 @@
       wevents: ['World events', 'The Olympic Games, the Grand Tour, the great Expedition and the World\u2019s Fair come round about every ' + R.WORLD_EVENTS.every + ' turns from turn ' + R.WORLD_EVENTS.start + '. Each lasts ' + R.WORLD_EVENTS.lasts + ' turns: pay the entry fee (it rises with your era) and the entrant who does best at what the event measures (happiness, culture, science or production) wins a prize. Press Event at the top of the screen.'],
       polders: ['Polders and new forests', 'Workers can drain a marsh or shallow coastal water next to your land into a polder (rich farmland, Economics, ' + R.IMPROVE.polder.time._ + ' turns) and plant a forest on open grassland or plains (Natural History, ' + R.IMPROVE.plant.time._ + ' turns). The Dutch build polders twice as fast.'],
       airlift: ['Airlifts', 'A land unit that has not moved this turn, in a city with an Airport, can fly to any other of your cities with an Airport. Each airport sends one unit a turn.'],
+      yournation: ['Nations of your own', 'On the start screen, \u201cYour own\u2026\u201d makes a nation: its name, land, leader, colour and city names; an ability, a unique unit and a unique building borrowed from the nations of the game; the look of its cities and of its leader; and where it begins on the Earth map. It is kept in this browser and can be played like any other nation (also in hotseat). It never turns up as a rival unless you choose it. A saved game carries it with it.'],
+      spaceage: ['The space age', 'Once the Apollo Program is built anywhere in the world, every nation with the right technology can launch its own projects, one of each per nation: Spy Satellites (you see the whole world as it is), Weather Satellites (storms, blizzards and droughts no longer hurt you), the Moon Landing (the first nation to land begins a golden age and gains ' + R.ORBIT.moonFirst + ' culture), Communication Satellites (+1 content and +1 culture in every city), the Orbital Telescope (+10% science everywhere) and the Space Station (spaceship parts built 25% faster).'],
+      parks: ['National parks', 'Workers who know Natural History can make a national park on unspoiled wild land of your own (forest, jungle, hills, mountains, marsh, tundra, glacier or desert with nothing built on it). Nothing may be built there again. Each park gives its city +' + R.PARKS.cul + ' culture (+' + R.PARKS.nw + ' more beside a natural wonder); a city with ' + R.PARKS.content[0] + ' park gains a content citizen, with ' + R.PARKS.content[1] + ' a second.'],
+      rivalwords: ['A rival\u2019s view of you', 'When you talk to a leader, they tell you in their own words what they think of you, and what would change their mind: peace, a gift, a trade route, standing with them against an enemy, or whatever their agendas care about.'],
+      letters: ['Ambassadors\u2019 letters', 'Now and then a rival leader writes to you about something you did lately: a wonder, a battle, a city taken, a golden age, a new faith, a landing on the Moon. What they write depends on what they think of you and on their agendas. Old letters are kept in the Talk screen of each nation. Menu: letters can open as they arrive, or wait for you there.'],
+      nicknames: ['City nicknames', 'Every ' + R.NICKS.every + ' turns, titles such as the City of Scholars, the Iron Port, the Golden City or the Eternal City go to the one city in the world that best earns each. A title moves on when another city overtakes it. Titles show on the map, in the city screen and in the chronicle.'],
       hotseat: ['Hotseat', 'Two to four people can play on one computer: choose the number of players and their nations on the start screen. Each takes their turn in order, with a screen hiding the map between them, and the rivals move after the last player. Requests from rivals, the World Congress and the United Nations wait for each player\u2019s own turn. The game goes on while any player lives.'],
       editor: ['The map editor', 'Map editor on the start screen: paint terrain, rivers and resources with a brush, place numbered start positions, then save the map in this browser, export it as a file to share, or play it. Left button paints, right button drags the map, Ctrl+Z undoes.'],
       worldnews: ['The world news', 'Each time the world enters a new era, and every 60 turns, a newspaper in the style of its time reports the great events you know of. Read past editions from Nations \u2192 World news.'],
@@ -2515,7 +2527,8 @@
       if (typeof blocked !== 'undefined' && blocked.length) h += '<div style="font-size:13px;color:var(--mute);margin:-2px 0 6px">Needs resources you lack: ' + esc(blocked.join(', ')) + '. Connect them with roads or mines, or trade for them in Nations.</div>';
       h += '</div></div>';
       var i = cs.indexOf(c);
-      $('mtitle').innerHTML = esc(c.name) + (c.b.palace ? ' ★' : '') + ' <button class="btn" id="cRen" style="font:600 12.5px sans-serif;padding:2px 10px;min-height:26px;vertical-align:middle;margin-left:6px" title="Rename this city">Rename</button>';
+      var nks = E.nicksOf(c);
+      $('mtitle').innerHTML = esc(c.name) + (c.b.palace ? ' ★' : '') + (nks.length ? ' <i class="nick" title="' + esc(nks.map(function (n) { return n.name + ': ' + n.why; }).join('\n')) + '">' + esc(nks.map(function (n) { return n.name; }).join(', ')) + '</i>' : '') + ' <button class="btn" id="cRen" style="font:600 12.5px sans-serif;padding:2px 10px;min-height:26px;vertical-align:middle;margin-left:6px" title="Rename this city">Rename</button>';
       $('cRen').onclick = function () { renameThing('city', c, function () { openCity(c); }); };
       cityNav = cs.length > 1 ? function (d) { c = cs[(cs.indexOf(c) + d + cs.length) % cs.length]; render(); } : null;
       $('mbody').innerHTML = explainHtml('city') + (cs.length > 1 ? '<div style="display:flex;gap:6px;margin-bottom:12px"><button class="btn" id="cprev">← ' + esc(cs[(i - 1 + cs.length) % cs.length].name) + '</button><button class="btn" id="cnext">' + esc(cs[(i + 1) % cs.length].name) + ' →</button></div>' : '') + h;
@@ -2958,7 +2971,11 @@
   }
   function opinionTip(o) { return 'What ' + o.leader + ' thinks of you: ' + opinionRows(o).map(function (r) { return (r[0] > 0 ? '+' : '') + r[0] + ' ' + r[1]; }).join('; '); }
   function opinionHtml(o) {
-    var h = '<div class="lbl">What ' + esc(o.leader) + ' thinks of you</div><table class="optab"><tbody>';
+    var rv = E.rivalView(o.id, me), ls = E.lettersFor(me, o.id).slice(-3).reverse();
+    var h = rv ? '<div class="lbl">In ' + esc(o.leader) + '\u2019s own words</div><blockquote class="rview">\u201c' + esc(rv.says.join(' ')) + '\u201d</blockquote>' +
+      (rv.would.length ? '<div class="rwould"><b>What would change their mind</b><ul>' + rv.would.map(function (w) { return '<li>' + esc(w) + '</li>'; }).join('') + '</ul></div>' : '') : '';
+    if (ls.length) h += '<div class="lbl">Letters from the ' + esc(o.name) + '</div>' + ls.map(function (L) { return '<div class="lline"><span>' + esc(E.yearOf(L.t)) + '</span> ' + esc(L.body.length > 90 ? L.body.slice(0, 88) + '\u2026' : L.body) + ' <a href="#" onclick="return false" data-letter="' + E.S.letters.indexOf(L) + '">Read</a></div>'; }).join('');
+    h += '<div class="lbl">What ' + esc(o.leader) + ' thinks of you</div><table class="optab"><tbody>';
     opinionRows(o).forEach(function (r) { h += '<tr><td class="r num" style="width:48px;color:' + (r[0] > 0 ? 'var(--food)' : r[0] < 0 ? '#ff8a70' : 'var(--mute)') + '">' + (r[0] > 0 ? '+' : '') + r[0] + '</td><td>' + esc(r[1]) + '</td></tr>'; });
     h += '<tr><td class="r num" style="border-top:1px solid var(--line)"><b>' + E.att(o.id, me) + '</b></td><td style="border-top:1px solid var(--line)">' + mood2(E.att(o.id, me)) + '</td></tr></tbody></table>';
     var gl = (o.grLog || []).filter(function (g) { return g.by === me; }).slice(-4).reverse();
@@ -3591,6 +3608,7 @@
       '<div class="lbl">Notifications</div><div class="go" style="margin:0 0 10px;justify-content:flex-start"><button class="btn" id="mNotify">Choose which messages pop up\u2026</button></div>' +
       '<label style="display:flex;gap:8px;align-items:center;font-size:14.5px;margin:0 0 10px"><input type="checkbox" id="mSeasons"' + (seasonsOn() ? ' checked' : '') + '> Seasons on the map (snow, blossom, autumn woods, sea ice)</label>' +
       '<label style="display:flex;gap:8px;align-items:center;font-size:14.5px;margin:0 0 10px"><input type="checkbox" id="mWeather"' + (prefOn('con.weather') ? ' checked' : '') + '> Weather: rain, snow, storms at sea, sandstorms and morning fog</label>' +
+      '<label style="display:flex;gap:8px;align-items:center;font-size:14.5px;margin:0 0 10px"><input type="checkbox" id="mLetters"' + (prefOn('con.letters') ? ' checked' : '') + '> Ambassadors\u2019 letters open as they arrive (otherwise read them in the Nations screen)</label>' +
       '<label style="display:flex;gap:8px;align-items:center;font-size:14.5px;margin:0 0 10px"><input type="checkbox" id="mWild"' + (prefOn('con.wildlife') ? ' checked' : '') + '> Wildlife, caravans and merchant ships on trade routes, region names, and smoke over battlefields and burning cities</label>' +
       '<label style="display:flex;gap:8px;align-items:center;font-size:14.5px;margin:0 0 10px"><input type="checkbox" id="mWater"' + (prefOn('con.water') ? ' checked' : '') + '> Moving water, surf and idle units (turn off if the map feels slow)</label>' +
       a11yHtml() + '<div class="lbl">Pace and view</div><div class="row" style="font-size:14.5px;margin:0 0 10px;justify-content:flex-start;gap:8px">Animation speed <select id="mSpeed">' + [['normal', 'Normal'], ['fast', 'Fast'], ['instant', 'Instant (no animation)']].map(function (o) { return '<option value="' + o[0] + '"' + (prefGet('speed', 'normal') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></div>' +
@@ -3648,6 +3666,7 @@
     $('mDay').onchange = function () { try { localStorage.setItem('con.daynight', this.checked ? 'on' : 'off'); } catch (e) { } Render.setDayNight(this.checked); dirty = true; };
     $('mQuick').onchange = function () { try { localStorage.setItem('con.quick', this.checked ? 'on' : 'off'); } catch (e) { } };
     $('mDigest').onchange = function () { try { localStorage.setItem('con.digest', this.value); } catch (e) { } if (this.value !== 'panel') hideDigest(); };
+    $('mLetters').onchange = function () { try { localStorage.setItem('con.letters', this.checked ? 'on' : 'off'); } catch (e) { } };
     $('mWild').onchange = function () { try { localStorage.setItem('con.wildlife', this.checked ? 'on' : 'off'); } catch (e) { } Render.setWildlife(this.checked); dirty = true; };
     $('mWeather').onchange = function () { try { localStorage.setItem('con.weather', this.checked ? 'on' : 'off'); } catch (e) { } Render.setWeather(this.checked); dirty = true; };
     $('mWater').onchange = function () { try { localStorage.setItem('con.water', this.checked ? 'on' : 'off'); } catch (e) { } Render.setWaterAnim(this.checked); dirty = true; };
@@ -4999,7 +5018,7 @@
      A short animated scene when your capital falls or you take an enemy capital, and when a famous battle you fought
      in comes to an end. Drawn on a canvas, it plays until the window is closed. */
   function playScene(kind, o) {
-    var title = kind === 'capital' ? (o.lost ? 'Your capital has fallen' : 'A capital falls') : o.name;
+    var title = kind === 'capital' ? (o.lost ? 'Your capital has fallen' : 'A capital falls') : kind === 'moon' ? 'Footsteps on the Moon' : o.name;
     showModal(title, '<canvas id="scCv" width="640" height="270" style="width:100%;max-width:640px;border-radius:12px;display:block;margin:0 auto 10px"></canvas><p style="font-size:16px;margin:0">' + esc(o.text) + '</p><div class="go"><button class="btn primary" data-close>Continue</button></div>');
     var cv = $('scCv'), x = cv.getContext('2d'), W = cv.width, H = cv.height, t0 = performance.now();
     var A = o.a ? E.civ(o.a) : null, Bc = o.b ? E.civ(o.b) : null, colA = A ? A.color : '#c84a3a', colB = Bc ? Bc.color : '#3a6ac8';
@@ -5033,6 +5052,31 @@
         // the conqueror's banner is raised over the highest tower
         var up = Math.min(1, t / 2.5); banner(337, 60, colA, 12 + 36 * up, t * 4);
         x.fillStyle = 'rgba(0,0,0,.35)'; x.fillRect(0, H - 30, W, 30);
+      } else if (kind === 'moon') {
+        x.fillStyle = '#05060c'; x.fillRect(0, 0, W, H);
+        for (var st = 0; st < 90; st++) { var sx = (st * 97) % W, sy = (st * 53) % 170, tw = calm ? 0.7 : 0.5 + 0.5 * Math.sin(t * 2 + st); x.fillStyle = 'rgba(255,255,255,' + (0.3 + 0.5 * tw) + ')'; x.fillRect(sx, sy, st % 7 ? 1 : 2, st % 7 ? 1 : 2); }
+        // the Earth hangs in the black sky
+        var ex = 520, ey = 62, er = 34, eg = x.createRadialGradient(ex - 10, ey - 10, 4, ex, ey, er); eg.addColorStop(0, '#8fc4ff'); eg.addColorStop(1, '#1d4f9a');
+        x.fillStyle = eg; x.beginPath(); x.arc(ex, ey, er, 0, 7); x.fill();
+        x.fillStyle = 'rgba(70,140,70,.85)'; x.beginPath(); x.ellipse(ex - 8, ey - 4, 12, 8, 0.6, 0, 7); x.fill(); x.beginPath(); x.ellipse(ex + 12, ey + 10, 8, 6, -0.4, 0, 7); x.fill();
+        x.fillStyle = 'rgba(255,255,255,.5)'; x.beginPath(); x.ellipse(ex + 4, ey - 18, 14, 3, 0.2, 0, 7); x.fill();
+        x.fillStyle = 'rgba(0,0,0,.55)'; x.beginPath(); x.arc(ex + 14, ey, er, -1.4, 1.4); x.fill();
+        // the grey ground, with craters
+        x.fillStyle = '#8d8d8a'; x.beginPath(); x.moveTo(0, 200); x.quadraticCurveTo(200, 184, 380, 196); x.quadraticCurveTo(520, 204, W, 190); x.lineTo(W, H); x.lineTo(0, H); x.fill();
+        [[90, 225, 30], [250, 240, 18], [470, 232, 24], [590, 250, 14], [360, 255, 10]].forEach(function (c) { x.fillStyle = '#767672'; x.beginPath(); x.ellipse(c[0], c[1], c[2], c[2] * 0.3, 0, 0, 7); x.fill(); x.fillStyle = '#a2a29e'; x.beginPath(); x.ellipse(c[0] + 2, c[1] - 1, c[2] * 0.8, c[2] * 0.2, 0, Math.PI, 0); x.fill(); });
+        // the lander comes down, then someone steps out and plants the flag
+        var down = Math.min(1, t / 3), lx = 300, ly = 205 - (1 - down) * 150;
+        if (down < 1 && !calm) { x.fillStyle = 'rgba(255,200,120,' + (0.5 + 0.3 * Math.sin(t * 30)) + ')'; x.beginPath(); x.moveTo(lx - 6, ly); x.lineTo(lx, ly + 18 + Math.sin(t * 40) * 3); x.lineTo(lx + 6, ly); x.fill(); }
+        x.strokeStyle = '#c9c9c9'; x.lineWidth = 2; x.beginPath(); x.moveTo(lx - 14, ly - 8); x.lineTo(lx - 24, ly + 2); x.moveTo(lx + 14, ly - 8); x.lineTo(lx + 24, ly + 2); x.stroke();
+        x.fillStyle = '#d6a93a'; x.fillRect(lx - 16, ly - 22, 32, 16); x.fillStyle = '#c4c4c4'; x.beginPath(); x.moveTo(lx - 12, ly - 22); x.lineTo(lx - 8, ly - 38); x.lineTo(lx + 8, ly - 38); x.lineTo(lx + 12, ly - 22); x.fill();
+        x.fillStyle = '#20242c'; x.fillRect(lx - 4, ly - 33, 8, 5);
+        if (down >= 1) {
+          var walk = Math.min(1, Math.max(0, (t - 3.3) / 1.6)), ax = lx + 30 + walk * 70, bob = calm ? 0 : Math.abs(Math.sin(t * 5)) * 2 * (walk < 1 ? 1 : 0), ay = 212 - bob;
+          x.fillStyle = '#f2f2ee'; x.fillRect(ax - 5, ay - 18, 10, 13); x.beginPath(); x.arc(ax, ay - 22, 5.5, 0, 7); x.fill();
+          x.fillStyle = '#c9a040'; x.beginPath(); x.arc(ax + 1, ay - 22, 3.2, -1, 1.6); x.fill();
+          x.fillStyle = '#e2e2dc'; x.fillRect(ax - 4, ay - 5, 3, 6); x.fillRect(ax + 1, ay - 5, 3, 6);
+          if (t > 5) { var fh = Math.min(1, (t - 5) / 0.8); x.strokeStyle = '#d0d0d0'; x.lineWidth = 1.5; x.beginPath(); x.moveTo(ax + 14, 214); x.lineTo(ax + 14, 214 - 40 * fh); x.stroke(); if (fh >= 1) { x.fillStyle = colA; x.fillRect(ax + 15, 175, 24, 15); } }
+        }
       } else {
         sky('#6a7a88', '#c8b890');
         x.fillStyle = '#6a7a4a'; x.fillRect(0, 170, W, H - 170);
@@ -5059,12 +5103,16 @@
       if (!calm) requestAnimationFrame(frame);
     }
     requestAnimationFrame(frame);
-    if (window.Sound) Sound.play(kind === 'capital' ? (o.lost ? 'lose' : 'war') : 'war');
+    if (window.Sound) Sound.play(kind === 'capital' ? (o.lost ? 'lose' : 'war') : kind === 'moon' ? 'great' : 'war');
   }
   function sceneFromEvent(e) {
     if (e.type === 'captured' && e.capital && (e.civ === me || e.other === me)) {
       var lost = e.other === me;
       modalQueue.push(function () { playScene('capital', { a: e.civ, b: e.other, lost: lost, seed: e.turn, text: e.text + (lost ? ' Your government must move to another city.' : ' The fall of their capital will shake the ' + E.civ(e.other).name + '.') }); });
+      return true;
+    }
+    if (e.type === 'moon' && e.civ === me) {
+      modalQueue.push(function () { playScene('moon', { a: e.civ, seed: e.turn, text: e.you || e.text }); });
       return true;
     }
     if (e.type === 'battle' && (e.civ === me || e.other === me)) {
@@ -5121,7 +5169,6 @@
         rows.map(function (o, i) { return '<tr><td>' + (i + 1) + '</td><td><span class="sw" style="background:' + o.color + '"></span>' + (o.id === me ? '<b>You</b>' : esc(myCiv().met[o.id] ? o.name : 'An unknown nation')) + '</td><td class="r num">' + E.score(o.id) + '</td></tr>'; }).join('') + '</tbody></table><div class="go"><button class="btn primary" data-close>Back to the game</button></div>');
     }
   }
-  function ordinal(n) { return n + (n % 10 === 1 && n % 100 !== 11 ? 'st' : n % 10 === 2 && n % 100 !== 12 ? 'nd' : n % 10 === 3 && n % 100 !== 13 ? 'rd' : 'th'); }
 
   /* ---------- world events ---------- */
   function openWorldEvent() {
@@ -5467,6 +5514,101 @@
     var S = E.S; if (S.hot && S.hotCur != null && S.civs[S.hotCur] && S.civs[S.hotCur].alive) return S.hotCur;
     var h = S.civs.filter(function (c) { return c.human; })[0]; return h ? h.id : 0;
   }
+  /* ---------- nations of your own ----------
+     Made on the start screen and kept in this browser (localStorage 'con.nations'). A nation borrows an ability,
+     a unique unit and a unique building from the nations of the game; its leader's looks are chosen here too. */
+  var NAT_KEY = 'con.nations';
+  function myNations() { try { return JSON.parse(localStorage.getItem(NAT_KEY) || '[]'); } catch (e) { return []; } }
+  function saveNations(l) { try { localStorage.setItem(NAT_KEY, JSON.stringify(l)); } catch (e) { toast('Could not save the nation in this browser.', 'alert'); } }
+  /* every nation of your own in R.CIVS gets its leader's looks (also those that came with a saved game) */
+  function syncLooks() { R.CIVS.forEach(function (c) { if (c.custom) Render.addLook(c.name, c.look, c.style); }); }
+  myNations().forEach(function (t) { E.registerNation(t); });
+  syncLooks();
+
+  var HAT_NAMES = { laurel: 'Laurel wreath', crown: 'Crown', tiara: 'Tiara', turban: 'Turban', turbancrown: 'Crowned turban', helmet: 'Crested helmet', vhelm: 'Horned helmet', furhat: 'Fur hat', feathers: 'Feather crown',
+    headband: 'Headband', nemes: 'Royal headcloth', mianguan: 'Tasselled crown', eboshi: 'Court cap', gat: 'Wide-brimmed hat', keffiyeh: 'Headscarf', llautu: 'Fringed band', bicorne: 'Bicorne', tophat: 'Top hat', pickelhaube: 'Spiked helmet' };
+  var SKINS = [['#f0c8a8', 'Fair'], ['#e0b896', 'Light'], ['#c09068', 'Olive'], ['#a8714a', 'Brown'], ['#6e4a2e', 'Dark brown'], ['#5a3a24', 'Deep']];
+  var STYLES = [['classical', 'Classical (columns and tiles)'], ['european', 'European (timber and stone)'], ['asian', 'East Asian (curved roofs)'], ['babylonian', 'Middle Eastern (mud brick and domes)'], ['tropical', 'Tropical (thatch and wood)'], ['celtic', 'Northern (roundhouses)']];
+
+  function openNationMaker(edit) {
+    var base = R.CIVS.slice(0, E.BASE_CIVS);
+    var t = edit ? JSON.parse(JSON.stringify(edit)) : { name: '', land: '', leader: '', color: '#3a8a9a', style: 'classical', src: 0, uu: base[0].uu, ub: base[0].ub, earthAs: base[0].name, cities: [], look: { hat: 'crown', robe: '#2a4a6a', trim: '#d9b24a', skin: '#e0b896', female: false } };
+    var srcI = 0; base.forEach(function (c, i) { if (edit && c.ability.name === edit.ability.name) srcI = i; });
+    function opt(v, label, on) { return '<option value="' + esc(v) + '"' + (on ? ' selected' : '') + '>' + esc(label) + '</option>'; }
+    var row = function (lbl, inner) { return '<label class="nm-row"><span>' + lbl + '</span>' + inner + '</label>'; };
+    var h = '<div class="nm-grid"><div>' +
+      row('Nation (plural)', '<input id="nmName" maxlength="24" placeholder="e.g. Lyrians" value="' + esc(t.name) + '">') +
+      row('Land', '<input id="nmLand" maxlength="24" placeholder="e.g. Lyria" value="' + esc(t.land) + '">') +
+      row('Leader', '<input id="nmLeader" maxlength="28" placeholder="e.g. Queen Ama" value="' + esc(t.leader) + '">') +
+      row('Colour', '<input type="color" id="nmColor" value="' + esc(t.color) + '">') +
+      row('Ability', '<select id="nmAb">' + base.map(function (c, i) { return opt(i, c.ability.name + ' (from the ' + c.name + ')', i === srcI); }).join('') + '</select>') +
+      '<div class="setnote" id="nmAbD"></div>' +
+      row('Unique unit', '<select id="nmUU">' + base.map(function (c) { return opt(c.uu, U[c.uu].name + ' (replaces ' + U[U[c.uu].replaces].name + ')', c.uu === t.uu); }).join('') + '</select>') +
+      row('Unique building', '<select id="nmUB">' + base.map(function (c) { return opt(c.ub, B[c.ub].name + ' (replaces ' + B[B[c.ub].replaces].name + ')', c.ub === t.ub); }).join('') + '</select>') +
+      row('Cities look', '<select id="nmStyle">' + STYLES.map(function (s) { return opt(s[0], s[1], s[0] === t.style); }).join('') + '</select>') +
+      row('Homeland on the Earth map', '<select id="nmEarth">' + base.map(function (c) { return opt(c.name, 'Where the ' + c.name + ' begin', c.name === t.earthAs); }).join('') + '</select>') +
+      '</div><div><canvas id="nmPortrait" width="192" height="192" style="width:144px;height:144px;border-radius:12px;display:block;margin:0 auto 10px"></canvas>' +
+      row('Headwear', '<select id="nmHat">' + Render.hats.map(function (k) { return opt(k, HAT_NAMES[k] || k, k === t.look.hat); }).join('') + '</select>') +
+      row('Robe', '<input type="color" id="nmRobe" value="' + esc(t.look.robe) + '">') +
+      row('Trim', '<input type="color" id="nmTrim" value="' + esc(t.look.trim) + '">') +
+      row('Skin', '<select id="nmSkin">' + SKINS.map(function (s) { return opt(s[0], s[1], s[0] === t.look.skin); }).join('') + '</select>') +
+      '<label class="nm-row"><span>Long hair</span><input type="checkbox" id="nmFem"' + (t.look.female ? ' checked' : '') + '></label>' +
+      '</div></div>' +
+      '<label class="nm-row" style="display:block"><span>City names, in the order they are founded (one per line or separated by commas; at least 3)</span><textarea id="nmCities" rows="4" style="width:100%;margin-top:4px">' + esc((t.cities || []).join('\n')) + '</textarea></label>' +
+      '<div class="setnote" id="nmErr" style="color:#ff9f80"></div>' +
+      '<div class="go"><button class="btn primary" id="nmSave">' + (edit ? 'Save changes' : 'Create the nation') + '</button>' + (edit ? '<button class="btn" id="nmDel">Delete this nation</button>' : '') + '<button class="btn" data-close>Cancel</button></div>';
+    showModal(edit ? 'Edit the ' + edit.name : 'Make your own nation', h);
+    $('mbody').querySelectorAll('input,textarea,select').forEach(function (el) { el.addEventListener('keydown', function (e) { e.stopPropagation(); }); });
+    function look() { return { hat: $('nmHat').value, robe: $('nmRobe').value, trim: $('nmTrim').value, skin: $('nmSkin').value, female: $('nmFem').checked }; }
+    function preview() {
+      var nm = '\u2063preview'; Render.addLook(nm, look(), $('nmStyle').value);
+      var cv = $('nmPortrait'), g = cv.getContext('2d'); g.clearRect(0, 0, 192, 192); g.drawImage(Render.portrait(nm, $('nmColor').value, 96, 'happy', 0), 0, 0, 192, 192);
+      var sc = base[+$('nmAb').value]; $('nmAbD').textContent = sc.ability.desc;
+    }
+    ['nmHat', 'nmRobe', 'nmTrim', 'nmSkin', 'nmFem', 'nmColor', 'nmStyle', 'nmAb'].forEach(function (id) { $(id).addEventListener('input', preview); $(id).addEventListener('change', preview); });
+    // choosing an ability also suggests that nation's unique unit, building and homeland, until you change them
+    $('nmAb').addEventListener('change', function () { var sc = base[+this.value]; if (!edit) { $('nmUU').value = sc.uu; $('nmUB').value = sc.ub; $('nmEarth').value = sc.name; $('nmStyle').value = sc.style || 'european'; preview(); } });
+    preview();
+    if ($('nmDel')) $('nmDel').onclick = function () {
+      if (!window.confirm('Delete the ' + edit.name + '? Saved games with them still work.')) return;
+      saveNations(myNations().filter(function (n) { return n.name !== edit.name; })); E.unregisterNation(edit.name);
+      if (opt0civ() >= R.CIVS.length) setStartCiv(0);
+      closeModal(); renderStart(); toast('The ' + edit.name + ' are gone from this browser.');
+    };
+    $('nmSave').onclick = function () {
+      var name = $('nmName').value.trim(), land = $('nmLand').value.trim(), leader = $('nmLeader').value.trim();
+      var cities = $('nmCities').value.split(/[\n,]+/).map(function (s) { return s.trim().slice(0, 24); }).filter(Boolean);
+      var err = !name ? 'Give your nation a name.' : !leader ? 'Give your nation a leader.' :
+        R.CIVS.some(function (c, i) { return c.name.toLowerCase() === name.toLowerCase() && (!edit || c.name !== edit.name) ; }) ? 'There is already a nation called the ' + name + '.' :
+        cities.length < 3 ? 'Give at least three city names.' : '';
+      if (err) { $('nmErr').textContent = err; return; }
+      var sc = base[+$('nmAb').value];
+      var nt = { name: name, land: land || name, leader: leader, color: $('nmColor').value, style: $('nmStyle').value, earthAs: $('nmEarth').value,
+                 ability: JSON.parse(JSON.stringify(sc.ability)), uu: $('nmUU').value, ub: $('nmUB').value, cities: cities, look: look() };
+      var l = myNations().filter(function (n) { return n.name !== (edit ? edit.name : name); }); l.push(nt); saveNations(l);
+      if (edit && edit.name !== name) E.unregisterNation(edit.name);
+      var k = E.registerNation(nt); Render.addLook(nt.name, nt.look, nt.style);
+      closeModal(); setStartCiv(k); renderStart();
+      toast((edit ? 'The ' + name + ' are changed.' : 'The ' + name + ' are ready to play.') + ' They are kept in this browser.', 'good');
+    };
+  }
+  /* ---------- ambassadors' letters ---------- */
+  function showLetter(L) {
+    if (!L) return runModalQueue();
+    var o = E.civ(L.from), warm = L.mood >= 20, cold = L.mood <= -20;
+    var h = '<div class="letter"><canvas id="ltPortrait" width="144" height="144"></canvas><div class="lhead">' + esc(E.yearOf(L.t)) + '<br>From the court of the ' + esc(o.name) + '</div>' +
+      '<p class="lbody">' + (warm ? 'To our dear friends the ' : cold ? 'To the ' : 'To our neighbours the ') + esc(E.civ(L.to).name) + ',</p><p class="lbody">' + esc(L.body) + '</p>' +
+      '<p class="lsign">' + (warm ? 'With warm regards,' : cold ? 'We remain watchful,' : 'Respectfully,') + '<br><b>' + esc(o.leader) + '</b></p></div>' +
+      '<div class="go"><button class="btn primary" data-close>Close</button><button class="btn" id="ltTalk">Talk to ' + esc(o.leader) + '</button></div>';
+    showModal('A letter from the ' + o.name, h);
+    var cv = $('ltPortrait'); if (cv) cv.getContext('2d').drawImage(Render.portrait(o.name, o.color, 72, warm ? 'happy' : cold ? 'angry' : 'neutral'), 0, 0, 144, 144);
+    $('ltTalk').onclick = function () { closeModal(); if (o.alive) openTalk(o); };
+  }
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest && e.target.closest('[data-letter]'); if (!a || !E.S) return;
+    var L = (E.S.letters || [])[+a.dataset.letter]; if (!L) return;
+    e.preventDefault(); if (modalOpen) closeModal(); setTimeout(function () { showLetter(L); }, 30);
+  });
   /* ---------- start screen ---------- */
   var MAP_ORDER = ['continents', 'pangaea', 'smallcont', 'archipelago', 'terra', 'inland', 'highlands', 'lakes', 'serpent', 'shattered', 'mirror', 'hemispheres', 'iceage', 'islandcont', 'fractal', 'earth', 'random'];
   var MAP_NAME = { continents: 'Continents', pangaea: 'One landmass', smallcont: 'Small continents', archipelago: 'Archipelago', terra: 'Old & New World', inland: 'Inland sea', highlands: 'Highlands', fractal: 'Fractal', lakes: 'Lakeland', serpent: 'Serpent', shattered: 'Shattered lands', mirror: 'Mirrored', hemispheres: 'Hemispheres', iceage: 'Ice age', islandcont: 'Islands and a continent', earth: 'Earth', random: 'Random' };
@@ -5542,9 +5684,13 @@
   }
   function renderStart() {
     renderAdv();
-    $('civpick').innerHTML = R.CIVS.map(function (c, i) { return '<button class="civ' + (opt.civ === i ? ' on' : '') + '" data-civ="' + i + '"><i style="background:' + c.color + '"></i><span><b>' + esc(c.name) + '</b><small>' + esc(c.leader) + '</small></span></button>'; }).join('');
+    $('civpick').innerHTML = R.CIVS.map(function (c, i) { return '<button class="civ' + (opt.civ === i ? ' on' : '') + '" data-civ="' + i + '"><i style="background:' + c.color + '"></i><span><b>' + esc(c.name) + '</b><small>' + esc(c.leader) + (c.custom ? ' \u00b7 your own' : '') + '</small></span></button>'; }).join('') +
+      '<button class="civ" id="nmNew" title="Make a nation of your own: its name, leader, colours, ability and unique unit"><i style="background:transparent;border:1px dashed var(--mute)"></i><span><b>Your own\u2026</b><small>Make a nation</small></span></button>';
+    $('nmNew').onclick = function (e) { e.stopPropagation(); openNationMaker(null); };
     var pc = R.CIVS[opt.civ];
-    $('civinfo').innerHTML = '<b>' + esc(pc.ability.name) + '</b>: ' + esc(pc.ability.desc) + '<br><span style="color:var(--mute)">Unique unit</span> <b>' + esc(U[pc.uu].name) + '</b> (replaces ' + esc(U[U[pc.uu].replaces].name) + ') \u00b7 <span style="color:var(--mute)">Unique building</span> <b>' + esc(B[pc.ub].name) + '</b> (replaces ' + esc(B[B[pc.ub].replaces].name) + ')';
+    if (!pc) { opt.civ = 0; pc = R.CIVS[0]; }
+    $('civinfo').innerHTML = (pc.custom ? '<button class="btn" id="nmEdit" style="min-height:28px;padding:0 10px;font-size:13px;float:right">Edit the ' + esc(pc.name) + '\u2026</button>' : '') + '<b>' + esc(pc.ability.name) + '</b>: ' + esc(pc.ability.desc) + '<br><span style="color:var(--mute)">Unique unit</span> <b>' + esc(U[pc.uu].name) + '</b> (replaces ' + esc(U[U[pc.uu].replaces].name) + ') \u00b7 <span style="color:var(--mute)">Unique building</span> <b>' + esc(B[pc.ub].name) + '</b> (replaces ' + esc(B[B[pc.ub].replaces].name) + ')';
+    if ($('nmEdit')) $('nmEdit').onclick = function () { openNationMaker(R.CIVS[opt.civ]); };
     var maxR = { small: 4, standard: 6, large: 9, huge: 12, gigantic: 15, colossal: 19, titanic: 23 }[opt.size];
     if (opt.size === 'custom') { var ntl = (adv.cw || 60) * (adv.ch || 40); maxR = ntl < 1500 ? 4 : ntl < 2400 ? 6 : ntl < 3600 ? 9 : ntl < 6500 ? 12 : ntl < 11500 ? 15 : ntl < 18000 ? 19 : 23; }
     var bigEarth = opt.size === 'custom' ? (adv.cw || 60) * (adv.ch || 40) > 2600 : opt.size !== 'small' && opt.size !== 'standard';
@@ -5592,7 +5738,10 @@
     $('hotpick').innerHTML = h;
     $('hotpick').querySelectorAll('[data-hot]').forEach(function (s) { s.onchange = function () { opt.hot[+s.dataset.hot] = +this.value; renderStart(); }; s.onkeydown = function (e) { e.stopPropagation(); }; });
   }
+  function opt0civ() { return opt.civ; }
+  function setStartCiv(k) { if (k >= 0 && R.CIVS[k]) opt.civ = k; }
   function enterGame() {
+    syncLooks();
     started = true; overShown = false; queue = []; modalQueue = [];
     applyPalette();
     $('start').hidden = true; $('top').hidden = false; $('panel').hidden = false; $('right').hidden = false;

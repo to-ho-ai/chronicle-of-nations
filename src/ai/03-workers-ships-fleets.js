@@ -50,6 +50,18 @@
         });
       });
     }
+    if (!u.wt && !Engine.civ(cid).human && Engine.civ(cid).techs.naturalhistory) {     // nothing better to do: set aside a national park
+      var pb = 99;
+      Engine.citiesOf(cid).forEach(function (c) {
+        if (c.size < 4 || Engine.parkStats(c).n >= 2 || compOf(c.x, c.y) !== comp) return;
+        Engine.RAD.forEach(function (d) {
+          var X = c.x + d[0], Y = c.y + d[1]; if (!Engine.inb(X, Y) || taken[X + ',' + Y]) return;
+          var tt = Engine.tile(X, Y); if (tt.own !== c.id || c.worked.indexOf(Engine.idx(X, Y)) >= 0 || tt.sp) return;
+          if (Engine.canImproveAt(cid, X, Y, 'park')) return;
+          var dd = Engine.dist(u.x, u.y, X, Y) - (tt.nw ? 3 : 0); if (dd < pb) { pb = dd; u.wt = [X, Y]; u.wk = 'park'; }
+        });
+      });
+    }
     if (!u.wt) {
       var home = Engine.citiesOf(cid).filter(function (c) { return compOf(c.x, c.y) === comp; })[0];
       if (home && (home.x !== u.x || home.y !== u.y)) { u.path = Engine.findPath(u, home.x, home.y); if (u.path) Engine.followPath(u); }

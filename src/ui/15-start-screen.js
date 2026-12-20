@@ -73,9 +73,13 @@
   }
   function renderStart() {
     renderAdv();
-    $('civpick').innerHTML = R.CIVS.map(function (c, i) { return '<button class="civ' + (opt.civ === i ? ' on' : '') + '" data-civ="' + i + '"><i style="background:' + c.color + '"></i><span><b>' + esc(c.name) + '</b><small>' + esc(c.leader) + '</small></span></button>'; }).join('');
+    $('civpick').innerHTML = R.CIVS.map(function (c, i) { return '<button class="civ' + (opt.civ === i ? ' on' : '') + '" data-civ="' + i + '"><i style="background:' + c.color + '"></i><span><b>' + esc(c.name) + '</b><small>' + esc(c.leader) + (c.custom ? ' \u00b7 your own' : '') + '</small></span></button>'; }).join('') +
+      '<button class="civ" id="nmNew" title="Make a nation of your own: its name, leader, colours, ability and unique unit"><i style="background:transparent;border:1px dashed var(--mute)"></i><span><b>Your own\u2026</b><small>Make a nation</small></span></button>';
+    $('nmNew').onclick = function (e) { e.stopPropagation(); openNationMaker(null); };
     var pc = R.CIVS[opt.civ];
-    $('civinfo').innerHTML = '<b>' + esc(pc.ability.name) + '</b>: ' + esc(pc.ability.desc) + '<br><span style="color:var(--mute)">Unique unit</span> <b>' + esc(U[pc.uu].name) + '</b> (replaces ' + esc(U[U[pc.uu].replaces].name) + ') \u00b7 <span style="color:var(--mute)">Unique building</span> <b>' + esc(B[pc.ub].name) + '</b> (replaces ' + esc(B[B[pc.ub].replaces].name) + ')';
+    if (!pc) { opt.civ = 0; pc = R.CIVS[0]; }
+    $('civinfo').innerHTML = (pc.custom ? '<button class="btn" id="nmEdit" style="min-height:28px;padding:0 10px;font-size:13px;float:right">Edit the ' + esc(pc.name) + '\u2026</button>' : '') + '<b>' + esc(pc.ability.name) + '</b>: ' + esc(pc.ability.desc) + '<br><span style="color:var(--mute)">Unique unit</span> <b>' + esc(U[pc.uu].name) + '</b> (replaces ' + esc(U[U[pc.uu].replaces].name) + ') \u00b7 <span style="color:var(--mute)">Unique building</span> <b>' + esc(B[pc.ub].name) + '</b> (replaces ' + esc(B[B[pc.ub].replaces].name) + ')';
+    if ($('nmEdit')) $('nmEdit').onclick = function () { openNationMaker(R.CIVS[opt.civ]); };
     var maxR = { small: 4, standard: 6, large: 9, huge: 12, gigantic: 15, colossal: 19, titanic: 23 }[opt.size];
     if (opt.size === 'custom') { var ntl = (adv.cw || 60) * (adv.ch || 40); maxR = ntl < 1500 ? 4 : ntl < 2400 ? 6 : ntl < 3600 ? 9 : ntl < 6500 ? 12 : ntl < 11500 ? 15 : ntl < 18000 ? 19 : 23; }
     var bigEarth = opt.size === 'custom' ? (adv.cw || 60) * (adv.ch || 40) > 2600 : opt.size !== 'small' && opt.size !== 'standard';
@@ -123,7 +127,10 @@
     $('hotpick').innerHTML = h;
     $('hotpick').querySelectorAll('[data-hot]').forEach(function (s) { s.onchange = function () { opt.hot[+s.dataset.hot] = +this.value; renderStart(); }; s.onkeydown = function (e) { e.stopPropagation(); }; });
   }
+  function opt0civ() { return opt.civ; }
+  function setStartCiv(k) { if (k >= 0 && R.CIVS[k]) opt.civ = k; }
   function enterGame() {
+    syncLooks();
     started = true; overShown = false; queue = []; modalQueue = [];
     applyPalette();
     $('start').hidden = true; $('top').hidden = false; $('panel').hidden = false; $('right').hidden = false;

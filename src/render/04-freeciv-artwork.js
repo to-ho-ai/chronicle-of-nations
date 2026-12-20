@@ -304,7 +304,7 @@
     if (cv.techs.computers) return 'modern';
     if (era >= 5) return 'electricage';
     if (era >= 4) return 'industrial';
-    var st = CULTURE[cv.name] || 'european';
+    var st = CULTURE[cv.name] || (RULES.CIVS[cv.ci] || {}).style || 'european';
     if (era >= 2 && (st === 'celtic' || st === 'classical')) return 'european';
     return st;
   }

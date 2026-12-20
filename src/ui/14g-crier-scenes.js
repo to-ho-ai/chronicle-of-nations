@@ -39,7 +39,7 @@
      A short animated scene when your capital falls or you take an enemy capital, and when a famous battle you fought
      in comes to an end. Drawn on a canvas, it plays until the window is closed. */
   function playScene(kind, o) {
-    var title = kind === 'capital' ? (o.lost ? 'Your capital has fallen' : 'A capital falls') : o.name;
+    var title = kind === 'capital' ? (o.lost ? 'Your capital has fallen' : 'A capital falls') : kind === 'moon' ? 'Footsteps on the Moon' : o.name;
     showModal(title, '<canvas id="scCv" width="640" height="270" style="width:100%;max-width:640px;border-radius:12px;display:block;margin:0 auto 10px"></canvas><p style="font-size:16px;margin:0">' + esc(o.text) + '</p><div class="go"><button class="btn primary" data-close>Continue</button></div>');
     var cv = $('scCv'), x = cv.getContext('2d'), W = cv.width, H = cv.height, t0 = performance.now();
     var A = o.a ? E.civ(o.a) : null, Bc = o.b ? E.civ(o.b) : null, colA = A ? A.color : '#c84a3a', colB = Bc ? Bc.color : '#3a6ac8';
@@ -73,6 +73,31 @@
         // the conqueror's banner is raised over the highest tower
         var up = Math.min(1, t / 2.5); banner(337, 60, colA, 12 + 36 * up, t * 4);
         x.fillStyle = 'rgba(0,0,0,.35)'; x.fillRect(0, H - 30, W, 30);
+      } else if (kind === 'moon') {
+        x.fillStyle = '#05060c'; x.fillRect(0, 0, W, H);
+        for (var st = 0; st < 90; st++) { var sx = (st * 97) % W, sy = (st * 53) % 170, tw = calm ? 0.7 : 0.5 + 0.5 * Math.sin(t * 2 + st); x.fillStyle = 'rgba(255,255,255,' + (0.3 + 0.5 * tw) + ')'; x.fillRect(sx, sy, st % 7 ? 1 : 2, st % 7 ? 1 : 2); }
+        // the Earth hangs in the black sky
+        var ex = 520, ey = 62, er = 34, eg = x.createRadialGradient(ex - 10, ey - 10, 4, ex, ey, er); eg.addColorStop(0, '#8fc4ff'); eg.addColorStop(1, '#1d4f9a');
+        x.fillStyle = eg; x.beginPath(); x.arc(ex, ey, er, 0, 7); x.fill();
+        x.fillStyle = 'rgba(70,140,70,.85)'; x.beginPath(); x.ellipse(ex - 8, ey - 4, 12, 8, 0.6, 0, 7); x.fill(); x.beginPath(); x.ellipse(ex + 12, ey + 10, 8, 6, -0.4, 0, 7); x.fill();
+        x.fillStyle = 'rgba(255,255,255,.5)'; x.beginPath(); x.ellipse(ex + 4, ey - 18, 14, 3, 0.2, 0, 7); x.fill();
+        x.fillStyle = 'rgba(0,0,0,.55)'; x.beginPath(); x.arc(ex + 14, ey, er, -1.4, 1.4); x.fill();
+        // the grey ground, with craters
+        x.fillStyle = '#8d8d8a'; x.beginPath(); x.moveTo(0, 200); x.quadraticCurveTo(200, 184, 380, 196); x.quadraticCurveTo(520, 204, W, 190); x.lineTo(W, H); x.lineTo(0, H); x.fill();
+        [[90, 225, 30], [250, 240, 18], [470, 232, 24], [590, 250, 14], [360, 255, 10]].forEach(function (c) { x.fillStyle = '#767672'; x.beginPath(); x.ellipse(c[0], c[1], c[2], c[2] * 0.3, 0, 0, 7); x.fill(); x.fillStyle = '#a2a29e'; x.beginPath(); x.ellipse(c[0] + 2, c[1] - 1, c[2] * 0.8, c[2] * 0.2, 0, Math.PI, 0); x.fill(); });
+        // the lander comes down, then someone steps out and plants the flag
+        var down = Math.min(1, t / 3), lx = 300, ly = 205 - (1 - down) * 150;
+        if (down < 1 && !calm) { x.fillStyle = 'rgba(255,200,120,' + (0.5 + 0.3 * Math.sin(t * 30)) + ')'; x.beginPath(); x.moveTo(lx - 6, ly); x.lineTo(lx, ly + 18 + Math.sin(t * 40) * 3); x.lineTo(lx + 6, ly); x.fill(); }
+        x.strokeStyle = '#c9c9c9'; x.lineWidth = 2; x.beginPath(); x.moveTo(lx - 14, ly - 8); x.lineTo(lx - 24, ly + 2); x.moveTo(lx + 14, ly - 8); x.lineTo(lx + 24, ly + 2); x.stroke();
+        x.fillStyle = '#d6a93a'; x.fillRect(lx - 16, ly - 22, 32, 16); x.fillStyle = '#c4c4c4'; x.beginPath(); x.moveTo(lx - 12, ly - 22); x.lineTo(lx - 8, ly - 38); x.lineTo(lx + 8, ly - 38); x.lineTo(lx + 12, ly - 22); x.fill();
+        x.fillStyle = '#20242c'; x.fillRect(lx - 4, ly - 33, 8, 5);
+        if (down >= 1) {
+          var walk = Math.min(1, Math.max(0, (t - 3.3) / 1.6)), ax = lx + 30 + walk * 70, bob = calm ? 0 : Math.abs(Math.sin(t * 5)) * 2 * (walk < 1 ? 1 : 0), ay = 212 - bob;
+          x.fillStyle = '#f2f2ee'; x.fillRect(ax - 5, ay - 18, 10, 13); x.beginPath(); x.arc(ax, ay - 22, 5.5, 0, 7); x.fill();
+          x.fillStyle = '#c9a040'; x.beginPath(); x.arc(ax + 1, ay - 22, 3.2, -1, 1.6); x.fill();
+          x.fillStyle = '#e2e2dc'; x.fillRect(ax - 4, ay - 5, 3, 6); x.fillRect(ax + 1, ay - 5, 3, 6);
+          if (t > 5) { var fh = Math.min(1, (t - 5) / 0.8); x.strokeStyle = '#d0d0d0'; x.lineWidth = 1.5; x.beginPath(); x.moveTo(ax + 14, 214); x.lineTo(ax + 14, 214 - 40 * fh); x.stroke(); if (fh >= 1) { x.fillStyle = colA; x.fillRect(ax + 15, 175, 24, 15); } }
+        }
       } else {
         sky('#6a7a88', '#c8b890');
         x.fillStyle = '#6a7a4a'; x.fillRect(0, 170, W, H - 170);
@@ -99,12 +124,16 @@
       if (!calm) requestAnimationFrame(frame);
     }
     requestAnimationFrame(frame);
-    if (window.Sound) Sound.play(kind === 'capital' ? (o.lost ? 'lose' : 'war') : 'war');
+    if (window.Sound) Sound.play(kind === 'capital' ? (o.lost ? 'lose' : 'war') : kind === 'moon' ? 'great' : 'war');
   }
   function sceneFromEvent(e) {
     if (e.type === 'captured' && e.capital && (e.civ === me || e.other === me)) {
       var lost = e.other === me;
       modalQueue.push(function () { playScene('capital', { a: e.civ, b: e.other, lost: lost, seed: e.turn, text: e.text + (lost ? ' Your government must move to another city.' : ' The fall of their capital will shake the ' + E.civ(e.other).name + '.') }); });
+      return true;
+    }
+    if (e.type === 'moon' && e.civ === me) {
+      modalQueue.push(function () { playScene('moon', { a: e.civ, seed: e.turn, text: e.you || e.text }); });
       return true;
     }
     if (e.type === 'battle' && (e.civ === me || e.other === me)) {
