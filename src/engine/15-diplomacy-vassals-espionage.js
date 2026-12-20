@@ -367,7 +367,7 @@
     ruins: function (d) { return 'Treasures of Ruined ' + (d.n || 'City') + ', ' + yearOf(d.t); },
     camp: function (d) { return 'Barbarian Trophies' + (d.n ? ' from near ' + d.n : '') + ', ' + yearOf(d.t); },
     village: function (d) { return 'Tribal Carvings' + (d.n ? ' from near ' + d.n : '') + ', ' + yearOf(d.t); },
-    ancient: function (d) { return ['Ancient Pottery Shards', 'A Bronze Age Hoard', 'Bones of a Lost People', 'Stone Tablets in an Unknown Script', 'A Buried Chariot', 'Gold Funeral Mask'][(d.t * 7 + (d.n || '').length) % 6]; }
+    ancient: function (d) { var pl = d.x != null ? placeNear(d.x, d.y) : null; return ['Ancient Pottery Shards', 'A Bronze Age Hoard', 'Bones of a Lost People', 'Stone Tablets in an Unknown Script', 'A Buried Chariot', 'A Gold Funeral Mask'][(d.t * 7 + (d.n || '').length) % 6] + (pl ? ' from ' + pl.replace(/^The /, 'the ') : ''); }
   };
   /* the archaeologist u digs up the site it stands on; the artifact goes to the nearest of its nation's cities with room */
   function excavate(u) {
@@ -379,7 +379,7 @@
     if (!room) return { err: 'None of your cities has room for an artifact. Build a Museum (2 slots); a Palace or Theater Square can also hold one.' };
     delete S.digs[idx(u.x, u.y)];
     S.works = S.works || []; S.wkN = (S.wkN || 0) + 1;
-    var w = { id: S.wkN, k: 'artifact', title: DIG_TITLE[d.k](d), by: 'Excavated by the ' + civ(u.civ).name, civ: u.civ, t: S.turn, c: room.id };
+    var w = { id: S.wkN, k: 'artifact', title: (d.x = u.x, d.y = u.y, DIG_TITLE[d.k](d)), by: 'Excavated by the ' + civ(u.civ).name, civ: u.civ, t: S.turn, c: room.id };
     S.works.push(w);
     if (own >= 0 && own !== u.civ && isNation(civ(own))) { adjAtt(own, u.civ, -8); grieve(own, u.civ, 5, 'dug up their history'); }
     u.digs = (u.digs == null ? U[u.type].digs : u.digs) - 1; u.mv = 0;

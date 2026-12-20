@@ -107,7 +107,8 @@
     if (!c || c.civ !== u.civ) return { err: 'Go to one of your cities.' };
     if (!workRoom(c, k)) return { err: c.name + ' has no free slot for a ' + WK[k].name + '.' };
     S.works = S.works || []; S.wkN = (S.wkN || 0) + 1;
-    var w = { id: S.wkN, k: k, title: makeTitle(k, c), by: civ(u.civ).name, civ: u.civ, t: S.turn, c: c.id };
+    var real = realWorkTitle(u.nick), w = { id: S.wkN, k: k, title: real || makeTitle(k, c), by: civ(u.civ).name, civ: u.civ, t: S.turn, c: c.id };
+    if (u.nick) w.person = u.nick; if (real) w.real = 1;
     S.works.push(w);
     moment(u.civ, 'work', 1, 'Created ' + w.title);
     return { ok: true, work: w };

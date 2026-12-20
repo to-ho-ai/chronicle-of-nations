@@ -140,6 +140,11 @@ var AI = (function () {
       cs.filter(function (k) { return k !== c && kindOf(k.build) === 'worker'; }).length;
     var wk = bestOfKind(c, 'worker'), pol = (s.polCount || 0) > 0 && Engine.RAD.some(function (d) { var X = c.x + d[0], Y = c.y + d[1]; return Engine.inb(X, Y) && Engine.tile(X, Y).pol; });
     if (wk && nWorkers < Math.ceil(ncity * (cv.techs.railroad ? 1 : 0.75)) + (pol ? 2 : 0) && c.size >= 2 && !threatened) return wk;
+    if (Engine.coastal(c) && Engine.canBuild(c, 'workboat') && c.size >= 2 && !threatened) {
+      var nBoat = s.units.filter(function (u) { return u.civ === c.civ && U[u.type].boat; }).length + cs.filter(function (k) { return k !== c && k.build === 'workboat'; }).length;
+      var sea = Engine.RAD.filter(function (d) { var X = c.x + d[0], Y = c.y + d[1]; if (!Engine.inb(X, Y)) return false; var t = Engine.tile(X, Y); return t.sp && RULES.BOATS[t.sp] && !t.boats && Engine.tileOwner(X, Y) === c.civ && Engine.spSeen(t, c.civ) === t.sp; }).length;
+      if (sea && nBoat < Math.min(2, sea) && Math.random() < 0.5) return 'workboat';
+    }
     var car = bestOfKind(c, 'caravan');
     if (car && c.size >= 4 && !war && Math.random() < 0.06 + fl(cv, 'trade') * 0.025) {
       var nCar = s.units.filter(function (u) { return u.civ === c.civ && U[u.type].kind === 'caravan'; }).length + cs.filter(function (k) { return k !== c && kindOf(k.build) === 'caravan'; }).length;
@@ -189,7 +194,8 @@ var AI = (function () {
       if (nats.length && (c === topCity || c.size >= 6)) return nats[Math.floor(Math.random() * nats.length)];
     }
     var order = [];
-    if (war || threatened) order.push('walls');
+    if (war || threatened) order.push('walls', 'castle', 'starfort', 'defencegrid');
+    if (c.size >= 8 && (c.b.palace || Engine.coastal(c))) order.push('walls', 'castle');
     if (war && Engine.coastal(c)) order.push('coastalfort');
     if (war && cv.techs.flight) order.push('sam');
     if (fl(cv, 'science') >= 8 && c.size >= 3) order.push('library');

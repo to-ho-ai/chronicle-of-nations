@@ -149,7 +149,7 @@
       if (c) {
         if (ak === 'ship') d *= Math.max(1, bMax(c, 'defSea'));
         else if (ak === 'air') d *= Math.max(1, bMax(c, 'defAir'));
-        else if (!(att && U[att.type].ignoreWalls)) d *= wallMul(c);
+        else if (!(att && U[att.type].ignoreWalls && !bMax(c, 'siegeProof'))) d *= wallMul(c);
         d *= 1 + (f.cityDef || 0) + (c.path === 'fortress' && c.civ === v.civ ? CPATH.kinds.fortress.def : 0);
       } else if (t.fortress) d *= 2;
     }

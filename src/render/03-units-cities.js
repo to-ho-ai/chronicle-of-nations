@@ -116,7 +116,12 @@
   function turret(x, cx, cy, dir, col) { x.fillStyle = col; rrect(x, cx - 2.6, cy - 2.2, 5.2, 2.6, 1); x.fill(); x.strokeStyle = '#2b2d30'; x.lineWidth = 0.9; line(x, cx + dir * 2, cy - 1.2, cx + dir * 7, cy - 1.8); }
   function ship(x, px, py, hullType, color) {
     var wy = py - 1;
-    if (hullType === 'trireme') {
+    if (hullType === 'workboat') {
+      hullShape(x, px, wy, 18, 4, '#8a5a32', 1);
+      mast(x, px - 1, wy - 4, wy - 18); sail(x, px + 2.5, wy - 17, 7, 10, color);
+      x.strokeStyle = 'rgba(235,230,215,.8)'; x.lineWidth = 0.6; x.setLineDash([1, 1.2]); x.beginPath(); x.moveTo(px + 9, wy - 3); x.quadraticCurveTo(px + 13, wy + 1, px + 15, wy + 3); x.stroke(); x.setLineDash([]);
+      x.fillStyle = '#5a4030'; circ(x, px - 6, wy - 6, 1.6); x.fill();
+    } else if (hullType === 'trireme') {
       x.strokeStyle = '#5a3c24'; x.lineWidth = 0.8; for (var k = 0; k < 6; k++) line(x, px - 10 + k * 4, wy - 3, px - 12 + k * 4, wy + 2.5);
       hullShape(x, px, wy, 28, 5, '#7a5232', 2);
       x.fillStyle = '#f2ead6'; circ(x, px + 13.5, wy - 4, 0.9); x.fill();
@@ -161,7 +166,7 @@
     mandekalu: { arm: 'lance', helm: 'kettle' }, keshik: { arm: 'saber', helm: 'kettle' }, camelarcher: { arm: 'saber', helm: 'none' }, conquistador: { arm: 'saber', helm: 'kettle' },
     dragoon: { arm: 'saber', helm: 'tricorn' }, cavalry: { arm: 'saber', helm: 'kepi' }, cossack: { arm: 'saber', helm: 'kepi' },
     catapult: { arm: 'catapult' }, cannon: { arm: 'cannon' }, artillery: { arm: 'artillery' }, howitzer: { arm: 'artillery' },
-    gadmiral: { hull: 'galleon' }, trireme: { hull: 'trireme' }, longship: { hull: 'trireme' }, caravel: { hull: 'galleon' }, galleon: { hull: 'galleon' }, frigate: { hull: 'frigate' }, shipline: { hull: 'frigate' }, turtleship: { hull: 'frigate' },
+    gadmiral: { hull: 'galleon' }, workboat: { hull: 'workboat' }, trireme: { hull: 'trireme' }, longship: { hull: 'trireme' }, caravel: { hull: 'galleon' }, galleon: { hull: 'galleon' }, frigate: { hull: 'frigate' }, shipline: { hull: 'frigate' }, turtleship: { hull: 'frigate' },
     ironclad: { hull: 'ironclad' }, transport: { hull: 'transport' }, destroyer: { hull: 'destroyer' }, cruiser: { hull: 'destroyer' }, submarine: { hull: 'ironclad' }, aegis: { hull: 'destroyer' }, battleship: { hull: 'battleship' }, carrier: { hull: 'battleship' }
   };
   function plane(x, px, py, type, color) {

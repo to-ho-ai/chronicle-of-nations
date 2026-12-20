@@ -40,6 +40,7 @@
     cache.dig = c; return c;
   }
   var DRAWN_SP = { saltpeter: 1, aluminium: 1, uranium: 1, crabs: 1, pearls: 1, coral: 1 };   // no Freeciv sprite: drawn in code on top
+  function drawnSp(sv) { return !!(DRAWN_SP[sv] || !FC.spr['sp.' + sv]); }      // ...and so is any resource the tileset has no picture for
   function loadArt(cb) {
     function fail() { FC.ready = false; if (cb) cb(false); }
     try {
@@ -125,7 +126,7 @@
     var sv = spv(t);
     if (!city && t.t !== 'mountains') {
       if (t.mine) extras.push('imp.mine');
-      if (sv && !DRAWN_SP[sv]) extras.push('sp.' + (sv === 'game' ? (t.t === 'tundra' ? 'game.tundra' : 'game.forest') : sv === 'oil' && t.t === 'glacier' ? 'oil.glacier' : sv));
+      if (sv && !drawnSp(sv)) extras.push('sp.' + (sv === 'game' ? (t.t === 'tundra' ? 'game.tundra' : 'game.forest') : sv === 'oil' && t.t === 'glacier' ? 'oil.glacier' : sv));
       if (t.hut) extras.push('imp.hut');
       if (t.pol) extras.push('imp.pollution');
       key += extras.join('');
@@ -172,7 +173,7 @@
     if (city || t.t !== 'mountains') return;
     fcBlit(ctx, FC.spr['l1.mountains.' + l1mask(S, x, y, t)], p, 0, -18, seen);
     if (t.mine) fcBlit(ctx, FC.spr['imp.mine'], p, 0, 0, seen);
-    var sv2 = spv(t); if (sv2 && !DRAWN_SP[sv2]) fcBlit(ctx, FC.spr['sp.' + sv2], p, 0, 0, seen);
+    var sv2 = spv(t); if (sv2 && !drawnSp(sv2)) fcBlit(ctx, FC.spr['sp.' + sv2], p, 0, 0, seen);
     if (t.hut) fcBlit(ctx, FC.spr['imp.hut'], p, 0, 0, seen);
     if (t.pol) fcBlit(ctx, FC.spr['imp.pollution'], p, 0, 0, seen);
   }
@@ -284,10 +285,34 @@
       }
     }
     // a small badge in the district's colour so it can be told apart at a glance
-    x.fillStyle = 'rgba(16,20,18,.78)'; circ(x, cx + 24, cy - 18, 4.6); x.fill(); x.strokeStyle = acc; x.lineWidth = 1; x.stroke();
-    x.fillStyle = acc; x.font = '700 6.5px sans-serif'; x.textAlign = 'center'; x.fillText(D.glyph, cx + 24, cy - 15.8);
+    var di = districtIcon(kind, 32); if (di) x.drawImage(di, cx + 13, cy - 32, 20, 20);
     cache[key] = cvs; return cvs;
   }
+  /* ---------- district icons: a drawn symbol in a disc of the district's colour, `px` pixels across ---------- */
+  var DICON = {
+    campus: function (x) { x.fillStyle = '#fff'; x.beginPath(); x.moveTo(16, 11); x.quadraticCurveTo(11, 8, 6, 9.5); x.lineTo(6, 22); x.quadraticCurveTo(11, 20.5, 16, 23.5); x.quadraticCurveTo(21, 20.5, 26, 22); x.lineTo(26, 9.5); x.quadraticCurveTo(21, 8, 16, 11); x.fill(); x.strokeStyle = 'rgba(0,0,0,.35)'; x.lineWidth = 1; x.beginPath(); x.moveTo(16, 11); x.lineTo(16, 23.5); x.stroke(); x.lineWidth = 0.8; [13, 15.5, 18].forEach(function (yy) { x.beginPath(); x.moveTo(8.5, yy - 1.2); x.lineTo(14, yy); x.moveTo(18, yy); x.lineTo(23.5, yy - 1.2); x.stroke(); }); },
+    holy: function (x) { x.fillStyle = '#fff'; x.beginPath(); x.moveTo(16, 5.5); x.lineTo(25.5, 12); x.lineTo(6.5, 12); x.closePath(); x.fill(); x.fillRect(7.5, 12.5, 17, 1.8); [9, 13, 17, 21].forEach(function (cx) { x.fillRect(cx, 14.8, 2.2, 7); }); x.fillRect(6.5, 22.2, 19, 2.4); },
+    commercial: function (x) { [[12, 21], [12, 17.5], [12, 14], [21, 21], [21, 17.5]].forEach(function (c) { x.fillStyle = '#fff'; x.beginPath(); x.ellipse(c[0], c[1], 5.2, 2.2, 0, 0, 7); x.fill(); x.strokeStyle = 'rgba(0,0,0,.35)'; x.lineWidth = 0.8; x.stroke(); }); x.fillStyle = '#fff'; x.font = '700 9px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('$', 21, 11.5); },
+    port: function (x) { x.strokeStyle = '#fff'; x.lineWidth = 2.4; x.lineCap = 'round'; x.beginPath(); x.arc(16, 8.5, 2.4, 0, 7); x.stroke(); x.beginPath(); x.moveTo(16, 11); x.lineTo(16, 25); x.moveTo(11, 14); x.lineTo(21, 14); x.stroke(); x.beginPath(); x.moveTo(7.5, 18); x.quadraticCurveTo(9, 25, 16, 25); x.quadraticCurveTo(23, 25, 24.5, 18); x.stroke(); x.fillStyle = '#fff'; [[7.5, 18, 5.5, 20], [24.5, 18, 26.5, 20]].forEach(function (q) { x.beginPath(); x.moveTo(q[0] - 2, q[1] + 0.5); x.lineTo(q[0], q[1] - 2.5); x.lineTo(q[0] + 2, q[1] + 0.5); x.fill(); }); },
+    industrial: function (x) { x.fillStyle = '#fff'; x.beginPath(); for (var i = 0; i < 16; i++) { var a0 = i / 16 * Math.PI * 2, r0 = i % 2 ? 7 : 10; x.lineTo(16 + Math.cos(a0) * r0, 16 + Math.sin(a0) * r0); } x.closePath(); x.fill(); x.globalCompositeOperation = 'destination-out'; x.beginPath(); x.arc(16, 16, 3.4, 0, 7); x.fill(); x.globalCompositeOperation = 'source-over'; },
+    theater: function (x) { x.fillStyle = '#fff'; x.beginPath(); x.moveTo(7, 8); x.quadraticCurveTo(16, 5.5, 25, 8); x.quadraticCurveTo(25.5, 22, 16, 26); x.quadraticCurveTo(6.5, 22, 7, 8); x.fill(); x.globalCompositeOperation = 'destination-out'; x.beginPath(); x.ellipse(12, 13, 2.4, 1.6, 0.2, 0, 7); x.ellipse(20, 13, 2.4, 1.6, -0.2, 0, 7); x.fill(); x.lineWidth = 2; x.beginPath(); x.moveTo(11, 18.5); x.quadraticCurveTo(16, 23, 21, 18.5); x.stroke(); x.globalCompositeOperation = 'source-over'; },
+    encampment: function (x) { x.strokeStyle = '#fff'; x.lineCap = 'round'; [[1, 0], [-1, 0]].forEach(function (s0) { var d = s0[0]; x.lineWidth = 2.6; x.beginPath(); x.moveTo(16 - 9 * d, 7); x.lineTo(16 + 7 * d, 23); x.stroke(); x.lineWidth = 2.2; x.beginPath(); x.moveTo(16 + 3 * d, 22.5); x.lineTo(16 + 9.5 * d, 18); x.stroke(); x.beginPath(); x.arc(16 + 8.6 * d, 24.6, 1.6, 0, 7); x.fillStyle = '#fff'; x.fill(); }); }
+  };
+  function districtIcon(kind, px) {
+    var D = RULES.DISTRICTS[kind]; if (!D) return null;
+    var key = 'dicon.' + kind + '.' + px; if (cache[key]) return cache[key];
+    var c = document.createElement('canvas'); c.width = c.height = px; var x = c.getContext('2d'), k = px / 32;
+    x.scale(k, k);
+    x.fillStyle = 'rgba(0,0,0,.35)'; x.beginPath(); x.arc(16, 17, 15, 0, 7); x.fill();
+    x.fillStyle = D.color; x.beginPath(); x.arc(16, 16, 14.5, 0, 7); x.fill();
+    x.strokeStyle = 'rgba(255,255,255,.85)'; x.lineWidth = 1.6; x.stroke();
+    var lay = document.createElement('canvas'); lay.width = lay.height = 32; var lx = lay.getContext('2d');
+    if (DICON[kind]) DICON[kind](lx); else { lx.fillStyle = '#fff'; lx.font = '700 16px sans-serif'; lx.textAlign = 'center'; lx.textBaseline = 'middle'; lx.fillText(D.glyph || '?', 16, 17); }
+    x.shadowColor = 'rgba(0,0,0,.35)'; x.shadowBlur = 1.5 / k; x.drawImage(lay, 0, 0);
+    cache[key] = c; return c;
+  }
+  var DICON_URL = {};
+  function districtIconUrl(kind) { if (!DICON_URL[kind]) { var c = districtIcon(kind, 40); DICON_URL[kind] = c ? c.toDataURL() : ''; } return DICON_URL[kind]; }
   function citadelFlag(ctx, p) {
     ctx.strokeStyle = '#3b3328'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(p[0] + 10, p[1] - 4); ctx.lineTo(p[0] + 10, p[1] - 20); ctx.stroke();
     ctx.fillStyle = '#c8402e'; ctx.beginPath(); ctx.moveTo(p[0] + 10, p[1] - 20); ctx.lineTo(p[0] + 19, p[1] - 17); ctx.lineTo(p[0] + 10, p[1] - 14); ctx.closePath(); ctx.fill();

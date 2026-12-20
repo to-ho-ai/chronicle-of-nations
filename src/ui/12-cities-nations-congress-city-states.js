@@ -128,7 +128,7 @@
       h += '<div class="lbl">Your resources</div><div style="font-size:14.5px;line-height:1.7">' + (rkeys.length ? rkeys.sort().map(function (k) {
         var sp = R.SPECIALS[k], imp = myRes[k] === 'import';
         return '<span class="restag ' + sp.kind + '">' + esc(sp.name) + (imp ? ' <small>traded, ' + (c.imp[k].until - E.S.turn) + 't</small>' : myRes[k] === 'cs' ? ' <small>from a city-state</small>' : '') + '</span>';
-      }).join(' ') : '<span style="color:var(--mute)">None connected yet. Strategic resources (horses, iron, coal, oil...) let you build certain units; each luxury (gold, gems, silk, spices, wine, furs) makes one citizen content in every city. Build roads or mines on them inside your borders.</span>') + '</div>';
+      }).join(' ') : '<span style="color:var(--mute)">None connected yet. Strategic resources (horses, iron, coal, oil...) let you build certain units; each luxury (gold, silk, tea, marble and many more) makes citizens content in every city, with diminishing returns after the first ' + R.LUX_CONTENT.full + '. Build roads or mines on them inside your borders.</span>') + '</div>';
       if (E.S.wonders.apollo != null || c.ship) {
         var sp = c.ship || { s: 0, c: 0, m: 0 };
         h += '<div class="lbl">Your spaceship</div><div class="row" style="font-size:15px"><span>' + (sp.launched ? esc(shipLine(c)) : sp.s + ' / ' + R.SPACE.minS + '+ structurals \u00b7 ' + sp.c + ' / ' + R.SPACE.minC + '+ components \u00b7 ' + sp.m + ' / ' + R.SPACE.minM + '+ modules' + (E.spaceReady(c) ? ' \u00b7 flight time ' + E.spaceTravel(c) + ' turns' : '')) + '</span>' +

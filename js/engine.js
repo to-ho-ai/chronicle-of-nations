@@ -623,7 +623,8 @@ var Engine = (function () {
     if (!c || c.civ !== u.civ) return { err: 'Go to one of your cities.' };
     if (!workRoom(c, k)) return { err: c.name + ' has no free slot for a ' + WK[k].name + '.' };
     S.works = S.works || []; S.wkN = (S.wkN || 0) + 1;
-    var w = { id: S.wkN, k: k, title: makeTitle(k, c), by: civ(u.civ).name, civ: u.civ, t: S.turn, c: c.id };
+    var real = realWorkTitle(u.nick), w = { id: S.wkN, k: k, title: real || makeTitle(k, c), by: civ(u.civ).name, civ: u.civ, t: S.turn, c: c.id };
+    if (u.nick) w.person = u.nick; if (real) w.real = 1;
     S.works.push(w);
     moment(u.civ, 'work', 1, 'Created ' + w.title);
     return { ok: true, work: w };
@@ -1973,8 +1974,19 @@ var Engine = (function () {
       if (land) delete t.deep; else t.deep = 1;
     }
   }
-  var RES_WEIGHT = { food: 3, luxury: 1.1, strategic: 1 }, RARE = { aluminium: 0.6, uranium: 0.45, oil: 0.8 };
+  var RES_WEIGHT = { food: 3, luxury: 1.1, strategic: 1 }, RARE = { aluminium: 0.6, uranium: 0.45, oil: 0.8, cocoa: 1.4, tea: 1.3, marble: 1.3 };
+  /* each kind of resource keeps its share of the land however many types it has: the weights were set when there were
+     six land types of each kind (`RES_BASE`); luxuries get a little more now that there are many more of them */
+  var RES_BASE = { food: 6, luxury: 6, strategic: 6 }, RES_MORE = { luxury: 1.15 };
+  function resKindWeights() {
+    var n = { food: 0, luxury: 0, strategic: 0 };
+    for (var k in R.SPECIALS) { var sp = R.SPECIALS[k]; if (sp.on.length === 1 && sp.on[0] === 'ocean') continue; n[sp.kind]++; }
+    var o = {}; for (var q in n) o[q] = RES_WEIGHT[q] * (n[q] ? Math.min(1, RES_BASE[q] / n[q]) : 1) * (RES_MORE[q] || 1); return o;
+  }
+  /* sea resources by the coast: warm waters have turtles, pearls and coral; cold ones salmon and amber */
+  var SEA_RES = { any: [['fish', 0.05], ['whales', 0.02], ['crabs', 0.015], ['kelp', 0.015], ['oil', 0.006]], warm: [['turtles', 0.01], ['pearls', 0.015], ['coral', 0.013]], cold: [['salmon', 0.012], ['amber', 0.015], ['pearls', 0.009]] };
   function placeResources(tiles, w, h, r) {
+    var KW = resKindWeights();
     for (var i = 0; i < tiles.length; i++) {
       var tt = tiles[i]; tt.sp = null;
       var x0 = xOf(i), y0 = yOf(i);
@@ -1984,13 +1996,16 @@ var Engine = (function () {
         var nearLand = false;
         for (var d = 0; d < 8; d++) { var X = x0 + DIR8[d][0], Y = y0 + DIR8[d][1]; if (inb(X, Y) && tiles[idx(X, Y)].t !== 'ocean' && !tiles[idx(X, Y)].pole) nearLand = true; }
         // shallow water by the coast: fish, whales, crabs, pearls, coral; now and then oil under the sea bed
-        if (nearLand) { var q = r(); if (q < 0.065) tt.sp = 'fish'; else if (q < 0.09) tt.sp = 'whales'; else if (q < 0.11) tt.sp = 'crabs'; else if (q < 0.122) tt.sp = 'pearls'; else if (q < 0.132) tt.sp = 'coral'; else if (q < 0.138) tt.sp = 'oil'; }
+        if (nearLand) {
+          var cold = Math.abs(latOf(x0, y0)) > 0.45, list = SEA_RES.any.concat(cold ? SEA_RES.cold : SEA_RES.warm), q = r();
+          for (var si = 0; si < list.length; si++) { if (!R.SPECIALS[list[si][0]]) continue; q -= list[si][1]; if (q < 0) { tt.sp = list[si][0]; break; } }
+        }
         else if (r() < 0.012) tt.sp = 'oil';
         continue;
       }
       if (r() >= 0.11) continue;
       var opts = [], tot = 0;
-      for (var k in R.SPECIALS) { var sp = R.SPECIALS[k]; if (sp.on.indexOf(tt.t) < 0 || sp.on.length === 1 && sp.on[0] === 'ocean') continue; var wgt = RES_WEIGHT[sp.kind] * (RARE[k] || 1); opts.push([k, wgt]); tot += wgt; }
+      for (var k in R.SPECIALS) { var sp = R.SPECIALS[k]; if (sp.on.indexOf(tt.t) < 0 || sp.on.length === 1 && sp.on[0] === 'ocean') continue; var wgt = KW[sp.kind] * (RARE[k] || 1); opts.push([k, wgt]); tot += wgt; }
       var pick = r() * tot;
       for (var o = 0; o < opts.length; o++) { pick -= opts[o][1]; if (pick <= 0) { tt.sp = opts[o][0]; break; } }
     }
@@ -2030,6 +2045,8 @@ var Engine = (function () {
     return v;
   }
   function haveRes(cid, r0) { return !r0 || !!resOf(cid)[r0]; }
+  /* content citizens from n luxuries: the first few count fully, then with diminishing returns (R.LUX_CONTENT) */
+  function luxContent(n) { var LC = R.LUX_CONTENT || { full: 99, per: 1 }; return n <= LC.full ? n : LC.full + Math.floor((n - LC.full) / LC.per); }
   function nLux(cid) { var v = resOf(cid), n = 0; for (var k in v) if (R.SPECIALS[k].kind === 'luxury' && !luxBanned(k)) n++; return n + fashionLux(cid); }
   function resChanged() { S.resGen = (S.resGen || 0) + 1; }
   /* a resource deal: `from` gives `to` access to r for RES_TRADE_TURNS turns */
@@ -2578,7 +2595,7 @@ var Engine = (function () {
   function tileYield(x, y, c, cid) {
     var t = tile(x, y), tt = T[t.t], f = tt.f, p = tt.p, tr = tt.t;
     var sp0 = spSeen(t, c ? c.civ : cid);
-    if (sp0) { var s = R.SPECIALS[sp0]; f += s.f; p += s.p; tr += s.t; }
+    if (sp0) { var s = R.SPECIALS[sp0]; f += s.f; p += s.p; tr += s.t; var bt = sp0 === t.sp && boatYield(t); if (bt) { f += bt.f || 0; p += bt.p || 0; tr += bt.t || 0; } }
     if (t.road && (t.t === 'grass' || t.t === 'plains' || t.t === 'desert')) tr += 1;
     if (t.river) tr += 1;
     if (t.farm) f += 1;
@@ -2742,7 +2759,7 @@ var Engine = (function () {
     if (hasWonder(c.civ, 'gardens')) calm += 1;
     if (hasWonder(c.civ, 'bach')) calm += 2;
     if (hasWonder(c.civ, 'cancer')) calm += 1;
-    var lx = nLux(c.civ); calm += lx;
+    var lx = luxContent(nLux(c.civ)); calm += lx;
     if (c.fest > S.turn) calm += 2;            // festival
     if (relB(c, 'ascetic')) calm += 1;
     calm += gvrF(c, 'content');
@@ -3311,7 +3328,7 @@ var Engine = (function () {
       if (c) {
         if (ak === 'ship') d *= Math.max(1, bMax(c, 'defSea'));
         else if (ak === 'air') d *= Math.max(1, bMax(c, 'defAir'));
-        else if (!(att && U[att.type].ignoreWalls)) d *= wallMul(c);
+        else if (!(att && U[att.type].ignoreWalls && !bMax(c, 'siegeProof'))) d *= wallMul(c);
         d *= 1 + (f.cityDef || 0) + (c.path === 'fortress' && c.civ === v.civ ? CPATH.kinds.fortress.def : 0);
       } else if (t.fortress) d *= 2;
     }
@@ -4697,7 +4714,7 @@ var Engine = (function () {
     ruins: function (d) { return 'Treasures of Ruined ' + (d.n || 'City') + ', ' + yearOf(d.t); },
     camp: function (d) { return 'Barbarian Trophies' + (d.n ? ' from near ' + d.n : '') + ', ' + yearOf(d.t); },
     village: function (d) { return 'Tribal Carvings' + (d.n ? ' from near ' + d.n : '') + ', ' + yearOf(d.t); },
-    ancient: function (d) { return ['Ancient Pottery Shards', 'A Bronze Age Hoard', 'Bones of a Lost People', 'Stone Tablets in an Unknown Script', 'A Buried Chariot', 'Gold Funeral Mask'][(d.t * 7 + (d.n || '').length) % 6]; }
+    ancient: function (d) { var pl = d.x != null ? placeNear(d.x, d.y) : null; return ['Ancient Pottery Shards', 'A Bronze Age Hoard', 'Bones of a Lost People', 'Stone Tablets in an Unknown Script', 'A Buried Chariot', 'A Gold Funeral Mask'][(d.t * 7 + (d.n || '').length) % 6] + (pl ? ' from ' + pl.replace(/^The /, 'the ') : ''); }
   };
   /* the archaeologist u digs up the site it stands on; the artifact goes to the nearest of its nation's cities with room */
   function excavate(u) {
@@ -4709,7 +4726,7 @@ var Engine = (function () {
     if (!room) return { err: 'None of your cities has room for an artifact. Build a Museum (2 slots); a Palace or Theater Square can also hold one.' };
     delete S.digs[idx(u.x, u.y)];
     S.works = S.works || []; S.wkN = (S.wkN || 0) + 1;
-    var w = { id: S.wkN, k: 'artifact', title: DIG_TITLE[d.k](d), by: 'Excavated by the ' + civ(u.civ).name, civ: u.civ, t: S.turn, c: room.id };
+    var w = { id: S.wkN, k: 'artifact', title: (d.x = u.x, d.y = u.y, DIG_TITLE[d.k](d)), by: 'Excavated by the ' + civ(u.civ).name, civ: u.civ, t: S.turn, c: room.id };
     S.works.push(w);
     if (own >= 0 && own !== u.civ && isNation(civ(own))) { adjAtt(own, u.civ, -8); grieve(own, u.civ, 5, 'dug up their history'); }
     u.digs = (u.digs == null ? U[u.type].digs : u.digs) - 1; u.mv = 0;
@@ -5769,7 +5786,7 @@ var Engine = (function () {
     congressTick();
     wonderRace();
     monoTick(); vassalTick(); migrationTick();
-    spyTick(); dealTick(); corpTick(); cataTick(); civilWarTick(); independenceTick(); regionTick(); livingWorldTick(); weatherTick(); pirateTick(); scenarioTick(); dailyTick(); worldEventTick(); nickTick(); letterTick(); pathTick(); conferenceTick(); economyTick(); settleTick(); summitTick(); recTick(); harvestTick(); generalTick(); dmzTick(); successionTick(); newsTick(); obTick(); canonAll();
+    spyTick(); dealTick(); corpTick(); cataTick(); civilWarTick(); independenceTick(); regionTick(); livingWorldTick(); weatherTick(); pirateTick(); scenarioTick(); dailyTick(); worldEventTick(); nickTick(); letterTick(); pathTick(); conferenceTick(); economyTick(); settleTick(); summitTick(); recTick(); cityStrikeTick(); harvestTick(); generalTick(); dmzTick(); successionTick(); newsTick(); obTick(); canonAll();
     checkOver();
   }
 
@@ -7936,6 +7953,95 @@ var Engine = (function () {
   }
   function foundCityAt(cid, x, y) { var u = addUnit(cid, 'settlers', x, y); foundCity(u); return cityAt(x, y); }
   function isCoastal(x, y) { for (var d = 0; d < 8; d++) { var X = x + DIR8[d][0], Y = y + DIR8[d][1]; if (inb(X, Y) && isWater(X, Y)) return true; } return false; }
+  /* ---------- fishing boats ----------
+     A Work Boat on a sea resource inside its nation's borders builds fishing boats there (t.boats) and is used up.
+     The tile then yields more (R.BOATS). */
+  function boatYield(t) { return t && t.boats && t.sp && R.BOATS[t.sp] || null; }
+  function canBuildBoats(u) {
+    if (!u || !U[u.type].boat) return 'Only a Work Boat can build fishing boats.';
+    var t = tile(u.x, u.y);
+    if (!t.sp || !R.BOATS[t.sp]) return 'There is no sea resource here that fishing boats would help.';
+    if (spSeen(t, u.civ) !== t.sp) return 'There is no sea resource here that fishing boats would help.';
+    if (tileOwner(u.x, u.y) !== u.civ) return 'The water must be inside your borders.';
+    if (t.boats) return 'There are fishing boats here already.';
+    return null;
+  }
+  /* the reason a Work Boat could not build boats at (x, y), or null if it could */
+  function canBuildBoatsAt(u, x, y) { var ox = u.x, oy = u.y; u.x = x; u.y = y; var r = canBuildBoats(u); u.x = ox; u.y = oy; return r; }
+  function buildBoats(u) {
+    var why = canBuildBoats(u); if (why) return { err: why };
+    var t = tile(u.x, u.y); t.boats = 1;
+    var b = R.BOATS[t.sp], cv = civ(u.civ), x = u.x, y = u.y;
+    removeUnit(u); resChanged();
+    emit({ type: 'boats', civ: cv.id, x: x, y: y, quiet: !cv.human, text: (cv.human ? 'Your' : 'The ' + cv.name + '\u2019s') + ' fishing boats are out on the ' + R.SPECIALS[t.sp].name.toLowerCase() + ' grounds' + boatGain(b) + '.' });
+    return { ok: true };
+  }
+  function boatGain(b) { var p = []; if (b.f) p.push('+' + b.f + ' food'); if (b.p) p.push('+' + b.p + ' shield' + (b.p > 1 ? 's' : '')); if (b.t) p.push('+' + b.t + ' trade'); return p.length ? ' (' + p.join(', ') + ')' : ''; }
+
+  /* ---------- cities that fire back ----------
+     Once a turn every city with walls (or better) fires at the weakest enemy within range (R.CITY_STRIKE). */
+  var CSK = R.CITY_STRIKE;
+  function cityStrikeOf(c) {
+    var best = null;
+    ['defencegrid', 'starfort', 'castle', 'walls'].some(function (k) { if (CSK[k] && (hasB(c, k) || (k === 'walls' && hasWalls(c)))) { best = { k: k, a: CSK[k].a, r: CSK[k].r }; return true; } return false; });
+    if (!best) return null;
+    best.a *= 1 + c.size * CSK.perSize;
+    return best;
+  }
+  /* the enemy unit a city would fire at, and its odds */
+  function cityTarget(c) {
+    var st = cityStrikeOf(c); if (!st) return null;
+    var best = null, bv = 1e9;
+    for (var dy = -st.r; dy <= st.r; dy++) for (var dx = -st.r; dx <= st.r; dx++) {
+      if (!dx && !dy) continue;
+      var X = c.x + dx, Y = c.y + dy; if (!inb(X, Y) || cityAt(X, Y)) continue;
+      var here = unitsAt(X, Y); if (!here.length) continue;
+      var foe = here[0].civ; if (foe === c.civ || !(atWar(c.civ, foe) || isBarb(foe))) continue;
+      var d = null, ds = -1; here.forEach(function (o) { if (aloft(o)) return; var v0 = defStrength(o, null); if (v0 > ds) { ds = v0; d = o; } }); if (!d) continue;   // the stack's best defender takes the shot
+      var v = d.hp + dist(c.x, c.y, X, Y) * 0.5;                    // the weakest and nearest first
+      if (v < bv) { bv = v; best = { d: d, x: X, y: Y }; }
+    }
+    if (!best) return null;
+    var D = defStrength(best.d, null), p = st.a / (st.a + D);
+    return { d: best.d, x: best.x, y: best.y, p: p, st: st };
+  }
+  function cityStrike(c, force) {
+    if (c.struck === S.turn && !force) return null;
+    var tg = cityTarget(c); if (!tg) return null;
+    c.struck = S.turn;
+    var d = tg.d, hits = 0;
+    for (var i = 0; i < CSK.rounds && d.hp - hits > 0; i++) if (Math.random() < tg.p) hits++;
+    d.hp -= hits;
+    var killed = d.hp <= 0, dn = civ(d.civ), dName = U[d.type].name, bName = B[tg.st.k] ? B[tg.st.k].name : 'walls';
+    if (killed) { removeUnit(d); csKill(c.civ, d.civ, tg.x, tg.y); }
+    emit({ type: 'combat', civ: c.civ, other: d.civ, win: true, ranged: true, cityStrike: 1, x: tg.x, y: tg.y, fx: c.x, fy: c.y, aLoss: 0, dLoss: hits, quiet: !civ(c.civ).human && !dn.human,
+      text: 'The ' + bName.replace(/^City /, '').toLowerCase() + ' of ' + c.name + (killed ? ' destroyed ' : hits ? ' fired on ' : ' fired at ') + (dn.barb ? 'a barbarian ' : 'the ' + dn.name + ' ') + dName + (killed ? '.' : hits ? ' (' + hits + ' damage).' : ', and missed.') });
+    if (killed) checkElim(d.civ);
+    return { hits: hits, killed: killed, target: d };
+  }
+  function cityStrikeTick() {
+    S.cities.slice().forEach(function (c) { if (cmap[c.id]) cityStrike(c); });
+  }
+
+  /* ---------- great works with real names ---------- */
+  function realWorkTitle(person) {
+    var L = person && R.GREAT_WORKS && R.GREAT_WORKS[person]; if (!L) return null;
+    S.wkUsed = S.wkUsed || {};
+    for (var i = 0; i < L.length; i++) if (S.wkUsed[L[i]] == null) { S.wkUsed[L[i]] = 1; return L[i]; }
+    return null;
+  }
+  /* who made a work, for display: "Homer, of the Greeks", "the Greeks", "excavated by the Greeks" */
+  function workBy(w) {
+    var nat = w.civ != null && civ(w.civ) ? civ(w.civ).name : (w.by || '').replace(/^Excavated by the /, '');
+    if (w.k === 'artifact') return 'excavated by the ' + nat;
+    return w.person ? w.person + ', of the ' + nat : 'the ' + nat;
+  }
+  /* the nearest named place to (x, y), for naming finds */
+  function placeNear(x, y) {
+    var best = null, bd = 1e9;
+    (S.regions || []).forEach(function (rg) { if (rg.k === 'sea' || rg.k === 'ocean' || rg.k === 'lake') return; var d = dist(x, y, xOf(rg.i), yOf(rg.i)); if (d < bd) { bd = d; best = rg; } });
+    return best && bd <= 12 ? best.n : null;
+  }
   /* ---------- history: scores for the graph, map snapshots for the replay ---------- */
   function popOf(cid) { var p = 0; citiesOf(cid).forEach(function (c) { p += c.size; }); return p; }
   function snapOwners() {
@@ -8082,9 +8188,9 @@ var Engine = (function () {
     canRoute: canRoute, establishRoute: establishRoute, helpWonder: helpWonder, routeValue: routeValue, routeTrade: routeTrade,
     techCost: techCost, researchOptions: researchOptions, setResearch: setResearch, canResearch: canResearch, unlocks: unlocks,
     endTurn: endTurn, visibility: visibility, score: score, yearOf: yearOf, checkOver: checkOver,
-    spSeen: spSeen, resOf: resOf, haveRes: haveRes, nLux: nLux, giveRes: giveRes, resOnlyA: resOnlyA, missingRes: missingRes, markDeep: markDeep, placeResources: placeResources,
+    spSeen: spSeen, resOf: resOf, haveRes: haveRes, nLux: nLux, luxContent: luxContent, boatYield: boatYield, canBuildBoats: canBuildBoats, canBuildBoatsAt: canBuildBoatsAt, buildBoats: buildBoats, boatGain: boatGain, cityStrikeOf: cityStrikeOf, cityTarget: cityTarget, cityStrike: cityStrike, cityStrikeTick: cityStrikeTick, realWorkTitle: realWorkTitle, workBy: workBy, placeNear: placeNear, giveRes: giveRes, resOnlyA: resOnlyA, missingRes: missingRes, markDeep: markDeep, placeResources: placeResources,
     fx: fx, isAir: isAir, aloft: aloft, hasB: hasB, ownU: ownU, ownB: ownB, bList: bList, bSum: bSum, hasRail: hasRail, upgradeOf: upgradeOf,
-    maxTurns: maxTurns, finishVote: finishVote, humans: humans, hotseat: hotseat, religionProgress: religionProgress, religionWinner: religionWinner, economyShares: economyShares, economyWinner: economyWinner, economyTick: economyTick, settleTick: settleTick, summitTick: summitTick, summitAnswer: summitAnswer, doSummit: doSummit, rulersOf: rulersOf, worldNumbers: worldNumbers, recTick: recTick, nameRegions: nameRegions, practiceBattle: practiceBattle, PRACTICE: PRACTICE, partisans: partisans, gpName: gpName, leaderTrait: leaderTrait, altOf: altOf, choosePath: choosePath, canChoosePath: canChoosePath, pathOf: pathOf, pathsOn: pathsOn, aiPath: aiPath, pathTick: pathTick, goodOf: goodOf, fashionsOf: fashionsOf, fashionLux: fashionLux, fordsOn: fordsOn, placeFords: placeFords, conferenceTick: conferenceTick, conferenceAnswer: conferenceAnswer, conferenceTerms: conferenceTerms, warsNow: warsNow, nLux: nLux, moveCost: moveCost, checkElim: checkElim, voySector: voySector, voyageOf: voyageOf, voyageStep: voyageStep, memorialFor: memorialFor, memorialCulture: memorialCulture, obituary: obituary, warLetter: warLetter, registerNation: registerNation, unregisterNation: unregisterNation, uniqName: uniqName, BASE_CIVS: BASE_CIVS, parkStats: parkStats, parkCulture: parkCulture, parkContent: parkContent, parksOf: parksOf, nickTick: nickTick, nicksOf: nicksOf, nickOf: nickOf, rivalView: rivalView, letterTick: letterTick, lettersFor: lettersFor, letterBody: letterBody, hotNext: hotNext, hotFirst: hotFirst, pendingFor: pendingFor, congressVote: congressVote, congressWaiting: congressWaiting, unVoteCast: unVoteCast, popOf: popOf, unRLE: unRLE, snapOwners: snapOwners,
+    maxTurns: maxTurns, finishVote: finishVote, humans: humans, hotseat: hotseat, religionProgress: religionProgress, religionWinner: religionWinner, economyShares: economyShares, economyWinner: economyWinner, economyTick: economyTick, settleTick: settleTick, summitTick: summitTick, summitAnswer: summitAnswer, doSummit: doSummit, rulersOf: rulersOf, worldNumbers: worldNumbers, recTick: recTick, nameRegions: nameRegions, practiceBattle: practiceBattle, PRACTICE: PRACTICE, partisans: partisans, gpName: gpName, leaderTrait: leaderTrait, altOf: altOf, choosePath: choosePath, canChoosePath: canChoosePath, pathOf: pathOf, pathsOn: pathsOn, aiPath: aiPath, pathTick: pathTick, goodOf: goodOf, fashionsOf: fashionsOf, fashionLux: fashionLux, fordsOn: fordsOn, placeFords: placeFords, conferenceTick: conferenceTick, conferenceAnswer: conferenceAnswer, conferenceTerms: conferenceTerms, warsNow: warsNow, nLux: nLux, luxContent: luxContent, moveCost: moveCost, checkElim: checkElim, voySector: voySector, voyageOf: voyageOf, voyageStep: voyageStep, memorialFor: memorialFor, memorialCulture: memorialCulture, obituary: obituary, warLetter: warLetter, registerNation: registerNation, unregisterNation: unregisterNation, uniqName: uniqName, BASE_CIVS: BASE_CIVS, parkStats: parkStats, parkCulture: parkCulture, parkContent: parkContent, parksOf: parksOf, nickTick: nickTick, nicksOf: nicksOf, nickOf: nickOf, rivalView: rivalView, letterTick: letterTick, lettersFor: lettersFor, letterBody: letterBody, hotNext: hotNext, hotFirst: hotFirst, pendingFor: pendingFor, congressVote: congressVote, congressWaiting: congressWaiting, unVoteCast: unVoteCast, popOf: popOf, unRLE: unRLE, snapOwners: snapOwners,
     cultureYield: cultureYield, cultureLevel: cultureLevel, borderR: borderR, civCulture: civCulture, expandBorders: expandBorders, gpNeed: gpNeed,
     greatActs: greatActs, greatAct: greatAct, GREAT_ACT: GREAT_ACT, startGolden: startGolden,
     upgradeCost: upgradeCost, canUpgrade: canUpgrade, upgrade: upgrade, diploOptions: diploOptions, diploAction: diploAction, inciteCost: inciteCost, canRefuel: canRefuel,

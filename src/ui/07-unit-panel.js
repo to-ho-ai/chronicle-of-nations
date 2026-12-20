@@ -107,6 +107,7 @@
       h += '<div class="acts">';
       if (E.promoPending(u)) h += '<button class="btn primary" data-act="promote" title="This unit has earned a promotion">Promote \u2191</button>';
       if (ut.kind === 'diplomat' && E.opt('spy')) { var oc = E.cityAt(u.x, u.y); if (oc && oc.civ === me && !E.agentsOf(me).some(function (a) { return a.city === oc.id; })) h += '<button class="btn" data-act="counter" title="Stay in ' + esc(oc.name) + ' to catch enemy agents in nearby cities">Station as counter-agent</button>'; }
+      if (ut.boat) { var bw = E.canBuildBoats(u); h += !bw ? '<button class="btn primary" data-act="boats" title="Build fishing boats here: ' + esc(boatText(E.tile(u.x, u.y).sp)) + '. The Work Boat is used up.">Build fishing boats</button>' : '<span style="font-size:13px;color:var(--mute)">Sail to a sea resource inside your borders to build fishing boats.</span>'; }
       if (ut.kind === 'archaeologist') { var dg = E.digAt(u.x, u.y); h += dg ? '<button class="btn primary" data-act="excavate" title="Dig up an Artifact for one of your cities with room">Excavate</button>' : '<span style="font-size:13px;color:var(--mute);align-self:center">Move onto a dig site (\u26cf on the map) to excavate \u00b7 ' + (u.digs == null ? ut.digs : u.digs) + ' digs left</span>'; }
       if (ut.kind === 'settler') { var why = E.canFound(u); h += '<button class="btn primary" data-act="found"' + (why ? ' disabled title="' + esc(why) + '"' : '') + '>Found city<kbd>B</kbd></button>'; }
       if (ut.kind === 'worker') {
@@ -180,8 +181,9 @@
     var spv = E.spSeen(tl, me), spk = spv && R.SPECIALS[spv].kind, spTxt = '';
     if (spv) {
       spTxt = ' with <b>' + R.SPECIALS[spv].name + '</b>';
+      if (R.BOATS[spv] && E.isWater(t[0], t[1])) spTxt += tl.boats ? ' and fishing boats' : (ow === me ? ' <span style="color:var(--mute)">(a Work Boat could add ' + esc(boatText(spv)) + ')</span>' : '');
       if (spk !== 'food') {
-        var hookd = tl.road || tl.mine || tl.farm || E.cityAt(t[0], t[1]);
+        var hookd = tl.road || tl.mine || tl.farm || E.cityAt(t[0], t[1]) || E.isWater(t[0], t[1]);
         spTxt += ' <span style="color:' + (spk === 'luxury' ? '#e0a0d8' : '#9ec7ff') + '">(' + spk + (ow === me ? (hookd ? ', connected' : ', not connected: build a road or mine') : '') + ')</span>';
       }
     }
@@ -271,6 +273,10 @@
       var occ = E.cityAt(u.x, u.y), sr = occ && E.stationAgent(u, occ); if (!sr || sr.err) { toast(sr ? sr.err : 'Go to one of your cities.', 'alert'); return; }
       toast(sr.text, 'good'); sel = null; afterAction(); return;
     }
+    if (a === 'boats') {
+      var br = E.buildBoats(u); if (br.err) { toast(br.err, 'alert'); return; }
+      flushEvents(); sel = null; dirty = miniDirty = true; afterAction(); return;
+    }
     if (a === 'excavate') {
       var xr = E.excavate(u); if (xr.err) { toast(xr.err, 'alert'); return; }
       flushEvents(); if (!E.unitById(u.id)) sel = null; afterAction(); return;
@@ -307,6 +313,7 @@
     if (u.kind === 'worker') return t + 'Builds roads, farms and mines' + (u.work ? ' twice as fast, and transforms terrain' : '');
     if (u.kind === 'caravan') return t + 'Opens trade routes and helps build wonders · Moves ' + u.m;
     if (u.kind === 'explorer') return t + 'Moves 3 through any terrain to scout';
+    if (u.boat) return 'Builds fishing boats on a sea resource in your borders (used up) · Moves ' + u.m;
     if (u.kind === 'archaeologist') return 'Excavates dig sites for Artifacts (' + u.digs + ' digs) · Moves ' + u.m;
     if (u.kind === 'diplomat') return t + (u.spy ? 'Spy: ' : '') + 'Embassies, stealing technology, sabotage, revolts · Moves ' + u.m;
     t += 'Attack ' + u.a + ' · Defence ' + u.d + ' · Moves ' + u.m;
