@@ -7537,6 +7537,17 @@ var Engine = (function () {
     if (K.coastal && !coastal(c)) return 'Only a city on the coast can become a port city.';
     return null;
   }
+  /* a city's yields now, as the path window shows them */
+  function pathYields(c) { var y = cityYield(c); return { sci: y.sci, p: y.p, cul: cultureYield(c), gold: y.gold, faith: faithYield(c), f: y.surplus }; }
+  /* what path k would change in city c: its yields with the path tried on and taken off again */
+  function pathPreview(c, k) {
+    var before = pathYields(c), oldPath = c.path, key = 'path_' + k, had = c.b[key];
+    c.path = k; c.b[key] = 1; fxChanged();
+    var after = pathYields(c);
+    c.path = oldPath; if (had) c.b[key] = had; else delete c.b[key]; fxChanged();
+    var d = {}; for (var q in after) d[q] = Math.round((after[q] - before[q]) * 10) / 10;
+    return { now: before, after: after, diff: d };
+  }
   function choosePath(c, k) {
     var e = canChoosePath(c, k); if (e) return { err: e };
     c.path = k; c.b['path_' + k] = 1; delete c.pathAsk;
@@ -8189,7 +8200,7 @@ var Engine = (function () {
     canRoute: canRoute, establishRoute: establishRoute, helpWonder: helpWonder, routeValue: routeValue, routeTrade: routeTrade,
     techCost: techCost, researchOptions: researchOptions, setResearch: setResearch, canResearch: canResearch, unlocks: unlocks,
     endTurn: endTurn, visibility: visibility, score: score, yearOf: yearOf, checkOver: checkOver,
-    spSeen: spSeen, resOf: resOf, haveRes: haveRes, nLux: nLux, luxContent: luxContent, boatYield: boatYield, canBuildBoats: canBuildBoats, canBuildBoatsAt: canBuildBoatsAt, buildBoats: buildBoats, boatGain: boatGain, cityStrikeOf: cityStrikeOf, cityTarget: cityTarget, cityStrike: cityStrike, cityStrikeTick: cityStrikeTick, realWorkTitle: realWorkTitle, workBy: workBy, placeNear: placeNear, giveRes: giveRes, resOnlyA: resOnlyA, missingRes: missingRes, markDeep: markDeep, placeResources: placeResources,
+    spSeen: spSeen, resOf: resOf, haveRes: haveRes, nLux: nLux, pathYields: pathYields, pathPreview: pathPreview, luxContent: luxContent, boatYield: boatYield, canBuildBoats: canBuildBoats, canBuildBoatsAt: canBuildBoatsAt, buildBoats: buildBoats, boatGain: boatGain, cityStrikeOf: cityStrikeOf, cityTarget: cityTarget, cityStrike: cityStrike, cityStrikeTick: cityStrikeTick, realWorkTitle: realWorkTitle, workBy: workBy, placeNear: placeNear, giveRes: giveRes, resOnlyA: resOnlyA, missingRes: missingRes, markDeep: markDeep, placeResources: placeResources,
     fx: fx, isAir: isAir, aloft: aloft, hasB: hasB, ownU: ownU, ownB: ownB, bList: bList, bSum: bSum, hasRail: hasRail, upgradeOf: upgradeOf,
     maxTurns: maxTurns, finishVote: finishVote, humans: humans, hotseat: hotseat, religionProgress: religionProgress, religionWinner: religionWinner, economyShares: economyShares, economyWinner: economyWinner, economyTick: economyTick, settleTick: settleTick, summitTick: summitTick, summitAnswer: summitAnswer, doSummit: doSummit, rulersOf: rulersOf, worldNumbers: worldNumbers, recTick: recTick, nameRegions: nameRegions, practiceBattle: practiceBattle, PRACTICE: PRACTICE, partisans: partisans, gpName: gpName, leaderTrait: leaderTrait, altOf: altOf, choosePath: choosePath, canChoosePath: canChoosePath, pathOf: pathOf, pathsOn: pathsOn, aiPath: aiPath, pathTick: pathTick, goodOf: goodOf, fashionsOf: fashionsOf, fashionLux: fashionLux, fordsOn: fordsOn, placeFords: placeFords, conferenceTick: conferenceTick, conferenceAnswer: conferenceAnswer, conferenceTerms: conferenceTerms, warsNow: warsNow, nLux: nLux, luxContent: luxContent, moveCost: moveCost, checkElim: checkElim, voySector: voySector, voyageOf: voyageOf, voyageStep: voyageStep, memorialFor: memorialFor, memorialCulture: memorialCulture, obituary: obituary, warLetter: warLetter, registerNation: registerNation, unregisterNation: unregisterNation, uniqName: uniqName, BASE_CIVS: BASE_CIVS, parkStats: parkStats, parkCulture: parkCulture, parkContent: parkContent, parksOf: parksOf, nickTick: nickTick, nicksOf: nicksOf, nickOf: nickOf, rivalView: rivalView, letterTick: letterTick, lettersFor: lettersFor, letterBody: letterBody, hotNext: hotNext, hotFirst: hotFirst, pendingFor: pendingFor, congressVote: congressVote, congressWaiting: congressWaiting, unVoteCast: unVoteCast, popOf: popOf, unRLE: unRLE, snapOwners: snapOwners,
     cultureYield: cultureYield, cultureLevel: cultureLevel, borderR: borderR, civCulture: civCulture, expandBorders: expandBorders, gpNeed: gpNeed,

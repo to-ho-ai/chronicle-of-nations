@@ -13,6 +13,17 @@
     if (K.coastal && !coastal(c)) return 'Only a city on the coast can become a port city.';
     return null;
   }
+  /* a city's yields now, as the path window shows them */
+  function pathYields(c) { var y = cityYield(c); return { sci: y.sci, p: y.p, cul: cultureYield(c), gold: y.gold, faith: faithYield(c), f: y.surplus }; }
+  /* what path k would change in city c: its yields with the path tried on and taken off again */
+  function pathPreview(c, k) {
+    var before = pathYields(c), oldPath = c.path, key = 'path_' + k, had = c.b[key];
+    c.path = k; c.b[key] = 1; fxChanged();
+    var after = pathYields(c);
+    c.path = oldPath; if (had) c.b[key] = had; else delete c.b[key]; fxChanged();
+    var d = {}; for (var q in after) d[q] = Math.round((after[q] - before[q]) * 10) / 10;
+    return { now: before, after: after, diff: d };
+  }
   function choosePath(c, k) {
     var e = canChoosePath(c, k); if (e) return { err: e };
     c.path = k; c.b['path_' + k] = 1; delete c.pathAsk;
