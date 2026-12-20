@@ -63,10 +63,10 @@ test('a religion wins when every other capital follows it', function () {
   S.vic.religion = true; E.checkOver(); ok(S.over && S.over.how === 'religious' && S.over.win, 'the religious victory');
 });
 
-test('an economy wins after holding 40% of the world\u2019s gold for 15 turns', function () {
+test('an economy wins after holding half the world\u2019s gold for 20 turns', function () {
   var s = settled({ rivals: 2 }), E = s.E, S = s.S;
-  S.econ = {}; S.econ[0] = 14; eq(E.economyWinner(), null);
-  S.econ[0] = 15; eq(E.economyWinner().id, 0);
+  S.econ = {}; S.econ[0] = 19; eq(E.economyWinner(), null);
+  S.econ[0] = 20; eq(E.economyWinner().id, 0);
   E.checkOver(); ok(S.over && S.over.how === 'economic', 'the economic victory');
 });
 

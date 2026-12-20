@@ -21,7 +21,7 @@
   /* ---------- economic victory ----------
      From the Industrial era, a nation that earns at least `share` of all the gold the world earns for `turns` turns in a row
      wins. S.econ[cid] counts the turns in a row. */
-  var ECON = { share: 0.4, turns: 15, era: 4 };
+  var ECON = { share: 0.5, turns: 20, era: 4 };      // half of all the world's gold, 20 turns in a row
   function goldIncome(cid) { var g = 0; citiesOf(cid).forEach(function (c) { g += Math.max(0, cityYield(c).gold); }); return g; }
   function economyShares() {
     var ns = S.civs.filter(function (o) { return o.alive && isNation(o); }), tot = 0, inc = {};
