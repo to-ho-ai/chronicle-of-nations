@@ -2,11 +2,19 @@
   function showPathChooser(c) {
     if (!c || c.civ !== me || E.pathOf(c) || !E.pathsOn()) return runModalQueue();
     var K = R.CITYPATH.kinds;
-    var h = '<p style="font-size:16px;margin-top:0">' + esc(c.name) + ' has grown to size ' + c.size + '. What will it be known for? The choice is for good.</p><div class="pathgrid">' +
-      Object.keys(K).map(function (k) { var no = E.canChoosePath(c, k); return '<button class="btn pathbtn" data-path="' + k + '"' + (no ? ' disabled title="' + esc(no) + '"' : '') + '><b>' + esc(K[k].name) + '</b><small>' + esc(K[k].desc) + '</small></button>'; }).join('') +
+    var Y = E.pathYields(c), YK = [['sci', 'Science', '#7fc3ff'], ['p', 'Production', '#e0a35a'], ['cul', 'Culture', '#d79be8'], ['gold', 'Gold', '#f2cf5a'], ['faith', 'Faith', '#f4f0dc']];
+    var h = '<p style="font-size:16px;margin-top:0">' + esc(c.name) + ' has grown to size ' + c.size + '. What will it be known for? The choice is for good.</p>' +
+      '<div class="pathnow"><span class="pl">' + esc(c.name) + ' now, per turn</span>' + YK.map(function (q) { return '<span class="pv" style="color:' + q[2] + '"><b>' + Y[q[0]] + '</b> ' + q[1].toLowerCase() + '</span>'; }).join('') + '</div><div class="pathgrid">' +
+      Object.keys(K).map(function (k) { var no = E.canChoosePath(c, k); return '<button class="btn pathbtn" data-path="' + k + '"' + (no ? ' disabled title="' + esc(no) + '"' : '') + '><b>' + esc(K[k].name) + '</b><small>' + esc(K[k].desc) + '</small>' + pathGain(c, k, YK) + '</button>'; }).join('') +
       '</div><div class="go"><button class="btn" data-close>Decide later (in the city screen)</button></div>';
     showModal('The path of ' + c.name, h);
     $('mbody').querySelectorAll('[data-path]').forEach(function (b) { b.onclick = function () { var r = E.choosePath(c, b.dataset.path); if (r.err) { toast(r.err, 'alert'); return; } closeModal(); flushEvents(); renderPanel(); if (window.Sound) Sound.play('great'); }; });
+  }
+  /* what a path would add to this city now, e.g. "Here: +4 science, +2 culture" */
+  function pathGain(c, k, YK) {
+    var d = E.pathPreview(c, k).diff, parts = YK.filter(function (q) { return d[q[0]]; }).map(function (q) { return '<span style="color:' + q[2] + '">' + (d[q[0]] > 0 ? '+' : '') + d[q[0]] + ' ' + q[1].toLowerCase() + '</span>'; });
+    var K = R.CITYPATH.kinds[k], none = (K.sm || K.gm || K.pm) ? 'Here: less than 1 more a turn at today\u2019s output' : (K.def || K.mil) ? 'Here: its gains are in defence and building units, not yields' : 'Here: no change to yields now';
+    return '<span class="pathgain"' + (parts.length ? '' : ' style="color:var(--mute);font-weight:400"') + '>' + (parts.length ? 'Here: ' + parts.join(', ') : none) + '</span>';
   }
   /* ---------- peace conferences ---------- */
   function showConference() {

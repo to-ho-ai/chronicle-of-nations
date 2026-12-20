@@ -80,3 +80,15 @@ test('great people make their real works; others fall back to invented titles; f
   eq(E.realWorkTitle('Homer'), null, 'then none left');
   eq(E.realWorkTitle('Someone Unknown'), null);
 });
+
+test('the path window can show a city\u2019s yields and what each path would add, without changing the city', function () {
+  var s = settled(), E = s.E, c = s.c, R = s.R;
+  c.size = 10; c.b.library = 1; c.b.temple = 1;
+  var y = E.pathYields(c);
+  ['sci', 'p', 'cul', 'gold', 'faith'].forEach(function (k) { ok(typeof y[k] === 'number', k); });
+  var sch = E.pathPreview(c, 'scholar');
+  ok(sch.diff.cul >= 2, 'a university town adds culture: ' + JSON.stringify(sch.diff));
+  ok(E.pathPreview(c, 'holy').diff.faith >= 3, 'a holy city adds faith');
+  eq(c.path, undefined, 'still no path'); ok(!Object.keys(c.b).some(function (k) { return k.indexOf('path_') === 0; }), 'no path building left behind');
+  eq(JSON.stringify(E.pathYields(c)), JSON.stringify(y), 'yields unchanged');
+});
