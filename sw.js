@@ -1,7 +1,7 @@
 /* Chronicle of Nations — offline support.
    Keeps the game's files so it starts without a connection. Each file is served from the cache at once and
    refreshed in the background, so an update arrives on the next start. Bump VERSION to drop old caches. */
-var VERSION = 'con-1aa3c1f395';
+var VERSION = 'con-8905ef8f56';
 var FILES = ['./', './index.html', './manifest.webmanifest', './js/rules.js', './js/mod-loader.js', './mods/mod.js', './js/earth.js', './js/engine.js', './js/ai.js', './js/render.js',
   './js/advisor.js', './js/audio.js', './js/wonders.js', './js/legacy.js', './js/ui.js', './art/amplio2.json', './art/amplio2.png',
   './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png', './icons/favicon-64.png'];

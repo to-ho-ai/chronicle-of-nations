@@ -351,6 +351,7 @@
       if (U[id].kind === 'settler' && f.settlerCost) c *= f.settlerCost;
       if (U[id].kind === 'worker' && f.workerCost) c *= f.workerCost;
     } else if ((id === 'walls' || B[id].replaces === 'walls') && f.cheapWalls) c /= 2;
+    if (B[id] && B[id].wonder && !S.civs[cid].human && D().wonderCost) c *= D().wonderCost;     // easier levels: wonders cost rivals more
     return Math.round(c);
   }
   function itemName(id) { return PJ[id] ? PJ[id].name : (U[id] || B[id]).name; }
@@ -460,7 +461,7 @@
         if (dp) placeDistrict(c, b.district, dp[0], dp[1]); else delete c.b[c.build];
       }
       if (b.wonder) {
-        S.wonders[c.build] = c.id; fxChanged();
+        S.wonders[c.build] = c.id; (S.wonderBy = S.wonderBy || {})[c.build] = c.civ; fxChanged();
         S.wonderT = S.wonderT || {}; S.wonderT[c.build] = { t: S.turn, civ: c.civ, city: c.name };
         emit({ type: 'wonder', civ: c.civ, w: c.build, text: 'The ' + cv.name + ' completed the ' + b.name + ' in ' + c.name + '.', x: c.x, y: c.y, city: c.id });
         wonderLostElsewhere(c, c.build);

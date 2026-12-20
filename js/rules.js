@@ -198,15 +198,18 @@ var RULES = {
      they start wars, expand how many cities they aim for; start gives them extra settlers and warriors at the start
      (`youStart` for the player). barbStr multiplies barbarian strength, barbFreq how often they appear and raid.
      Old saves: easy -> chieftain, normal -> prince, hard -> king. */
+  /* wonders: how keen computer leaders are to start a wonder (1 = normal). wonderCap: on the easier levels, the most
+     wonders one computer nation will build per era it has reached (rounded down; 0 = no limit). wonderCost: what
+     wonders cost computer nations, relative to you. */
   DIFFICULTY: {
     order: ['settler', 'chieftain', 'warlord', 'prince', 'king', 'emperor', 'deity'],
-    settler:   { name: 'Settler',   desc: 'For learning the game: rivals are slow, few and peaceable; barbarians are weak.', prod: 0.6, sci: 0.6, gold: 0.7, grow: 1.35, content: 3, you: 6, combat: 0.85, youDef: 1.25, war: 0.25, expand: 0.55, start: [0, 0], youStart: [1, 1], barbStr: 0.55, barbFreq: 0.5 },
-    chieftain: { name: 'Chieftain', desc: 'Easy: rivals are well behind you and slow to fight.', prod: 0.75, sci: 0.75, gold: 0.8, grow: 1.2, content: 3, you: 5, combat: 0.9, youDef: 1.15, war: 0.45, expand: 0.65, start: [0, 0], youStart: [1, 0], barbStr: 0.7, barbFreq: 0.65 },
-    warlord:   { name: 'Warlord',   desc: 'Relaxed: rivals are a little behind you.', prod: 0.9, sci: 0.9, gold: 0.9, grow: 1.1, content: 4, you: 5, combat: 0.95, youDef: 1.1, war: 0.7, expand: 0.8, start: [0, 0], youStart: [0, 0], barbStr: 0.8, barbFreq: 0.8 },
-    prince:    { name: 'Prince',    desc: 'Even: everyone plays by the same rules.', prod: 1, sci: 1, gold: 1, grow: 1, content: 4, you: 4, combat: 1, youDef: 1, war: 1, expand: 1, start: [0, 0], youStart: [0, 0], barbStr: 0.9, barbFreq: 1 },
-    king:      { name: 'King',      desc: 'Hard: rivals produce and research faster and start with an extra settler.', prod: 1.15, sci: 1.15, gold: 1.1, grow: 0.95, content: 4, you: 3, combat: 1.05, youDef: 1, war: 1.25, expand: 1.1, start: [1, 0], youStart: [0, 0], barbStr: 1, barbFreq: 1.2 },
-    emperor:   { name: 'Emperor',   desc: 'Very hard: rivals are much stronger and more warlike.', prod: 1.3, sci: 1.3, gold: 1.25, grow: 0.9, content: 5, you: 3, combat: 1.1, youDef: 1, war: 1.5, expand: 1.2, start: [1, 1], youStart: [0, 0], barbStr: 1.1, barbFreq: 1.4 },
-    deity:     { name: 'Deity',     desc: 'Brutal: every advantage goes to your rivals.', prod: 1.5, sci: 1.5, gold: 1.4, grow: 0.8, content: 6, you: 3, combat: 1.15, youDef: 1, war: 1.8, expand: 1.3, start: [2, 2], youStart: [0, 0], barbStr: 1.2, barbFreq: 1.6 }
+    settler:   { name: 'Settler',   desc: 'For learning the game: rivals are slow, few and peaceable, and rarely build wonders; barbarians are weak.', prod: 0.6, sci: 0.6, gold: 0.7, grow: 1.35, content: 3, you: 6, combat: 0.85, youDef: 1.25, war: 0.25, expand: 0.55, start: [0, 0], youStart: [1, 1], barbStr: 0.55, barbFreq: 0.5, wonders: 0.2, wonderCap: 0.5, wonderCost: 1.5 },
+    chieftain: { name: 'Chieftain', desc: 'Easy: rivals are well behind you, slow to fight and build few wonders.', prod: 0.75, sci: 0.75, gold: 0.8, grow: 1.2, content: 3, you: 5, combat: 0.9, youDef: 1.15, war: 0.45, expand: 0.65, start: [0, 0], youStart: [1, 0], barbStr: 0.7, barbFreq: 0.65, wonders: 0.35, wonderCap: 0.75, wonderCost: 1.3 },
+    warlord:   { name: 'Warlord',   desc: 'Relaxed: rivals are a little behind you and build fewer wonders.', prod: 0.9, sci: 0.9, gold: 0.9, grow: 1.1, content: 4, you: 5, combat: 0.95, youDef: 1.1, war: 0.7, expand: 0.8, start: [0, 0], youStart: [0, 0], barbStr: 0.8, barbFreq: 0.8, wonders: 0.6, wonderCap: 1.25, wonderCost: 1.15 },
+    prince:    { name: 'Prince',    desc: 'Even: everyone plays by the same rules.', prod: 1, sci: 1, gold: 1, grow: 1, content: 4, you: 4, combat: 1, youDef: 1, war: 1, expand: 1, start: [0, 0], youStart: [0, 0], barbStr: 0.9, barbFreq: 1, wonders: 1, wonderCap: 0 },
+    king:      { name: 'King',      desc: 'Hard: rivals produce and research faster and start with an extra settler.', prod: 1.15, sci: 1.15, gold: 1.1, grow: 0.95, content: 4, you: 3, combat: 1.05, youDef: 1, war: 1.25, expand: 1.1, start: [1, 0], youStart: [0, 0], barbStr: 1, barbFreq: 1.2, wonders: 1.1, wonderCap: 0 },
+    emperor:   { name: 'Emperor',   desc: 'Very hard: rivals are much stronger and more warlike.', prod: 1.3, sci: 1.3, gold: 1.25, grow: 0.9, content: 5, you: 3, combat: 1.1, youDef: 1, war: 1.5, expand: 1.2, start: [1, 1], youStart: [0, 0], barbStr: 1.1, barbFreq: 1.4, wonders: 1.25, wonderCap: 0 },
+    deity:     { name: 'Deity',     desc: 'Brutal: every advantage goes to your rivals.', prod: 1.5, sci: 1.5, gold: 1.4, grow: 0.8, content: 6, you: 3, combat: 1.15, youDef: 1, war: 1.8, expand: 1.3, start: [2, 2], youStart: [0, 0], barbStr: 1.2, barbFreq: 1.6, wonders: 1.4, wonderCap: 0 }
   },
   BARB: { start: 60, every: 15, villages: 40,
           campLand: { rare: 280, normal: 150, raging: 95 }, campEvery: { rare: 24, normal: 13, raging: 7 },

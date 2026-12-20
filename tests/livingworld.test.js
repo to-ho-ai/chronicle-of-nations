@@ -34,9 +34,15 @@ test('surplus luxuries sell on the world market, dearer when scarce', function (
 test('a city in disorder too long becomes a free city', function () {
   var t = settled({ rivals: 2 }), E = t.E, S = t.S, me = t.me;
   // a second city for the human so the first can go
-  var u = E.addUnit(0, 'settlers', t.c.x, t.c.y), spot = L.findTile(E, function (x, y, tl) { return tl.t !== 'ocean' && tl.t !== 'mountains' && tl.t !== 'glacier' && tl.own < 0 && E.dist(x, y, t.c.x, t.c.y) >= 5 && E.dist(x, y, t.c.x, t.c.y) <= 9; });
-  u.x = spot[0]; u.y = spot[1]; E.touchUnits(); E.foundCity(u);
-  var c2 = E.cityAt(spot[0], spot[1]); ok(c2 && c2.civ === 0, 'second city');
+  // try sites further and further out until one takes a city
+  var c2 = null;
+  for (var i = 0; i < S.tiles.length && !c2; i++) {
+    var x = E.xOf(i), y = E.yOf(i), tl = S.tiles[i], d = E.dist(x, y, t.c.x, t.c.y);
+    if (tl.t === 'ocean' || tl.t === 'mountains' || tl.t === 'glacier' || tl.own >= 0 || d < 5 || E.cityAt(x, y)) continue;
+    var u = E.addUnit(0, 'settlers', x, y); E.foundCity(u);
+    c2 = E.cityAt(x, y); if (!c2 && E.unitById(u.id)) E.removeUnit(u);
+  }
+  ok(c2 && c2.civ === 0, 'second city');
   var n0 = S.civs.length, cv = E.freeCity(c2);
   ok(cv && cv.cs, 'a new city-state');
   eq(S.civs.length, n0 + 1, 'one more civ');

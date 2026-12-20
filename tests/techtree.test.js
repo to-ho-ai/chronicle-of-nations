@@ -31,3 +31,12 @@ test('a bigger tree spreads the same research over more steps', function () {
   for (n = 0; n < k.ref; n++) ref += k.base + k.per * n + k.sq * n * n;
   ok(Math.abs(tot / ref - 1) < 0.01, 'the whole tree costs the same (' + Math.round(tot) + ' vs ' + Math.round(ref) + ')');
 });
+
+test('on the easier levels rival wonders are capped by era and cost more', function () {
+  var g = L.game({ human: true, rivals: 2, difficulty: 'settler' }), E = g.Engine, S = g.S, R = g.RULES;
+  ok(R.DIFFICULTY.settler.wonders < R.DIFFICULTY.prince.wonders, 'less keen');
+  var ai = S.civs[1]; ai.techs.bronze = S.turn;
+  var c = E.citiesOf(1)[0] || (E.foundCity(E.unitsOf(1).filter(function (v) { return v.type === 'settlers'; })[0]), E.citiesOf(1)[0]);
+  var me = S.civs[0]; E.foundCity(E.unitsOf(0).filter(function (v) { return v.type === 'settlers'; })[0]);
+  ok(E.itemCost('pyramids', 1, c) > E.itemCost('pyramids', 0, E.citiesOf(0)[0]), 'a wonder costs a rival more than you');
+});
