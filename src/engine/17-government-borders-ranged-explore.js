@@ -254,11 +254,12 @@
   }
 
   /* ---------- start distance ---------- */
-  function spreadStarts(starts, top, cands, mode) {
+  function spreadStarts(starts, top, cands, mode, minGap) {
     var n = starts.length;
+    if (minGap) top = cands;     // a set distance between nations: any decent site will do
     if (!mode || mode === 'normal' || n < 2) return starts;
     function rivals(h, pool, ok) {
-      for (var gap = 14; gap >= 3; gap--) {
+      for (var gap = Math.max(14, minGap || 0); gap >= 3; gap--) {
         var out = [h];
         for (var k = 0; k < pool.length && out.length < n; k++) { var c = pool[k]; if (c === h || !ok(c)) continue; if (out.every(function (s) { return dist(s.x, s.y, c.x, c.y) >= gap; })) out.push(c); }
         if (out.length === n) return out;
@@ -269,7 +270,7 @@
       var h = starts[0], bd = 1e9;
       starts.forEach(function (s) { var tot = 0; starts.forEach(function (q) { tot += dist(s.x, s.y, q.x, q.y); }); if (tot < bd) { bd = tot; h = s; } });
       var hc = tile(h.x, h.y).c, near = cands.filter(function (c) { return tile(c.x, c.y).c === hc; }).sort(function (a, b) { return dist(a.x, a.y, h.x, h.y) - dist(b.x, b.y, h.x, h.y); });
-      for (var gap = 7; gap >= 5; gap--) {
+      for (var gap = minGap || 7; gap >= Math.min(5, minGap || 5); gap--) {
         var out = [h];
         for (var k = 0; k < near.length && out.length < n; k++) { var c = near[k]; if (out.every(function (s) { return dist(s.x, s.y, c.x, c.y) >= gap; })) out.push(c); }
         if (out.length === n) return out;

@@ -1,6 +1,33 @@
   /* ---------- new game / load / save ---------- */
+  /* starts about `gap` tiles apart: grow outwards from one good site, each new nation as close to the gap as the
+     land allows (never nearer), preferring the better sites. Comes down a tile at a time only if they cannot fit. */
+  function gapStarts(cands, n, gap) {
+    for (var gp = gap; gp >= 3; gp--) {
+      for (var tryI = 0; tryI < 4; tryI++) {
+        var first = cands[Math.min(cands.length - 1, Math.floor(Math.random() * Math.min(cands.length, 12)))], out = [first];
+        while (out.length < n) {
+          var best = null, bk = -1e9;
+          for (var k = 0; k < cands.length; k++) {
+            var c = cands[k], md = 1e9;
+            for (var j = 0; j < out.length; j++) { var d = dist(out[j].x, out[j].y, c.x, c.y); if (d < md) md = d; if (md < gp) break; }
+            if (md < gp) continue;
+            var key = c.s - Math.max(0, md - gp - 2) * 4;
+            if (key > bk) { bk = key; best = c; }
+          }
+          if (!best) break;
+          out.push(best);
+        }
+        if (out.length === n) return out;
+      }
+      // could not grow a tight group: settle for spreading out, still never nearer than the gap
+      var sp2 = [];
+      for (var q = 0; q < cands.length && sp2.length < n; q++) { var cq = cands[q]; if (sp2.every(function (s) { return dist(s.x, s.y, cq.x, cq.y) >= gp; })) sp2.push(cq); }
+      if (sp2.length === n) return sp2;
+    }
+    return [];
+  }
   function newGame(o) {
-    var sizes = { small: [44, 30], standard: [58, 38], large: [72, 46], huge: [96, 62], gigantic: [128, 82] };
+    var sizes = { small: [44, 30], standard: [58, 38], large: [72, 46], huge: [96, 62], gigantic: [128, 82], colossal: [160, 104], titanic: [200, 128] };
     var wh = sizes[o.size] || sizes.standard;
     var seed = o.seed || Math.floor(Math.random() * 1e9);
     var adv = o.adv || {};
@@ -20,7 +47,7 @@
       g = genMap(wh[0], wh[1], seed + attempt * 7919, o.mapType);
       var big = g.sizes.filter(function (n) { return n >= g.landCount * 0.15; }).length;
       var mt = o.mapType;
-      if (mt === 'continents' || mt === 'terra' ? big >= 2 : mt === 'smallcont' || mt === 'archipelago' || mt === 'fractal' ? g.sizes.filter(function (n) { return n >= 20; }).length >= (o.rivals || 3) + 1 : g.sizes[g.main] > g.landCount * 0.6) break;
+      if (mt === 'mirror' ? true : mt === 'continents' || mt === 'terra' ? big >= 2 : mt === 'smallcont' || mt === 'archipelago' || mt === 'fractal' || mt === 'shattered' ? g.sizes.filter(function (n) { return n >= 20; }).length >= (o.rivals || 3) + 1 : g.sizes[g.main] > g.landCount * 0.6) break;
     }
     S = { v: 1, w: wh[0], h: wh[1], turn: 1, tiles: g.tiles, civs: [], units: [], cities: [], nid: 1,
           wonders: {}, log: [], over: null, seed: seed, diff: OLD_DIFF[o.difficulty] || o.difficulty || 'prince', mapType: o.mapType || 'pangaea', size: o.size || 'standard', hist: [],
@@ -58,7 +85,7 @@
     });
     else {
     // island worlds start nations on smaller lands; elsewhere only on a sizeable landmass
-    var minStart = { archipelago: 18, fractal: 25, smallcont: 30 }[S.mapType] || Math.max(40, g.landCount * 0.12);
+    var minStart = { archipelago: 18, fractal: 25, smallcont: 30, shattered: 25 }[S.mapType] || Math.max(40, g.landCount * 0.12);
     for (var si = 0; si < S.tiles.length; si++) {
       var x = xOf(si), y = yOf(si); if (TP.band ? Math.abs(latOf(x, y)) > 0.8 : (x < 2 || y < 2 || x >= S.w - 2 || y >= S.h - 2)) continue;
       var t = tile(x, y);
@@ -69,17 +96,34 @@
     }
     cands.sort(function (a, b) { return b.s - a.s; });
     var top = cands.slice(0, Math.max(30, Math.floor(cands.length * 0.45)));
-    var n = S.civs.length;
-    for (var sp = Math.floor(Math.sqrt(top.length / n) * 2.2) + 4; sp >= 3 && starts.length < n; sp--) {
+    var n = S.civs.length, gapWant = adv.gap && adv.gap !== 'auto' ? +adv.gap : 0;
+    // "at least N tiles apart": look through every decent site, not just the best, and come down only if it cannot fit
+    if (gapWant) starts = gapStarts(cands, n, gapWant);
+    else for (var sp = Math.floor(Math.sqrt(top.length / n) * 2.2) + 4; sp >= 3 && starts.length < n; sp--) {
       starts = [];
       for (var k = 0; k < top.length && starts.length < n; k++) {
         var c = top[k];
         if (starts.every(function (s) { return dist(s.x, s.y, c.x, c.y) >= sp; })) starts.push(c);
       }
     }
-    while (starts.length < n) starts.push(cands[Math.floor(Math.random() * cands.length)]);
-    if (!o.allAI) starts = spreadStarts(starts, top, cands, S.startDist);
+    if (g.mirror) {
+      // fair starts: each site in the west has its twin in the east
+      var wc = (gapWant ? cands : top).filter(function (c) { return g.west(idx(c.x, c.y)); }), twin = function (c) { var j = g.mirror(idx(c.x, c.y)); return { x: xOf(j), y: yOf(j), s: c.s }; };
+      for (var msp = gapWant || Math.floor(Math.sqrt(top.length / n) * 2.2) + 4, ms = []; msp >= 3; msp--) {
+        ms = [];
+        for (var mk = 0; mk < wc.length && ms.length < n; mk++) {
+          var a0 = wc[mk], b0 = twin(a0), ok0 = dist(a0.x, a0.y, b0.x, b0.y) >= msp;
+          if (ok0 && ms.every(function (q) { return dist(q.x, q.y, a0.x, a0.y) >= msp && dist(q.x, q.y, b0.x, b0.y) >= msp; })) { ms.push(a0); if (ms.length < n) ms.push(b0); }
+        }
+        if (ms.length >= n) break;
+      }
+      if (ms.length >= n) starts = ms.slice(0, n);
     }
+    while (starts.length < n) starts.push(cands[Math.floor(Math.random() * cands.length)]);
+    if (!o.allAI && !g.mirror) starts = spreadStarts(starts, top, cands, S.startDist, gapWant);
+    }
+    S.gap = gapWant || 0;
+    S.startGap = starts.reduce(function (m, a, i) { return starts.slice(i + 1).reduce(function (m2, b) { return Math.min(m2, dist(a.x, a.y, b.x, b.y)); }, m); }, 999);
     S.civs.forEach(function (cv, i) {
       var s = starts[i];
       ensureStartRes(s.x, s.y);
@@ -91,6 +135,10 @@
       cv.start = [s.x, s.y];
       if (cv.explored) for (var ry = -3; ry <= 3; ry++) for (var rx = -3; rx <= 3; rx++) if (inb(s.x + rx, s.y + ry) && Math.abs(rx) + Math.abs(ry) <= 5) cv.explored[idx(s.x + rx, s.y + ry)] = 1;
     });
+    if (g && g.mirror) for (var pk = 0; pk + 1 < S.civs.length; pk += 2) {     // the starting resources match too
+      var sa = starts[pk];
+      for (var my = -3; my <= 3; my++) for (var mx = -3; mx <= 3; mx++) { if (!inb(sa.x + mx, sa.y + my)) continue; var ia = idx(sa.x + mx, sa.y + my); if (g.west(ia)) S.tiles[g.mirror(ia)].sp = S.tiles[ia].sp; }
+    }
     S.civs.forEach(function (cv) {
       var f = fx(cv.id);
       if (f.freeTech) { var o = researchOptions(cv); if (o.length) cv.techs[o[Math.floor(Math.random() * o.length)]] = 1; }
