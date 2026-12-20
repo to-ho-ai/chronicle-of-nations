@@ -159,6 +159,7 @@
     var o = E.S.over, c = myCiv();
     var title = o.win ? 'Victory' : o.how === 'defeat' ? 'Defeat' : 'The age has ended';
     var dres = o.how === 'daily' ? recordDaily() : null;
+    var wres = E.S.weekly ? recordWeekly() : null;
     if (o.how === 'scenario') title = o.win ? 'Scenario won' : 'Scenario lost';
     if (o.how === 'daily') title = 'Daily challenge, ' + E.S.daily.date;
     var why = o.how === 'scenario' ? (o.win ? 'You have met every goal of ' + E.S.scen.name + '.' : o.why === 'lostcap' ? 'Your capital has fallen, and with it your hopes in ' + E.S.scen.name + '.' : 'Time ran out before every goal of ' + E.S.scen.name + ' was met.') :
@@ -169,6 +170,7 @@
       o.how === 'diplomatic' ? (o.win ? 'The United Nations has elected you World Leader.' : 'The United Nations has elected the ' + E.civ(o.leader).name + ' World Leader.') :
       o.how === 'space' ? (o.win ? 'Your spaceship has reached Alpha Centauri. The ' + c.name + ' carry humanity to the stars.' : 'The ' + E.civ(o.leader).name + ' spaceship reached Alpha Centauri first.') :
       (o.win ? 'You hold the highest score as the millennium closes.' : 'The ' + E.civ(o.leader).name + ' lead the world as the millennium closes.');
+    if (wres) why += ' Weekly challenge ' + E.S.weekly.week + ': your best result this week is a score of ' + wres.score + (wres.won ? ' with a victory' : '') + '.';
     var rows = E.S.civs.filter(function (k) { return E.isNation(k); }).sort(function (a, b) { return E.score(b.id) - E.score(a.id); }).map(function (k) {
       return '<tr><td><span class="sw" style="background:' + k.color + '"></span>' + esc(k.name) + (k.id === me ? ' (you)' : '') + (k.alive ? '' : ' — destroyed') + '</td><td class="r num">' + E.score(k.id) + '</td></tr>';
     }).join('');

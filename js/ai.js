@@ -549,10 +549,11 @@ var AI = (function () {
   }
 
   function huntCamp(u, comp) {
-    var s = S(), camp = null, cd = 9;
+    var s = S(), camp = null, cd = 99, cv0 = s.civs[u.civ];
+    var quest = {}; s.civs.forEach(function (o) { if (o.cs && o.alive && o.q && o.q.k === 'camp' && cv0.met[o.id]) quest[Engine.idx(o.q.x, o.q.y)] = 1; });
     (s.camps || []).forEach(function (i) {
       var cx = Engine.xOf(i), cy = Engine.yOf(i); if (compOf(cx, cy) !== comp) return;
-      var d = Engine.dist(u.x, u.y, cx, cy); if (d >= cd) return;
+      var d = Engine.dist(u.x, u.y, cx, cy); if (d >= Math.min(cd, quest[i] ? 15 : 9)) return;     // a city-state's quest is worth a longer march
       var hunters = s.units.filter(function (o) { return o !== u && o.civ === u.civ && o.ct === i; }).length;
       if (hunters >= 2) return;
       if (Engine.enemyOn(u.civ, cx, cy) && Engine.odds(u, cx, cy) < 0.5) return;
@@ -773,7 +774,21 @@ var AI = (function () {
     }
     return t;
   }
+  /* fly a spare defender from a quiet city with an Airport to a threatened one */
+  function airliftDefence(cv) {
+    var ports = Engine.citiesOf(cv.id).filter(function (c) { return c.b.airport; }); if (ports.length < 2) return;
+    var hot = ports.map(function (c) { return [c, threatAt(c, cv)]; }).filter(function (q) { return q[1] >= 12; }).sort(function (a, b) { return b[1] - a[1]; })[0];
+    if (!hot) return;
+    ports.forEach(function (c) {
+      if (c === hot[0] || threatAt(c, cv) > 0) return;
+      var here = Engine.unitsAt(c.x, c.y).filter(function (u) { return u.civ === cv.id && landMil(u); });
+      if (here.length < 2) return;
+      var u = here.filter(function (v) { return !Engine.canAirlift(v, hot[0]); })[0];
+      if (u) Engine.airlift(u, hot[0].id);
+    });
+  }
   function shoreUp(cv) {
+    airliftDefence(cv);
     if (!wars(cv).length) return;
     var cs = Engine.citiesOf(cv.id).map(function (c) { return [c, threatAt(c, cv)]; }).sort(function (a, b) { return b[1] - a[1]; }).map(function (q) { return q[0]; });
     cs.forEach(function (c) {
@@ -919,8 +934,20 @@ var AI = (function () {
     if (!Engine.greatAct(u, 'fleet').err) return;
     Engine.greatAct(u, 'golden');
   }
+  /* a storm is forecast where the ship is: run for the nearest friendly port within reach */
+  function dodgeStorm(u, cv) {
+    if (!Engine.opt('weather') || Engine.cityAt(u.x, u.y)) return false;
+    var f = Engine.weatherAt(u.x, u.y, S().turn + 1); if (!f || f.kind !== 'storm') return false;
+    var port = Engine.citiesOf(cv.id).filter(function (c) { return Engine.coastal(c); }).sort(function (a, b) { return Engine.dist(a.x, a.y, u.x, u.y) - Engine.dist(b.x, b.y, u.x, u.y); })[0];
+    if (port && Engine.dist(port.x, port.y, u.x, u.y) <= 8) { u.path = Engine.findPath(u, port.x, port.y, 2500); if (u.path && u.path.length) { Engine.followPath(u); return true; } }
+    // no port near: sail out of the storm's reach if a step does it
+    var out = Engine.DIR8.map(function (d) { return [u.x + d[0], u.y + d[1]]; }).filter(function (p) { return Engine.inb(p[0], p[1]) && Engine.isWater(p[0], p[1]) && !Engine.unitsAt(p[0], p[1]).some(function (v) { return v.civ !== u.civ; }) && !Engine.inFront(f, p[0], p[1]); })[0];
+    if (out) { Engine.step(u, out[0], out[1]); return true; }
+    return false;
+  }
   function shipTurn(u, cv) {
     if (u.type === 'gadmiral') { admiralTurn(u, cv); return; }
+    if (!wars(cv).length && !u.cargo && dodgeStorm(u, cv)) return;
     var ut = U[u.type], foes = wars(cv);
     if (u.inv && invShipTurn(u, cv)) return;
     if (foes.length && Engine.rangeOf(u) && !ut.cap && tryRangedShot(u)) return;
@@ -2163,6 +2190,14 @@ var AI = (function () {
       // the strong and greedy lean on weak neighbours
       if (cv.aggr > 0.55 && cv.gold < 120 && my < R.CS.friend && cs.csAlly !== cv.id && !Engine.canBully(cv.id, cs.id) && Math.random() < 0.06 * aggrMul) {
         Engine.bully(cv.id, cs.id, Math.random() < 0.3 && cv.techs.pottery ? 'worker' : 'gold'); return;
+      }
+      // an ally under attack: come to its defence if strong enough
+      var h0 = cs.help;
+      if (cs.csAlly === cv.id && h0 && h0.vs != null && h0.vs !== cv.id && !Engine.atWar(cv.id, h0.vs) && Engine.isNation(Engine.civ(h0.vs))) {
+        var foe = Engine.civ(h0.vs);
+        if (!Engine.allied(cv.id, foe.id) && !(Engine.hasPact && Engine.hasPact(cv.id, foe.id)) && Engine.militaryPower(cv.id) > Engine.militaryPower(foe.id) * 0.9 && wars(cv).length < 2 && !Engine.ceasefireBlocks(cv.id, foe.id) && Math.random() < 0.2) {
+          Engine.whyHint('they came to the defence of their ally, ' + cs.name); Engine.declareWar(cv.id, foe.id); return;
+        }
       }
       if (cv.gold < 100 || (cv.csGiftAt || -99) > s.turn - 4) return;
       var taste = (CS_TASTE[cs.cs.type] || 1) * (cs.cs.type === 'militaristic' ? 0.7 + cv.aggr : 1);

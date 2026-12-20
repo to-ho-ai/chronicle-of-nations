@@ -176,6 +176,14 @@
       if (cv.aggr > 0.55 && cv.gold < 120 && my < R.CS.friend && cs.csAlly !== cv.id && !Engine.canBully(cv.id, cs.id) && Math.random() < 0.06 * aggrMul) {
         Engine.bully(cv.id, cs.id, Math.random() < 0.3 && cv.techs.pottery ? 'worker' : 'gold'); return;
       }
+      // an ally under attack: come to its defence if strong enough
+      var h0 = cs.help;
+      if (cs.csAlly === cv.id && h0 && h0.vs != null && h0.vs !== cv.id && !Engine.atWar(cv.id, h0.vs) && Engine.isNation(Engine.civ(h0.vs))) {
+        var foe = Engine.civ(h0.vs);
+        if (!Engine.allied(cv.id, foe.id) && !(Engine.hasPact && Engine.hasPact(cv.id, foe.id)) && Engine.militaryPower(cv.id) > Engine.militaryPower(foe.id) * 0.9 && wars(cv).length < 2 && !Engine.ceasefireBlocks(cv.id, foe.id) && Math.random() < 0.2) {
+          Engine.whyHint('they came to the defence of their ally, ' + cs.name); Engine.declareWar(cv.id, foe.id); return;
+        }
+      }
       if (cv.gold < 100 || (cv.csGiftAt || -99) > s.turn - 4) return;
       var taste = (CS_TASTE[cs.cs.type] || 1) * (cs.cs.type === 'militaristic' ? 0.7 + cv.aggr : 1);
       var allyId = cs.csAlly, target;

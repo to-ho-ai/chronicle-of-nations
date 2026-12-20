@@ -16,6 +16,36 @@
     else placeResources(tiles, w, h, r);
     return components(tiles, w, h, land, r);
   }
+  /* what a map places beyond its terrain: city-states, natural wonders, barbarian camps, and cities for the
+     nations at its start positions. m.cities: [{ x, y, slot, size, name }] (slot: the index of a start position) */
+  function flatXY(m, i) { return [i % m.w, Math.floor(i / m.w)]; }
+  function mapExtras(m) {
+    (m.cs || []).forEach(function (p) {
+      var usedT = {}; S.civs.forEach(function (c) { if (c.cs) usedT[c.cs.name] = 1; });
+      var free = R.CITY_STATES.map(function (t, i) { return i; }).filter(function (i) { return !usedT[R.CITY_STATES[i].name]; });
+      if (!free.length || !inb(p[0], p[1]) || isWater(p[0], p[1]) || cityAt(p[0], p[1])) return;
+      var ti = free[Math.floor(Math.random() * free.length)];
+      makeCityState(R.CITY_STATES[ti], ti, p[0], p[1]);
+    });
+    Object.keys(m.nw || {}).forEach(function (i) { var p = flatXY(m, +i); if (R.NATURAL[m.nw[i]] && !tile(p[0], p[1]).nw) placeNW(m.nw[i], p[0], p[1]); });
+    (m.camps || []).forEach(function (i) {
+      var p = flatXY(m, i), t = tile(p[0], p[1]); if (!t || T[t.t].water || t.camp || cityAt(p[0], p[1])) return;
+      t.camp = 1; t.cn = S.turn + 8; S.camps.push(idx(p[0], p[1]));
+      var g = addUnit(S.barb, CAMP_DEF[0], p[0], p[1]); g.camp = 1; g.fort = 1;
+    });
+    var starts = m.starts || [];
+    (m.cities || []).slice().sort(function (a, b) { return (atStart(b) ? 1 : 0) - (atStart(a) ? 1 : 0); }).forEach(function (q) {
+      var st = starts[q.slot]; if (!st || cityAt(q.x, q.y) || isWater(q.x, q.y)) return;
+      var owner = S.civs.filter(function (c) { return isNation(c) && c.start && c.start[0] === st[0] && c.start[1] === st[1]; })[0];
+      if (!owner) return;
+      var s0 = addUnit(owner.id, 'settlers', q.x, q.y); foundCity(s0);
+      var c = cityAt(q.x, q.y); if (!c) return;
+      if (q.name) c.name = q.name;
+      if (q.size > 1) { c.size = q.size; assign(c); }
+      if (q.x === owner.start[0] && q.y === owner.start[1]) unitsOf(owner.id).filter(function (u) { return U[u.type].kind === 'settler' && u.x === q.x && u.y === q.y; }).slice(0, 1).forEach(removeUnit);
+    });
+    function atStart(q) { var st = starts[q.slot]; return st && st[0] === q.x && st[1] === q.y; }
+  }
   /* after painting in the editor: open sea away from land is deep again */
   function editRefresh() { markDeep(S.tiles, S.w, S.h); turnCache = { S: null }; }
   /* the current world as an editor map (flat worlds only) */
@@ -26,7 +56,18 @@
     for (var y = 0; y < S.h; y++) for (var x = 0; x < S.w; x++) {
       var i = idx(x, y), tl = S.tiles[i]; t += code[tl.t] || 'o'; rv += tl.river ? '1' : '0'; if (tl.sp) sp[y * S.w + x] = tl.sp;
     }
-    return { v: 1, name: name || 'My map', w: S.w, h: S.h, t: t, r: rv, sp: sp, starts: (S.edStarts || []).slice() };
+    var nw = {}, camps = [];
+    for (var y2 = 0; y2 < S.h; y2++) for (var x2 = 0; x2 < S.w; x2++) { var tl2 = S.tiles[idx(x2, y2)]; if (tl2.nw) nw[y2 * S.w + x2] = tl2.nw; if (tl2.camp && !tl2.cove) camps.push(y2 * S.w + x2); }
+    var m = { v: 1, name: name || 'My map', w: S.w, h: S.h, t: t, r: rv, sp: sp, starts: (S.edStarts || []).slice() };
+    if (S.edit) {
+      if (Object.keys(nw).length) m.nw = nw;
+      if (camps.length) m.camps = camps;
+      if (S.edCS && S.edCS.length) m.cs = S.edCS.map(function (p) { return p.slice(); });
+      if (S.edCities && S.edCities.length) m.cities = S.edCities.map(function (q) { return Object.assign({}, q); });
+      if (S.edStartCivs && S.edStartCivs.some(function (n) { return n; })) m.startCivs = S.edStartCivs.slice(0, m.starts.length);
+      if (S.edScen) m.scen = JSON.parse(JSON.stringify(S.edScen));
+    }
+    return m;
   }
 
   /* ---------- scenarios ----------
@@ -42,8 +83,9 @@
     S.civs.forEach(function (cv) { if (isNation(cv) && !cv.human) cv.research = AI.chooseTech(cv); });
     if (me0) me0.research = null;
     if (sc.warAll) S.civs.forEach(function (a) { S.civs.forEach(function (b) { if (a.id < b.id && isNation(a) && isNation(b)) { a.met[b.id] = b.met[a.id] = 1; } }); });
-    S.vic = { space: false, culture: false, diplo: false, score: false };
-    S.scen = { id: sc.id, name: sc.name, goals: sc.goals.map(function (g) { return { k: g.k, n: g.n, w: g.w, text: g.text }; }), until: Math.min(maxTurns() - 1, S.turn + sc.turns), caps: S.cities.filter(function (c) { return c.b.palace; }).map(function (c) { return c.id; }) };
+    S.vic = Object.assign({ space: false, culture: false, diplo: false, score: false }, sc.vic || {});
+    var rival = me0 && sc.you ? sc.you.filter(function (n0) { return n0 !== me0.name; })[0] : null;
+    S.scen = { id: sc.id, name: sc.name, goals: sc.goals.map(function (g) { var w = g.w === 'rival' ? rival : g.w; return { k: g.k, n: g.n, w: w, text: g.w === 'rival' && rival ? g.text.replace('the other superpower', 'the ' + rival) : g.text }; }), until: Math.min(maxTurns() - 1, S.turn + sc.turns), caps: S.cities.filter(function (c) { return c.b.palace; }).map(function (c) { return c.id; }) };
     fxChanged();
   }
   /* found n cities for a nation around its start, grown to `size`, with buildings and troops of its age */
@@ -94,6 +136,10 @@
       case 'tech': return cv.techs[g.w] ? 1 : 0;
       case 'capitals': return (S.scen.caps || []).filter(function (id) { var c = cityById(id); return c && c.civ === cv.id && !(cv.start && c.x === cv.start[0] && c.y === cv.start[1]); }).length;
       case 'keepcap': return (S.scen.caps || []).some(function (id) { var c = cityById(id); return c && c.civ === cv.id && cv.start && c.x === cv.start[0] && c.y === cv.start[1]; }) ? 1 : 0;
+      case 'wonders': return wonderCount(cv.id);
+      case 'allies': return S.civs.filter(function (o) { return o.alive && o.id !== cv.id && ((isNation(o) && allied(cv.id, o.id)) || (o.cs && o.csAlly === cv.id)); }).length;
+      case 'nowar': { var rv = S.civs.filter(function (o) { return o.name === g.w && isNation(o); })[0]; if (rv && atWar(cv.id, rv.id)) S.scen.broke = 1; return S.scen.broke ? 0 : 1; }
+      case 'space': return cv.ship && cv.ship.launched ? 1 : 0;
       case 'score': { var top = S.civs.filter(function (o) { return isNation(o) && o.alive; }).sort(function (a, b) { return score(b.id) - score(a.id); })[0]; return top && top.id === cv.id ? 1 : 0; }
     }
     return 0;
@@ -107,12 +153,13 @@
     if (!S.scen || S.over) return;
     var me0 = S.civs.filter(function (c) { return c.human; })[0]; if (!me0) return;
     var st = scenarioStatus(me0.id), timed = S.turn >= S.scen.until;
-    var need = st.goals.filter(function (g) { return g.k !== 'score' && g.k !== 'keepcap'; }), allDone = need.length ? need.every(function (g) { return g.done; }) : false;
+    var need = st.goals.filter(function (g) { return g.k !== 'score' && g.k !== 'keepcap' && g.k !== 'nowar' && g.k !== 'space'; }), allDone = need.length ? need.every(function (g) { return g.done; }) : false;
     var keep = st.goals.filter(function (g) { return g.k === 'keepcap'; }).every(function (g) { return g.done; });
+    if (st.goals.some(function (g) { return g.k === 'nowar' && !g.done; })) { S.over = { win: false, how: 'scenario', leader: me0.id, why: 'war' }; emit({ type: 'over', civ: me0.id, text: 'War between the superpowers: the scenario is lost.' }); return; }
     if (!keep) { S.over = { win: false, how: 'scenario', leader: me0.id, why: 'lostcap' }; emit({ type: 'over', civ: me0.id, text: 'Your capital has fallen. The scenario is lost.' }); return; }
     if (allDone) { S.over = { win: true, how: 'scenario', leader: me0.id }; emit({ type: 'over', civ: me0.id, text: 'Every goal of ' + S.scen.name + ' is met!' }); return; }
     if (timed) {
-      var sc = st.goals.filter(function (g) { return g.k === 'score'; })[0], win = !!(sc && sc.done && !need.length);
+      var sc = st.goals.filter(function (g) { return g.k === 'score'; })[0], win = !!(sc && sc.done && (!need.length || allDone));
       S.over = { win: win, how: 'scenario', leader: me0.id, why: 'time' };
       emit({ type: 'over', civ: me0.id, text: win ? 'Time is up, and you lead the world.' : 'Time is up before every goal was met.' });
     }
@@ -132,6 +179,13 @@
     var n = 0; for (var i = 0; i < dateStr.length; i++) n = (n * 31 + dateStr.charCodeAt(i)) >>> 0;
     var r = mulberry(n), kinds = ['continents', 'pangaea', 'archipelago', 'fractal', 'smallcont', 'terra', 'islandcont'];
     return { seed: (n % 999999937) + 1, civ: Math.floor(r() * R.CIVS.length), mapType: kinds[Math.floor(r() * kinds.length)], size: r() < 0.5 ? 'small' : 'standard', rivals: 4 + Math.floor(r() * 3), difficulty: 'prince', turns: R.DAILY.turns };
+  }
+  /* the week's challenge: a full game on a world chosen by the week */
+  function weekKey(d) { var t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())), day = t.getUTCDay() || 7; t.setUTCDate(t.getUTCDate() + 4 - day); var y0 = new Date(Date.UTC(t.getUTCFullYear(), 0, 1)); return t.getUTCFullYear() + '-W' + String(Math.ceil(((t - y0) / 86400000 + 1) / 7)).padStart(2, '0'); }
+  function weeklySetup(key) {
+    var n = 7; for (var i = 0; i < key.length; i++) n = (n * 131 + key.charCodeAt(i)) >>> 0;
+    var r = mulberry(n), kinds = ['continents', 'pangaea', 'archipelago', 'smallcont', 'hemispheres', 'inland', 'highlands', 'lakes', 'terra'], diffs = ['prince', 'king', 'king', 'emperor'];
+    return { seed: (n % 999999929) + 1, civ: Math.floor(r() * R.CIVS.length), mapType: kinds[Math.floor(r() * kinds.length)], size: r() < 0.6 ? 'standard' : 'large', rivals: 5 + Math.floor(r() * 3), difficulty: diffs[Math.floor(r() * diffs.length)] };
   }
   function withSeededRandom(seed, f) {
     var keep = Math.random, r = mulberry(seed);

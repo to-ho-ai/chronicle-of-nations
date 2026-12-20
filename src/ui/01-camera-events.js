@@ -149,6 +149,7 @@
     var q = queue; queue = [];
     q.forEach(function (e) {
       crierNews(e);
+      if (e.type === 'wevent' && !e.done && !watching()) { wevAnnounce(e); toast(e.text, 'good', e); return; }
       if (sceneFromEvent(e)) { toast(e.text, e.other === me ? 'alert' : 'good', e); return; }
       if (watching()) {
         if (e.type === 'combat' && e.x != null) Render.clash(e.fx != null ? e.fx : e.x, e.fy != null ? e.fy : e.y, e.x, e.y, { win: e.win, aLoss: e.aLoss, dLoss: e.dLoss });

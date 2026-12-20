@@ -509,6 +509,10 @@ var RULES = {
                  desc: 'Doubles the defence of units inside and spares them from war weariness.' },
     airbase:   { name: 'Airbase', tech: 'radio', time: { _: 3 }, on: ['grass', 'plains', 'desert', 'tundra', 'forest', 'hills', 'mountains', 'jungle', 'swamp', 'glacier'],
                  desc: 'Aircraft can land and refuel here.' },
+    polder:    { name: 'Build a polder', tech: 'economics', time: { _: 12 }, on: ['grass', 'plains', 'desert', 'tundra', 'swamp'],
+                 desc: 'Walls off and drains the shallow sea next to this coast: it becomes farmed grassland. The Dutch build them twice as fast.' },
+    plant:     { name: 'Plant forest', tech: 'naturalhistory', time: { _: 8 }, on: ['grass', 'plains', 'tundra'], into: { grass: 'forest', plains: 'forest', tundra: 'forest' },
+                 desc: 'Grassland, plains or tundra becomes forest.' },
     clean:     { name: 'Clean pollution', key: 'P', time: { _: 3 }, on: ['grass', 'plains', 'desert', 'tundra', 'forest', 'hills', 'mountains', 'jungle', 'swamp', 'glacier'],
                  desc: 'Removes pollution from this tile.' }
   },
@@ -693,8 +697,31 @@ var RULES = {
       goals: [{ k: 'routes', n: 8, text: 'Run 8 trade routes' }, { k: 'gold', n: 800, text: 'Hold 800 gold' }, { k: 'wonder', w: 'marcopolo', text: 'Build Marco Polo\u2019s Embassy' }] },
     { id: 'worldwar', name: 'A World at War', size: 'small', era: 3, techEra: 4, year: 1850, cities: 5, citySize: 8, turns: 75, warAll: true, you: ['Germans', 'English', 'French', 'Russians', 'Americans', 'Japanese'], civs: ['Germans', 'English', 'French', 'Russians', 'Americans', 'Japanese'],
       blurb: 'Six industrial empires, armed and suspicious. Take two enemy capitals before the century is out, and do not lose your own.',
-      goals: [{ k: 'capitals', n: 2, text: 'Hold 2 enemy capitals' }, { k: 'keepcap', n: 1, text: 'Keep your own capital' }] }
+      goals: [{ k: 'capitals', n: 2, text: 'Hold 2 enemy capitals' }, { k: 'keepcap', n: 1, text: 'Keep your own capital' }] },
+    { id: 'pyramids', name: 'The Age of the Pyramids', size: 'small', era: 0, turns: 140, you: ['Egyptians', 'Babylonians'], civs: ['Egyptians', 'Babylonians', 'Persians', 'Greeks', 'Ethiopians'],
+      blurb: 'The first great kingdoms rise beside their rivers. Whose monuments will still stand when the sands have covered the rest?',
+      goals: [{ k: 'wonders', n: 4, text: 'Build 4 world wonders' }, { k: 'wonder', w: 'pyramids', text: 'Build the Pyramids' }, { k: 'cities', n: 6, text: 'Rule 6 cities' }] },
+    { id: 'mongols', name: 'The Mongol Storm', size: 'small', era: 2, turns: 120, cities: 3, citySize: 5, you: ['Mongols'], civs: ['Mongols', 'Chinese', 'Persians', 'Russians', 'Arabs', 'Koreans', 'Japanese'],
+      blurb: 'The riders of the steppe have united under one khan. Every settled kingdom around them fears what comes next.',
+      goals: [{ k: 'cities', n: 15, text: 'Rule 15 cities' }, { k: 'capitals', n: 2, text: 'Hold 2 enemy capitals' }, { k: 'keepcap', n: 1, text: 'Keep your own capital' }] },
+    { id: 'coldwar', name: 'The Cold War', size: 'small', era: 3, techEra: 5, year: 1950, cities: 5, citySize: 9, turns: 50, you: ['Americans', 'Russians'], civs: ['Americans', 'Russians', 'English', 'French', 'Germans', 'Chinese', 'Japanese'],
+      blurb: 'Two superpowers, each able to end the world. Win the world over without ever fighting each other.',
+      goals: [{ k: 'allies', n: 3, text: 'Have 3 allies (nations or city-states)' }, { k: 'nowar', w: 'rival', text: 'Never go to war with the other superpower' }, { k: 'score', n: 1, text: 'Lead the world when time runs out' }] },
+    { id: 'spacerace', name: 'The Space Race', size: 'small', era: 3, techEra: 5, year: 1955, cities: 6, citySize: 10, turns: 45, vic: { space: true }, you: ['Americans', 'Russians', 'Chinese', 'Japanese'], civs: ['Americans', 'Russians', 'Chinese', 'Japanese', 'French', 'Germans'],
+      blurb: 'Rockets stand on their launch pads. The first nation to land a ship on Alpha Centauri makes history.',
+      goals: [{ k: 'space', n: 1, text: 'Land the first spaceship on Alpha Centauri' }] }
   ],
+  /* The weekly challenge: a full-length game on a world the same for everyone that week. */
+  WEEKLY: { pace: 400 },
+  /* World events: contests announced `warn` turns ahead that run `lasts` turns; one every `every` turns from turn
+     `start`. Entry costs fee + feeEra per world era. measure: happy, culture, prod or sci. */
+  WORLD_EVENTS: { start: 80, every: 45, warn: 5, lasts: 10, fee: 30, feeEra: 20, prizeGold: 120, prizeGoldEra: 60, prizeCul: 100, prizeCulEra: 80, golden: 6,
+    kinds: {
+      olympics: { name: 'The Olympic Games', era: 1, measure: 'happy', desc: 'athletes from every nation compete, and each nation is judged by how content its people are.' },
+      grandtour: { name: 'The Grand Tour', era: 3, measure: 'culture', desc: 'travellers tour the world and judge each nation by its culture.' },
+      expedition: { name: 'The Great Scientific Expedition', era: 3, measure: 'sci', desc: 'each nation is judged by the science of its cities.' },
+      exhibition: { name: 'The Great Exhibition', era: 4, measure: 'prod', desc: 'a show of the industry of nations, judged by the production of their cities.' }
+    } },
   MEMORY: { half: 60, cap: 30, keep: 14 },
   PACT: { turns: 30 },
   COALITION: { from: 120, near: 0.7, scoreLead: 1.45, lasts: 80 },

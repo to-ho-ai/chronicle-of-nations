@@ -80,8 +80,20 @@
     if (!Engine.greatAct(u, 'fleet').err) return;
     Engine.greatAct(u, 'golden');
   }
+  /* a storm is forecast where the ship is: run for the nearest friendly port within reach */
+  function dodgeStorm(u, cv) {
+    if (!Engine.opt('weather') || Engine.cityAt(u.x, u.y)) return false;
+    var f = Engine.weatherAt(u.x, u.y, S().turn + 1); if (!f || f.kind !== 'storm') return false;
+    var port = Engine.citiesOf(cv.id).filter(function (c) { return Engine.coastal(c); }).sort(function (a, b) { return Engine.dist(a.x, a.y, u.x, u.y) - Engine.dist(b.x, b.y, u.x, u.y); })[0];
+    if (port && Engine.dist(port.x, port.y, u.x, u.y) <= 8) { u.path = Engine.findPath(u, port.x, port.y, 2500); if (u.path && u.path.length) { Engine.followPath(u); return true; } }
+    // no port near: sail out of the storm's reach if a step does it
+    var out = Engine.DIR8.map(function (d) { return [u.x + d[0], u.y + d[1]]; }).filter(function (p) { return Engine.inb(p[0], p[1]) && Engine.isWater(p[0], p[1]) && !Engine.unitsAt(p[0], p[1]).some(function (v) { return v.civ !== u.civ; }) && !Engine.inFront(f, p[0], p[1]); })[0];
+    if (out) { Engine.step(u, out[0], out[1]); return true; }
+    return false;
+  }
   function shipTurn(u, cv) {
     if (u.type === 'gadmiral') { admiralTurn(u, cv); return; }
+    if (!wars(cv).length && !u.cargo && dodgeStorm(u, cv)) return;
     var ut = U[u.type], foes = wars(cv);
     if (u.inv && invShipTurn(u, cv)) return;
     if (foes.length && Engine.rangeOf(u) && !ut.cap && tryRangedShot(u)) return;

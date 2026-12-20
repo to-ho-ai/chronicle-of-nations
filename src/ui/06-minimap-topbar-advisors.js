@@ -31,6 +31,8 @@
     $('date').innerHTML = esc(E.yearOf(S.turn)) + (seasonsOn() ? ' <span class="season" title="The season (north of the equator)">' + ['\u273f Spring', '\u2600 Summer', '\u2766 Autumn', '\u2744 Winter'][Render.seasonOf(S.turn)] + '</span>' : '') + '<small title="Turn ' + S.turn + ' of ' + E.maxTurns() + '"><span class="tn">Turn ' + S.turn + ' \u00b7 </span><span id="ageTag" role="button" tabindex="0" title="' + esc(E.ageName()) + ': ' + AK.name + '. Era score ' + (c.es || 0) + ' (dark below ' + E.ageThresh(c).dark + ', golden at ' + E.ageThresh(c).golden + '). Click for ages and era score." style="color:' + AK.color + ';cursor:pointer;' + (c.agePick ? 'text-decoration:underline' : '') + '">' + AK.name.replace(' Age', '') + ' ' + (c.es || 0) + '</span>' + ageMeter(c) + '</small>';
     $('ageTag').onclick = function (ev) { ev.stopPropagation(); openAges(); };
     $('gold').textContent = c.gold;
+    var eb = $('bEvent');
+    if (eb) { var ws0 = E.wevStatus ? E.wevStatus(me) : null; eb.hidden = !ws0; if (ws0) { eb.textContent = ws0.name.replace(/^The /, '') + (ws0.entered ? ' \u2713' : '') + ' \u00b7 ' + (ws0.open ? 'opens ' + (ws0.start - S.turn) + 't' : (ws0.end - S.turn) + 't'); eb.onclick = openWorldEvent; } }
     var gb = $('bGoals');
     if (gb) { var sc0 = S.scen ? E.scenarioStatus(me) : null; gb.hidden = !(sc0 || S.daily); if (sc0) { gb.textContent = 'Goals ' + sc0.goals.filter(function (g) { return g.done; }).length + '/' + sc0.goals.length + ' \u00b7 ' + sc0.left + 't'; } else if (S.daily) gb.textContent = 'Daily \u00b7 ' + Math.max(0, S.daily.until - S.turn) + 't'; gb.onclick = openGoals; }
     var fy = 0; E.citiesOf(me).forEach(function (k) { fy += E.faithYield(k); });

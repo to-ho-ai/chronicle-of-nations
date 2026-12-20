@@ -332,6 +332,18 @@
   function drawEditorMarks(ctx, S) {
     if (!S.edit || !S.edStarts) return;
     ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    // placed cities (for a start) and city-states: a little walled town with a label
+    function town(x, y, col, label) {
+      var q = worldOf(x, y);
+      ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.beginPath(); ctx.ellipse(q[0], q[1] + 4, 22, 8, 0, 0, 7); ctx.fill();
+      ctx.fillStyle = '#d8c8a0'; ctx.strokeStyle = '#3a2a1a'; ctx.lineWidth = 1.2;
+      [[-12, -10, 9, 12], [-2, -16, 10, 18], [9, -9, 9, 11]].forEach(function (b0) { ctx.fillRect(q[0] + b0[0], q[1] + b0[1], b0[2], b0[3]); ctx.strokeRect(q[0] + b0[0], q[1] + b0[1], b0[2], b0[3]); });
+      ctx.fillStyle = col; ctx.fillRect(q[0] - 1, q[1] - 26, 9, 6); ctx.strokeStyle = '#3a2a1a'; ctx.beginPath(); ctx.moveTo(q[0] - 1, q[1] - 26); ctx.lineTo(q[0] - 1, q[1] - 16); ctx.stroke();
+      ctx.font = '700 11px sans-serif'; var w = ctx.measureText(label).width + 10;
+      ctx.fillStyle = 'rgba(20,16,10,.8)'; ctx.fillRect(q[0] - w / 2, q[1] + 6, w, 15); ctx.fillStyle = '#f2e6c8'; ctx.fillText(label, q[0], q[1] + 14);
+    }
+    (S.edCities || []).forEach(function (c) { town(c.x, c.y, '#ffd34d', 'City \u00b7 start ' + (c.slot + 1) + ' \u00b7 size ' + c.size); });
+    (S.edCS || []).forEach(function (p) { town(p[0], p[1], '#b0b8c8', 'City-state'); });
     S.edStarts.forEach(function (p, i) {
       var q = worldOf(p[0], p[1]);
       ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.ellipse(q[0], q[1] + 4, 14, 6, 0, 0, 7); ctx.fill();
