@@ -38,6 +38,7 @@ function invariants(S) {
     if (!onMap(u.x, u.y)) bad.push('unit ' + u.type + ' #' + u.id + ' is off the map at ' + u.x + ',' + u.y);
     if (!S.civs[u.civ] || !S.civs[u.civ].alive) bad.push('unit ' + u.type + ' #' + u.id + ' belongs to a dead or missing nation');
     if (u.hp != null && !(u.hp > 0 && isFinite(u.hp))) bad.push('unit ' + u.type + ' #' + u.id + ' has hp ' + u.hp);
+    if (Engine.unitsAt(u.x, u.y).indexOf(u) < 0) bad.push('unit ' + u.type + ' #' + u.id + ' is missing from the unit index at ' + u.x + ',' + u.y);
   });
   S.cities.forEach(function (c) {
     var k = c.x + ',' + c.y;

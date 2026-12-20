@@ -2,12 +2,12 @@
   var GEN = { sea: 0, rain: 0, temp: 0, age: 'normal' };   // set from the advanced settings before a map is made
   /* Map kinds made by genMap (Earth is drawn from real data). Each is built from soft elliptical "blobs" of land
      plus layered noise, with a different recipe per kind and random variety in every recipe. */
-  var MAP_KINDS = ['continents', 'pangaea', 'smallcont', 'archipelago', 'terra', 'inland', 'highlands', 'fractal', 'lakes', 'serpent', 'shattered', 'mirror'];
+  var MAP_KINDS = ['continents', 'pangaea', 'smallcont', 'archipelago', 'terra', 'inland', 'highlands', 'fractal', 'lakes', 'serpent', 'shattered', 'mirror', 'hemispheres', 'iceage', 'islandcont'];
   function genMap(w, h, seed, type) {
     var r = mulberry(seed), band = TP.band;
     // a globe: rows run north to south, columns wrap; noise is sampled in move units (U across, V down)
     function rim(x, y) { if (band) { var rw = x + y; return rw < 1 || rw >= h - 1; } return x < 1 || y < 1 || x >= w - 1 || y >= h - 1; }
-    var scale = w / 58, centers = null, seaFrac = 0.56, ring = null, edge = false, rough = 0, startBox = null, channel = 0, mirror = false, lakeMul = 1;
+    var scale = w / 58, centers = null, seaFrac = 0.56, ring = null, edge = false, rough = 0, startBox = null, channel = 0, mirror = false, lakeMul = 1, cold = 0;
     function rr(a, b) { return a + r() * (b - a); }
     function lobes(c, n, sz) {     // bumps around a blob's rim so no landmass is a plain ellipse
       for (var k = 0; k < n; k++) {
@@ -89,6 +89,31 @@
       var hm = [rr(-0.62, -0.42), rr(-0.15, 0.15), rr(0.32, 0.42), rr(0.5, 0.7), rr(-0.4, 0.4), 'w']; centers.push(hm); lobes(hm, 2 + Math.floor(r() * 2), 0.5);
       for (ci = 0; ci < Math.round(2 * Math.max(1, scale)); ci++) { var ms = rr(0.05, 0.09); centers.push([rr(-0.9, -0.15), rr(-0.8, 0.8), ms, ms * 1.3, r() * Math.PI]); }
       seaFrac = 0.6;
+    } else if (type === 'hemispheres') {
+      // two great continents, east and west, with a wide ocean between them scattered with islands
+      centers = [];
+      [-1, 1].forEach(function (sd, k) {
+        var hc = [sd * rr(0.55, 0.62), rr(-0.12, 0.12), rr(0.27, 0.33), rr(0.6, 0.72), rr(-0.3, 0.3), 'h' + k]; centers.push(hc); lobes(hc, 2 + Math.floor(r() * 2), 0.5);
+      });
+      for (ci = 0; ci < Math.round(7 * Math.max(1, scale)); ci++) { var hs = rr(0.05, 0.1); centers.push([rr(-0.22, 0.22), rr(-0.8, 0.8), hs, hs * rr(1, 1.5), r() * Math.PI]); }
+      channel = 0.5; seaFrac = 0.62;
+    } else if (type === 'iceage') {
+      // a cold world with low seas: three wide lands joined by bridges of land, broad ice and tundra, little warm farmland
+      centers = []; var ia = r() * Math.PI * 2;
+      for (ci = 0; ci < 3; ci++) {
+        var an = ia + ci * Math.PI * 2 / 3, ic = [Math.cos(an) * 0.58, Math.sin(an) * 0.42, rr(0.22, 0.27), rr(0.32, 0.4), r() * Math.PI, 'i' + ci];
+        centers.push(ic); lobes(ic, 2, 0.5);
+      }
+      for (ci = 0; ci < 3; ci++) { var a0 = ia + ci * Math.PI * 2 / 3 + Math.PI / 3; centers.push([Math.cos(a0) * 0.34, Math.sin(a0) * 0.25, 0.07, 0.16, a0, 'i' + ci], [Math.cos(a0) * 0.34, Math.sin(a0) * 0.25, 0.16, 0.07, a0, 'i' + ((ci + 1) % 3)]); }
+      cold = 0.38; seaFrac = 0.56;
+    } else if (type === 'islandcont') {
+      // one great continent in the middle of an ocean full of islands, large and small
+      var icm = [rr(-0.06, 0.06), rr(-0.05, 0.05), rr(0.36, 0.42), rr(0.42, 0.5), rr(-0.3, 0.3), 'main']; centers = [icm]; lobes(icm, 2 + Math.floor(r() * 2), 0.45);
+      for (ci = 0; ci < Math.round(20 * Math.max(1, scale)); ci++) {
+        var ang1 = r() * Math.PI * 2, rad1 = rr(0.68, 0.92), is1 = rr(0.05, 0.11);
+        centers.push([Math.cos(ang1) * rad1, Math.sin(ang1) * rad1 * 0.9, is1, is1 * rr(1, 1.6), r() * Math.PI, 'isle' + ci]);
+      }
+      channel = 0.5; seaFrac = 0.62;
     } else if (type === 'lakes') {
       // a broad land riddled with lakes, big and small, and more rivers than anywhere else
       var lm = [rr(-0.1, 0.1), rr(-0.06, 0.06), rr(0.66, 0.78), rr(0.58, 0.7), rr(-0.25, 0.25)]; centers = [lm];
@@ -162,7 +187,7 @@
     var terr = new Array(N).fill('ocean'), mrank = new Float32Array(N);
     byM.forEach(function (ii, k) { mrank[ii] = k / byM.length; });
     land.forEach(function (ii) {
-      var q = Math.max(0, Math.min(0.999, mrank[ii] + GEN.rain)), L = lat[ii] - GEN.temp, t;
+      var q = Math.max(0, Math.min(0.999, mrank[ii] + GEN.rain - cold * 0.3)), L = lat[ii] - GEN.temp + cold, t;
       if (L > 0.9) t = 'glacier';
       else if (L > 0.8) t = q > 0.7 ? 'forest' : 'tundra';
       else if (q < 0.16 && L < 0.62) t = 'desert';

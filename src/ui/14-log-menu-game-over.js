@@ -72,7 +72,7 @@
       '<p style="margin:8px 0 0"><b>Winning:</b> conquer every rival, or be first to land a spaceship on Alpha Centauri: once anyone builds the Apollo Program, nations with Space Flight build Structurals, Components and Modules and launch from the Nations screen. Otherwise the highest score in 2000 AD wins.</p>' +
       '<p style="margin:8px 0 0"><b>Happiness:</b> each city has a few content citizens (4 on Normal, fewer as your empire grows); the rest are unhappy. When unhappy citizens outnumber happy ones the city falls into civil disorder and produces nothing. Temples, Amphitheatres and Cathedrals calm citizens, up to two garrisoned units each calm one, luxuries (set in the top bar, 2 per citizen) make citizens happy, and entertainers trade a worked tile for 2 luxuries.</p></div>' +
       '<p style="color:var(--mute);font-size:13px;margin-top:14px">Artwork: the Amplio2 tileset and nation flags from <a href="https://www.freeciv.org/" style="color:var(--acc2)">Freeciv</a>, by Hogne H\u00e5skjold, Peter Arbor, CapTVK, Eleazar and many other artists (full list in art/CREDITS.txt); the Earth maps come from Freeciv\u2019s scenarios by Daniel Gudlat and Daniel Markstedt, used under the GNU General Public License v2. Chronicle of Nations is likewise free software under the GNU GPL, version 2 or later.</p>' +
-      '<p style="color:var(--mute);font-size:13px;margin-top:6px">Saves live in this browser only. World ' + (E.S.topo === 'band' ? 'globe, ' + E.S.w + ' tiles round × ' + E.S.h + ' rows' : E.S.w + '×' + E.S.h) + ' · ' + esc(MAP_NAME[E.S.mapType] || E.S.mapType) + (E.S.size ? ' · ' + esc(SIZE_NAME[E.S.size] || E.S.size) : '') + (E.S.startGap && E.S.startGap < 999 ? ' · nations started ' + E.S.startGap + '+ tiles apart' + (E.S.gap && E.S.startGap < E.S.gap ? ' (you asked for ' + E.S.gap + '; the map had no more room)' : '') : '') + ' · difficulty ' + esc(E.diff().name) + '.</p>';
+      '<p style="color:var(--mute);font-size:13px;margin-top:6px">Saves live in this browser only. World ' + (E.S.topo === 'band' ? 'globe, ' + E.S.w + ' tiles round × ' + E.S.h + ' rows' : E.S.w + '×' + E.S.h) + ' · ' + esc(MAP_NAME[E.S.mapType] || E.S.mapType) + (E.S.size ? ' · ' + (E.S.size === 'custom' ? 'custom size' : esc(SIZE_NAME[E.S.size] || E.S.size)) : '') + (E.S.startGap && E.S.startGap < 999 ? ' · nations started ' + E.S.startGap + '+ tiles apart' + (E.S.gap && E.S.startGap < E.S.gap ? ' (you asked for ' + E.S.gap + '; the map had no more room)' : '') : '') + ' · difficulty ' + esc(E.diff().name) + '.</p>';
     showModal('Menu', h);
     $('mSave').onclick = function () { autosave(); toast('Game saved.'); closeModal(); };
     $('mPedia').onclick = function () { closeModal(); setTimeout(openPedia, 80); };
@@ -155,9 +155,10 @@
       return '<tr><td><span class="sw" style="background:' + k.color + '"></span>' + esc(k.name) + (k.id === me ? ' (you)' : '') + (k.alive ? '' : ' — destroyed') + '</td><td class="r num">' + E.score(k.id) + '</td></tr>';
     }).join('');
     var fin = Legacy.finish(), fresh = fin.fresh;
-    var tabs = [['sum', 'Result'], ['stats', 'Statistics'], ['story', 'Your story'], ['ach', 'Achievements' + (fresh.length ? ' (+' + fresh.length + ')' : '')], ['hof', 'Hall of Fame']];
+    var tabs = [['sum', 'Result'], ['verdict', 'The historians\u2019 verdict'], ['stats', 'Statistics'], ['story', 'Your story'], ['ach', 'Achievements' + (fresh.length ? ' (+' + fresh.length + ')' : '')], ['hof', 'Hall of Fame']];
     function body(t) {
       if (t === 'stats') return statsHtml();
+      if (t === 'verdict') return verdictHtml();
       if (t === 'story') return '<p style="margin:0 0 8px;color:var(--mute)">The ' + esc(c.name) + ' from their first city to the end.</p>' + Legacy.storyHtml(E);
       if (t === 'ach') return (fresh.length ? '<p style="margin:0 0 8px"><b style="color:var(--gold)">New this game:</b> ' + fresh.map(function (a) { return esc(a.name); }).join(', ') + '</p>' : '') + Legacy.achHtml(fresh);
       if (t === 'hof') return Legacy.hofHtml(true);

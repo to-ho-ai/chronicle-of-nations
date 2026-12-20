@@ -1,10 +1,13 @@
   /* ---------- start screen ---------- */
-  var MAP_ORDER = ['continents', 'pangaea', 'smallcont', 'archipelago', 'terra', 'inland', 'highlands', 'lakes', 'serpent', 'shattered', 'mirror', 'fractal', 'earth', 'random'];
-  var MAP_NAME = { continents: 'Continents', pangaea: 'One landmass', smallcont: 'Small continents', archipelago: 'Archipelago', terra: 'Old & New World', inland: 'Inland sea', highlands: 'Highlands', fractal: 'Fractal', lakes: 'Lakeland', serpent: 'Serpent', shattered: 'Shattered lands', mirror: 'Mirrored', earth: 'Earth', random: 'Random' };
-  var SIZE_ORDER = ['small', 'standard', 'large', 'huge', 'gigantic', 'colossal', 'titanic'];
-  var SIZE_NAME = { small: 'Small', standard: 'Standard', large: 'Large', huge: 'Huge', gigantic: 'Gigantic', colossal: 'Colossal', titanic: 'Titanic' };
+  var MAP_ORDER = ['continents', 'pangaea', 'smallcont', 'archipelago', 'terra', 'inland', 'highlands', 'lakes', 'serpent', 'shattered', 'mirror', 'hemispheres', 'iceage', 'islandcont', 'fractal', 'earth', 'random'];
+  var MAP_NAME = { continents: 'Continents', pangaea: 'One landmass', smallcont: 'Small continents', archipelago: 'Archipelago', terra: 'Old & New World', inland: 'Inland sea', highlands: 'Highlands', fractal: 'Fractal', lakes: 'Lakeland', serpent: 'Serpent', shattered: 'Shattered lands', mirror: 'Mirrored', hemispheres: 'Hemispheres', iceage: 'Ice age', islandcont: 'Islands and a continent', earth: 'Earth', random: 'Random' };
+  var SIZE_ORDER = ['small', 'standard', 'large', 'huge', 'gigantic', 'colossal', 'titanic', 'custom'];
+  var SIZE_NAME = { small: 'Small', standard: 'Standard', large: 'Large', huge: 'Huge', gigantic: 'Gigantic', colossal: 'Colossal', titanic: 'Titanic', custom: 'Custom\u2026' };
   var SIZE_NOTE = { gigantic: 'About 10,000 tiles, up to 15 rivals.', colossal: 'About 16,600 tiles, up to 19 rivals. Late-game turns take a second or two.', titanic: 'About 25,600 tiles, up to 23 rivals: every nation in the game. Late-game turns can take a few seconds; the map stays live meanwhile.' };
   var MAP_DESC = {
+    hemispheres: 'Two great continents, east and west, with a wide ocean between them scattered with islands. Nations are split between the two; crossing over takes ships.',
+    iceage: 'A cold world with low seas: wide lands joined by narrow land bridges, broad ice caps and tundra, and little warm farmland. Every good river valley is worth fighting for.',
+    islandcont: 'One great continent in the middle of an ocean full of islands. Most nations share the continent; a few begin on the larger islands.',
     lakes: 'A broad land riddled with lakes, large and small, and more rivers than anywhere else: rich farmland, and short sea trips between lakeside cities.',
     serpent: 'One long, winding continent from one side of the world to the other. Nations line up along it, so most have only two neighbours, and the ends are far apart.',
     shattered: 'One great land broken into many pieces by narrow straits. Neighbours are close but across the water: early boats matter, and every strait is a border.',
@@ -21,7 +24,7 @@
   };
   var opt = { civ: Math.floor(Math.random() * R.CIVS.length), rivals: 4, size: 'standard', difficulty: 'prince', mapType: 'continents' };
   var adv = { era: 0, turns: 400, barbs: 'normal', huts: 'normal', nw: 'normal', events: 'normal', cs: 'auto', aggr: 'normal', sea: 'normal', temp: 'normal', rain: 'normal', age: 'normal', space: true, culture: true, diplo: true, score: true, spy: true, succession: true, borders: true, supply: true, startDist: 'normal', gap: 'auto', shape: 'globe' };
-  function csSuggested() { var big = opt.size === 'large' || opt.size === 'huge' || opt.size === 'gigantic'; return opt.mapType === 'earth' ? R.CS.earthCount[big ? 'large' : 'small'] : R.CS.count[opt.size] || 6; }
+  function csSuggested() { var nt = opt.size === 'custom' ? (adv.cw || 60) * (adv.ch || 40) : 0, big = opt.size === 'custom' ? nt > 2600 : opt.size !== 'small' && opt.size !== 'standard'; return opt.mapType === 'earth' ? R.CS.earthCount[big ? 'large' : 'small'] : opt.size === 'custom' ? Math.max(2, Math.min(18, Math.round(nt / 900))) : R.CS.count[opt.size] || 6; }
   function renderCS() {
     var sug = csSuggested(), n = adv.cs === 'auto' ? sug : adv.cs;
     $('aCS').value = n;
@@ -74,13 +77,19 @@
     var pc = R.CIVS[opt.civ];
     $('civinfo').innerHTML = '<b>' + esc(pc.ability.name) + '</b>: ' + esc(pc.ability.desc) + '<br><span style="color:var(--mute)">Unique unit</span> <b>' + esc(U[pc.uu].name) + '</b> (replaces ' + esc(U[U[pc.uu].replaces].name) + ') \u00b7 <span style="color:var(--mute)">Unique building</span> <b>' + esc(B[pc.ub].name) + '</b> (replaces ' + esc(B[B[pc.ub].replaces].name) + ')';
     var maxR = { small: 4, standard: 6, large: 9, huge: 12, gigantic: 15, colossal: 19, titanic: 23 }[opt.size];
-    var bigEarth = opt.size !== 'small' && opt.size !== 'standard';
+    if (opt.size === 'custom') { var ntl = (adv.cw || 60) * (adv.ch || 40); maxR = ntl < 1500 ? 4 : ntl < 2400 ? 6 : ntl < 3600 ? 9 : ntl < 6500 ? 12 : ntl < 11500 ? 15 : ntl < 18000 ? 19 : 23; }
+    var bigEarth = opt.size === 'custom' ? (adv.cw || 60) * (adv.ch || 40) > 2600 : opt.size !== 'small' && opt.size !== 'standard';
     if (opt.mapType === 'earth') maxR = bigEarth ? 15 : 9;
     $('earthnote').textContent = opt.mapType === 'earth' ? 'The real world, ' + (bigEarth ? '160×90' : '80×50') + ' tiles (map size ' + (bigEarth ? 'Large or bigger' : 'Standard or smaller') + '). Every nation starts in its historical homeland, and city-states sit in their real places; nations crowded too close together sit this one out.' : MAP_DESC[opt.mapType] || '';
     if (opt.rivals > maxR) opt.rivals = maxR;
     seg('segR', [2, 3, 4, 5, 6, 7, 9, 11, 13, 15, 19, 23].filter(function (n) { return n <= maxR; }), 'rivals');
     seg('segS', SIZE_ORDER, 'size', SIZE_ORDER.map(function (k) { return SIZE_NAME[k]; }));
-    $('sizenote').textContent = SIZE_NOTE[opt.size] || '';
+    if (opt.size === 'custom') {
+      $('sizenote').innerHTML = '<label>Width <input type="number" id="cW" min="30" max="240" value="' + (adv.cw || 60) + '" style="width:70px"></label> <label>Height <input type="number" id="cH" min="20" max="160" value="' + (adv.ch || 40) + '" style="width:70px"></label> tiles <span id="cInfo" style="color:var(--mute)"></span>';
+      var cinfo = function () { var n = (adv.cw || 60) * (adv.ch || 40); $('cInfo').textContent = '\u00b7 ' + n.toLocaleString() + ' tiles (30\u2013240 wide, 20\u2013160 high). A globe keeps the same number of tiles in its own shape.'; };
+      cinfo();
+      ['cW', 'cH'].forEach(function (id) { $(id).onchange = function () { var lo = id === 'cW' ? 30 : 20, hi = id === 'cW' ? 240 : 160, v = Math.max(lo, Math.min(hi, Math.round(+this.value || lo))); this.value = v; adv[id === 'cW' ? 'cw' : 'ch'] = v; renderStart(); }; $(id).onkeydown = function (e) { e.stopPropagation(); }; });
+    } else $('sizenote').textContent = SIZE_NOTE[opt.size] || '';
     var DF = R.DIFFICULTY;
     seg('segD', DF.order, 'difficulty', DF.order.map(function (k) { return DF[k].name; }));
     $('diffnote').textContent = (DF[opt.difficulty] || DF.prince).desc;

@@ -41,6 +41,9 @@
           var pact = E.pactsOf(me).filter(function (p) { return p.a === o.id || p.b === o.id; })[0], ally0 = E.allied(me, o.id);
           h += '<div class="lbl">Defensive pact</div><div class="row" style="font-size:14.5px;align-items:center;margin-top:0"><span>' + (pact ? 'Pact in force: ' + (pact.until - E.S.turn) + ' turns left. If either of you is attacked, the other comes to their defence.' : ally0 ? 'Your alliance already covers defence.' : 'A pact for ' + R.PACT.turns + ' turns: each side defends the other if attacked, and nothing more.') + '</span>' +
             (pact ? '<button class="btn" id="tPactX" style="min-height:32px" title="Ending it early will anger them">End the pact</button>' : ally0 ? '' : '<button class="btn" id="tPact" style="min-height:32px">Propose a defensive pact</button>') + '</div>';
+          var dzA = E.dmzOf(me, o.id), dzB = E.dmzOf(o.id, me);
+          if (dzA) h += '<p style="font-size:14px;margin:6px 0 0">\u{1F6E1} Demilitarized border: the ' + esc(o.name) + ' must keep their armies ' + R.DMZ.range + '+ tiles from your cities for ' + (dzA.until - E.S.turn) + ' more turns' + (E.dmzIntruders(dzA).length >= R.DMZ.units ? ' \u2014 <b style="color:#ff9f80">their troops are inside the zone now</b>' : '') + '.</p>';
+          if (dzB) h += '<p style="font-size:14px;margin:6px 0 0">\u{1F6E1} Demilitarized border: you must keep your armies ' + R.DMZ.range + '+ tiles from their cities for ' + (dzB.until - E.S.turn) + ' more turns' + (E.dmzIntruders(dzB).length >= R.DMZ.units ? ' \u2014 <b style="color:#ff9f80">your troops are inside the zone now</b>' : '') + '.</p>';
           var cov = E.coalitionVs();
           if (cov === o.id) h += '<p style="font-size:14px;color:#ffb070;margin:6px 0 0">A coalition of nations has formed against the ' + esc(o.name) + (E.inCoalition(me) ? ', and you are part of it.' : '.') + '</p>';
           else if (cov != null && E.inCoalition(o.id)) h += '<p style="font-size:14px;color:var(--mute);margin:6px 0 0">The ' + esc(o.name) + ' belong to the coalition against the ' + esc(cov === me ? 'you' : E.civ(cov).name) + '.</p>';
@@ -258,7 +261,7 @@
       var ag = E.civ(p.vs); if (!ag || !ag.alive || E.atWar(me, p.vs) || !E.hasPact(me, o.id)) return runModalQueue();
       h = '<p class="greet" style="font-size:17px;margin-top:0">\u201cThe ' + esc(ag.name) + ' have attacked us. You gave your word. Will you keep it?\u201d</p><p style="font-size:14.5px;color:var(--mute)">Honouring the pact means war with the ' + esc(ag.name) + '. Refusing breaks the pact, and the ' + esc(o.name) + ' will not forget.</p>' +
         '<div class="go"><button class="btn primary" id="pYes">Honour the pact</button><button class="btn" id="pNo">Break the pact</button></div>';
-      act0 = function (yes) { if (yes) { E.declareWar(me, p.vs, o.id); E.adjAtt(o.id, me, 15); } else E.endPact(me, o.id, true); };
+      act0 = function (yes) { if (yes) { E.declareWar(me, p.vs, o.id); E.adjAtt(o.id, me, 15); myCiv().honoured = (myCiv().honoured || 0) + 1; } else E.endPact(me, o.id, true); };
       mood0 = 'war';
     } else if (p.kind === 'coalition') {
       var Lc = E.civ(p.vs); if (!Lc || !Lc.alive || E.coalitionVs() !== p.vs || E.inCoalition(me)) return runModalQueue();

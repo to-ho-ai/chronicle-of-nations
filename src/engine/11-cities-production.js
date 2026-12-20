@@ -30,8 +30,18 @@
     return { f: f, p: p, t: tr };
   }
   function enemyOn(cid, x, y) {
-    for (var i = 0; i < S.units.length; i++) { var u = S.units[i]; if (u.x === x && u.y === y && u.civ !== cid) return true; }
+    var l = unitIndex().at.get(idx(x, y));
+    if (l) for (var i = 0; i < l.length; i++) if (l[i].civ !== cid) return true;
     return false;
+  }
+  /* military land units a nation has outside its own land (for war weariness); counted once per change of units */
+  var ABR = { v: -1, t: -1, n: {} };
+  function abroadOf(cid) {
+    if (ABR.v !== UV || ABR.t !== S.turn || ABR.arr !== S.units) {
+      ABR = { v: UV, t: S.turn, arr: S.units, n: {} };
+      for (var a = 0; a < S.units.length; a++) { var au = S.units[a]; if (isMil(au) && !isShip(au) && !au.on && tileOwner(au.x, au.y) !== au.civ && !tile(au.x, au.y).fortress) ABR.n[au.civ] = (ABR.n[au.civ] || 0) + 1; }
+    }
+    return ABR.n[cid] || 0;
   }
   function assign(c) {
     var cand = [];
@@ -83,6 +93,7 @@
     if (relB(c, 'feed')) f += 2;
     if (relB(c, 'guruship')) p += 2;
     if (c.drought > S.turn) f -= 2;
+    if (S.harvest) f += harvestFood(c);
     var gf = gvrFx(c), dy = c.d ? districtYield(c) : null;
     if (gf) { f += gf.food || 0; p += gf.prod || 0; if (gf.routeT) t += gf.routeT * (c.routes || []).length; }
     if (dy) p += dy.prod;
@@ -125,8 +136,7 @@
     var cbase = Math.max(0, base - pen), workers = c.worked.length, ent = c.size - workers;
     var content = Math.min(workers, cbase), unhappy = workers - content, happy = 0, weary = 0;
     if (gv.weary) {
-      var abroad = 0;
-      for (var a = 0; a < S.units.length; a++) { var au = S.units[a]; if (au.civ === c.civ && isMil(au) && !isShip(au) && !au.on && tileOwner(au.x, au.y) !== c.civ && !tile(au.x, au.y).fortress) abroad++; }
+      var abroad = abroadOf(c.civ);
       var total = abroad * gv.weary;
       if (hasWonder(c.civ, 'suffrage')) total = Math.floor(total / 2);
       if (fx(c.civ).wearyHalf) total = Math.floor(total / 2);
@@ -157,7 +167,8 @@
     if (c.strain > S.turn && content > 0) { content--; unhappy++; }   // newcomers settling in
     if (c.b.shakespeare) { content += unhappy; bc += unhappy; unhappy = 0; }
     var troops = 0;
-    for (var i = 0; i < S.units.length; i++) { var u = S.units[i]; if (u.civ === c.civ && u.x === c.x && u.y === c.y && !u.on && isMil(u) && !isShip(u)) troops++; }
+    var here = unitIndex().at.get(idx(c.x, c.y));
+    if (here) for (var i = 0; i < here.length; i++) { var u = here[i]; if (u.civ === c.civ && !u.on && isMil(u) && !isShip(u)) troops++; }
     var ml = Math.min(unhappy, troops, gv.martial ? gv.martial + (fx(c.civ).martial || 0) : 0); unhappy -= ml; content += ml;
     return { happy: happy, content: content, unhappy: unhappy, ent: ent, base: cbase, pen: pen, weary: weary, lux: y.lux, fromLux: fromLux, calm: bc, martial: ml, disorder: unhappy > happy, luxRes: nLux(c.civ) };
   }

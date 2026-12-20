@@ -46,13 +46,15 @@
     }
     var g = addUnit(cv.id, 'ggeneral', x, y);
     cv.ggn = (cv.ggn || 0) + 1; cv.ggp = 0;
-    emit({ type: 'great', civ: cv.id, unit: g.id, x: x, y: y, quiet: !cv.human, text: 'A Great General has risen from the ranks of the ' + cv.name + '!' });
+    nameGeneral(g, cv);
+    emit({ type: 'great', civ: cv.id, unit: g.id, x: x, y: y, quiet: !cv.human, text: 'A Great General has risen from the ranks of the ' + cv.name + ': ' + g.nick + ' (' + R.GGT[g.trait].desc + ').' });
   }
   /* u earned n XP fighting nation `foe`. Returns true if it reached a new level. */
   function gainXp(u, n, foe) {
     if (!u || !unitDom(u) || !isMil(u)) return false;
     if (foe != null && isBarb(foe) && (u.xp || 0) >= R.XP.barbCap) return false;
-    if (ggNear(u)) n += R.XP.gg;
+    var gl = generalNear(u);
+    if (gl) { n += R.XP.gg + ((ggTraitOf(gl) || {}).xp || 0); gl.wins = (gl.wins || 0) + 1; }
     var before = unitLevel(u), cv = civ(u.civ);
     u.xp = (u.xp || 0) + n;
     if (isNation(cv)) {
@@ -82,7 +84,12 @@
       if (P.vsMounted && foe && (U[foe.type].mounted || U[foe.type].kind === 'tank')) m += P.vsMounted;
       if (P.vsAir && foe && isAir(foe)) m += P.vsAir;
     }
-    if (ggNear(u)) m += R.GG.aura;
+    var gl = generalNear(u);
+    if (gl) {
+      m += R.GG.aura;
+      var gt = ggTraitOf(gl);
+      if (gt) { if (atk) { m += gt.atk || 0; if (gt.city && cityAt(x, y)) m += gt.city; } else m += gt.def || 0; }
+    }
     return m;
   }
   function promoMoves(u) { var m = 0; (u.pr || []).forEach(function (p) { m += (PR[p] && PR[p].moves) || 0; }); return m; }

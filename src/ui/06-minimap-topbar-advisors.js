@@ -14,7 +14,7 @@
     var c = myCiv(), sci = 0, gold = 0, cs = E.citiesOf(me);
     cs.forEach(function (k) { var y = E.cityYield(k); if (unrest(k)) { gold -= y.upkeep; return; } sci += y.sci; gold += y.gold - y.upkeep; if (k.build === 'wealth') gold += y.p; else if (k.build === 'research') sci += Math.floor(y.p * R.PROJECTS.research.rate); });
     gold -= Math.max(0, E.unitsOf(me).length - (cs.length * 2 + 2));
-    gold += E.csBonus(me).gold;
+    gold += E.csBonus(me).gold + E.marketIncome(me);
     return { sci: sci, gold: gold };
   }
   function unrest(c) { if (c.autoOrder) return false; return E.happiness(c).disorder; }

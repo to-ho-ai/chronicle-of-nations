@@ -30,7 +30,7 @@ var Engine = (function () {
       return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
     };
   }
-  var CHRON = { coalition: 1, pact: 1, nuke: 1, civilwar: 1, succession: 1, disaster: 1, corp: 1, vassal: 1, monopoly: 1, age: 1, agestart: 1, congress: 1, religion: 1, nwfound: 1, liberated: 1, disaster: 1, wonder: 1, captured: 1, razed: 1, elim: 1, war: 1, peace: 1, alliance: 1, flip: 1, unvote: 1, warming: 1, space: 1, golden: 1, great: 1, gov: 1 };
+  var CHRON = { independence: 1, dmzbroken: 1, coalition: 1, pact: 1, nuke: 1, civilwar: 1, succession: 1, disaster: 1, corp: 1, vassal: 1, monopoly: 1, age: 1, agestart: 1, congress: 1, religion: 1, nwfound: 1, liberated: 1, disaster: 1, wonder: 1, captured: 1, razed: 1, elim: 1, war: 1, peace: 1, alliance: 1, flip: 1, unvote: 1, warming: 1, space: 1, golden: 1, great: 1, gov: 1 };
   function emit(e) {
     e.turn = S.turn;
     if (S.age) momentOf(e);
@@ -104,6 +104,16 @@ var Engine = (function () {
     for (var i = 0; i < us.length; i++) { var u = us[i], k = idx(u.x, u.y), l = at.get(k); if (l) l.push(u); else at.set(k, [u]); byId.set(u.id, u); }
     UIX = { v: UV, arr: us, n: us.length, at: at, id: byId };
     return UIX;
+  }
+  /* move a unit and keep the index up to date in place, rather than rebuilding it for every step */
+  function uixLive() { return UIX.v === UV && UIX.arr === S.units && UIX.n === S.units.length; }
+  function uixDrop(u) { var k = idx(u.x, u.y), l = UIX.at.get(k); if (!l) return; var j = l.indexOf(u); if (j >= 0) l.splice(j, 1); if (!l.length) UIX.at.delete(k); }
+  function uixPut(u) { var k = idx(u.x, u.y), l = UIX.at.get(k); if (l) l.push(u); else UIX.at.set(k, [u]); }
+  function relocate(u, x, y) {
+    var live = uixLive();
+    if (live) uixDrop(u);
+    u.x = x; u.y = y; UV++;
+    if (live) { uixPut(u); UIX.v = UV; }
   }
   function unitsAt(x, y) { var l = unitIndex().at.get(idx(x, y)); return l ? l.slice() : []; }
   function citiesOf(cid) { return S.cities.filter(function (c) { return c.civ === cid; }); }
@@ -406,13 +416,15 @@ var Engine = (function () {
     }
     var g = addUnit(cv.id, 'ggeneral', x, y);
     cv.ggn = (cv.ggn || 0) + 1; cv.ggp = 0;
-    emit({ type: 'great', civ: cv.id, unit: g.id, x: x, y: y, quiet: !cv.human, text: 'A Great General has risen from the ranks of the ' + cv.name + '!' });
+    nameGeneral(g, cv);
+    emit({ type: 'great', civ: cv.id, unit: g.id, x: x, y: y, quiet: !cv.human, text: 'A Great General has risen from the ranks of the ' + cv.name + ': ' + g.nick + ' (' + R.GGT[g.trait].desc + ').' });
   }
   /* u earned n XP fighting nation `foe`. Returns true if it reached a new level. */
   function gainXp(u, n, foe) {
     if (!u || !unitDom(u) || !isMil(u)) return false;
     if (foe != null && isBarb(foe) && (u.xp || 0) >= R.XP.barbCap) return false;
-    if (ggNear(u)) n += R.XP.gg;
+    var gl = generalNear(u);
+    if (gl) { n += R.XP.gg + ((ggTraitOf(gl) || {}).xp || 0); gl.wins = (gl.wins || 0) + 1; }
     var before = unitLevel(u), cv = civ(u.civ);
     u.xp = (u.xp || 0) + n;
     if (isNation(cv)) {
@@ -442,7 +454,12 @@ var Engine = (function () {
       if (P.vsMounted && foe && (U[foe.type].mounted || U[foe.type].kind === 'tank')) m += P.vsMounted;
       if (P.vsAir && foe && isAir(foe)) m += P.vsAir;
     }
-    if (ggNear(u)) m += R.GG.aura;
+    var gl = generalNear(u);
+    if (gl) {
+      m += R.GG.aura;
+      var gt = ggTraitOf(gl);
+      if (gt) { if (atk) { m += gt.atk || 0; if (gt.city && cityAt(x, y)) m += gt.city; } else m += gt.def || 0; }
+    }
     return m;
   }
   function promoMoves(u) { var m = 0; (u.pr || []).forEach(function (p) { m += (PR[p] && PR[p].moves) || 0; }); return m; }
@@ -1597,12 +1614,12 @@ var Engine = (function () {
   var GEN = { sea: 0, rain: 0, temp: 0, age: 'normal' };   // set from the advanced settings before a map is made
   /* Map kinds made by genMap (Earth is drawn from real data). Each is built from soft elliptical "blobs" of land
      plus layered noise, with a different recipe per kind and random variety in every recipe. */
-  var MAP_KINDS = ['continents', 'pangaea', 'smallcont', 'archipelago', 'terra', 'inland', 'highlands', 'fractal', 'lakes', 'serpent', 'shattered', 'mirror'];
+  var MAP_KINDS = ['continents', 'pangaea', 'smallcont', 'archipelago', 'terra', 'inland', 'highlands', 'fractal', 'lakes', 'serpent', 'shattered', 'mirror', 'hemispheres', 'iceage', 'islandcont'];
   function genMap(w, h, seed, type) {
     var r = mulberry(seed), band = TP.band;
     // a globe: rows run north to south, columns wrap; noise is sampled in move units (U across, V down)
     function rim(x, y) { if (band) { var rw = x + y; return rw < 1 || rw >= h - 1; } return x < 1 || y < 1 || x >= w - 1 || y >= h - 1; }
-    var scale = w / 58, centers = null, seaFrac = 0.56, ring = null, edge = false, rough = 0, startBox = null, channel = 0, mirror = false, lakeMul = 1;
+    var scale = w / 58, centers = null, seaFrac = 0.56, ring = null, edge = false, rough = 0, startBox = null, channel = 0, mirror = false, lakeMul = 1, cold = 0;
     function rr(a, b) { return a + r() * (b - a); }
     function lobes(c, n, sz) {     // bumps around a blob's rim so no landmass is a plain ellipse
       for (var k = 0; k < n; k++) {
@@ -1684,6 +1701,31 @@ var Engine = (function () {
       var hm = [rr(-0.62, -0.42), rr(-0.15, 0.15), rr(0.32, 0.42), rr(0.5, 0.7), rr(-0.4, 0.4), 'w']; centers.push(hm); lobes(hm, 2 + Math.floor(r() * 2), 0.5);
       for (ci = 0; ci < Math.round(2 * Math.max(1, scale)); ci++) { var ms = rr(0.05, 0.09); centers.push([rr(-0.9, -0.15), rr(-0.8, 0.8), ms, ms * 1.3, r() * Math.PI]); }
       seaFrac = 0.6;
+    } else if (type === 'hemispheres') {
+      // two great continents, east and west, with a wide ocean between them scattered with islands
+      centers = [];
+      [-1, 1].forEach(function (sd, k) {
+        var hc = [sd * rr(0.55, 0.62), rr(-0.12, 0.12), rr(0.27, 0.33), rr(0.6, 0.72), rr(-0.3, 0.3), 'h' + k]; centers.push(hc); lobes(hc, 2 + Math.floor(r() * 2), 0.5);
+      });
+      for (ci = 0; ci < Math.round(7 * Math.max(1, scale)); ci++) { var hs = rr(0.05, 0.1); centers.push([rr(-0.22, 0.22), rr(-0.8, 0.8), hs, hs * rr(1, 1.5), r() * Math.PI]); }
+      channel = 0.5; seaFrac = 0.62;
+    } else if (type === 'iceage') {
+      // a cold world with low seas: three wide lands joined by bridges of land, broad ice and tundra, little warm farmland
+      centers = []; var ia = r() * Math.PI * 2;
+      for (ci = 0; ci < 3; ci++) {
+        var an = ia + ci * Math.PI * 2 / 3, ic = [Math.cos(an) * 0.58, Math.sin(an) * 0.42, rr(0.22, 0.27), rr(0.32, 0.4), r() * Math.PI, 'i' + ci];
+        centers.push(ic); lobes(ic, 2, 0.5);
+      }
+      for (ci = 0; ci < 3; ci++) { var a0 = ia + ci * Math.PI * 2 / 3 + Math.PI / 3; centers.push([Math.cos(a0) * 0.34, Math.sin(a0) * 0.25, 0.07, 0.16, a0, 'i' + ci], [Math.cos(a0) * 0.34, Math.sin(a0) * 0.25, 0.16, 0.07, a0, 'i' + ((ci + 1) % 3)]); }
+      cold = 0.38; seaFrac = 0.56;
+    } else if (type === 'islandcont') {
+      // one great continent in the middle of an ocean full of islands, large and small
+      var icm = [rr(-0.06, 0.06), rr(-0.05, 0.05), rr(0.36, 0.42), rr(0.42, 0.5), rr(-0.3, 0.3), 'main']; centers = [icm]; lobes(icm, 2 + Math.floor(r() * 2), 0.45);
+      for (ci = 0; ci < Math.round(20 * Math.max(1, scale)); ci++) {
+        var ang1 = r() * Math.PI * 2, rad1 = rr(0.68, 0.92), is1 = rr(0.05, 0.11);
+        centers.push([Math.cos(ang1) * rad1, Math.sin(ang1) * rad1 * 0.9, is1, is1 * rr(1, 1.6), r() * Math.PI, 'isle' + ci]);
+      }
+      channel = 0.5; seaFrac = 0.62;
     } else if (type === 'lakes') {
       // a broad land riddled with lakes, big and small, and more rivers than anywhere else
       var lm = [rr(-0.1, 0.1), rr(-0.06, 0.06), rr(0.66, 0.78), rr(0.58, 0.7), rr(-0.25, 0.25)]; centers = [lm];
@@ -1757,7 +1799,7 @@ var Engine = (function () {
     var terr = new Array(N).fill('ocean'), mrank = new Float32Array(N);
     byM.forEach(function (ii, k) { mrank[ii] = k / byM.length; });
     land.forEach(function (ii) {
-      var q = Math.max(0, Math.min(0.999, mrank[ii] + GEN.rain)), L = lat[ii] - GEN.temp, t;
+      var q = Math.max(0, Math.min(0.999, mrank[ii] + GEN.rain - cold * 0.3)), L = lat[ii] - GEN.temp + cold, t;
       if (L > 0.9) t = 'glacier';
       else if (L > 0.8) t = q > 0.7 ? 'forest' : 'tundra';
       else if (q < 0.16 && L < 0.62) t = 'desert';
@@ -2073,7 +2115,14 @@ var Engine = (function () {
   }
   function newGame(o) {
     var sizes = { small: [44, 30], standard: [58, 38], large: [72, 46], huge: [96, 62], gigantic: [128, 82], colossal: [160, 104], titanic: [200, 128] };
-    var wh = sizes[o.size] || sizes.standard;
+    var adv0 = o.adv || {}, wh = sizes[o.size] || sizes.standard;
+    // a custom size: any width and height within limits; counts of city-states and wonders follow the nearest preset
+    if (o.size === 'custom') {
+      wh = [Math.max(30, Math.min(240, Math.round(+adv0.cw || 60))), Math.max(20, Math.min(160, Math.round(+adv0.ch || 40)))];
+      var nt = wh[0] * wh[1], bestK = 'standard', bd0 = 1e9;
+      Object.keys(sizes).forEach(function (k) { var d = Math.abs(Math.log(sizes[k][0] * sizes[k][1] / nt)); if (d < bd0) { bd0 = d; bestK = k; } });
+      o = Object.assign({}, o, { size: bestK, sizeLabel: 'custom' });
+    }
     var seed = o.seed || Math.floor(Math.random() * 1e9);
     var adv = o.adv || {};
     GEN.sea = { low: -0.08, normal: 0, high: 0.07 }[adv.sea || 'normal'] || 0;
@@ -2092,10 +2141,10 @@ var Engine = (function () {
       g = genMap(wh[0], wh[1], seed + attempt * 7919, o.mapType);
       var big = g.sizes.filter(function (n) { return n >= g.landCount * 0.15; }).length;
       var mt = o.mapType;
-      if (mt === 'mirror' ? true : mt === 'continents' || mt === 'terra' ? big >= 2 : mt === 'smallcont' || mt === 'archipelago' || mt === 'fractal' || mt === 'shattered' ? g.sizes.filter(function (n) { return n >= 20; }).length >= (o.rivals || 3) + 1 : g.sizes[g.main] > g.landCount * 0.6) break;
+      if (mt === 'mirror' || mt === 'iceage' ? true : mt === 'islandcont' ? g.sizes[g.main] > g.landCount * 0.35 : mt === 'continents' || mt === 'terra' || mt === 'hemispheres' ? big >= 2 : mt === 'smallcont' || mt === 'archipelago' || mt === 'fractal' || mt === 'shattered' ? g.sizes.filter(function (n) { return n >= 20; }).length >= (o.rivals || 3) + 1 : g.sizes[g.main] > g.landCount * 0.6) break;
     }
     S = { v: 1, w: wh[0], h: wh[1], turn: 1, tiles: g.tiles, civs: [], units: [], cities: [], nid: 1,
-          wonders: {}, log: [], over: null, seed: seed, diff: OLD_DIFF[o.difficulty] || o.difficulty || 'prince', mapType: o.mapType || 'pangaea', size: o.size || 'standard', hist: [],
+          wonders: {}, log: [], over: null, seed: seed, diff: OLD_DIFF[o.difficulty] || o.difficulty || 'prince', mapType: o.mapType || 'pangaea', size: o.sizeLabel || o.size || 'standard', sizeKey: o.size || 'standard', hist: [],
           maxTurns: adv.turns || R.MAX_TURNS, barbs: adv.barbs || 'normal', aggr: adv.aggr || 'normal', era: adv.era || 0,
           vic: { space: adv.space !== false, culture: adv.culture !== false, diplo: adv.diplo !== false, score: adv.score !== false },
           topo: globe ? 'band' : undefined, opts: { spy: adv.spy !== false, succession: adv.succession !== false, borders: adv.borders !== false, supply: adv.supply !== false }, startDist: adv.startDist || 'normal', ob: {} };
@@ -2130,7 +2179,7 @@ var Engine = (function () {
     });
     else {
     // island worlds start nations on smaller lands; elsewhere only on a sizeable landmass
-    var minStart = { archipelago: 18, fractal: 25, smallcont: 30, shattered: 25 }[S.mapType] || Math.max(40, g.landCount * 0.12);
+    var minStart = { archipelago: 18, fractal: 25, smallcont: 30, shattered: 25, islandcont: 25 }[S.mapType] || Math.max(40, g.landCount * 0.12);
     for (var si = 0; si < S.tiles.length; si++) {
       var x = xOf(si), y = yOf(si); if (TP.band ? Math.abs(latOf(x, y)) > 0.8 : (x < 2 || y < 2 || x >= S.w - 2 || y >= S.h - 2)) continue;
       var t = tile(x, y);
@@ -2303,8 +2352,18 @@ var Engine = (function () {
     return { f: f, p: p, t: tr };
   }
   function enemyOn(cid, x, y) {
-    for (var i = 0; i < S.units.length; i++) { var u = S.units[i]; if (u.x === x && u.y === y && u.civ !== cid) return true; }
+    var l = unitIndex().at.get(idx(x, y));
+    if (l) for (var i = 0; i < l.length; i++) if (l[i].civ !== cid) return true;
     return false;
+  }
+  /* military land units a nation has outside its own land (for war weariness); counted once per change of units */
+  var ABR = { v: -1, t: -1, n: {} };
+  function abroadOf(cid) {
+    if (ABR.v !== UV || ABR.t !== S.turn || ABR.arr !== S.units) {
+      ABR = { v: UV, t: S.turn, arr: S.units, n: {} };
+      for (var a = 0; a < S.units.length; a++) { var au = S.units[a]; if (isMil(au) && !isShip(au) && !au.on && tileOwner(au.x, au.y) !== au.civ && !tile(au.x, au.y).fortress) ABR.n[au.civ] = (ABR.n[au.civ] || 0) + 1; }
+    }
+    return ABR.n[cid] || 0;
   }
   function assign(c) {
     var cand = [];
@@ -2356,6 +2415,7 @@ var Engine = (function () {
     if (relB(c, 'feed')) f += 2;
     if (relB(c, 'guruship')) p += 2;
     if (c.drought > S.turn) f -= 2;
+    if (S.harvest) f += harvestFood(c);
     var gf = gvrFx(c), dy = c.d ? districtYield(c) : null;
     if (gf) { f += gf.food || 0; p += gf.prod || 0; if (gf.routeT) t += gf.routeT * (c.routes || []).length; }
     if (dy) p += dy.prod;
@@ -2398,8 +2458,7 @@ var Engine = (function () {
     var cbase = Math.max(0, base - pen), workers = c.worked.length, ent = c.size - workers;
     var content = Math.min(workers, cbase), unhappy = workers - content, happy = 0, weary = 0;
     if (gv.weary) {
-      var abroad = 0;
-      for (var a = 0; a < S.units.length; a++) { var au = S.units[a]; if (au.civ === c.civ && isMil(au) && !isShip(au) && !au.on && tileOwner(au.x, au.y) !== c.civ && !tile(au.x, au.y).fortress) abroad++; }
+      var abroad = abroadOf(c.civ);
       var total = abroad * gv.weary;
       if (hasWonder(c.civ, 'suffrage')) total = Math.floor(total / 2);
       if (fx(c.civ).wearyHalf) total = Math.floor(total / 2);
@@ -2430,7 +2489,8 @@ var Engine = (function () {
     if (c.strain > S.turn && content > 0) { content--; unhappy++; }   // newcomers settling in
     if (c.b.shakespeare) { content += unhappy; bc += unhappy; unhappy = 0; }
     var troops = 0;
-    for (var i = 0; i < S.units.length; i++) { var u = S.units[i]; if (u.civ === c.civ && u.x === c.x && u.y === c.y && !u.on && isMil(u) && !isShip(u)) troops++; }
+    var here = unitIndex().at.get(idx(c.x, c.y));
+    if (here) for (var i = 0; i < here.length; i++) { var u = here[i]; if (u.civ === c.civ && !u.on && isMil(u) && !isShip(u)) troops++; }
     var ml = Math.min(unhappy, troops, gv.martial ? gv.martial + (fx(c.civ).martial || 0) : 0); unhappy -= ml; content += ml;
     return { happy: happy, content: content, unhappy: unhappy, ent: ent, base: cbase, pen: pen, weary: weary, lux: y.lux, fromLux: fromLux, calm: bc, martial: ml, disorder: unhappy > happy, luxRes: nLux(c.civ) };
   }
@@ -2911,10 +2971,10 @@ var Engine = (function () {
     if (TP.band) { var cq = canon(x, y); x = cq[0]; y = cq[1]; }
     var u = { id: S.nid++, civ: cid, type: type, x: x, y: y, hp: 10, mv: U[type].m * 3, fort: 0, vet: 0, path: null, moved: 0, on: 0, job: null };
     if (U[type].fuel) u.fl = U[type].fuel;
-    S.units.push(u); UV++; u.mv = fullMv(u); return u;
+    var live0 = uixLive(); S.units.push(u); UV++; if (live0) { uixPut(u); UIX.id.set(u.id, u); UIX.n = S.units.length; UIX.v = UV; } u.mv = fullMv(u); return u;
   }
   function removeUnit(u) {
-    var i = S.units.indexOf(u); if (i >= 0) S.units.splice(i, 1); UV++;
+    var live1 = uixLive(), i = S.units.indexOf(u); if (i >= 0) { S.units.splice(i, 1); if (live1) { uixDrop(u); UIX.id.delete(u.id); UIX.n = S.units.length; } } UV++; if (live1 && i >= 0) UIX.v = UV;
     if (isShip(u)) S.units = S.units.filter(function (c) { return c.on !== u.id; });   // cargo (and aircraft) go down with the ship
   }
   function unitById(id) { return unitIndex().id.get(id) || null; }
@@ -3045,7 +3105,7 @@ var Engine = (function () {
         if (!defenderOf(x, y, u)) return { err: 'Only fighters can attack aircraft in flight.' };
         return attack(u, x, y);
       }
-      u.x = x; u.y = y; UV++; u.mv = Math.max(0, u.mv - 3); u.fort = 0; u.moved = 1; u.on = 0; u.sentry = 0;
+      relocate(u, x, y); u.mv = Math.max(0, u.mv - 3); u.fort = 0; u.moved = 1; u.on = 0; u.sentry = 0;
       if (wat) { var cr = shipWithRoom(u.civ, x, y, true); if (cr) u.on = cr.id; }
       return { moved: true };
     }
@@ -3061,15 +3121,15 @@ var Engine = (function () {
       }
       if (!wat && !(city && city.civ === u.civ)) return { err: 'Ships must stay at sea or in your own coastal cities.' };
       if (wat && U[u.type].coast && tile(x, y).deep) return { err: U[u.type].name + 's must keep within two tiles of land. Deep ocean needs a Caravel or better.' };
-      u.x = x; u.y = y; UV++; u.mv = Math.max(0, u.mv - 3); u.fort = 0; u.moved = 1;
-      for (i = 0; i < S.units.length; i++) if (S.units[i].on === u.id) { S.units[i].x = x; S.units[i].y = y; }
+      relocate(u, x, y); u.mv = Math.max(0, u.mv - 3); u.fort = 0; u.moved = 1;
+      for (i = 0; i < S.units.length; i++) if (S.units[i].on === u.id) relocate(S.units[i], x, y);
       return { moved: true };
     }
     if (wat) {
       if (foe >= 0) return { err: 'Land units cannot attack ships at sea.' };
       var carrier = shipWithRoom(u.civ, x, y);
       if (!carrier) return { err: 'Land units need a ship with room to cross water.' };
-      u.x = x; u.y = y; UV++; u.on = carrier.id; u.mv = 0; u.fort = 0; u.moved = 1; u.job = null;
+      relocate(u, x, y); u.on = carrier.id; u.mv = 0; u.fort = 0; u.moved = 1; u.job = null;
       return { moved: true, boarded: carrier.id };
     }
     if (city && city.civ !== u.civ && !atWar(u.civ, city.civ) && U[u.type].kind === 'caravan') {
@@ -3084,7 +3144,7 @@ var Engine = (function () {
       if (!hasEnemyUnits && isBarb(u.civ)) return sack(u, city);
       if (hasEnemyUnits && rangeOf(u) && defenderOf(x, y, u)) return rangedAttack(u, x, y);
       if (hasEnemyUnits) return attack(u, x, y);
-      u.x = x; u.y = y; UV++; u.mv = 0; u.fort = 0; u.moved = 1; u.on = 0;
+      relocate(u, x, y); u.mv = 0; u.fort = 0; u.moved = 1; u.on = 0;
       if (isCS(u.civ)) return { err: 'A city-state does not take cities.' };
       var name = city.name;
       var cr = captureCity(city, u.civ);
@@ -3096,7 +3156,7 @@ var Engine = (function () {
     var cost = u.on ? 3 : moveCost(u.x, u.y, x, y, u);
     if (u.mv < cost && u.mv < fullMv(u)) return { err: 'Not enough movement left.', wait: true };
     if (S.recMoves && !civ(u.civ).human) (u.trail = u.trail || [[u.x, u.y]]).push([x, y]);     // shown to the player as a replay of the moves they saw
-    u.x = x; u.y = y; UV++; u.mv = Math.max(0, u.mv - cost); u.fort = 0; u.moved = 1; u.job = null; u.sentry = 0;
+    relocate(u, x, y); u.mv = Math.max(0, u.mv - cost); u.fort = 0; u.moved = 1; u.job = null; u.sentry = 0;
     if (u.on) { u.on = 0; if (!u.mv) u.mv = 0; }
     if (tile(x, y).camp && !isBarb(u.civ)) return { moved: true, camp: clearCamp(u) };
     if (tile(x, y).hut && !isBarb(u.civ) && !isCS(u.civ)) return { moved: true, hut: enterVillage(u) };
@@ -3993,6 +4053,7 @@ var Engine = (function () {
     var wasAlly = allied(a, b), just = justified(a, b) || join != null || isCS(b) || isBarb(b);
     if (wasAlly) breakAlliance(a, b);
     if (hasPact(a, b)) endPact(a, b, true);
+    if (dmzOf(b, a)) { var dz0 = dmzOf(b, a); S.dmz.splice(S.dmz.indexOf(dz0), 1); breakDmz(dz0); }
     civ(a).war[b] = S.turn; civ(b).war[a] = S.turn;
     civ(a).met[b] = 1; civ(b).met[a] = 1;
     if (civ(a).human && isNation(civ(b))) civ(a).warsStarted = (civ(a).warsStarted || 0) + 1;
@@ -5033,6 +5094,7 @@ var Engine = (function () {
       for (var li = 0; li < us0.length; li++) { var to = upgradeOf(us0[li]); if (to && !(isShip(us0[li]) && (U[to].cap || 0) < cargoOf(us0[li]).length)) { var fromN = U[us0[li].type].name; us0[li].type = to; us0[li].vet = 0; if (U[to].fuel) us0[li].fl = U[to].fuel; emit({ type: 'info', civ: cv.id, text: "Leonardo's Workshop upgraded " + fromN + ' to ' + U[to].name + '.', x: us0[li].x, y: us0[li].y, quiet: !cv.human }); break; } }
     }
     gold += csb.gold;      // mercantile city-states
+    if (!cv.cs) gold += marketIncome(cv.id);      // surplus luxuries sold on the world market
     if (!cv.cs) {
       var fa = 0; cs.forEach(function (c) { fa += faithYield(c); });
       var myr = cv.rel != null ? S.rels[cv.rel] : null;
@@ -5348,7 +5410,7 @@ var Engine = (function () {
     congressTick();
     wonderRace();
     monoTick(); vassalTick(); migrationTick();
-    spyTick(); dealTick(); corpTick(); cataTick(); civilWarTick(); successionTick(); newsTick(); obTick(); canonAll();
+    spyTick(); dealTick(); corpTick(); cataTick(); civilWarTick(); independenceTick(); harvestTick(); generalTick(); dmzTick(); successionTick(); newsTick(); obTick(); canonAll();
     checkOver();
   }
 
@@ -5703,8 +5765,10 @@ var Engine = (function () {
       if (d < bd && d <= WP.cedeRange) { bd = d; best = c; }
     });
     var gpt = Math.max(2, Math.min(WP.gptMax, Math.round(citiesOf(b).length * 1.5)));
-    if (best && sc >= WP.cedeBy && citiesOf(b).length >= 3) return { cede: best.id, cityName: best.name, gpt: 0 };
-    return { cede: null, gpt: gpt };
+    // neighbours with cities close together: the loser also keeps its armies away from the winner's cities
+    var near = citiesOf(b).some(function (c) { return citiesOf(a).some(function (k) { return dist(k.x, k.y, c.x, c.y) <= 10; }); });
+    if (best && sc >= WP.cedeBy && citiesOf(b).length >= 3) return { cede: best.id, cityName: best.name, gpt: 0, dmz: near };
+    return { cede: null, gpt: gpt, dmz: near };
   }
   /* peace with terms: b gives a the city and/or pays gold every turn */
   function acceptTerms(a, b, t) {
@@ -5712,11 +5776,12 @@ var Engine = (function () {
     if (t && t.cede) { var c = cityById(t.cede); if (c && c.civ === b && !c.b.palace) flipCity(c, a); }
     makePeace(a, b);
     if (t && t.gpt) addDeal({ a: b, b: a, k: 'gpt', amt: t.gpt, until: S.turn + WP.gptTurns });
-    if (t && (t.cede || t.gpt)) emit({ type: 'peaceterms', civ: a, other: b, text: Nm(civ(b)) + ' accepted peace on the terms of ' + nm(civ(a)) + ': ' + termText(t) + '.' });
+    if (t && t.dmz) addDmz(a, b);
+    if (t && (t.cede || t.gpt || t.dmz)) emit({ type: 'peaceterms', civ: a, other: b, text: Nm(civ(b)) + ' accepted peace on the terms of ' + nm(civ(a)) + ': ' + termText(t) + '.' });
     return { ok: 1 };
   }
   function termText(t) {
-    var p = []; if (t.cede) { var c = cityById(t.cede); p.push('giving up ' + (c ? c.name : 'a city')); } if (t.gpt) p.push(t.gpt + ' gold a turn for ' + WP.gptTurns + ' turns');
+    var p = []; if (t.cede) { var c = cityById(t.cede); p.push('giving up ' + (c ? c.name : 'a city')); } if (t.gpt) p.push(t.gpt + ' gold a turn for ' + WP.gptTurns + ' turns'); if (t.dmz) p.push('keeping armies ' + R.DMZ.range + '+ tiles from the winner\u2019s cities for ' + R.DMZ.turns + ' turns');
     return p.join(' and ') || 'no terms';
   }
 
@@ -5791,12 +5856,176 @@ var Engine = (function () {
     }).map(function (c) { return c.id; });
     if (members.length < 2) return;
     S.coalition = { vs: L2.id, members: members, since: S.turn, why: r.why };
+    L2.coalVs = (L2.coalVs || 0) + 1;
     members.forEach(function (m) { members.forEach(function (n) { if (m !== n) adjAtt(m, n, 10); }); adjAtt(m, L2.id, -12); });
     emit({ type: 'coalition', civ: L2.id, others: members, text: 'Alarmed by the ' + L2.name + (r.why === 'near victory' ? ', who are close to winning' : ', who have pulled far ahead') + ', the ' + members.map(function (m) { return civ(m).name; }).join(', the ') + ' have formed a coalition against them.' });
     var hu = S.civs.filter(function (c) { return c.human && c.alive; })[0];
     if (hu && hu.id !== L2.id && hu.met[L2.id]) { S.pending = S.pending || []; S.pending.push({ from: members[0], kind: 'coalition', vs: L2.id }); }
   }
   function joinCoalition(cid) { if (S.coalition && S.coalition.members.indexOf(cid) < 0 && cid !== S.coalition.vs) { S.coalition.members.push(cid); S.coalition.members.forEach(function (m) { if (m !== cid) { adjAtt(m, cid, 10); } }); } }
+
+  /* ---------- harvests ----------
+     S.harvest = { <landmass>: { k: 1 (good) or -1 (poor), until } }. A poor year can be eased city by city with
+     famine relief (c.relief = until), and a Granary keeps its city fed regardless. */
+  var HV = R.HARVEST;
+  function harvestOf(c) { var h = S.harvest && S.harvest[tile(c.x, c.y).c]; return h && h.until > S.turn ? h : null; }
+  function harvestFood(c) {
+    var h = harvestOf(c); if (!h) return 0;
+    if (h.k > 0) return HV.food;
+    if (bSum(c, 'granary') || (c.relief && c.relief > S.turn)) return 0;
+    return -HV.food;
+  }
+  function reliefCost(c) { return HV.relief * c.size; }
+  function famineRelief(c) {
+    var h = harvestOf(c), cv = civ(c.civ), cost = reliefCost(c);
+    if (!h || h.k > 0) return { err: 'There is no famine here.' };
+    if (c.relief > S.turn || bSum(c, 'granary')) return { err: 'This city is already fed.' };
+    if (cv.gold < cost) return { err: 'Famine relief costs ' + cost + ' gold.' };
+    cv.gold -= cost; c.relief = h.until; return { ok: 1 };
+  }
+  function harvestTick() {
+    var every = Math.max(4, Math.round(HV.every * paceMul()));
+    if (S.turn % every) return;
+    S.harvest = {};
+    var lands = {};
+    S.cities.forEach(function (c) { var k = tile(c.x, c.y).c; (lands[k] = lands[k] || []).push(c); });
+    Object.keys(lands).forEach(function (k) {
+      var rr = Math.random(), kind = rr < HV.good ? 1 : rr < HV.good + HV.poor ? -1 : 0;
+      if (!kind) return;
+      S.harvest[k] = { k: kind, until: S.turn + Math.max(4, Math.round(HV.lasts * paceMul())) };
+      var who = {}; lands[k].forEach(function (c) { if (isNation(civ(c.civ))) (who[c.civ] = who[c.civ] || []).push(c); });
+      Object.keys(who).forEach(function (cid) {
+        var cv = civ(+cid), cs = who[cid];
+        if (kind < 0 && !cv.human) {        // computer leaders send relief to their big hungry cities when they can afford it
+          cs.slice().sort(function (a, b) { return b.size - a.size; }).forEach(function (c) { if (c.size >= 5 && !bSum(c, 'granary') && cv.gold > reliefCost(c) * 3) famineRelief(c); });
+        }
+        emit({ type: 'harvest', civ: cv.id, quiet: !cv.human, good: kind > 0, x: cs[0].x, y: cs[0].y, city: cs[0].id,
+          text: kind > 0 ? 'A bountiful harvest! ' + cs.length + ' of your cities on this land have +' + HV.food + ' food for a while.' : 'The harvest has failed on the land around ' + cs[0].name + '. ' + cs.length + ' of your cities there have \u2212' + HV.food + ' food for a while, unless a Granary or famine relief (in the city screen) feeds them.' });
+      });
+    });
+  }
+
+  /* ---------- the world market for luxuries ---------- */
+  var MK = R.MARKET, MKC = { t: -1 };
+  function marketData() {
+    if (MKC.t === S.turn && MKC.S === S && MKC.n === S.cities.length) return MKC;
+    var copies = {}, holders = {}, nations = S.civs.filter(function (c) { return isNation(c) && c.alive; }).length;
+    for (var i = 0; i < S.tiles.length; i++) {
+      var t = S.tiles[i]; if (!t.sp || R.SPECIALS[t.sp].kind !== 'luxury' || t.own < 0) continue;
+      var c = cmap[t.own]; if (!c || !isNation(civ(c.civ))) continue;
+      var X = xOf(i), Y = yOf(i); if (!(t.road || t.mine || t.farm || T[t.t].water || (X === c.x && Y === c.y))) continue;
+      if (spSeen(t, c.civ) !== t.sp) continue;
+      var m = copies[c.civ] = copies[c.civ] || {}; m[t.sp] = (m[t.sp] || 0) + 1;
+    }
+    for (var cid in copies) for (var r in copies[cid]) holders[r] = (holders[r] || 0) + 1;
+    var price = {};
+    Object.keys(R.SPECIALS).forEach(function (r) { if (R.SPECIALS[r].kind === 'luxury') price[r] = Math.max(MK.min, Math.min(MK.max, Math.round(MK.base * (nations + 1) / ((holders[r] || 0) + 1)))); });
+    MKC = { t: S.turn, S: S, n: S.cities.length, copies: copies, holders: holders, price: price };
+    return MKC;
+  }
+  function marketIncome(cid) {
+    var d = marketData(), m = d.copies[cid] || {}, g = 0;
+    for (var r in m) if (m[r] > 1 && !luxBanned(r)) g += (m[r] - 1) * d.price[r];
+    return Math.min(MK.cap, g);
+  }
+
+  /* ---------- free cities ----------
+     A city left in disorder too long throws off its rulers and becomes a city-state, keeping its name. */
+  var IND = R.INDEPENDENCE;
+  function independenceTick() {
+    S.cities.slice().forEach(function (c) {
+      var cv = civ(c.civ); if (!isNation(cv) || c.b.palace) return;
+      if (c.riot === IND.warn && cv.human) emit({ type: 'info', civ: cv.id, x: c.x, y: c.y, city: c.id, text: c.name + ' has been in disorder for ' + IND.warn + ' turns. If order is not restored within ' + (IND.riot - IND.warn) + ' more, it will declare itself a free city.' });
+      if ((c.riot || 0) >= IND.riot) freeCity(c);
+    });
+  }
+  function freeCity(c) {
+    var used = {}; S.civs.forEach(function (o) { if (o.cs) used[o.cs.t] = 1; });
+    var free = R.CITY_STATES.map(function (t, i) { return i; }).filter(function (i) { return !used[i]; });
+    if (!free.length || S.civs.length >= 31) return null;
+    var old = c.civ, ocv = civ(old), ti = free[Math.floor(Math.random() * free.length)], tpl = R.CITY_STATES[ti], id = S.civs.length;
+    var cv = { id: id, ci: -1, cs: { type: tpl.type, lux: tpl.lux || null, t: ti }, name: c.name, land: c.name, leader: 'the Council of ' + c.name, color: tpl.color, style: tpl.style,
+      human: false, gold: 30, beakers: 0, research: null, techs: {}, sci: 40, alive: true, explored: null, lux: 0,
+      war: {}, met: {}, att: {}, ally: {}, gov: 'monarchy', nameIdx: 0, aggr: 0, lastNet: 0, lastSci: 0, inf: {}, csAlly: -1, tier: {}, start: [c.x, c.y], freeOf: old, born: S.turn };
+    for (var t in ocv.techs) cv.techs[t] = ocv.techs[t];
+    S.civs.push(cv);
+    S.civs.forEach(function (o) { if (o.id !== id && (ocv.met[o.id] || o.id === old)) { cv.met[o.id] = 1; o.met[id] = 1; } });
+    flipCity(c, id);
+    c.b.palace = 1; c.riot = 0; c.loy = 100;
+    if (!unitsAt(c.x, c.y).some(function (u) { return u.civ === id && isMil(u); })) { var d = addUnit(id, AI.bestUnit(c, 'def'), c.x, c.y); d.fort = 1; d.home = c.id; }
+    cv.inf[old] = -40;
+    grieve(id, old, 10, 'ruled us badly');
+    emit({ type: 'independence', civ: old, other: id, x: c.x, y: c.y, city: c.id, text: 'After years of disorder, ' + c.name + ' has thrown off the rule of the ' + ocv.name + ' and declared itself a free city.' });
+    fxChanged(); resChanged();
+    return cv;
+  }
+
+  /* ---------- Great Generals as people ---------- */
+  function ggTraitOf(g) { return g && g.trait ? R.GGT[g.trait] : null; }
+  function nameGeneral(g, cv) {
+    var keys = Object.keys(R.GGT), tr = keys[Math.floor(Math.random() * keys.length)], used = {};
+    S.units.forEach(function (u) { if (u.type === 'ggeneral' && u.gname) used[u.gname] = 1; });
+    var pool = R.GG_NAMES.filter(function (n) { return !used[n]; }); if (!pool.length) pool = R.GG_NAMES;
+    g.gname = pool[Math.floor(Math.random() * pool.length)];
+    g.trait = tr; g.nick = g.gname + ' ' + R.GGT[tr].name;
+    g.born = S.turn; g.retire = S.turn + Math.round(R.GG_LIFE * paceMul() * (0.8 + Math.random() * 0.4));
+    g.age0 = 30 + Math.floor(Math.random() * 12);
+  }
+  function generalAge(g) { return g.age0 ? g.age0 + Math.round((S.turn - g.born) * 40 / Math.max(1, R.GG_LIFE * paceMul())) : null; }
+  function generalTick() {
+    S.units.slice().forEach(function (g) {
+      if (g.type !== 'ggeneral') return;
+      if (!g.trait) { nameGeneral(g, civ(g.civ)); return; }
+      if (g.retire && S.turn >= g.retire) {
+        var cv = civ(g.civ);
+        emit({ type: 'retire', civ: g.civ, x: g.x, y: g.y, quiet: !cv.human, text: (g.nick || g.gname) + ' has retired from the field at the age of ' + generalAge(g) + ', after ' + (g.wins || 0) + ' battle' + (g.wins === 1 ? '' : 's') + ' fought under ' + g.gname + '\u2019s command.' });
+        cv.ggRet = (cv.ggRet || 0) + 1;
+        removeUnit(g);
+      }
+    });
+  }
+  /* the general (if any) leading units around u */
+  function generalNear(u) {
+    if (u.type === 'ggeneral' || unitDom(u) !== 'land') return null;
+    var gs = generals(), best = null;
+    for (var i = 0; i < gs.length; i++) { var g = gs[i]; if (g.civ === u.civ && !g.on && dist(g.x, g.y, u.x, u.y) <= R.GG.auraR) { best = g; if (g.trait) break; } }
+    return best;
+  }
+  function generalCredit(u) { var g = generalNear(u); if (g) g.wins = (g.wins || 0) + 1; }
+
+  /* ---------- demilitarized borders ---------- */
+  var DZ = R.DMZ;
+  function dmzOf(a, b) { return (S.dmz || []).filter(function (z) { return z.a === a && z.b === b && z.until > S.turn; })[0] || null; }
+  function addDmz(winner, loser) { S.dmz = (S.dmz || []).filter(function (z) { return !(z.a === winner && z.b === loser); }); S.dmz.push({ a: winner, b: loser, from: S.turn + DZ.grace, until: S.turn + DZ.turns }); }
+  /* the loser's military units within range of the winner's cities */
+  function dmzIntruders(z) {
+    var cs = citiesOf(z.a), out = [];
+    S.units.forEach(function (u) {
+      if (u.civ !== z.b || !isMil(u) || u.on || isAir(u) || cityAt(u.x, u.y)) return;
+      for (var i = 0; i < cs.length; i++) if (dist(cs[i].x, cs[i].y, u.x, u.y) <= DZ.range) { out.push(u); return; }
+    });
+    return out;
+  }
+  function dmzTick() {
+    if (!S.dmz || !S.dmz.length) return;
+    S.dmz = S.dmz.filter(function (z) {
+      if (z.until <= S.turn || !civ(z.a).alive || !civ(z.b).alive) {
+        if (z.until <= S.turn) emit({ type: 'info', civ: z.b, other: z.a, quiet: !civ(z.a).human && !civ(z.b).human, text: 'The demilitarized border between the ' + civ(z.a).name + ' and the ' + civ(z.b).name + ' has ended.' });
+        return false;
+      }
+      if (S.turn < z.from || atWar(z.a, z.b)) return !atWar(z.a, z.b);
+      var n = dmzIntruders(z).length;
+      z.over = n >= DZ.units ? (z.over || 0) + 1 : 0;
+      if (civ(z.b).human && n >= DZ.units && z.over === 1) emit({ type: 'info', civ: z.b, text: 'Your troops are inside the demilitarized zone around the cities of the ' + civ(z.a).name + '. Withdraw them this turn, or the treaty is broken.' });
+      if (z.over >= 2) { breakDmz(z); return false; }
+      return true;
+    });
+  }
+  function breakDmz(z) {
+    grieve(z.a, z.b, R.GRIEVANCE ? R.GRIEVANCE.justify || 30 : 30, 'broke the demilitarized border');
+    adjAtt(z.a, z.b, -25);
+    emit({ type: 'dmzbroken', civ: z.b, other: z.a, text: Nm(civ(z.b)) + ' broke the demilitarized border with the ' + civ(z.a).name + '. The ' + civ(z.a).name + ' now have every reason for war.' });
+  }
   /* ---------- history: scores for the graph, map snapshots for the replay ---------- */
   function popOf(cid) { var p = 0; citiesOf(cid).forEach(function (c) { p += c.size; }); return p; }
   function snapOwners() {
@@ -5937,7 +6166,7 @@ var Engine = (function () {
     nwOfCity: nwOfCity, mainRel: mainRel, tradeLinks: tradeLinks, wonderCount: wonderCount, shipCount: shipCount,
     att: att, adjAtt: adjAtt, allied: allied, makeAlliance: makeAlliance, breakAlliance: breakAlliance,
     giveTech: giveTech, giveGold: giveGold, techsOnlyA: techsOnlyA, techValue: techValue,
-    xOf: xOf, yOf: yOf, canon: canon, latOf: latOf, eastOf: eastOf, isPole: isPole, topo: function () { return TP; }, enterVillage: enterVillage, enemyReach: enemyReach, airReach: airReach, foundPreview: foundPreview, workedBy: workedBy, routeOptions: routeOptions, warCost: warCost, histAdd: histAdd, histOf: histOf, pins: pins, addPin: addPin, removePin: removePin, roadToStep: roadToStep, emit: emit, isProject: isProject, hasPact: hasPact, pactsOf: pactsOf, signPact: signPact, endPact: endPact, inCoalition: inCoalition, coalitionVs: coalitionVs, joinCoalition: joinCoalition, runaway: runaway, turnSteps: turnSteps, weary: weary, warScore: warScore, peaceTerms: peaceTerms, acceptTerms: acceptTerms, termText: termText, paceMul: paceMul, touchUnits: touchUnits, corpsMate: corpsMate, formCorps: formCorps, corpsName: corpsName, corpsMul: corpsMul, outOfSupply: outOfSupply, SUPPLY: SUPPLY, victoryOf: victoryOf, nukesOf: nukesOf, nukeBanned: nukeBanned, canLaunch: canLaunch, nukePreview: nukePreview, launchNuke: launchNuke, victoryStatus: victoryStatus, citySites: citySites, unitsAtRisk: unitsAtRisk, bordersOpen: bordersOpen, closedTo: closedTo, hasOB: hasOB, obLeft: obLeft, signOB: signOB, endOB: endOB, unitClass: unitClass, rangeOf: rangeOf, canRanged: canRanged, rangedAttack: rangedAttack, rangedOdds: rangedOdds, combatPreview: combatPreview, exploreStep: exploreStep, exploreTarget: exploreTarget, expel: expel,
+    xOf: xOf, yOf: yOf, canon: canon, latOf: latOf, eastOf: eastOf, isPole: isPole, topo: function () { return TP; }, enterVillage: enterVillage, enemyReach: enemyReach, airReach: airReach, foundPreview: foundPreview, workedBy: workedBy, routeOptions: routeOptions, warCost: warCost, histAdd: histAdd, histOf: histOf, pins: pins, addPin: addPin, removePin: removePin, roadToStep: roadToStep, emit: emit, RULES_MARKET_CAP: R.MARKET.cap, harvestOf: harvestOf, harvestFood: harvestFood, reliefCost: reliefCost, famineRelief: famineRelief, marketData: marketData, marketIncome: marketIncome, freeCity: freeCity, generalNear: generalNear, generalAge: generalAge, nameGeneral: nameGeneral, dmzOf: dmzOf, dmzIntruders: dmzIntruders, addDmz: addDmz, isProject: isProject, hasPact: hasPact, pactsOf: pactsOf, signPact: signPact, endPact: endPact, inCoalition: inCoalition, coalitionVs: coalitionVs, joinCoalition: joinCoalition, runaway: runaway, turnSteps: turnSteps, weary: weary, warScore: warScore, peaceTerms: peaceTerms, acceptTerms: acceptTerms, termText: termText, paceMul: paceMul, touchUnits: touchUnits, corpsMate: corpsMate, formCorps: formCorps, corpsName: corpsName, corpsMul: corpsMul, outOfSupply: outOfSupply, SUPPLY: SUPPLY, victoryOf: victoryOf, nukesOf: nukesOf, nukeBanned: nukeBanned, canLaunch: canLaunch, nukePreview: nukePreview, launchNuke: launchNuke, victoryStatus: victoryStatus, citySites: citySites, unitsAtRisk: unitsAtRisk, bordersOpen: bordersOpen, closedTo: closedTo, hasOB: hasOB, obLeft: obLeft, signOB: signOB, endOB: endOB, unitClass: unitClass, rangeOf: rangeOf, canRanged: canRanged, rangedAttack: rangedAttack, rangedOdds: rangedOdds, combatPreview: combatPreview, exploreStep: exploreStep, exploreTarget: exploreTarget, expel: expel,
     isBarb: isBarb, govOf: govOf, canGov: canGov, revolution: revolution, wakeSentries: wakeSentries, nextInQueue: nextInQueue,
     canRoute: canRoute, establishRoute: establishRoute, helpWonder: helpWonder, routeValue: routeValue, routeTrade: routeTrade,
     techCost: techCost, researchOptions: researchOptions, setResearch: setResearch, canResearch: canResearch, unlocks: unlocks,

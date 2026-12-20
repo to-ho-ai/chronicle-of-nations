@@ -30,12 +30,12 @@ var AI = (function () {
   function kindOf(id) { return U[id] ? U[id].kind : null; }
   /* the build id this city should use for a generic unit kind (workers -> engineers, caravan -> freight...) */
   function bestOfKind(c, kind) {
-    var best = null; Engine.buildOptions(c).forEach(function (id) { if (U[id] && U[id].kind === kind && (!best || U[id].cost >= U[best].cost)) best = id; }); return best;
+    var best = null; buildOpts(c).forEach(function (id) { if (U[id] && U[id].kind === kind && (!best || U[id].cost >= U[best].cost)) best = id; }); return best;
   }
   function compOf(x, y) { return Engine.tile(x, y).c; }
   function bestShip(c, role) {
     var best = null, bs = -1;
-    Engine.buildOptions(c).forEach(function (id) {
+    buildOpts(c).forEach(function (id) {
       var u = U[id]; if (!u || u.kind !== 'ship') return;
       if (u.aircap) return;
       var sc = role === 'cargo' ? (u.cap || 0) * 10 + u.d - u.cost * 0.01 : u.a * 10 + u.d - u.cost * 0.01;
@@ -44,7 +44,7 @@ var AI = (function () {
     return best;
   }
   function bestUnit(c, role) {
-    var opts = Engine.buildOptions(c).filter(function (id) { return U[id] && U[id].a > 0 && U[id].kind !== 'ship' && U[id].kind !== 'air'; });
+    var opts = buildOpts(c).filter(function (id) { return U[id] && U[id].a > 0 && U[id].kind !== 'ship' && U[id].kind !== 'air'; });
     var best = 'warrior', bs = -1;
     opts.forEach(function (id) {
       var u = U[id];
@@ -68,7 +68,14 @@ var AI = (function () {
     if (can('research')) return 'research';
     return 'wealth';
   }
+  /* the build options of the city being decided, worked out once per decision rather than once per question */
+  var BO = null;
+  function buildOpts(c) { if (BO && BO.c === c) return BO.l || (BO.l = Engine.buildOptions(c)); return Engine.buildOptions(c); }
   function chooseBuild(c) {
+    var prev = BO; BO = { c: c, l: null };
+    try { return chooseBuild0(c); } finally { BO = prev; }
+  }
+  function chooseBuild0(c) {
     var s = S(), cv = Engine.civ(c.civ);
     if (cv.cs) return csBuild(c);
     var here = Engine.unitsAt(c.x, c.y).filter(function (u) { return u.civ === c.civ && landMil(u) && !u.on; });
@@ -131,7 +138,7 @@ var AI = (function () {
     }
     if (war && c.size >= 6 && Math.random() < 0.12) {
       var nAir = s.units.filter(function (u) { return u.civ === c.civ && Engine.isAir(u); }).length;
-      var airOpts = Engine.buildOptions(c).filter(function (id) { return U[id] && U[id].kind === 'air'; }).sort(function (a, b) { return U[b].a - U[a].a; });
+      var airOpts = buildOpts(c).filter(function (id) { return U[id] && U[id].kind === 'air'; }).sort(function (a, b) { return U[b].a - U[a].a; });
       if (airOpts.length && nAir < Math.ceil(ncity / 3)) return airOpts[0];
     }
     if (Engine.coastal(c) && !threatened) {

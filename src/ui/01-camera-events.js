@@ -21,7 +21,15 @@
   /* on a globe the view may not be wider than the world, or the far side would show twice */
   function prefOn(k) { try { return localStorage.getItem(k) !== 'off'; } catch (e) { return true; } }
   Render.setWaterAnim(prefOn('con.water')); Render.setDayNight(prefOn('con.daynight'));
-  function minZoom() { var S = E.S; return S && S.topo === 'band' ? Math.max(0.45, view.W / (S.w * 64 - 160)) : 0.45; }
+  /* Zooming out past the closest whole-map view switches to the strategic (political) map, which can go much
+     further: a globe may then show more than once across the screen, which is fine on a political map. */
+  function detailZoom() { var S = E.S; return S && S.topo === 'band' ? Math.max(0.45, view.W / (S.w * 64 - 160)) : 0.45; }
+  function minZoom() {
+    var S = E.S; if (!S) return 0.45;
+    view.stratZ = detailZoom() - 0.001;
+    var fit = S.topo === 'band' ? Math.min(view.W / (S.w * 64 * 1.6), view.H / (S.h * 16 + 80)) : Math.min(view.W / ((S.w + S.h) * 32 + 200), view.H / ((S.w + S.h) * 16 + 120));
+    return Math.max(0.05, Math.min(0.4, fit));
+  }
   function centerOn(x, y, instant) {
     var w = Render.worldOf(x, y);
     if (instant) { view.cx = w[0]; view.cy = w[1]; camT = null; } else camT = [w[0], w[1]];
@@ -37,6 +45,8 @@
     var wx = (sx - view.W / 2) / z0 + view.cx, wy = (sy - view.H / 2) / z0 + view.cy;
     view.z = z1; view.cx = wx - (sx - view.W / 2) / z1; view.cy = wy - (sy - view.H / 2) / z1;
     camT = null; clampCam(); dirty = miniDirty = true;
+    var thr = view.stratZ || Render.stratZ;
+    if (z0 >= thr && z1 < thr && !Render.strat.on) { var seenS = false; try { seenS = !!localStorage.getItem('con.stratSeen'); localStorage.setItem('con.stratSeen', '1'); } catch (e) { } if (!seenS) toast('The strategic map: nations, borders, cities and armies at a glance. Zoom in for the full map, or press F3 to switch at any zoom.'); }
   }
   /* what a running city project is doing this turn, in words */
   function projectNote(c, y) {
@@ -95,6 +105,7 @@
     if (e.type === 'flip' && (cvm.met[e.civ] || cvm.met[e.other])) return true;
     if (e.type === 'space' && !e.quiet) return true;
     if (e.type === 'coalition' && cvm.met[e.civ]) return true;
+    if ((e.type === 'independence' || e.type === 'dmzbroken') && (cvm.met[e.civ] || cvm.met[e.other])) return true;
     if ((e.type === 'war' || e.type === 'peace' || e.type === 'captured' || e.type === 'razed') && (cvm.met[e.civ] || cvm.met[e.other])) return true;
     return false;
   }

@@ -232,6 +232,7 @@
     var q, X, Y, t, p, seen;
     ctx.setTransform(dpr * z, 0, 0, dpr * z, dpr * (W / 2 - view.cx * z), dpr * (H / 2 - view.cy * z));
     VCX = view.cx;
+    if (strategicOn(z, view)) { VIEWER = me; drawStrategic(ctx, view, st); return; }
     if (!cache.parchPat) cache.parchPat = ctx.createPattern(parchment(), 'repeat');
     ctx.fillStyle = cache.parchPat; ctx.fillRect(view.cx - W / 2 / z - 2, view.cy - H / 2 / z - 2, W / z + 4, H / z + 4);
     var wx0 = view.cx - W / 2 / z - 40, wx1 = view.cx + W / 2 / z + 40;

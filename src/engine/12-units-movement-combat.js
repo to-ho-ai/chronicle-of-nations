@@ -98,10 +98,10 @@
     if (TP.band) { var cq = canon(x, y); x = cq[0]; y = cq[1]; }
     var u = { id: S.nid++, civ: cid, type: type, x: x, y: y, hp: 10, mv: U[type].m * 3, fort: 0, vet: 0, path: null, moved: 0, on: 0, job: null };
     if (U[type].fuel) u.fl = U[type].fuel;
-    S.units.push(u); UV++; u.mv = fullMv(u); return u;
+    var live0 = uixLive(); S.units.push(u); UV++; if (live0) { uixPut(u); UIX.id.set(u.id, u); UIX.n = S.units.length; UIX.v = UV; } u.mv = fullMv(u); return u;
   }
   function removeUnit(u) {
-    var i = S.units.indexOf(u); if (i >= 0) S.units.splice(i, 1); UV++;
+    var live1 = uixLive(), i = S.units.indexOf(u); if (i >= 0) { S.units.splice(i, 1); if (live1) { uixDrop(u); UIX.id.delete(u.id); UIX.n = S.units.length; } } UV++; if (live1 && i >= 0) UIX.v = UV;
     if (isShip(u)) S.units = S.units.filter(function (c) { return c.on !== u.id; });   // cargo (and aircraft) go down with the ship
   }
   function unitById(id) { return unitIndex().id.get(id) || null; }
@@ -232,7 +232,7 @@
         if (!defenderOf(x, y, u)) return { err: 'Only fighters can attack aircraft in flight.' };
         return attack(u, x, y);
       }
-      u.x = x; u.y = y; UV++; u.mv = Math.max(0, u.mv - 3); u.fort = 0; u.moved = 1; u.on = 0; u.sentry = 0;
+      relocate(u, x, y); u.mv = Math.max(0, u.mv - 3); u.fort = 0; u.moved = 1; u.on = 0; u.sentry = 0;
       if (wat) { var cr = shipWithRoom(u.civ, x, y, true); if (cr) u.on = cr.id; }
       return { moved: true };
     }
@@ -248,15 +248,15 @@
       }
       if (!wat && !(city && city.civ === u.civ)) return { err: 'Ships must stay at sea or in your own coastal cities.' };
       if (wat && U[u.type].coast && tile(x, y).deep) return { err: U[u.type].name + 's must keep within two tiles of land. Deep ocean needs a Caravel or better.' };
-      u.x = x; u.y = y; UV++; u.mv = Math.max(0, u.mv - 3); u.fort = 0; u.moved = 1;
-      for (i = 0; i < S.units.length; i++) if (S.units[i].on === u.id) { S.units[i].x = x; S.units[i].y = y; }
+      relocate(u, x, y); u.mv = Math.max(0, u.mv - 3); u.fort = 0; u.moved = 1;
+      for (i = 0; i < S.units.length; i++) if (S.units[i].on === u.id) relocate(S.units[i], x, y);
       return { moved: true };
     }
     if (wat) {
       if (foe >= 0) return { err: 'Land units cannot attack ships at sea.' };
       var carrier = shipWithRoom(u.civ, x, y);
       if (!carrier) return { err: 'Land units need a ship with room to cross water.' };
-      u.x = x; u.y = y; UV++; u.on = carrier.id; u.mv = 0; u.fort = 0; u.moved = 1; u.job = null;
+      relocate(u, x, y); u.on = carrier.id; u.mv = 0; u.fort = 0; u.moved = 1; u.job = null;
       return { moved: true, boarded: carrier.id };
     }
     if (city && city.civ !== u.civ && !atWar(u.civ, city.civ) && U[u.type].kind === 'caravan') {
@@ -271,7 +271,7 @@
       if (!hasEnemyUnits && isBarb(u.civ)) return sack(u, city);
       if (hasEnemyUnits && rangeOf(u) && defenderOf(x, y, u)) return rangedAttack(u, x, y);
       if (hasEnemyUnits) return attack(u, x, y);
-      u.x = x; u.y = y; UV++; u.mv = 0; u.fort = 0; u.moved = 1; u.on = 0;
+      relocate(u, x, y); u.mv = 0; u.fort = 0; u.moved = 1; u.on = 0;
       if (isCS(u.civ)) return { err: 'A city-state does not take cities.' };
       var name = city.name;
       var cr = captureCity(city, u.civ);
@@ -283,7 +283,7 @@
     var cost = u.on ? 3 : moveCost(u.x, u.y, x, y, u);
     if (u.mv < cost && u.mv < fullMv(u)) return { err: 'Not enough movement left.', wait: true };
     if (S.recMoves && !civ(u.civ).human) (u.trail = u.trail || [[u.x, u.y]]).push([x, y]);     // shown to the player as a replay of the moves they saw
-    u.x = x; u.y = y; UV++; u.mv = Math.max(0, u.mv - cost); u.fort = 0; u.moved = 1; u.job = null; u.sentry = 0;
+    relocate(u, x, y); u.mv = Math.max(0, u.mv - cost); u.fort = 0; u.moved = 1; u.job = null; u.sentry = 0;
     if (u.on) { u.on = 0; if (!u.mv) u.mv = 0; }
     if (tile(x, y).camp && !isBarb(u.civ)) return { moved: true, camp: clearCamp(u) };
     if (tile(x, y).hut && !isBarb(u.civ) && !isCS(u.civ)) return { moved: true, hut: enterVillage(u) };
