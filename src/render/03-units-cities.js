@@ -149,6 +149,9 @@
   }
   /* hand-drawn looks (the Freeciv art uses each unit's `art` sprite instead) */
   var LOOK = {
+    crossbowman: { arm: 'spear', helm: 'kettle' }, machinegun: { arm: 'rifle', helm: 'brodie' }, antitank: { arm: 'rifle', helm: 'brodie' }, specialforces: { arm: 'rifle', helm: 'brodie' },
+    gaesatae: { arm: 'sword', helm: 'none', shield: 1 }, cataphract: { arm: 'lance', helm: 'great' }, wingedhussar: { arm: 'lance', helm: 'kettle' },
+    trebuchet: { arm: 'catapult' }, domrey: { arm: 'catapult' }, privateer: { hull: 'frigate' }, seabeggar: { hull: 'frigate' }, nau: { hull: 'galleon' },
     warrior: { arm: 'club', helm: 'none' }, jaguar: { arm: 'club', helm: 'plume' }, archer: { arm: 'spear', helm: 'none' }, slinger: { arm: 'club', helm: 'straw' }, bowman: { arm: 'spear', helm: 'bronze' },
     spearman: { arm: 'spear', helm: 'bronze', shield: 1 }, hoplite: { arm: 'spear', helm: 'plume', shield: 1 }, swordsman: { arm: 'sword', helm: 'bronze', shield: 1 }, legion: { arm: 'sword', helm: 'plume', shield: 1 }, immortal: { arm: 'spear', helm: 'kettle', shield: 1 },
     pikeman: { arm: 'pike', helm: 'kettle' }, chukonu: { arm: 'spear', helm: 'kettle' }, samurai: { arm: 'sword', helm: 'kettle' }, impi: { arm: 'spear', helm: 'none', shield: 1 },

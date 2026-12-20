@@ -386,7 +386,9 @@ var RULES = {
     Greeks: ['patron', 'Delian League'], Mongols: ['army', 'Khan of Khans'], Vikings: ['navy', 'Sea Kings'], Zulus: ['army', 'Iron Discipline'],
     Ottomans: ['territory', 'Sublime Porte'], Russians: ['wide', 'Mother Russia'], Incas: ['merchant', 'Royal Roads'], Arabs: ['zealot', 'Ayyubid Dynasty'],
     French: ['culture', 'Grand Tour'], Germans: ['patron', 'Iron Crown'], Spanish: ['zealot', 'Counter-Reformer'], Indians: ['peace', 'Peacekeeper'],
-    Koreans: ['scholar', 'Seowon Scholars'], Babylonians: ['wonders', 'Ziggurat Builders'], Americans: ['peace', 'Big Stick Policy'], Ethiopians: ['loyal', 'Solomonic Dynasty']
+    Koreans: ['scholar', 'Seowon Scholars'], Babylonians: ['wonders', 'Ziggurat Builders'], Americans: ['peace', 'Big Stick Policy'], Ethiopians: ['loyal', 'Solomonic Dynasty'],
+    Dutch: ['merchant', 'Golden Age of Trade'], Portuguese: ['navy', 'Navigators'], Polish: ['loyal', 'Commonwealth'], Byzantines: ['zealot', 'Second Rome'],
+    Khmer: ['wonders', 'Temple Builders'], Celts: ['army', 'Warrior Queen']
   },
   /* Grievances: wrongs a nation remembers. They lower its opinion (by half their value, up to 40) and fade each turn
      (`decay` of the total, at least 1; slower at war). Third parties who see it happen think worse of the wrongdoer too
@@ -402,7 +404,9 @@ var RULES = {
     Greeks: [3, 5, 6, 9, 5, 6, 6, 7], Mongols: [10, 8, 2, 3, 3, 5, 1, 4], Vikings: [8, 6, 3, 3, 5, 5, 9, 4], Zulus: [10, 6, 2, 3, 3, 3, 1, 5],
     Ottomans: [7, 6, 6, 5, 6, 6, 6, 5], Russians: [6, 9, 5, 6, 5, 4, 3, 4], Incas: [4, 8, 7, 4, 6, 5, 1, 6], Arabs: [5, 6, 5, 8, 9, 7, 4, 5],
     French: [5, 6, 9, 6, 5, 6, 6, 5], Germans: [7, 6, 5, 8, 4, 6, 4, 4], Spanish: [6, 7, 5, 4, 10, 6, 7, 4], Indians: [2, 7, 5, 5, 8, 5, 3, 8],
-    Koreans: [3, 5, 5, 10, 5, 5, 5, 6], Babylonians: [5, 5, 6, 9, 5, 5, 3, 5], Americans: [5, 8, 5, 7, 4, 8, 6, 5], Ethiopians: [4, 5, 5, 5, 9, 6, 2, 8]
+    Koreans: [3, 5, 5, 10, 5, 5, 5, 6], Babylonians: [5, 5, 6, 9, 5, 5, 3, 5], Americans: [5, 8, 5, 7, 4, 8, 6, 5], Ethiopians: [4, 5, 5, 5, 9, 6, 2, 8],
+    Dutch: [4, 6, 5, 7, 4, 10, 9, 5], Portuguese: [4, 7, 5, 5, 6, 9, 10, 5], Polish: [6, 7, 5, 5, 7, 5, 2, 7], Byzantines: [6, 6, 7, 5, 9, 7, 5, 5],
+    Khmer: [4, 6, 9, 5, 8, 4, 2, 6], Celts: [8, 6, 3, 3, 7, 4, 3, 6]
   },
   /* The World Congress opens when the first nation reaches the Medieval era and meets every `every` turns (scaled to game
      length). Each session votes on two resolutions; they last until the next session. Every nation has 1 delegate, plus
@@ -611,6 +615,8 @@ var RULES = {
   /* A demilitarized border, part of peace terms: for `turns` turns the loser keeps its armies (`units` or more
      military units) at least `range` tiles from the winner's cities, after `grace` turns to withdraw. */
   DMZ: { turns: 20, range: 4, units: 2, grace: 2 },
+  /* What leaders remember of other nations' deeds: each deed fades by half every `half` turns; the total is capped. */
+  MEMORY: { half: 60, cap: 30, keep: 14 },
   PACT: { turns: 30 },
   COALITION: { from: 120, near: 0.7, scoreLead: 1.45, lasts: 80 },
   WARPEACE: { perTurn: 0.5, unit: 1, city: 6, fade: 0.9, winBy: 1.6, cedeBy: 2.2, cedeRange: 8, gptMax: 12, gptTurns: 20, cooldown: 30, declMul: 0.6 },
@@ -881,12 +887,12 @@ var RULES = {
     spy:        { name: 'Spy',          tech: 'espionage',    cost: 30,  a: 0,  d: 2,  m: 3,  kind: 'diplomat', art: 'spy', spy: 1 },
 
     warrior:    { name: 'Warriors',     tech: null,           cost: 10,  a: 1,  d: 1,  m: 1,  kind: 'foot',  art: 'warriors', up: 'pikeman' },
-    archer:     { name: 'Archers',      tech: 'warriorcode',  cost: 30,  a: 3,  d: 2,  m: 1,  kind: 'foot',  art: 'archers', up: 'musketman' },
+    archer:     { name: 'Archers',      tech: 'warriorcode',  cost: 30,  a: 3,  d: 2,  m: 1,  kind: 'foot',  art: 'archers', up: 'crossbowman' },
     spearman:   { name: 'Spearmen',     tech: 'bronze',       cost: 20,  a: 1,  d: 2,  m: 1,  kind: 'foot',  art: 'phalanx', up: 'pikeman' },
     horseman:   { name: 'Horsemen', res: 'horses',     tech: 'horse',        cost: 20,  a: 2,  d: 1,  m: 2,  kind: 'horse', art: 'horsemen', up: 'knight', mounted: 1 },
     chariot:    { name: 'Chariots', res: 'horses',     tech: 'wheel',        cost: 30,  a: 3,  d: 1,  m: 2,  kind: 'horse', art: 'chariot', up: 'knight', mounted: 1 },
     swordsman:  { name: 'Swordsmen', res: 'iron',    tech: 'iron',         cost: 40,  a: 4,  d: 2,  m: 1,  kind: 'foot',  art: 'gladiators', up: 'musketman' },
-    catapult:   { name: 'Catapult',     tech: 'math',         cost: 40,  a: 6,  d: 1,  m: 1,  kind: 'siege', art: 'catapult', up: 'cannon' },
+    catapult:   { name: 'Catapult',     tech: 'math',         cost: 40,  a: 6,  d: 1,  m: 1,  kind: 'siege', art: 'catapult', up: 'trebuchet' },
     pikeman:    { name: 'Pikemen',      tech: 'feudalism',    cost: 30,  a: 1,  d: 2,  m: 1,  kind: 'foot',  art: 'pikemen', up: 'musketman', anti: 1 },
     knight:     { name: 'Knights', res: 'horses',      tech: 'chivalry',     cost: 40,  a: 4,  d: 2,  m: 2,  kind: 'horse', art: 'knights', up: 'dragoon', mounted: 1 },
     crusader:   { name: 'Crusaders', res: 'horses',    tech: 'monotheism',   cost: 40,  a: 5,  d: 1,  m: 2,  kind: 'horse', art: 'crusaders', up: 'dragoon', mounted: 1 },
@@ -901,6 +907,22 @@ var RULES = {
     marines:    { name: 'Marines',      tech: 'amphibiouswarfare', cost: 60, a: 8, d: 5, m: 1, kind: 'foot', art: 'marines', amphibious: 1, gun: 1 },
     mechinf:    { name: 'Mech. Infantry', res: 'oil', tech: 'mobilewarfare', cost: 50, a: 6, d: 7,  m: 3,  kind: 'tank',  art: 'mech_inf', gun: 1 },
     armor:      { name: 'Armor', res: 'oil',        tech: 'mobilewarfare', cost: 80, a: 12, d: 6,  m: 3,  kind: 'tank',  art: 'armor', gun: 1 },
+    // units added to fill the gaps between eras
+    crossbowman: { name: 'Crossbowmen', tech: 'feudalism', cost: 35, a: 5, d: 2, m: 1, kind: 'foot', art: 'arbalests', up: 'musketman' },
+    trebuchet:  { name: 'Trebuchet',    tech: 'architecture', cost: 50, a: 8, d: 1, m: 1, kind: 'siege', art: 'catapult', up: 'cannon' },
+    privateer:  { name: 'Privateer',    tech: 'navigation',   cost: 45, a: 3, d: 2, m: 4, kind: 'ship', art: 'frigate', cap: 1, up: 'ironclad' },
+    machinegun: { name: 'Machine Gun',  tech: 'militaryscience', cost: 45, a: 2, d: 6, m: 1, kind: 'foot', art: 'line_infantry', up: 'infantry', gun: 1 },
+    antitank:   { name: 'Anti-Tank Gun', tech: 'combinedarms', cost: 50, a: 5, d: 6, m: 1, kind: 'foot', art: 'alpine_troops', antiTank: 2, gun: 1, up: 'mechinf', desc: 'Doubles its defence against tanks.' },
+    drone:      { name: 'Drone',        tech: 'robotics',     cost: 70, a: 8, d: 3, m: 10, kind: 'air', art: 'fighter', fuel: 1 },
+    specialforces: { name: 'Special Forces', tech: 'stealth', cost: 80, a: 10, d: 7, m: 2, kind: 'foot', art: 'marksman', gun: 1, allTerrain: 1 },
+    combatrobot: { name: 'Combat Robot', res: 'uranium', tech: 'fusionpower', cost: 140, a: 20, d: 14, m: 3, kind: 'tank', art: 'heavy_tank', gun: 1 },
+    // unique units of the nations added later
+    seabeggar:  { name: 'Sea Beggar',   civ: 'Dutch',      replaces: 'privateer', tech: 'navigation', cost: 45, a: 4, d: 3, m: 5, kind: 'ship', art: 'frigate', cap: 1, up: 'ironclad' },
+    nau:        { name: 'Nau',          civ: 'Portuguese', replaces: 'caravel',   tech: 'navigation', cost: 40, a: 2, d: 2, m: 4, kind: 'ship', art: 'caravel', cap: 4, up: 'galleon' },
+    wingedhussar: { name: 'Winged Hussar', res: 'horses', civ: 'Polish', replaces: 'dragoon', tech: 'leadership', cost: 50, a: 6, d: 2, m: 3, kind: 'horse', art: 'uhlan', up: 'cavalry', mounted: 1 },
+    cataphract: { name: 'Cataphract', res: 'horses', civ: 'Byzantines', replaces: 'knight', tech: 'chivalry', cost: 45, a: 5, d: 3, m: 2, kind: 'horse', art: 'knights', up: 'dragoon', mounted: 1 },
+    domrey:     { name: 'Domrey',       civ: 'Khmer',      replaces: 'catapult',  tech: 'math', cost: 45, a: 7, d: 2, m: 1, kind: 'siege', art: 'elephants', up: 'trebuchet' },
+    gaesatae:   { name: 'Gaesatae',     civ: 'Celts',      replaces: 'swordsman', tech: 'iron', cost: 35, a: 5, d: 2, m: 1, kind: 'foot', art: 'gladiators', up: 'musketman' },
     paratroopers: { name: 'Paratroopers', tech: 'combinedarms', cost: 60, a: 6, d: 4, m: 1,  kind: 'foot',  art: 'paratroopers', gun: 1 },
     nuke:       { name: 'Nuclear Missile', tech: 'rocketry', res: 'uranium', cost: 160, a: 0, d: 1, m: 0, kind: 'missile', art: 'nuclear', reqWonder: 'manhattan', range: 12, desc: 'Launched once from the city it stands in at any tile within 12: destroys every unit there and around it, halves a city, and leaves fallout. Needs the Manhattan Project to exist somewhere in the world.' },
     howitzer:   { name: 'Howitzer',     tech: 'robotics',     cost: 70,  a: 14, d: 2,  m: 2,  kind: 'siege', art: 'howitzer', gun: 1, ignoreWalls: 1 },
@@ -946,7 +968,7 @@ var RULES = {
     conquistador: { name: 'Conquistadors', res: 'horses', civ: 'Spanish',     replaces: 'knight',    tech: 'chivalry',   cost: 40, a: 5, d: 2, m: 2, kind: 'horse', art: 'dragoons', up: 'dragoon', mounted: 1, allTerrain: 1 },
     elephant:   { name: 'War Elephants',   civ: 'Indians',     replaces: 'horseman',  tech: 'horse',      cost: 30, a: 4, d: 2, m: 1, kind: 'horse', art: 'elephants', up: 'knight' },
     turtleship: { name: 'Turtle Ship', res: 'iron',     civ: 'Koreans',     replaces: 'frigate',   tech: 'magnetism',  cost: 50, a: 5, d: 5, m: 4, kind: 'ship',  art: 'junk', cap: 2, up: 'ironclad' },
-    bowman:     { name: 'Bowmen',          civ: 'Babylonians', replaces: 'archer',    tech: 'warriorcode', cost: 30, a: 3, d: 3, m: 1, kind: 'foot', art: 'archers', up: 'musketman' },
+    bowman:     { name: 'Bowmen',          civ: 'Babylonians', replaces: 'archer',    tech: 'warriorcode', cost: 30, a: 3, d: 3, m: 1, kind: 'foot', art: 'archers', up: 'crossbowman' },
     minuteman:  { name: 'Minutemen',       civ: 'Americans',   replaces: 'musketman', tech: 'gunpowder',  cost: 30, a: 3, d: 4, m: 1, kind: 'foot',  art: 'musket_militia', up: 'rifleman', gun: 1, allTerrain: 1 },
     mehalsefari:{ name: 'Mehal Sefari',    civ: 'Ethiopians',  replaces: 'rifleman',  tech: 'conscription', cost: 40, a: 5, d: 5, m: 1, kind: 'foot', art: 'marksman', up: 'infantry', gun: 1 }
   },
@@ -1001,7 +1023,7 @@ var RULES = {
     colossus:    { name: 'Colossus', cult: 2,               tech: 'bronze',        cost: 180, wonder: 1, oceanTrade: 1, desc: '+1 trade on ocean tiles worked by this city.' },
     gardens:     { name: 'Hanging Gardens', cult: 3,        tech: 'pottery',       cost: 180, wonder: 1, desc: '+1 content citizen in every city you own.' },
     lighthouse:  { name: 'Lighthouse', cult: 2,             tech: 'mapmaking',     cost: 180, wonder: 1, desc: 'Your ships get +1 move and start as veterans.' },
-    greatwall:   { name: 'Great Wall', cult: 2,             tech: 'construction',  cost: 220, wonder: 1, desc: 'Counts as City Walls in all your cities until you learn Metallurgy.' },
+    greatwall:   { name: 'Great Wall', cult: 2,             tech: 'construction',  cost: 220, wonder: 1, desc: 'Counts as City Walls in all your cities, and barbarians cannot enter your land, until you learn Metallurgy. The wall is drawn along your border.' },
     greatlib:    { name: 'Great Library', cult: 4,          tech: 'literacy',      cost: 220, wonder: 1, desc: 'You learn any technology already known to two nations you have met.' },
     artemis:     { name: 'Temple of Artemis', cult: 5, faith: 3,      tech: 'mysticism',     cost: 200, wonder: 1, desc: 'Temples calm 2 more citizens in all your cities.' },
     marcopolo:   { name: "Marco Polo's Embassy", cult: 3,   tech: 'trade',         cost: 200, wonder: 1, desc: 'You make contact with every nation in the world.' },
@@ -1024,6 +1046,28 @@ var RULES = {
     manhattan:   { name: 'The Manhattan Project', cult: 2, tech: 'nuclearfission', cost: 600, wonder: 1, desc: 'Every nation that knows Rocketry and has Uranium can build Nuclear Missiles once this exists.' },
     internet:    { name: 'The Internet', cult: 4,           tech: 'computers',     cost: 600, wonder: 1, desc: '+25% science in every city you own.' },
     un:          { name: 'United Nations',         tech: 'electronics',   cost: 600, wonder: 1, cult: 4, desc: 'Every ' + 10 + ' turns the world votes for a World Leader: you or the most populous rival. A candidate backed by two thirds of the world\u2019s people wins a diplomatic victory.' },
+    // buildings added with the wider tree
+    forge:       { name: 'Forge',          tech: 'iron',          cost: 60,  up: 1, pm: 0.15, desc: '+15% production.' },
+    workshop:    { name: 'Workshop',       tech: 'guilds',        cost: 80,  up: 1, pm: 0.15, desc: '+15% production.' },
+    printinghouse: { name: 'Printing House', cult: 1, tech: 'printingpress', cost: 90, up: 1, sm: 0.25, req: 'library', desc: '+25% science. Needs a Library.' },
+    operahouse:  { name: 'Opera House', cult: 3, tech: 'acoustics',    cost: 100, up: 2, calm: 1, req: 'amphitheatre', desc: '+3 culture and 1 content citizen. Needs an Amphitheatre.' },
+    railstation: { name: 'Railway Station',  tech: 'railroad',      cost: 110, up: 2, pm: 0.15, gm: 0.1, desc: '+15% production and +10% gold.' },
+    zoo:         { name: 'Zoo', cult: 1,       tech: 'naturalhistory', cost: 100, up: 2, calm: 2, desc: '2 content citizens and +1 culture.' },
+    stadium:     { name: 'Stadium',            tech: 'massmedia',     cost: 140, up: 3, calm: 3, desc: '3 content citizens.' },
+    datacentre:  { name: 'Data Centre', cult: 1, tech: 'globalization', cost: 180, up: 3, sm: 0.25, gm: 0.15, req: 'researchlab', desc: '+25% science and +15% gold. Needs a Research Lab.' },
+    // national wonders: one per nation, in a city that has natNeed, once the nation has natCities cities
+    natcollege:  { name: 'National College', national: 1, cult: 2, tech: 'philosophy', cost: 160, up: 2, sm: 0.5, natNeed: 'library', natCities: 3, desc: '+50% science here. One per nation; needs a Library here and 3 cities.' },
+    heroicepic:  { name: 'Heroic Epic', national: 1, cult: 2, tech: 'drama', cost: 140, up: 1, vet: 'land', natCities: 2, desc: 'New land units built here start as veterans; +2 culture. One per nation; needs 2 cities.' },
+    grandtemple: { name: 'Grand Temple', national: 1, cult: 3, faith: 5, tech: 'theology', cost: 180, up: 2, calm: 2, natNeed: 'temple', natCities: 4, desc: '+5 faith and 2 content citizens here. One per nation; needs a Temple here and 4 cities.' },
+    ironworks:   { name: 'Ironworks', national: 1, tech: 'guilds', cost: 200, up: 2, pm: 0.5, natNeed: 'forge', natCities: 3, desc: '+50% production here. One per nation; needs a Forge here and 3 cities.' },
+    treasury:    { name: 'National Treasury', national: 1, cult: 1, tech: 'banking', cost: 200, up: 2, gm: 0.5, natNeed: 'market', natCities: 4, desc: '+50% gold here. One per nation; needs a Marketplace here and 4 cities.' },
+    // unique buildings of the nations added later
+    beurs:       { name: 'Beurs',          civ: 'Dutch',      replaces: 'bank',     tech: 'banking',    cost: 90,  up: 1, gm: 0.4, lm: 0.3, req: 'market', desc: '+40% gold and +30% luxuries.' },
+    feitoria:    { name: 'Feitoria',       civ: 'Portuguese', replaces: 'harbour',  tech: 'seafaring',  cost: 60,  up: 1, coastal: 1, oceanFood: 1, gm: 0.15, desc: '+1 food on ocean tiles and +15% gold. Coastal cities only.' },
+    clothhall:   { name: 'Cloth Hall', cult: 2, civ: 'Polish',     replaces: 'market',   tech: 'currency',   cost: 60,  up: 0, gm: 0.5, lm: 0.5, desc: '+50% gold and luxuries, and +2 culture.' },
+    hippodrome:  { name: 'Hippodrome', cult: 2, civ: 'Byzantines', replaces: 'amphitheatre', tech: 'construction', cost: 70, up: 2, calm: 4, desc: 'Makes 4 unhappy citizens content; +2 culture.' },
+    prasat:      { name: 'Prasat', cult: 2, faith: 2, civ: 'Khmer', replaces: 'temple', tech: 'ceremonial', cost: 35, up: 1, calm: 2, desc: 'Makes 2 unhappy citizens content, +2 faith.' },
+    oppidum:     { name: 'Oppidum', cult: 1,  civ: 'Celts',      replaces: 'walls',    tech: 'masonry',    cost: 35,  up: 0, def: 2, desc: 'Doubles defence against land attacks; +1 culture.' },
     // wonders added with the wider tree. Local effects use the building fields (sm, gm, pm, calm, faith, cult);
     // fx is a lasting bonus for the owner's whole nation, and stops at `obs` (a technology the owner learns)
     stonehenge:  { name: 'Stonehenge', cult: 3, faith: 3, tech: 'calendar', cost: 160, wonder: 1, fx: { templeFaith: 1 }, desc: '+3 faith here; every Temple you own gives +1 faith.' },
@@ -1043,7 +1087,8 @@ var RULES = {
     versailles:  { name: 'Palace of Versailles', cult: 6, calm: 2, tech: 'absolutism', cost: 420, wonder: 1, fx: { buyDisc: 0.15, content: 1 }, desc: 'Buying costs 15% less and 1 more citizen is content in every city.' },
     brandenburg: { name: 'Brandenburg Gate', cult: 3, tech: 'militaryscience', cost: 480, wonder: 1, fx: { landVet: 1, attackMul: 0.05 }, desc: 'New land units start as veterans and attack 5% harder.' },
     louvre:      { name: 'The Louvre', cult: 10, tech: 'naturalhistory', cost: 520, wonder: 1, fx: { heritage: 1 }, desc: '+10 culture here; every wonder you own also counts its culture again in its city.' },
-    panama:      { name: 'Panama Canal', cult: 3, tech: 'explosives', cost: 500, wonder: 1, coastal: 1, fx: { shipMoves: 1, coastT: 2 }, desc: 'Your ships get +1 move and coastal cities +2 trade. Must be built on the coast.' },
+    panama:      { name: 'Panama Canal', cult: 3, tech: 'explosives', cost: 500, wonder: 1, coastal: 1, fx: { shipMoves: 1, coastT: 2 }, desc: 'Digs a channel from this city to the nearest other sea that ships can sail through; your ships get +1 move and coastal cities +2 trade. Must be built on the coast.' },
+    machupicchu: { name: 'Machu Picchu', cult: 4, gm: 0.25, tech: 'architecture', cost: 300, wonder: 1, mountain: 1, desc: 'Built on a mountain beside the city: mountains this city works give +1 food and +2 gold, and +25% gold here. The city must be next to a mountain.' },
     broadway:    { name: 'Broadway', cult: 10, calm: 3, tech: 'massmedia', cost: 580, wonder: 1, fx: { luxMul: 0.25 }, desc: '+10 culture and 3 content here; luxuries make 25% more happiness everywhere.' },
     exchange:    { name: 'Global Exchange', cult: 4, gm: 0.5, tech: 'globalization', cost: 600, wonder: 1, fx: { goldMul: 0.15, routeBonus: 1 }, desc: '+50% gold here, +15% gold in every city and +1 trade on every trade route.' },
     cern:        { name: 'Large Hadron Collider', cult: 4, sm: 0.5, tech: 'particlephysics', cost: 620, wonder: 1, fx: { sciMul: 0.15 }, desc: '+15% science in every city you own and +50% here.' },
@@ -1149,7 +1194,25 @@ var RULES = {
       cities: ['Washington','New York','Boston','Philadelphia','Atlanta','Chicago','Seattle','San Francisco','Los Angeles','Houston','Denver','New Orleans','Detroit','Miami','St Louis','Baltimore'] },
     { name: 'Ethiopians', land: 'Ethiopia', leader: 'Menelik', color: '#b0d84a', flag: 'ethiopia', style: 'tropical',
       ability: { name: 'Lion of Judah', desc: 'Units in your territory get +30% defence.', fx: { homeDef: 0.3 } }, uu: 'mehalsefari', ub: 'stele',
-      cities: ['Aksum','Gondar','Lalibela','Addis Ababa','Harar','Adwa','Mekele','Dire Dawa','Bahir Dar','Jimma','Debre Markos','Dessie','Adigrat','Shire','Yeha','Debre Birhan'] }
+      cities: ['Aksum','Gondar','Lalibela','Addis Ababa','Harar','Adwa','Mekele','Dire Dawa','Bahir Dar','Jimma','Debre Markos','Dessie','Adigrat','Shire','Yeha','Debre Birhan'] },
+    { name: 'Dutch', land: 'the Netherlands', leader: 'William of Orange', color: '#e8781e', flag: 'netherlands', style: 'european',
+      ability: { name: 'Polders', desc: 'Coastal cities get +1 food; +5% gold.', fx: { coastF: 1, goldMul: 0.05 } }, uu: 'seabeggar', ub: 'beurs',
+      cities: ['Amsterdam','Rotterdam','Utrecht','Haarlem','Leiden','Delft','Groningen','Middelburg','Dordrecht','Zwolle','Maastricht','Nijmegen','Arnhem','Breda','Alkmaar','Hoorn'] },
+    { name: 'Portuguese', land: 'Portugal', leader: 'John II', color: '#2a7a4a', flag: 'portugal', style: 'european',
+      ability: { name: 'Age of Discovery', desc: 'Ships get +1 move; trade routes give +1 trade each.', fx: { shipMoves: 1, routeBonus: 1 } }, uu: 'nau', ub: 'feitoria',
+      cities: ['Lisboa','Porto','Coimbra','Braga','Evora','Faro','Aveiro','Setubal','Viseu','Guimaraes','Funchal','Leiria','Beja','Tavira','Lagos','Sagres'] },
+    { name: 'Polish', land: 'Poland', leader: 'Casimir the Great', color: '#d8364a', flag: 'poland', style: 'european',
+      ability: { name: 'Golden Liberty', desc: 'Two more cities before size brings unhappiness; +1 culture in every city.', fx: { empireFree: 2, cityCul: 1 } }, uu: 'wingedhussar', ub: 'clothhall',
+      cities: ['Krakow','Warszawa','Gniezno','Poznan','Wroclaw','Gdansk','Lublin','Torun','Plock','Sandomierz','Lodz','Lwow','Wilno','Kalisz','Bydgoszcz','Szczecin'] },
+    { name: 'Byzantines', land: 'Byzantium', leader: 'Theodora', color: '#7a3a9a', flag: 'byzantium', style: 'classical',
+      ability: { name: 'Purple Born', desc: '+1 faith in every city; City Walls cost half as much.', fx: { cityFaith: 1, cheapWalls: 1 } }, uu: 'cataphract', ub: 'hippodrome',
+      cities: ['Constantinople','Thessalonica','Nicaea','Trebizond','Antioch','Ephesus','Smyrna','Nicomedia','Adrianople','Chalcedon','Mistra','Dyrrachium','Sinope','Attaleia','Cherson','Iconium'] },
+    { name: 'Khmer', land: 'the Khmer Empire', leader: 'Jayavarman VII', color: '#c8963a', flag: 'khmer', style: 'asian',
+      ability: { name: 'Grand Barays', desc: 'Temples calm 1 more citizen and give +1 faith.', fx: { templeContent: 1, templeFaith: 1 } }, uu: 'domrey', ub: 'prasat',
+      cities: ['Yasodharapura','Hariharalaya','Koh Ker','Banteay Srei','Preah Khan','Sambor Prei Kuk','Phimai','Lopburi','Wat Phu','Banteay Chhmar','Beng Mealea','Prei Nokor','Angkor Borei','Kampong Svay','Ta Prohm','Prasat Hin'] },
+    { name: 'Celts', land: 'the Celtic lands', leader: 'Boudica', color: '#3a8a5a', flag: 'celts', style: 'celtic',
+      ability: { name: 'Druid Lore', desc: 'Units heal 1 more a turn; +1 faith in every city.', fx: { healPlus: 1, cityFaith: 1 } }, uu: 'gaesatae', ub: 'oppidum',
+      cities: ['Alesia','Bibracte','Gergovia','Camulodunum','Emain Macha','Tara','Dun Aengus','Cashel','Avaricum','Lutetia','Cenabum','Durocortorum','Eburacum','Lindum','Isca','Deva'] }
   ]
 };
 /* each district is also a buildable item (d_campus, d_holy, ...) so it appears in a city's build list */

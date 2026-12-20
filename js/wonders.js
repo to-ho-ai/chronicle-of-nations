@@ -6,6 +6,7 @@ var WonderArt = (function () {
   var W = 480, H = 270;
 
   var LORE = {
+    machupicchu: { q: 'A city of stone on a ridge between two peaks, so high that the clouds pass below its terraces.', by: 'The Chronicle', real: false },
     stonehenge: { q: 'They raised the stones to catch the midsummer sunrise, and the sun has kept the appointment ever since.', by: 'The Chronicle', real: false },
     mausoleum: { q: 'The tomb was so splendid that his name became the word for every great tomb after it.', by: 'The Chronicle', real: false },
     zeus: { q: 'Seated on his throne, the god all but touched the roof; had he stood, he would have broken through it.', by: 'The Chronicle', real: false },
@@ -93,6 +94,15 @@ var WonderArt = (function () {
   /* ---------- the scenes ---------- */
   var SC = {
     // ---- wonders added with the wider tech tree ----
+    machupicchu: function (x, r) {
+      sky(x, ['#7aa8d0', '#bcd8ec', '#eef2f0'], 180);
+      P(x, [0, 270, 0, 150, 60, 90, 120, 140, 180, 120, 230, 40, 300, 120, 360, 100, 420, 60, 480, 110, 480, 270], '#4a6a3a');
+      P(x, [190, 270, 230, 40, 270, 270], '#3a5a2e'); P(x, [380, 270, 420, 60, 470, 270], '#3a5a2e');            // the two peaks
+      for (var k = 0; k < 7; k++) { Rc(x, 100 + k * 8, 200 - k * 14, 200 - k * 16, 10, k % 2 ? '#6f9a46' : '#5f8a3c'); Rc(x, 100 + k * 8, 208 - k * 14, 200 - k * 16, 2, '#8a8070'); }
+      [[140, 150], [170, 140], [200, 146], [230, 132], [260, 140], [180, 120], [220, 112]].forEach(function (h) { Rc(x, h[0], h[1], 22, 14, '#c8bca0'); P(x, [h[0] - 3, h[1], h[0] + 11, h[1] - 10, h[0] + 25, h[1]], '#7a6a4a'); });
+      for (k = 0; k < 4; k++) cloud(x, 40 + k * 120, 200 + (k % 2) * 20, 1.2, 'rgba(255,255,255,.7)');
+      birds(x, 2, r);
+    },
     stonehenge: function (x, r) {
       sky(x, ['#3a2a4a', '#d07a4a', '#f8c070'], 200); sun(x, 240, 196, 16, '#ffe2a0', 6);
       Rc(x, 0, 196, W, 74, '#4a6a3a'); x.fillStyle = lin(x, 196, 270, ['#5a7a40', '#2e4a26']); x.fillRect(0, 196, W, 74);

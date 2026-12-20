@@ -16,7 +16,7 @@
   function endPact(a, b, broken) {
     var had = hasPact(a, b); if (!had) return;
     S.pacts = S.pacts.filter(function (p) { return !((p.a === a && p.b === b) || (p.a === b && p.b === a)); });
-    if (broken) { adjAtt(b, a, -30); grieve(b, a, 20, 'broke our defensive pact'); emit({ type: 'pact', civ: a, other: b, text: Nm(civ(a)) + ' broke their defensive pact with ' + nm(civ(b)) + '.' }); }
+    if (broken) { adjAtt(b, a, -30); grieve(b, a, 20, 'broke our defensive pact'); remember(b, a, -15, 'broke their word to defend us'); witnessed(a, -4, 'broke a defensive pact', 1, b); emit({ type: 'pact', civ: a, other: b, text: Nm(civ(a)) + ' broke their defensive pact with ' + nm(civ(b)) + '.' }); }
   }
   function pactTick() {
     if (!S.pacts || !S.pacts.length) return;

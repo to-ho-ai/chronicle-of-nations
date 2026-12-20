@@ -42,7 +42,7 @@
     if (!atWar(a, b)) return { err: 'They are not at war.' };
     if (t && t.cede) { var c = cityById(t.cede); if (c && c.civ === b && !c.b.palace) flipCity(c, a); }
     makePeace(a, b);
-    if (t && t.gpt) addDeal({ a: b, b: a, k: 'gpt', amt: t.gpt, until: S.turn + WP.gptTurns });
+    if (t && t.gpt) addDeal({ a: b, b: a, k: 'gpt', amt: t.gpt, until: S.turn + WP.gptTurns, forced: 1 });
     if (t && t.dmz) addDmz(a, b);
     if (t && (t.cede || t.gpt || t.dmz)) emit({ type: 'peaceterms', civ: a, other: b, text: Nm(civ(b)) + ' accepted peace on the terms of ' + nm(civ(a)) + ': ' + termText(t) + '.' });
     return { ok: 1 };

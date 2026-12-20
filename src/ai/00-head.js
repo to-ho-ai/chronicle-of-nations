@@ -183,6 +183,11 @@ var AI = (function () {
         return ws[0];
       }
     }
+    // national wonders: one per nation, in a city that qualifies
+    if (!war && Math.random() < 0.35) {
+      var nats = Object.keys(B).filter(function (id) { return B[id].national && Engine.canBuild(c, id); });
+      if (nats.length && (c === topCity || c.size >= 6)) return nats[Math.floor(Math.random() * nats.length)];
+    }
     var order = [];
     if (war || threatened) order.push('walls');
     if (war && Engine.coastal(c)) order.push('coastalfort');
@@ -191,17 +196,20 @@ var AI = (function () {
     if (c.ent > 0 || c.size >= 5 || (fl(cv, 'faith') >= 7 && c.size >= 3)) order.push('temple');
     if (c.ent > 0 && ncity > 8) order.push('courthouse');
     if (c.ent >= 2 || c.size >= 9) order.push('amphitheatre', 'cathedral');
+    if (c.ent >= 2 || c.size >= 11) order.push('operahouse', 'zoo', 'stadium');
     order.push('library', 'market');
+    if (y.rawP >= 4) order.push('forge');
     if (c.size >= 4 && Engine.coastal(c)) order.push('harbour');
     if (c.size >= 3) order.push('granary');
     if (c.size >= 6) order.push('aqueduct');
     if (Engine.pollutionChance(c, y) > 0) order.push('masstransit', 'recycling');
     if (Engine.climateStage() >= 1) { var fr = Engine.cityFloodRisk(c); if (fr.center || fr[1] + fr[2] + fr[3] >= 3) order.unshift('floodbarrier'); }
-    order.push('university', 'bank');
+    order.push('university', 'bank', 'printinghouse');
+    if (y.rawP >= 6) order.push('workshop');
     if (c.size >= 14) order.push('sewer');
     if (c.size >= 10) order.push('supermarket');
-    if (y.rawP >= 6) order.push('factory', 'powerplant');
-    order.push('stockexchange', 'researchlab');
+    if (y.rawP >= 6) order.push('factory', 'powerplant', 'railstation');
+    order.push('stockexchange', 'researchlab', 'datacentre');
     // archaeology: a museum in a big city, then archaeologists while there are sites to dig
     if (cv.techs.archaeology) {
       var digs = Engine.S.digs ? Object.keys(Engine.S.digs).length : 0;

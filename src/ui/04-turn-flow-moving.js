@@ -37,8 +37,9 @@
     runRoadWorkers();
     E.unitsOf(me).slice().forEach(function (u) { if (u.explore && E.unitById(u.id)) { if (E.S.units.some(function (v) { return E.atWar(me, v.civ) && E.isMil(v) && E.dist(v.x, v.y, u.x, u.y) <= 2; })) { u.explore = 0; toast(U[u.type].name + ' stopped exploring: enemies nearby.', 'alert', { x: u.x, y: u.y }); } else E.exploreStep(u); } });
     E.wakeSentries(me).forEach(function (u) { toast(U[u.type].name + ' on watch spotted enemies nearby.', 'alert', { x: u.x, y: u.y }); });
-    undoSnap = null; multi = []; ovCache = null; reachFor = null;
+    undoStack = []; multi = []; ovCache = null; reachFor = null;
     updateVis(); playReplay(); flushEvents();
+    try { wonderRaceCheck(); } catch (err) { console.error(err); }
     var mc = myCiv(); mc.campSeen = mc.campSeen || {};
     (E.S.camps || []).forEach(function (i) {
       if (!vis[i] || mc.campSeen[i]) return;
@@ -163,8 +164,9 @@
     var ex = myCiv().explored, n = 0; for (var i = 0; i < ex.length; i++) n += ex[i] ? 1 : 0;
     return { id: u.id, x: u.x, y: u.y, mv: u.mv, fort: u.fort, sentry: u.sentry, moved: u.moved, job: u.job, on: u.on, heal: u.heal, guard: u.guard, explored: n, ev: evCount, turn: E.S.turn };
   }
+  /* moves can be taken back one at a time, newest first, as long as each revealed nothing and nothing else happened */
   function canUndo() {
-    var s0 = undoSnap; if (!s0 || s0.turn !== E.S.turn || inputLock) return false;
+    var s0 = undoStack[undoStack.length - 1]; if (!s0 || s0.turn !== E.S.turn || inputLock) return false;
     var u = E.unitById(s0.id); if (!u || u.on || s0.on || evCount !== s0.ev || (u.x === s0.x && u.y === s0.y)) return false;
     var ex = myCiv().explored, n = 0; for (var i = 0; i < ex.length; i++) n += ex[i] ? 1 : 0;
     if (n !== s0.explored) return false;
@@ -172,10 +174,10 @@
     return true;
   }
   function undoMove() {
-    if (!canUndo()) { toast(undoSnap ? 'That move cannot be undone: it revealed new land, or something happened.' : 'Nothing to undo.', 'alert'); undoSnap = null; renderPanel(); return; }
-    var s0 = undoSnap, u = E.unitById(s0.id);
+    if (!canUndo()) { toast(undoStack.length ? 'That move cannot be undone: it revealed new land, or something happened.' : 'Nothing to undo.', 'alert'); undoStack = []; renderPanel(); return; }
+    var s0 = undoStack.pop(), u = E.unitById(s0.id);
     u.x = s0.x; u.y = s0.y; E.touchUnits(); u.mv = s0.mv; u.fort = s0.fort; u.sentry = s0.sentry; u.moved = s0.moved; u.job = s0.job; u.heal = s0.heal; u.guard = s0.guard; u.path = null;
-    undoSnap = null; select(u); updateVis(); renderPanel(); dirty = true; toast('Move undone.');
+    select(u); updateVis(); renderPanel(); dirty = true; toast('Move undone.' + (canUndo() ? ' Ctrl Z again to take back the one before.' : ''));
   }
   function moveMulti(tx, ty) {
     var sent = 0, failed = 0;
@@ -195,7 +197,7 @@
     if (!sel) return;
     var u = sel, crew = mates(u);
     if (E.rangeOf(u) && E.canRanged(u, tx, ty)) { doRanged(u, tx, ty); return; }
-    if (!crew.length) undoSnap = snapshot(u);
+    if (!crew.length) { undoStack.push(snapshot(u)); if (undoStack.length > 12) undoStack.shift(); }
     if (crew.length) {
       var gp = E.dist(u.x, u.y, tx, ty) === 1 ? [[tx, ty]] : E.findPath(u, tx, ty);
       if (!gp) { toast('No route for the group.', 'alert'); return; }
@@ -210,7 +212,7 @@
   }
   function doStep(u, x, y) { var fx = u.x, fy = u.y; tutFlag('moved'); handle(u, E.step(u, x, y), fx, fy, x, y); }
   function doRanged(u, x, y) {
-    var r = E.rangedAttack(u, x, y); undoSnap = null;
+    var r = E.rangedAttack(u, x, y); undoStack = [];
     if (r.err) { toast(r.err, 'alert'); return; }
     Render.clash(u.x, u.y, x, y, { win: true, aLoss: 0, dLoss: r.dLoss, aId: u.id, aLives: true, ranged: true });
     setTimeout(function () { Render.boom(x, y); dirty = true; }, 260);

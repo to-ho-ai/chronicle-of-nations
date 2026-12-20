@@ -91,6 +91,7 @@
         ctx.fillStyle = '#f3ead4'; ctx.fillText(c.name, p[0], p[1] + r + 4.5 * px);
       }
     });
+    drawRegionNames(ctx, S, ex, z, view.cx - W / 2 / z, view.cx + W / 2 / z, view.cy - H / 2 / z, view.cy + H / 2 / z);
     // pins
     (st.pins || []).forEach(function (pn) {
       var p = worldOf(pn.x, pn.y); if (!inView(p)) return;

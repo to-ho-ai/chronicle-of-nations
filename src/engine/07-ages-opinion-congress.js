@@ -235,6 +235,7 @@
       var g = grievances(a, b);
       if (g >= 1) out.push({ v: -Math.min(GR.cap, Math.round(g / 2)), k: 'grievance', x: 'Grievances against you (' + g + ')' });
       if (condemned(b)) out.push({ v: -15, k: 'congress', x: 'Condemned by the World Congress' });
+      memoryMods(a, b).forEach(function (q) { out.push(q); });
       return out;
     });
   }

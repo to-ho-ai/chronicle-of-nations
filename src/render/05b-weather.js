@@ -137,3 +137,100 @@
       ctx.globalAlpha = 1;
     });
   }
+
+  /* ---------- wildlife (pictures only) ----------
+     Birds wheel over forests, whales surface in the open ocean, herds graze the open plains and tundra. Each tile has
+     its own fixed chance of holding them; they thin out near cities, inside borders and as the world industrialises. */
+  var wildOn = true;
+  function wildHash(i) { var h = (i * 2654435761) >>> 0; h ^= h >>> 13; h = (h * 1274126177) >>> 0; return (h >>> 0) / 4294967296; }
+  function drawWildlife(ctx, S, list, vis, now, z) {
+    if (!wildOn || z < 0.55) return;
+    var era = 0, n0 = 0; S.civs.forEach(function (c) { if (c.alive && Engine.isNation(c)) { era += Engine.eraOf(c); n0++; } }); era = n0 ? era / n0 : 0;
+    var tame = Math.max(0.15, 1 - era * 0.14), secs = now / 1000, drawn = 0;
+    for (var k = 0; k < list.length && drawn < 70; k++) {
+      var i = list[k]; if (vis && !vis[i]) continue;
+      var t = S.tiles[i], h = wildHash(i), x = LX[k], y = LY[k], kind = null, ch = 0;
+      if (t.t === 'forest' || t.t === 'jungle') { kind = 'birds'; ch = 0.07; }
+      else if (T[t.t].water && t.deep) { kind = 'whale'; ch = 0.025; }
+      else if (t.t === 'plains' || t.t === 'grass' || t.t === 'tundra' || t.t === 'desert') { kind = t.t === 'desert' ? 'camels' : 'herd'; ch = t.t === 'desert' ? 0.02 : 0.05; }
+      if (!kind) continue;
+      ch *= tame; if (t.own >= 0) ch *= kind === 'birds' ? 0.6 : 0.25; if (t.farm || t.mine || t.road) ch *= 0.2;
+      if (h > ch) continue;
+      if (kind !== 'whale' && kind !== 'birds' && S.cities.some(function (c) { return Math.abs(c.x - x) <= 2 && Math.abs(c.y - y) <= 2; })) continue;
+      var p = worldOf(x, y), r = lcg(i + 7);
+      drawn++;
+      if (kind === 'birds') {
+        ctx.strokeStyle = 'rgba(30,30,36,.75)'; ctx.lineWidth = 1;
+        for (var b = 0; b < 4; b++) {
+          var a = secs * (0.5 + r() * 0.3) + b * 1.6 + h * 40, rx = 14 + r() * 8, bx = p[0] + Math.cos(a) * rx, by = p[1] - 26 + Math.sin(a) * rx * 0.4, fl = Math.sin(secs * 9 + b) * 1.5;
+          ctx.beginPath(); ctx.moveTo(bx - 3, by - 1 - fl); ctx.lineTo(bx, by); ctx.lineTo(bx + 3, by - 1 - fl); ctx.stroke();
+        }
+      } else if (kind === 'whale') {
+        var cyc = (secs + h * 50) % 9;
+        if (cyc < 3) {
+          ctx.fillStyle = 'rgba(30,40,56,.85)'; ctx.beginPath(); ctx.ellipse(p[0] + 4, p[1] + 2, 9, 2.6, 0, Math.PI, 0); ctx.fill();
+          if (cyc < 1.2) { ctx.strokeStyle = 'rgba(235,245,255,' + (0.9 - cyc * 0.6) + ')'; ctx.lineWidth = 1.2; for (var sp = -1; sp <= 1; sp++) { ctx.beginPath(); ctx.moveTo(p[0], p[1] - 1); ctx.quadraticCurveTo(p[0] + sp * 3, p[1] - 8 - cyc * 6, p[0] + sp * 6, p[1] - 6 - cyc * 4); ctx.stroke(); } }
+        } else if (cyc < 4) { ctx.fillStyle = 'rgba(30,40,56,.8)'; ctx.beginPath(); ctx.moveTo(p[0] + 10, p[1] + 1); ctx.lineTo(p[0] + 15, p[1] - 4); ctx.lineTo(p[0] + 13, p[1] + 1); ctx.fill(); }   // the tail as it dives
+      } else {
+        var col = kind === 'camels' ? '#a8885a' : t.t === 'tundra' ? '#8a8478' : '#6a4a2e', nh = kind === 'camels' ? 2 : 3 + Math.floor(r() * 3);
+        for (var q = 0; q < nh; q++) {
+          var dx = (r() - 0.5) * 30 + Math.sin(secs * 0.15 + q + h * 9) * 3, dy = (r() - 0.5) * 10, hx = p[0] + dx, hy = p[1] + dy;
+          ctx.fillStyle = col; ctx.beginPath(); ctx.ellipse(hx, hy, 2.6, 1.5, 0, 0, 7); ctx.fill();
+          ctx.fillRect(hx + 1.8, hy - 2, 1.2, 1.6);                                          // the head, down to graze
+          ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.fillRect(hx - 1.6, hy + 1.2, 1, 1.6); ctx.fillRect(hx + 1, hy + 1.2, 1, 1.6);
+          if (kind === 'camels') { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(hx - 0.4, hy - 1.4, 1.2, Math.PI, 0); ctx.fill(); }
+        }
+      }
+    }
+    if (drawn) WX.live = true;
+  }
+
+  /* ---------- region names on the map ---------- */
+  var REG_COL = { mountains: '#efe4cc', desert: '#f6dca6', forest: '#d2ebc2', jungle: '#c8eab8', lake: '#d4ecff', sea: '#cfe4ff', ocean: '#bcd8ff' };
+  function drawRegionNames(ctx, S, exp, z, wx0, wx1, wy0, wy1) {
+    if (!wildOn || !S.regions || z > 1.15) return;
+    var px = 1 / z;
+    ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    S.regions.forEach(function (rg) {
+      if (exp && !exp[rg.i]) return;
+      if (z > 0.75 && rg.z < 60) return;                    // small places only when zoomed out a little
+      var x = Engine.xOf(rg.i), y = Engine.yOf(rg.i), p = worldOf(x, y);
+      if (p[0] < wx0 - 200 || p[0] > wx1 + 200 || p[1] < wy0 - 40 || p[1] > wy1 + 40) return;
+      var big = rg.k === 'ocean' || rg.z >= 200, fs = (big ? 15 : 12.5) * px, water = rg.k === 'lake' || rg.k === 'sea' || rg.k === 'ocean';
+      ctx.font = (water ? 'italic ' : '') + (big ? '600 ' : '500 ') + fs + 'px Georgia, "Times New Roman", serif';
+      var txt = water || rg.k === 'mountains' ? rg.n.toUpperCase().split('').join('\u2009') : rg.n;
+      ctx.lineWidth = 3 * px; ctx.strokeStyle = 'rgba(10,14,20,.55)'; ctx.strokeText(txt, p[0], p[1]);
+      ctx.fillStyle = REG_COL[rg.k] || '#eee'; ctx.globalAlpha = 0.85; ctx.fillText(txt, p[0], p[1]); ctx.globalAlpha = 1;
+    });
+    ctx.restore();
+  }
+
+  /* ---------- smoke and scars ---------- */
+  function drawScars(ctx, S, exp, vis, now, wx0, wx1, wy0, wy1) {
+    if (!S.scars || !S.scars.length) return;
+    var secs = now / 1000, any = false;
+    S.scars.forEach(function (q, qi) {
+      if (q.until <= S.turn) return;
+      var i = Engine.idx(q.x, q.y); if (exp && !exp[i]) return;
+      var p = worldOf(q.x, q.y); if (p[0] < wx0 - 60 || p[0] > wx1 + 60 || p[1] < wy0 - 120 || p[1] > wy1 + 60) return;
+      var left = (q.until - S.turn) / Math.max(1, q.until - q.t), r = lcg(qi * 97 + q.t + 1); any = true;
+      if (q.k === 'battle') {
+        ctx.globalAlpha = 0.45 * left; ctx.fillStyle = '#2a2016';
+        for (var b = 0; b < 6; b++) { ctx.beginPath(); ctx.ellipse(p[0] + (r() - 0.5) * 34, p[1] + (r() - 0.5) * 12, 4 + r() * 5, 2 + r() * 2, 0, 0, 7); ctx.fill(); }
+        ctx.globalAlpha = 1; return;
+      }
+      if (q.k === 'ruin') {
+        ctx.fillStyle = 'rgba(60,52,44,.8)';
+        for (var w = 0; w < 7; w++) { var rx = p[0] - 18 + r() * 36, ry = p[1] - 4 + r() * 10; ctx.fillRect(rx, ry - 6 - r() * 6, 3 + r() * 5, 6 + r() * 6); }
+      }
+      // rising smoke: puffs that drift up and away, fewer as the fire dies
+      var n = Math.ceil((q.k === 'ruin' ? 6 : 9) * left) + 2;
+      for (var s = 0; s < n; s++) {
+        var ph = (secs * 0.35 + s / n) % 1, sx = p[0] - 10 + (s % 3) * 10 + ph * 14 + Math.sin(secs + s) * 2, sy = p[1] - 10 - ph * 70;
+        ctx.globalAlpha = (1 - ph) * 0.55 * Math.max(0.35, left); ctx.fillStyle = q.k === 'burn' && ph < 0.15 ? '#d0602a' : '#4a4644';
+        ctx.beginPath(); ctx.arc(sx, sy, 4 + ph * 11, 0, 7); ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    });
+    if (any) WX.live = true;
+  }

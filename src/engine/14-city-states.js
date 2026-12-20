@@ -412,7 +412,7 @@
     if (!inb(tx, ty)) return null;
     var sea = isShip(u), air = isAir(u), coastOnly = sea && U[u.type].coast;
     if (air) { /* aircraft fly straight */ }
-    else if (sea) { var gc = cityAt(tx, ty); if (!isWater(tx, ty) && !(gc && gc.civ === u.civ) && !enemyOn(u.civ, tx, ty)) return null; }
+    else if (sea) { var gc = cityAt(tx, ty); if (!isWater(tx, ty) && !(gc && gc.civ === u.civ) && !tile(tx, ty).canal && !enemyOn(u.civ, tx, ty)) return null; }
     else if (isWater(tx, ty)) return null;
     if (u.x === tx && u.y === ty) return [];
     var W = S.w, N = S.w * S.h, goal = idx(tx, ty), i;
@@ -422,7 +422,7 @@
       var l = uat.get(n); if (l) for (var q = 0; q < l.length; q++) if (l[q].civ !== me0) return true;
       var oc = cmap[S.tiles[n].own]; return !!(oc && oc.civ !== me0 && idx(oc.x, oc.y) === n);
     }
-    var shutC = null, here0 = closedTo(u, u.x, u.y);
+    var shutC = null, here0 = closedTo(u, u.x, u.y), gw0 = civ(u.civ).barb ? gwOwner() : -1;
     if (!air && !sea && !OB_FREE[U[u.type].kind] && opt('borders')) {
       shutC = {};
       for (i = 0; i < S.cities.length; i++) { var sc0 = S.cities[i]; if (sc0.civ !== here0 && !bordersOpen(u.civ, sc0.civ)) shutC[sc0.id] = 1; }
@@ -450,9 +450,10 @@
         if (CL[n] === gen) continue;
         var wn = T[S.tiles[n].t].water;
         if (air) { /* anywhere */ }
-        else if (sea) { if (!wn && n !== goal) { var pc = cmap[S.tiles[n].own]; if (!(pc && pc.x === nx && pc.y === ny && pc.civ === u.civ)) continue; } if (wn && coastOnly && S.tiles[n].deep) continue; }
+        else if (sea) { if (!wn && n !== goal && !S.tiles[n].canal) { var pc = cmap[S.tiles[n].own]; if (!(pc && pc.x === nx && pc.y === ny && pc.civ === u.civ)) continue; } if (wn && coastOnly && S.tiles[n].deep) continue; }
         else if (wn) continue;
         if (shutC && !wn && S.tiles[n].own >= 0 && shutC[S.tiles[n].own]) continue;
+        if (gw0 >= 0 && !wn && n !== goal && tileOwner(nx, ny) === gw0) continue;     // barbarians cannot cross the Great Wall
         if (n !== goal && blocked(n)) continue;
         var ng = G[cur] + (sea || air ? 3 : Math.max(0.2, moveCost(cx, cy, nx, ny, u))) + (d >= 4 ? 0.001 : 0);
         if (ng < gOf(n)) { ST[n] = gen; G[n] = ng; F[n] = cur; push(n, ng + dist(nx, ny, tx, ty) * (air || sea ? 3 : 0.9)); }

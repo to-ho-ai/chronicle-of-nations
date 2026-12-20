@@ -158,6 +158,7 @@
   }
   function breakDmz(z) {
     grieve(z.a, z.b, R.GRIEVANCE ? R.GRIEVANCE.justify || 30 : 30, 'broke the demilitarized border');
+    remember(z.a, z.b, -12, 'broke the peace treaty we signed');
     adjAtt(z.a, z.b, -25);
     emit({ type: 'dmzbroken', civ: z.b, other: z.a, text: Nm(civ(z.b)) + ' broke the demilitarized border with the ' + civ(z.a).name + '. The ' + civ(z.a).name + ' now have every reason for war.' });
   }

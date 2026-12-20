@@ -3,7 +3,7 @@
     var cs = E.citiesOf(me);
     if (!cs.length) { showModal('Cities', '<p>You have no cities yet. Move your Settlers to good land (grassland, plains, rivers of food nearby) and press <b>Found city</b>.</p>'); return; }
     var t0 = myCiv().gtitles || 0;
-    var h = '<div class="row" style="margin-bottom:8px"><span style="font-size:14px;color:var(--mute)">Click a city to open it.</span><button class="btn' + (t0 ? ' primary' : '') + '" id="cGovs">Governors' + (t0 ? ' (' + t0 + ' title' + (t0 > 1 ? 's' : '') + ' to spend)' : '') + '</button></div>';
+    var h = '<div class="row" style="margin-bottom:8px"><span style="font-size:14px;color:var(--mute)">Click a city to open it.</span><button class="btn" id="cPlan" title="Every city\u2019s queue on one screen">Queue planner</button><button class="btn' + (t0 ? ' primary' : '') + '" id="cGovs">Governors' + (t0 ? ' (' + t0 + ' title' + (t0 > 1 ? 's' : '') + ' to spend)' : '') + '</button></div>';
     h += '<div class="scroll"><table><thead><tr><th style="width:24px"><input type="checkbox" id="cAll" title="Tick every city"></th><th>City</th><th class="r">Size</th><th class="r">Food</th><th class="r">Shields</th><th class="r">Trade</th><th class="r">Science</th><th class="r">Gold</th><th>Mood</th><th class="r">Loyalty</th><th>Building</th></tr></thead><tbody>';
     var tot = { sci: 0, gold: 0 };
     cs.forEach(function (c) {
@@ -31,6 +31,59 @@
     if ($('cMultiTplGo')) $('cMultiTplGo').onclick = function () { var t = tplList()[+$('cMultiTpl').value], l = ticked(); if (!t || !l.length) { multiNote('Tick some cities and choose a template.'); return; } var n = 0; l.forEach(function (c) { n += applyTpl(c, t); }); multiNote(n + ' items added across ' + l.length + ' cities.'); };
     $('mbody').querySelectorAll('[data-city]').forEach(function (r) { r.onclick = function () { closeModal(); openCity(E.cityById(+r.dataset.city)); }; });
     $('cGovs').onclick = function () { closeModal(); openGovernors(); };
+    $('cPlan').onclick = function () { closeModal(); openQueuePlanner(); };
+  }
+
+  /* the queue planner: every city's build and queue on one screen. Drag items to reorder a city's queue (or onto
+     another city to add them there), \u00d7 removes one, and a city's whole queue can be copied to the ticked cities. */
+  function openQueuePlanner() {
+    var cs = E.citiesOf(me), drag = null;
+    function chip(c, id, qi) {
+      return '<span class="qchip" draggable="true" data-c="' + c.id + '" data-q="' + qi + '" title="Drag to reorder, or onto another city to add it there">' + esc(E.itemName(id)) + '<b data-rm="' + c.id + ':' + qi + '" title="Remove">\u00d7</b></span>';
+    }
+    function render() {
+      var h = '<p style="margin-top:0;font-size:14.5px;color:var(--mute)">Each row is a city: what it is building now, then its queue. Drag an item to move it within the queue, or onto another city\u2019s row to add it there. Tick cities, then use a city\u2019s \u201cCopy to ticked\u201d to give them the same queue.</p><div class="scroll"><table class="qplan"><tbody>';
+      cs.forEach(function (c) {
+        c.queue = c.queue || [];
+        h += '<tr data-row="' + c.id + '"><td style="width:22px"><input type="checkbox" data-qt="' + c.id + '"></td><td style="white-space:nowrap"><b>' + esc(c.name) + '</b><br><span style="font-size:12.5px;color:var(--mute)">size ' + c.size + ' \u00b7 ' + E.cityYield(c).p + ' shields</span></td>' +
+          '<td><span class="qnow">' + (c.build ? esc(E.itemName(c.build)) + ' <span style="color:var(--mute)">' + turnsFor(c) + '</span>' : '<i>nothing</i>') + '</span>' + c.queue.map(function (id, qi) { return chip(c, id, qi); }).join('') + '<span class="qdrop" data-c="' + c.id + '" data-q="' + c.queue.length + '">drop here</span></td>' +
+          '<td style="white-space:nowrap"><button class="btn" data-copy="' + c.id + '"' + (c.queue.length ? '' : ' disabled') + '>Copy to ticked</button> <button class="btn" data-open="' + c.id + '">Open</button></td></tr>';
+      });
+      h += '</tbody></table></div><p id="qNote" style="font-size:13.5px;color:var(--mute);min-height:1.2em"></p>';
+      $('mbody').innerHTML = h;
+      var mb = $('mbody');
+      mb.querySelectorAll('.qchip').forEach(function (el) {
+        el.ondragstart = function (e) { drag = { c: +el.dataset.c, q: +el.dataset.q }; e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setData('text/plain', 'q'); } catch (x) { } };
+      });
+      mb.querySelectorAll('.qchip, .qdrop').forEach(function (el) {
+        el.ondragover = function (e) { e.preventDefault(); el.classList.add('over'); };
+        el.ondragleave = function () { el.classList.remove('over'); };
+        el.ondrop = function (e) {
+          e.preventDefault(); if (!drag) return;
+          var from = E.cityById(drag.c), to = E.cityById(+el.dataset.c), at = +el.dataset.q, id = from.queue[drag.q];
+          if (from === to) { from.queue.splice(drag.q, 1); if (at > drag.q) at--; from.queue.splice(at, 0, id); }
+          else if (E.canBuild(to, id) || R.UNITS[id]) to.queue.splice(at, 0, id);
+          else { $('qNote').textContent = to.name + ' cannot build ' + E.itemName(id) + '.'; drag = null; return; }
+          drag = null; render();
+        };
+      });
+      mb.querySelectorAll('[data-rm]').forEach(function (el) { el.onclick = function (e) { e.stopPropagation(); var p = el.dataset.rm.split(':'), c = E.cityById(+p[0]); c.queue.splice(+p[1], 1); render(); }; });
+      mb.querySelectorAll('[data-open]').forEach(function (el) { el.onclick = function () { closeModal(); openCity(E.cityById(+el.dataset.open)); }; });
+      mb.querySelectorAll('[data-copy]').forEach(function (el) {
+        el.onclick = function () {
+          var src = E.cityById(+el.dataset.copy), n = 0, skipped = 0;
+          mb.querySelectorAll('[data-qt]:checked').forEach(function (b) {
+            var c = E.cityById(+b.dataset.qt); if (!c || c === src) return;
+            c.queue = src.queue.filter(function (id) { var ok = E.canBuild(c, id) || (R.UNITS[id] && E.canBuild(c, id)); if (!ok) skipped++; return ok; }).slice();
+            if (!c.build || R.PROJECTS[c.build]) { var nx = c.queue.shift(); if (nx) { E.setBuild(c, nx); c.pick = 0; } }
+            n++;
+          });
+          render();
+          $('qNote').textContent = n ? 'Copied ' + src.name + '\u2019s queue to ' + n + ' cit' + (n === 1 ? 'y' : 'ies') + (skipped ? ' (' + skipped + ' item' + (skipped > 1 ? 's' : '') + ' they cannot build were left out)' : '') + '.' : 'Tick the cities to copy it to first.';
+        };
+      });
+    }
+    showModal('Queue planner', '', function () { $('modal').classList.remove('wide'); }); $('modal').classList.add('wide'); render();
   }
 
   function mood(c) {

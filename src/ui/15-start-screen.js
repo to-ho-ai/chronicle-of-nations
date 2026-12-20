@@ -118,6 +118,33 @@
     adv.turns = 400; adv.barbs = 'rare'; adv.aggr = 'peaceful'; adv.era = 0;
     $('tutOn').checked = true; renderStart(); $('begin').click();
   };
+  /* saved setups: name the current settings, then start a new game with them in one click */
+  function setupList() { try { return JSON.parse(localStorage.getItem('con.setups') || '[]'); } catch (e) { return []; } }
+  function setupSave(l) { try { localStorage.setItem('con.setups', JSON.stringify(l)); } catch (e) { } }
+  function useSetup(st) {
+    Object.keys(st.opt).forEach(function (k) { opt[k] = st.opt[k]; });
+    Object.keys(st.adv).forEach(function (k) { adv[k] = st.adv[k]; });
+    if (opt.civ >= R.CIVS.length) opt.civ = 0;
+    renderStart();
+  }
+  function renderSetups() {
+    var l = setupList(), h = '<span class="lbl">Saved setups</span>';
+    l.forEach(function (st, i) { h += '<span class="chipbtn" title="' + esc(setupDesc(st)) + '"><button data-su="' + i + '">' + esc(st.name) + '</button><button class="go1" data-sgo="' + i + '" title="Start a new game with this setup">Play \u25b6</button><button data-sdel="' + i + '" title="Forget this setup">\u00d7</button></span>'; });
+    h += '<button class="btn" id="setupAdd" style="min-height:30px">Save this setup\u2026</button>';
+    $('setups').innerHTML = h;
+    $('setups').querySelectorAll('[data-su]').forEach(function (b) { b.onclick = function () { useSetup(setupList()[+b.dataset.su]); toast('Setup \u201c' + setupList()[+b.dataset.su].name + '\u201d loaded.'); }; });
+    $('setups').querySelectorAll('[data-sgo]').forEach(function (b) { b.onclick = function () { useSetup(setupList()[+b.dataset.sgo]); $('begin').click(); }; });
+    $('setups').querySelectorAll('[data-sdel]').forEach(function (b) { b.onclick = function () { var l2 = setupList(); l2.splice(+b.dataset.sdel, 1); setupSave(l2); renderSetups(); }; });
+    $('setupAdd').onclick = function () {
+      var name = (window.prompt('A name for this setup:', R.CIVS[opt.civ].name + ', ' + (MAP_NAME[opt.mapType] || opt.mapType) + ', ' + R.DIFFICULTY[opt.difficulty].name) || '').trim();
+      if (!name) return;
+      var l2 = setupList().filter(function (st) { return st.name !== name; });
+      l2.push({ name: name.slice(0, 40), opt: JSON.parse(JSON.stringify(opt)), adv: JSON.parse(JSON.stringify(adv)) }); if (l2.length > 12) l2.shift();
+      setupSave(l2); renderSetups();
+    };
+  }
+  function setupDesc(st) { var o = st.opt; return (R.CIVS[o.civ] ? R.CIVS[o.civ].name : '?') + ' \u00b7 ' + (MAP_NAME[o.mapType] || o.mapType) + ' \u00b7 ' + (SIZE_NAME[o.size] || o.size) + ' \u00b7 ' + o.rivals + ' rivals \u00b7 ' + (R.DIFFICULTY[o.difficulty] || {}).name; }
+  renderSetups();
   $('begin').onclick = function () {
     if (window.Sound) Sound.init();
     me = 0; sel = null;

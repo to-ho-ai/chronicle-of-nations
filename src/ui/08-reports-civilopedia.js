@@ -2,7 +2,7 @@
   function openReports(tab) {
     var S = E.S, c = myCiv();
     var alive = S.civs.filter(function (k) { return k.alive && E.isNation(k); });
-    var TABS = [['victory', 'Victory'], ['demo', 'Demographics'], ['graph', 'History'], ['culture', 'Culture and tourism'], ['climate', 'Climate'], ['wonders', 'Wonders'], ['res', 'Resources'], ['market', 'World market'], ['cities', 'Top cities'], ['chron', 'Chronicle'], ['replay', 'World replay']];
+    var TABS = [['victory', 'Victory'], ['demo', 'Demographics'], ['graph', 'History'], ['culture', 'Culture and tourism'], ['climate', 'Climate'], ['wonders', 'Wonders'], ['res', 'Resources'], ['market', 'World market'], ['watch', 'Rival watch'], ['cities', 'Top cities'], ['chron', 'Chronicle'], ['replay', 'World replay']];
     function stat(k) {
       var cs = E.citiesOf(k.id), pop = 0, land = 0, prod = 0, gnp = 0, hap = 0, cits = 0;
       cs.forEach(function (ct) { var y = E.cityYield(ct), h = E.happiness(ct, y); pop += ct.size; prod += y.p; gnp += y.t; hap += h.happy + h.content; cits += ct.size; });
@@ -81,6 +81,8 @@
           var who = hold == null ? '<span style="color:var(--mute)">None</span>' : hold === me ? '<b style="color:var(--gold)">You</b>' : c.met[hold] ? esc(E.civ(hold).name) : 'An unknown nation';
           return '<tr><td><span class="restag luxury">' + esc(R.SPECIALS[r].name) + '</span></td><td class="num">' + tot + '</td><td class="num">' + mine + '</td><td>' + who + '</td><td style="font-size:13px">' + esc(R.MONOPOLY[r].desc) + '</td></tr>';
         }).join('') + '</tbody></table><p style="font-size:13px;color:var(--mute)">Hold at least half of every source of a luxury on the map (at least ' + R.MONOPOLY.min + ', and more than anyone else) to win its monopoly. Counts update each turn.</p>';
+      } else if (t === 'watch') {
+        h += rivalWatchHtml();
       } else if (t === 'market') {
         var md = E.marketData(), mine0 = md.copies[me] || {}, inc = E.marketIncome(me);
         h += '<p style="margin-top:0">Every luxury you hold more than one of is sold on the world market each turn. Prices rise the fewer nations hold a luxury. Your market income: <b class="num" style="color:var(--gold)">' + inc + ' gold a turn</b>' + (inc >= R.MARKET.cap ? ' (the most the market will take)' : '') + '.</p>' +
@@ -257,6 +259,10 @@
       civilwar: ['Civil war', 'If a nation of ' + R.CIVILWAR.minCities + ' or more cities has a third of them rioting or disloyal for ' + R.CIVILWAR.turns + ' turns in a row, the unhappiest cities (up to ' + Math.round(R.CIVILWAR.maxShare * 100) + '%), furthest from the capital, break away as a new nation at war with it. You are warned a turn before.'],
       focus: ['City focus', 'Each city can specialise: ' + Object.keys(R.FOCUS).filter(function (k) { return R.FOCUS[k] && R.FOCUS[k].name; }).map(function (k) { return R.FOCUS[k].name + ' (' + R.FOCUS[k].desc.replace(/\.$/, '') + ')'; }).join('; ') + '. A focus can be changed every ' + R.FOCUS.wait + ' turns.'],
       succession: ['Leader succession', '(An optional rule, set before the game.) Leaders reign for a lifetime, then die. Their heir takes over, often with a different hidden agenda, and grudges and friendships fade by half. When your own leader dies you choose your heir\u2019s strength: ' + Object.keys(R.SUCCESSION.HEIRS).map(function (k) { return R.SUCCESSION.HEIRS[k].name + ' (' + R.SUCCESSION.HEIRS[k].desc.replace(/\.$/, '') + ')'; }).join('; ') + ', for ' + R.SUCCESSION.heirTurns + ' turns.'],
+      national: ['National wonders', 'Buildings that each nation may have once: ' + Object.keys(R.BUILDINGS).filter(function (k) { return R.BUILDINGS[k].national; }).map(function (k) { return R.BUILDINGS[k].name; }).join(', ') + '. Each needs a certain building in the city and enough cities in your nation, and is lost if the city falls.'],
+      mapwonders: ['Wonders that change the map', 'The Panama Canal digs a channel through the narrowest land near its city, so ships can sail from one sea to another. The Great Wall is drawn along your land borders and barbarians cannot cross it. Machu Picchu must be built beside a mountain, and every mountain your cities work gives extra food and trade.'],
+      memory: ['Leaders remember', 'Rival leaders remember what you did: gifts of gold or technology, help in their wars, deals kept, pacts and promises broken, cities razed, nukes dropped and cities freed. Memories fade over about ' + R.MEMORY.half + ' turns (half as strong after that) and show in their opinion of you in Talks.'],
+      regions: ['Named regions', 'Mountain ranges, deserts, forests, jungles, lakes and seas have names, which appear on the map once you have explored them. Battles, burned and razed cities leave marks on the land that fade over time.'],
       worldnews: ['The world news', 'Each time the world enters a new era, and every 60 turns, a newspaper in the style of its time reports the great events you know of. Read past editions from Nations \u2192 World news.'],
       seasons: ['Seasons and weather', 'The map shows the seasons, two turns each: snow far north and south and on high ground in winter, autumn colours in the forests, and passing storms. They do not change the rules. Turn them off in the Menu.'],
       space: ['The space race', 'Once any nation builds the Apollo Program, nations with Space Flight can build spaceship Structurals (which need Aluminium), with Plastics Components and with Superconductors Modules. Launch from the Nations screen. More Components make the flight shorter; if your capital falls during the flight the ship is lost.']
@@ -289,7 +295,7 @@
       if (c0 === 'buildings' || c0 === 'wonders') {
         var b = R.BUILDINGS[k];
         h = '<h3>' + esc(b.name) + '</h3><p>' + esc(b.desc) + '</p><table><tbody><tr><td>Cost</td><td class="num">' + (b.cost || '—') + ' shields</td></tr><tr><td>Requires</td><td>' + (b.tech && b.tech !== 'nobuild' ? link('techs', b.tech, techName(b.tech)) : techName(b.tech)) + (b.res ? ' and ' + link('resources', b.res, SP[b.res].name) : '') + (b.req ? ' and a ' + link('buildings', b.req, R.BUILDINGS[b.req].name) : '') + '</td></tr>' +
-          (b.up ? '<tr><td>Upkeep</td><td class="num">' + b.up + ' gold</td></tr>' : '') + (b.cult ? '<tr><td>Culture</td><td class="num">+' + b.cult + ' a turn</td></tr>' : '') + (b.replaces ? '<tr><td>Replaces</td><td>' + link('buildings', b.replaces, R.BUILDINGS[b.replaces].name) + ' for the ' + esc(b.civ) + '</td></tr>' : '') + '</tbody></table>';
+          (b.up ? '<tr><td>Upkeep</td><td class="num">' + b.up + ' gold</td></tr>' : '') + (b.cult ? '<tr><td>Culture</td><td class="num">+' + b.cult + ' a turn</td></tr>' : '') + (b.national ? '<tr><td>National wonder</td><td>One per nation' + (b.natNeed ? '; needs a ' + link('buildings', b.natNeed, R.BUILDINGS[b.natNeed].name) + ' in the city' : '') + (b.natCities ? ' and ' + b.natCities + ' cities' : '') + '</td></tr>' : '') + (b.replaces ? '<tr><td>Replaces</td><td>' + link('buildings', b.replaces, R.BUILDINGS[b.replaces].name) + ' for the ' + esc(b.civ) + '</td></tr>' : '') + '</tbody></table>';
         if (b.wonder && E.S && E.S.wonders && E.S.wonders[k] != null) { var wc = E.cityById(E.S.wonders[k]); h += '<p style="color:var(--mute)">' + (wc ? 'Built in ' + esc(wc.name) + '.' : 'Built, since destroyed.') + '</p>'; }
         return h;
       }

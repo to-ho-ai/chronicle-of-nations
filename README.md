@@ -96,6 +96,15 @@ The game is designed for PC (mouse and keyboard). Press **F1** in game for the C
 - **Rivals move in the background:** the map stays live while other nations take their turns, with the name of the nation moving shown.
 - **Game pace:** Quick, Standard, Epic and Marathon stretch research, production, growth and improvements together with the length of the game.
 - **First games:** a "Start a first game" button sets up an easy game to learn in, and each main screen explains itself the first time it opens. The end of the game shows statistics: graphs of score, population, technology, military, culture, cities and gold for every nation, and your best and hardest stretches.
+- **More to build and lead:** crossbowmen, trebuchets, privateers, machine guns, anti-tank guns, drones, special forces and combat robots; a forge, workshop, printing house, opera house, rail station, zoo, stadium and data centre; national wonders (National College, Heroic Epic, Grand Temple, Ironworks, Treasury) that each nation may build once; and six more nations: the Dutch, Portuguese, Polish, Byzantines, Khmer and Celts (30 in all), each with a unique unit and building.
+- **Wonders that change the map:** the Panama Canal digs a channel between seas, the Great Wall is drawn along your borders and keeps barbarians out, and Machu Picchu, built beside a mountain, makes mountains yield food and trade.
+- **Leaders remember:** gifts, help in war, kept deals, broken pacts and promises, razed cities and nukes are remembered for many turns and shape their opinion of you.
+- **Rival watch and wonder races:** Reports → Rival watch shows each rival's wonders under way, technology, army and closest victory. When a rival is about to beat you to a wonder, you are warned and can buy it, switch or keep building; the advisors also suggest wonders that suit you.
+- **Queue planner:** every city's queue on one screen (Cities → Queue planner); drag items between cities or copy one city's queue to several.
+- **Automation settings:** choose how automated Workers work (inside borders only, roads first, keep forests) and how explorers explore (stay near home, avoid danger, go for villages).
+- **Undo:** undo up to 12 moves in a turn.
+- **Saved setups:** save a game setup on the start screen and start it again with one click.
+- **A living map:** street lamps, lit windows and ship lanterns at night, the Lighthouse beam, birds, whales and herds (can be turned off in the Menu), named seas, mountains, deserts and forests, and battlefields and burned cities that scar the land for a while.
 - **Advanced setup:** starting era, game length, barbarians, villages, natural wonders, random events, number of city-states, AI temperament, sea level, climate, rainfall, world age, start distance (close, normal, far or isolated), distance between all nations (5 to 24 tiles), optional rules, victory conditions and map seed.
 
 ## Code layout
@@ -132,6 +141,8 @@ The joined files are kept in the repository, so the game still runs straight fro
 ### Nightly health check
 
 `node tools/health.js` plays whole games with only computer leaders and reports anything that looks wrong. It fails on a crash, broken game state (a unit off the map, NaN gold, two cities on one tile) or a game that never ends, and warns about collapses, stalls and victory types that no game came close to. Options: `--games 4 --size small --pace 300 --rivals 6 --seed 1`; each game's seed is in the report, so a problem can be replayed exactly. GitHub runs it every night on small and standard maps (`.github/workflows/nightly.yml`, which can also be started by hand from the Actions tab) and puts the report on the run's summary page.
+
+`node tools/difficulty.js` checks that each difficulty level is harder than the one below: an AI-played "human" plays games at every level and the report lists its rank and wonders. The nightly run includes it. Options: `--games 2 --turns 220 --levels settler,prince,deity`.
 
 ### App icons and offline cache
 
