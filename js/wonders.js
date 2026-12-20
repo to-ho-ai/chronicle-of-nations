@@ -6,6 +6,19 @@ var WonderArt = (function () {
   var W = 480, H = 270;
 
   var LORE = {
+    greatzimbabwe: { q: 'Walls of fitted granite with no mortar, raised by the kings who traded gold to the coast.', by: 'The Chronicle', real: false },
+    chichenitza: { q: 'At the equinox the setting sun draws a serpent of light down the steps of the pyramid.', by: 'The Chronicle', real: false },
+    moai: { q: 'Nearly a thousand stone faces, their backs to the sea, watching over the people of the island.', by: 'The Chronicle', real: false },
+    borobudur: { q: 'A pilgrim climbs it in a spiral, past two thousand carved panels, from the world of desire to the empty sky.', by: 'The Chronicle', real: false },
+    alhambra: { q: 'A red fortress on the hill outside, and inside, courts of water, light and carved plaster lace.', by: 'The Chronicle', real: false },
+    kilwa: { q: 'Coral-stone mosques and palaces on an island where the gold of the interior met the ships of the monsoon.', by: 'The Chronicle', real: false },
+    potala: { q: 'A thousand rooms climbing a red hill on the roof of the world.', by: 'The Chronicle', real: false },
+    tajmahal: { q: 'White marble that turns rose at dawn and gold at dusk, raised by an emperor in memory of his wife.', by: 'The Chronicle', real: false },
+    bigben: { q: 'The great bell under the clock has struck the hours over the river since the age of steam.', by: 'The Chronicle', real: false },
+    neuschwanstein: { q: 'A fairy-tale castle built by a king who dreamed in music and stone.', by: 'The Chronicle', real: false },
+    redeemer: { q: 'Arms open wide on the mountain top, above the bay, the beaches and the whole city.', by: 'The Chronicle', real: false },
+    sydney: { q: 'Shells of white tile, like sails filled with wind, on a point of land in the harbour.', by: 'The Chronicle', real: false },
+    spaceelevator: { q: 'A ribbon thinner than paper and stronger than any steel, reaching from the equator to the stars.', by: 'The Chronicle', real: false },
     machupicchu: { q: 'A city of stone on a ridge between two peaks, so high that the clouds pass below its terraces.', by: 'The Chronicle', real: false },
     stonehenge: { q: 'They raised the stones to catch the midsummer sunrise, and the sun has kept the appointment ever since.', by: 'The Chronicle', real: false },
     mausoleum: { q: 'The tomb was so splendid that his name became the word for every great tomb after it.', by: 'The Chronicle', real: false },
@@ -700,6 +713,122 @@ var WonderArt = (function () {
       var g = x.createRadialGradient(240, 135, 10, 240, 135, 200); g.addColorStop(0, 'rgba(255,255,255,.18)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, W, H);
       // flasks
       [[90, 230, '#f2c230'], [390, 232, '#e2627a']].forEach(function (f) { x.fillStyle = 'rgba(220,240,250,.3)'; P(x, [f[0] - 6, f[1] - 50, f[0] + 6, f[1] - 50, f[0] + 6, f[1] - 30, f[0] + 26, f[1], f[0] - 26, f[1], f[0] - 6, f[1] - 30]); x.fill(); P(x, [f[0] - 14, f[1] - 14, f[0] + 14, f[1] - 14, f[0] + 26, f[1], f[0] - 26, f[1]], f[2]); });
+    },
+
+    greatzimbabwe: function (x, r) {
+      sky(x, ['#e8a85a', '#f4cf8a', '#f8e4b8'], 180); sun(x, 90, 70, 16, '#fff0c0', 4);
+      hills(x, 180, 18, '#a8945a', r, 16); Rc(x, 0, 200, W, 70, '#b89a5a');
+      x.fillStyle = '#8a7a62'; x.beginPath(); x.ellipse(250, 196, 170, 46, 0, Math.PI, 0); x.lineTo(420, 236); x.lineTo(80, 236); x.fill();
+      for (var k = 0; k < 9; k++) L(x, 86, 200 - k * 7 + 20, 414, 200 - k * 7 + 20, 'rgba(60,50,40,.25)', 1);
+      Rc(x, 80, 196, 340, 44, '#9a8a6e'); for (k = 0; k < 7; k++) L(x, 80, 202 + k * 6, 420, 202 + k * 6, 'rgba(60,50,40,.3)', 1);
+      for (k = 0; k < 14; k++) { var zx = 92 + k * 23; P(x, [zx, 200, zx + 6, 194, zx + 12, 200], 'rgba(60,50,40,.45)'); }
+      x.fillStyle = '#8a7a62'; x.beginPath(); x.moveTo(300, 196); x.lineTo(306, 130); x.quadraticCurveTo(316, 118, 326, 130); x.lineTo(332, 196); x.fill();     // the conical tower
+      [[150, 230], [380, 232]].forEach(function (b) { E(x, b[0], b[1] - 12, 10, 14, '#4a6a2a'); Rc(x, b[0] - 2, b[1] - 4, 4, 8, '#5a3a22'); });
+      birds(x, 3, r);
+    },
+    chichenitza: function (x, r) {
+      sky(x, ['#5aa8d8', '#a8d8ee', '#eef2e0'], 190); cloud(x, 380, 50, 0.9);
+      Rc(x, 0, 200, W, 70, '#7a9a4a'); hills(x, 204, 10, '#4f7a34', r, 10);
+      for (var k = 0; k < 9; k++) { var w0 = 170 - k * 16, y0 = 214 - k * 15; Rc(x, 240 - w0, y0 - 15, w0 * 2, 15, k % 2 ? '#d8c8a0' : '#c8b890'); Rc(x, 240 - w0, y0 - 3, w0 * 2, 3, 'rgba(0,0,0,.12)'); }
+      Rc(x, 222, 74, 36, 4, '#a89870'); P(x, [218, 214, 262, 214, 252, 86, 228, 86], '#b8a880');
+      for (k = 0; k < 18; k++) Rc(x, 228 + (k % 2), 90 + k * 7, 24, 2, 'rgba(80,60,40,.35)');
+      Rc(x, 222, 50, 36, 26, '#d8c8a0'); Rc(x, 234, 60, 12, 16, '#3a2a1a');
+      x.strokeStyle = 'rgba(255,240,180,.9)'; x.lineWidth = 3; x.beginPath(); x.moveTo(262, 90); for (k = 0; k < 9; k++) x.lineTo(268 + (k % 2) * 6, 100 + k * 13); x.stroke();     // the serpent of light
+      E(x, 264, 216, 8, 5, '#d8c8a0');
+    },
+    moai: function (x, r) {
+      sky(x, ['#f0905a', '#f6c08a', '#fae0b8'], 170); sun(x, 360, 150, 26, '#fff0c0', 6);
+      sea(x, 160, '#3a8cc0', '#1f5a86', r); Rc(x, 0, 196, W, 74, '#5a8a3a'); hills(x, 200, 8, '#4a7a2e', r, 12);
+      Rc(x, 60, 214, 360, 14, '#7a6a5a');
+      [80, 140, 200, 260, 320, 380].forEach(function (mx, i) {
+        var h = 70 + (i % 3) * 8, top = 214 - h;
+        P(x, [mx - 14, 214, mx - 16, top + 20, mx - 10, top, mx + 12, top, mx + 16, top + 20, mx + 14, 214], '#6a5a4e');
+        Rc(x, mx - 12, top + 18, 24, 8, '#4a3e36'); Rc(x, mx - 3, top + 22, 6, 18, '#5a4c42'); Rc(x, mx - 10, top + 46, 20, 4, '#4a3e36');
+        if (i % 2) Rc(x, mx - 12, top - 10, 24, 10, '#a8503a');
+      });
+    },
+    borobudur: function (x, r) {
+      sky(x, ['#e8a0a0', '#f4c8a8', '#f8e6c8'], 170); for (var m = 0; m < 3; m++) cloud(x, 60 + m * 160, 150 + (m % 2) * 10, 1.4, 'rgba(255,255,255,.55)');
+      hills(x, 180, 26, '#6a8a6a', r, 24); Rc(x, 0, 220, W, 50, '#4a7a3a');
+      for (var k = 0; k < 6; k++) { var w0 = 190 - k * 24, y0 = 226 - k * 16; Rc(x, 240 - w0, y0 - 16, w0 * 2, 16, k % 2 ? '#8a8478' : '#9a948a'); for (var q = 0; q < w0 * 2; q += 14) Rc(x, 240 - w0 + q, y0 - 20, 8, 4, '#7a746a'); }
+      [[180, 110], [210, 104], [240, 100], [270, 104], [300, 110]].forEach(function (b) { E(x, b[0], b[1], 9, 8, '#8a8478'); Rc(x, b[0] - 1, b[1] - 16, 2, 8, '#7a746a'); });
+      E(x, 240, 82, 16, 14, '#9a948a'); P(x, [236, 70, 244, 70, 240, 44], '#8a8478');
+    },
+    alhambra: function (x, r) {
+      sky(x, ['#3a5a9a', '#9ab0d8', '#f0d8b0'], 160); sun(x, 410, 100, 14, '#fff0d0', 4);
+      hills(x, 150, 30, '#7a8aa8', r, 30); hills(x, 190, 14, '#8a6a4a', r, 14);
+      Rc(x, 60, 120, 360, 80, '#b8603a'); crenel(x, 60, 120, 360, 6, '#b8603a');
+      [[80, 90], [210, 80], [360, 96]].forEach(function (t) { Rc(x, t[0], t[1], 34, 110, '#a8502e'); crenel(x, t[0], t[1], 34, 6, '#a8502e'); for (var k = 0; k < 3; k++) Rc(x, t[0] + 13, t[1] + 16 + k * 26, 8, 12, '#3a2a1e'); });
+      Rc(x, 0, 200, W, 70, '#5a7a3a'); for (var k = 0; k < 8; k++) { var cx = 30 + k * 60; E(x, cx, 196, 8, 22, '#2a4a2a'); }
+      Rc(x, 140, 230, 200, 12, '#7ab8d8');
+    },
+    kilwa: function (x, r) {
+      sky(x, ['#4a9ad8', '#9ad0f0', '#eef6f0'], 170); cloud(x, 100, 50, 0.8);
+      sea(x, 170, '#2a9ab0', '#16607a', r); Rc(x, 60, 176, 360, 40, '#e8dcc0');
+      Rc(x, 120, 120, 160, 60, '#e2d6b8'); for (var k = 0; k < 6; k++) { E(x, 140 + k * 26, 120, 12, 10, '#d8ccae'); }
+      Rc(x, 300, 110, 60, 70, '#e2d6b8'); E(x, 330, 110, 26, 18, '#d8ccae');
+      for (k = 0; k < 5; k++) { Rc(x, 130 + k * 30, 146, 10, 18, '#7a6a52'); }
+      P(x, [60, 232, 140, 232, 128, 246, 74, 246], '#6a4a2a'); L(x, 100, 232, 100, 186, '#4a3020', 2); P(x, [101, 190, 136, 226, 101, 226], '#f4ead0');     // a dhow
+      E(x, 420, 186, 10, 16, '#3a6a3a'); Rc(x, 419, 196, 2, 14, '#5a3a22');
+    },
+    potala: function (x, r) {
+      sky(x, ['#2a5aa8', '#6a9ad8', '#d8e6f0'], 170); P(x, [0, 150, 90, 60, 170, 140, 260, 50, 360, 130, 440, 70, 480, 120, 480, 170, 0, 170], '#e8eef4');
+      hills(x, 210, 30, '#8a7a5a', r, 30);
+      Rc(x, 110, 110, 260, 110, '#f2ece0'); Rc(x, 190, 80, 110, 60, '#a8302a'); Rc(x, 190, 70, 110, 12, '#c8a040');
+      for (var row = 0; row < 4; row++) for (var k = 0; k < 10; k++) Rc(x, 124 + k * 25, 122 + row * 22, 8, 10, '#3a2a1e');
+      for (k = 0; k < 4; k++) Rc(x, 205 + k * 24, 94, 8, 12, '#3a2a1e');
+      P(x, [110, 220, 370, 220, 400, 240, 80, 240], '#9a8a6a');
+    },
+    tajmahal: function (x, r) {
+      sky(x, ['#f0a8a0', '#f6d0b8', '#faeede'], 200);
+      Rc(x, 0, 210, W, 60, '#8ab070'); Rc(x, 226, 210, 28, 60, '#7ab8d8');
+      Rc(x, 150, 120, 180, 90, '#f6f2ea'); Rc(x, 222, 132, 36, 60, '#e2dccf'); x.fillStyle = '#d8d0c0'; x.beginPath(); x.ellipse(240, 150, 18, 30, 0, Math.PI, 0); x.fill();
+      x.fillStyle = '#fbf8f2'; x.beginPath(); x.ellipse(240, 104, 46, 40, 0, Math.PI, 0); x.lineTo(286, 120); x.lineTo(194, 120); x.fill();
+      P(x, [236, 64, 244, 64, 240, 44], '#e2c060');
+      [[170, 100], [310, 100]].forEach(function (d) { E(x, d[0], d[1] + 12, 14, 10, '#fbf8f2'); Rc(x, d[0] - 12, d[1] + 12, 24, 10, '#f6f2ea'); });
+      [100, 380].forEach(function (mx) { Rc(x, mx - 5, 90, 10, 120, '#f6f2ea'); E(x, mx, 90, 8, 6, '#fbf8f2'); });
+      for (var k = 0; k < 6; k++) { E(x, 40 + k * 18, 200, 5, 14, '#3a5a2a'); E(x, 340 + k * 18, 200, 5, 14, '#3a5a2a'); }
+    },
+    bigben: function (x, r) {
+      sky(x, ['#4a5a7a', '#8a9ab8', '#d8d8d8'], 190); cloud(x, 90, 50, 1, 'rgba(230,230,235,.8)'); cloud(x, 360, 70, 0.8, 'rgba(230,230,235,.8)');
+      sea(x, 220, '#4a6a7a', '#2a4a5a', r);
+      Rc(x, 60, 160, 300, 60, '#c8b080'); for (var k = 0; k < 14; k++) Rc(x, 70 + k * 21, 150, 4, 70, '#b89a6a');
+      Rc(x, 360, 60, 40, 160, '#c8b080'); Rc(x, 354, 92, 52, 50, '#b89a6a');
+      C(x, 380, 117, 18, '#f4ecd0'); L(x, 380, 117, 380, 104, '#2a2a2a', 2); L(x, 380, 117, 390, 120, '#2a2a2a', 2);
+      P(x, [356, 60, 404, 60, 380, 14], '#4a5a4a'); Rc(x, 378, 6, 4, 10, '#c8a040');
+      for (k = 0; k < 6; k++) Rc(x, 40 + k * 60, 222, 30, 4, '#6a5a4a');
+    },
+    neuschwanstein: function (x, r) {
+      sky(x, ['#6a9ad0', '#aacbe8', '#eef0f2'], 160); cloud(x, 80, 60, 1);
+      P(x, [0, 160, 120, 80, 220, 150, 330, 70, 480, 150, 480, 270, 0, 270], '#5a7a5a'); hills(x, 230, 20, '#3a5a3a', r, 18);
+      Rc(x, 200, 120, 120, 80, '#f0ece4'); P(x, [196, 122, 324, 122, 260, 92], '#4a6aa8');
+      [[180, 90, 22], [300, 70, 26], [250, 56, 18]].forEach(function (t) { Rc(x, t[0], t[1], t[2], 130, '#ece6dc'); P(x, [t[0] - 3, t[1], t[0] + t[2] + 3, t[1], t[0] + t[2] / 2, t[1] - 36], '#4a6aa8'); for (var k = 0; k < 3; k++) Rc(x, t[0] + t[2] / 2 - 2, t[1] + 14 + k * 22, 4, 8, '#3a3a4a'); });
+      for (var k = 0; k < 5; k++) Rc(x, 210 + k * 22, 140, 8, 14, '#3a3a4a');
+    },
+    redeemer: function (x, r) {
+      sky(x, ['#3a7ac8', '#8ac0ea', '#eef4f2'], 200); cloud(x, 360, 160, 1.4, 'rgba(255,255,255,.8)');
+      sea(x, 210, '#2a8ab8', '#1a5a80', r); P(x, [380, 210, 420, 120, 450, 210], '#3a6a3a');
+      P(x, [120, 270, 200, 110, 300, 270], '#4a7a3a'); Rc(x, 236, 116, 16, 22, '#bab4a8');
+      P(x, [238, 116, 250, 116, 254, 60, 234, 60], '#eae6dc'); Rc(x, 196, 64, 96, 9, '#eae6dc'); C(x, 244, 54, 7, '#eae6dc');
+      cloud(x, 60, 190, 1.2, 'rgba(255,255,255,.7)');
+    },
+    sydney: function (x, r) {
+      sky(x, ['#3a8ad8', '#8ac8f0', '#f0f4f2'], 180);
+      sea(x, 190, '#1a7ab0', '#0e4a78', r); Rc(x, 80, 190, 320, 20, '#d8c8a8');
+      [[130, 60, 70], [190, 40, 80], [260, 56, 64], [320, 76, 56]].forEach(function (sh, i) {
+        x.fillStyle = i % 2 ? '#f4f2ec' : '#ffffff'; x.beginPath(); x.moveTo(sh[0], 190); x.quadraticCurveTo(sh[0] + 6, sh[1] + 20, sh[0] + sh[2], sh[1]); x.quadraticCurveTo(sh[0] + sh[2] * 0.7, 120, sh[0] + sh[2] * 0.9, 190); x.fill();
+        L(x, sh[0] + 10, 186, sh[0] + sh[2] - 4, sh[1] + 6, 'rgba(160,160,160,.5)', 1);
+      });
+      P(x, [20, 236, 90, 236, 82, 246, 28, 246], '#e8e0d0'); L(x, 54, 236, 54, 206, '#7a6a5a', 1.5); P(x, [55, 210, 74, 232, 55, 232], '#ffffff');
+    },
+    spaceelevator: function (x, r) {
+      x.fillStyle = lin(x, 0, H, ['#020410', '#0a1a3a', '#3a6aa8']); x.fillRect(0, 0, W, H); stars(x, 90, 150, r);
+      x.fillStyle = '#2a5a9a'; x.beginPath(); x.ellipse(240, 330, 380, 130, 0, 0, 7); x.fill();
+      x.fillStyle = 'rgba(140,200,255,.25)'; x.beginPath(); x.ellipse(240, 330, 392, 138, 0, 0, 7); x.fill();
+      L(x, 240, 210, 240, 0, '#c8d8e8', 2); L(x, 243, 210, 243, 0, 'rgba(200,220,240,.35)', 1);
+      Rc(x, 228, 200, 24, 12, '#8a9aa8'); Rc(x, 234, 120, 12, 10, '#d8e0e8'); Rc(x, 236, 60, 8, 8, '#d8e0e8');
+      Rc(x, 210, 14, 60, 8, '#a8b8c8'); Rc(x, 200, 22, 80, 4, '#7a8a9a'); C(x, 240, 18, 4, '#ffd06a');
+      sun(x, 420, 40, 10, '#fff6d6', 6);
     }
   };
 

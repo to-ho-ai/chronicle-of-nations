@@ -72,7 +72,8 @@
       (mine ? '<div>Your best today: <b>' + mine.score + '</b> (' + ordinal(mine.rank) + ' of ' + mine.of + (mine.tries > 1 ? ', ' + mine.tries + ' tries' : '') + ').</div>' : '<div style="color:var(--mute)">You have not played today\u2019s challenge yet.</div>') +
       '<div class="go" style="justify-content:flex-start"><button class="btn primary" id="dlGo">' + (mine ? 'Try again' : 'Begin') + '</button></div></div>' +
       (past.length ? '<div class="lbl" style="margin-top:12px">Your recent results</div><table><thead><tr><th>Day</th><th>Nation</th><th class="r">Score</th><th class="r">Rank</th></tr></thead><tbody>' + past.map(function (k) { var r = log[k]; return '<tr><td>' + esc(k) + '</td><td>' + esc(r.civ) + '</td><td class="r num">' + r.score + '</td><td class="r num">' + ordinal(r.rank) + ' of ' + r.of + '</td></tr>'; }).join('') + '</tbody></table>' : '');
-    showModal('Challenges', h.replace('<div class="sccard">', '<div class="lbl">Today</div><div class="sccard">') + weeklyCard());
+    showModal('Challenges', h.replace('<div class="sccard">', '<div class="lbl">Today</div><div class="sccard">') + weeklyCard() + practiceCards());
+    wirePractice();
     $('wkGo').onclick = startWeekly;
     $('dlGo').onclick = function () {
       closeModal();

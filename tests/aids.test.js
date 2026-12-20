@@ -59,7 +59,7 @@ test('pins can be added and removed', function () {
 
 test('a worker lays a road to a chosen city', function () {
   var s = setup(), E = s.E, S = s.S, c = s.c;
-  var p = L.findTile(E, function (x, y) { return L.emptyLand(E, x, y) && E.dist(x, y, c.x, c.y) === 3 && !E.tile(x, y).road && E.tile(x, y).t !== 'hills'; });
+  var p = L.findTile(E, function (x, y) { return L.emptyLand(E, x, y) && E.dist(x, y, c.x, c.y) === 3 && !E.tile(x, y).road && E.tile(x, y).t !== 'hills' && !E.canImproveAt(s.me, x, y, 'road'); });
   var u = E.addUnit(s.me, 'workers', p[0], p[1]);
   u.roadTo = c.id;
   var res = [];

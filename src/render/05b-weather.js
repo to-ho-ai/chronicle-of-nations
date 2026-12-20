@@ -376,7 +376,7 @@
   }
 
   /* ---------- region names on the map ---------- */
-  var REG_COL = { mountains: '#efe4cc', desert: '#f6dca6', forest: '#d2ebc2', jungle: '#c8eab8', lake: '#d4ecff', sea: '#cfe4ff', ocean: '#bcd8ff' };
+  var REG_COL = { continent: '#f3ead8', mountains: '#efe4cc', desert: '#f6dca6', forest: '#d2ebc2', jungle: '#c8eab8', lake: '#d4ecff', sea: '#cfe4ff', ocean: '#bcd8ff' };
   function drawRegionNames(ctx, S, exp, z, wx0, wx1, wy0, wy1) {
     if (!wildOn || !S.regions || z > 1.15) return;
     var px = 1 / z;
@@ -386,11 +386,14 @@
       if (z > 0.75 && rg.z < 60) return;                    // small places only when zoomed out a little
       var x = Engine.xOf(rg.i), y = Engine.yOf(rg.i), p = worldOf(x, y);
       if (p[0] < wx0 - 200 || p[0] > wx1 + 200 || p[1] < wy0 - 40 || p[1] > wy1 + 40) return;
-      var big = rg.k === 'ocean' || rg.z >= 200, fs = (big ? 15 : 12.5) * px, water = rg.k === 'lake' || rg.k === 'sea' || rg.k === 'ocean';
+      if (rg.k === 'continent' && z > 0.6) return;          // a continent's name only from far out
+      if (z <= 0.6 && S.regions.some(function (q) { return q.k === 'continent'; }) && rg.k !== 'continent' && rg.k !== 'sea' && rg.k !== 'ocean') return;   // from far out: continents and seas, like an atlas
+      var big = rg.k === 'ocean' || rg.k === 'continent' || rg.z >= 200, fs = (big ? 15 : 12.5) * px, water = rg.k === 'lake' || rg.k === 'sea' || rg.k === 'ocean';
+      if (rg.k === 'continent') fs = 22 * px;
       ctx.font = (water ? 'italic ' : '') + (big ? '600 ' : '500 ') + fs + 'px Georgia, "Times New Roman", serif';
-      var txt = water || rg.k === 'mountains' ? rg.n.toUpperCase().split('').join('\u2009') : rg.n;
+      var txt = water || rg.k === 'mountains' || rg.k === 'continent' ? rg.n.toUpperCase().split('').join('\u2009') : rg.n;
       ctx.lineWidth = 3 * px; ctx.strokeStyle = 'rgba(10,14,20,.55)'; ctx.strokeText(txt, p[0], p[1]);
-      ctx.fillStyle = REG_COL[rg.k] || '#eee'; ctx.globalAlpha = 0.85; ctx.fillText(txt, p[0], p[1]); ctx.globalAlpha = 1;
+      ctx.fillStyle = REG_COL[rg.k] || '#eee'; ctx.globalAlpha = rg.k === 'continent' ? 0.45 : 0.85; ctx.fillText(txt, p[0], p[1]); ctx.globalAlpha = 1;
     });
     ctx.restore();
   }

@@ -117,6 +117,7 @@
         if (myr.fb === 'pilgrimage') fa += 2 * (myr.nf || 0);
         if (myr.fb === 'holyland') fa += myr.n || 0;
         if (myr.fb === 'interfaith') sci += 2 * (myr.nf || 0);
+        if (myr.fb === 'scripture') sci += myr.n || 0;
         if (myr.fb === 'worldchurch' && myr.n) { var cap1 = cs.filter(function (k) { return k.b.palace; })[0] || cs[0]; if (cap1) { cap1.cul = (cap1.cul || 0) + myr.n; cv.culture = (cv.culture || 0) + myr.n; } }
       }
       cv.faith = (cv.faith || 0) + fa; cv.lastFaith = fa;
@@ -163,7 +164,7 @@
 
   /* ---------- culture, borders, Great People, celebrations ---------- */
   function cultureYield(c) {
-    var F = fx(c.civ), v = bSum(c, 'cult') + (c.b.palace ? R.CULTURE.palace : 0) + (F.cityCul || 0) + nwCulture(c) + (relB(c, 'choral') ? 2 : 0) + parkCulture(c) + memorialCulture(c) + (F.jungleCul ? jungleCulture(c) : 0);
+    var F = fx(c.civ), v = bSum(c, 'cult') + (c.b.palace ? R.CULTURE.palace : 0) + (F.cityCul || 0) + nwCulture(c) + (relB(c, 'choral') ? 2 : 0) + (relB(c, 'scriptoria') ? 1 : 0) + parkCulture(c) + memorialCulture(c) + (F.jungleCul ? jungleCulture(c) : 0);
     v += gvrF(c, 'cul') + (c.d ? districtYield(c).cul : 0);
     if (S.works && S.works.length) worksIn(c).forEach(function (w) { v += WK[w.k].cul; });
     if (F.heritage) { v += nwCulture(c); for (var wk in c.b) if (B[wk] && B[wk].wonder) v += B[wk].cult || 0; }
@@ -211,9 +212,9 @@
     for (k in w) { pick -= w[k]; if (pick <= 0) { type = k; break; } }
     var gpt = GP_TYPES[type];
     if (type === 'culture') { var r0 = Math.random(); gpt = r0 < 0.34 ? 'gwriter' : r0 < 0.67 ? 'gartist' : 'gmusician'; }
-    var u = addUnit(cv.id, gpt, c.x, c.y); u.home = c.id;
+    var u = addUnit(cv.id, gpt, c.x, c.y); u.home = c.id; var gnm = gpName(cv, gpt); if (gnm) u.nick = gnm;
     cv.gpn = (cv.gpn || 0) + 1; cv.gpp = 0;
-    emit({ type: 'great', civ: cv.id, unit: u.id, text: 'A ' + U[u.type].name + ' has been born in ' + c.name + '!', x: c.x, y: c.y, city: c.id, quiet: !cv.human });
+    emit({ type: 'great', civ: cv.id, unit: u.id, text: (gnm ? gnm + ', a ' : 'A ') + U[u.type].name + (gnm ? ', has been born in ' : ' has been born in ') + c.name + '!', x: c.x, y: c.y, city: c.id, quiet: !cv.human });
   }
   function startGolden(cv, turns) {
     var was = cv.golden > 0;
@@ -295,7 +296,7 @@
     return Math.max(0, Math.round((prod + pop - R.POLLUTION.prodFree) * (1 - (fx(c.civ).cleanAir || 0))));
   }
   function pollute(c, y) {
-    var ch = pollutionChance(c, y);
+    var ch = pollutionChance(c, y); if (ch && bList(c).some(function (k) { return B[k].clean; })) ch = ch / 2;      // a Solar Farm
     if (!ch || Math.random() * 100 >= ch) return;
     var opts = [];
     RAD.forEach(function (d) { var X = c.x + d[0], Y = c.y + d[1]; if (inb(X, Y) && !isWater(X, Y) && !tile(X, Y).pol && !tile(X, Y).park) opts.push([X, Y]); });
@@ -345,7 +346,7 @@
     }
     return null;
   }
-  function workRate(u, k) { return (k === 'polder' && civ(u.civ).name === 'Dutch' ? 2 : 1) * (U[u.type].work || 1) * ((k === 'road' || k === 'rail') ? (fx(u.civ).roadSpeed || 1) : 1) * (1 + (fx(u.civ).workMul || 0)); }
+  function workRate(u, k) { return (k === 'polder' && civ(u.civ).name === 'Dutch' ? 2 : 1) * (U[u.type].fastBuild && (k === 'fortress' || k === 'road' || k === 'rail') ? 2 : 1) * (U[u.type].work || 1) * ((k === 'road' || k === 'rail') ? (fx(u.civ).roadSpeed || 1) : 1) * (1 + (fx(u.civ).workMul || 0)); }
   function startJob(u, k) { var e = canImprove(u, k); if (e) return { err: e }; u.job = k; u.path = null; u.fort = 0; u.mv = 0; return { ok: true }; }
   function jobLeft(u) { if (!u.job) return 0; var t = tile(u.x, u.y), done = t.jp && t.jp.k === u.job ? t.jp.n : 0; var crew = 0; S.units.forEach(function (w) { if (w.job === u.job && w.x === u.x && w.y === u.y) crew += workRate(w, w.job); }); return Math.max(1, Math.ceil((jobTime(u.job, t.t) - done) / Math.max(1, crew))); }
   function processJobs() {
@@ -415,7 +416,7 @@
     spawnBarbarians();
     citadelTick();
     S.turn++;
-    var medics = S.units.filter(function (v) { return hasPromo(v, 'medic'); });
+    var medics = S.units.filter(function (v) { return hasPromo(v, 'medic') || U[v.type].medic; });
     supplyTick(); wearyTick(); pactTick(); coalitionTick();
     if (S.turn % 2 === 0) victoryWarnings();
     S.units.forEach(function (u) {
@@ -423,7 +424,7 @@
         var c = cityAt(u.x, u.y);
         var hm = fx(u.civ).healFast ? 2 : 1, hp0 = u.hp;
         if (S.nws && S.nws.length && nwHeals(u)) u.hp = 10;
-        else if (c && c.civ === u.civ && gvrF(c, 'heal')) u.hp = 10;
+        else if (c && c.civ === u.civ && (gvrF(c, 'heal') || relB(c, 'hospitals'))) u.hp = 10;
         else if (c) u.hp = Math.min(10, u.hp + hm * (bList(c).some(function (k) { return B[k].vet; }) || (isShip(u) && hasB(c, 'harbour')) || (isAir(u) && hasB(c, 'airport')) ? 10 : 3));
         else if (!isShip(u) && !isAir(u)) u.hp = Math.min(10, u.hp + hm * (tile(u.x, u.y).fortress ? 3 : u.fort ? 2 : 1));
         if (u.pr || medics.length) u.hp = Math.min(10, u.hp + promoHeal(u, medics));
@@ -443,6 +444,6 @@
     congressTick();
     wonderRace();
     monoTick(); vassalTick(); migrationTick();
-    spyTick(); dealTick(); corpTick(); cataTick(); civilWarTick(); independenceTick(); regionTick(); livingWorldTick(); weatherTick(); pirateTick(); scenarioTick(); dailyTick(); worldEventTick(); nickTick(); letterTick(); pathTick(); conferenceTick(); harvestTick(); generalTick(); dmzTick(); successionTick(); newsTick(); obTick(); canonAll();
+    spyTick(); dealTick(); corpTick(); cataTick(); civilWarTick(); independenceTick(); regionTick(); livingWorldTick(); weatherTick(); pirateTick(); scenarioTick(); dailyTick(); worldEventTick(); nickTick(); letterTick(); pathTick(); conferenceTick(); economyTick(); settleTick(); summitTick(); recTick(); harvestTick(); generalTick(); dmzTick(); successionTick(); newsTick(); obTick(); canonAll();
     checkOver();
   }

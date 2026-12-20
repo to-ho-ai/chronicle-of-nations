@@ -195,6 +195,7 @@
     if (h.disorder) parts.push({ v: LY.disorder, x: 'Civil disorder' });
     else if (h.happy > h.unhappy) parts.push({ v: LY.happy, x: 'Happy citizens' });
     if (c.rel != null && S.rels[c.rel] && S.rels[c.rel].founder === c.civ) parts.push({ v: LY.faith, x: 'Follows your faith' });
+    if (c.rel != null && S.rels[c.rel] && S.rels[c.rel].founder === c.civ && S.rels[c.rel].fb === 'council') parts.push({ v: 1, x: 'Church councils' });
     var v = 0; parts.forEach(function (q) { v += q.v; });
     return { v: Math.round(v * 10) / 10, parts: parts, pull: pull };
   }
