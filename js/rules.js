@@ -674,6 +674,27 @@ var RULES = {
   /* Pirates: coves appear from turn `start` once someone knows `tech`, about one per `tilesPerCove` tiles, at least
      `minDist` from any city; each sends up to `perCove` ships, one every `sail`+ turns. A cove pays `reward` times a camp. */
   PIRATES: { start: 50, tech: 'mapmaking', tilesPerCove: 2200, every: 10, minDist: 5, sail: 8, perCove: 2, loot: 15, reward: 2, raidEvery: 10, ships: ['trireme', 'trireme', 'caravel', 'privateer', 'ironclad', 'destroyer', 'destroyer'] },
+  /* The daily challenge: a quick-paced game that ends after `turns` turns; the result is your score and rank. */
+  DAILY: { turns: 120, pace: 250 },
+  /* Scenarios: set starts on the Earth map. you: the nations the player may lead; civs: everyone in it; era: the
+     starting era (as in Advanced setup); techEra: every nation also knows the technologies of eras up to this one;
+     year: start in this year; cities: each nation starts with this many cities; turns: how long you have.
+     Goals (k): cities, wonder (w), overseas (cities on other lands), routes, gold, tech (w), capitals (enemy capitals
+     you hold), keepcap (lose your capital and you lose), score (lead the world when time runs out). */
+  SCENARIOS: [
+    { id: 'rome', name: 'The Rise of Rome', size: 'small', era: 1, turns: 150, you: ['Romans'], civs: ['Romans', 'Greeks', 'Egyptians', 'Persians', 'Celts', 'Babylonians'],
+      blurb: 'A small city on seven hills, surrounded by older and prouder peoples. Make it the master of the Mediterranean.',
+      goals: [{ k: 'cities', n: 10, text: 'Rule 10 cities' }, { k: 'wonder', w: 'colosseum', text: 'Build the Colosseum' }, { k: 'capitals', n: 1, text: 'Take an enemy capital' }] },
+    { id: 'discovery', name: 'The Age of Discovery', size: 'small', era: 3, turns: 140, you: ['Portuguese', 'Spanish', 'English', 'Dutch', 'French'], civs: ['Portuguese', 'Spanish', 'English', 'Dutch', 'French', 'Aztecs', 'Incas'],
+      blurb: 'The oceans are open at last. Race the other seafaring nations to the new worlds and the riches of their trade.',
+      goals: [{ k: 'overseas', n: 3, text: 'Found or take 3 cities beyond your home continent' }, { k: 'routes', n: 5, text: 'Run 5 trade routes' }, { k: 'wonder', w: 'magellan', text: 'Build Magellan\u2019s Expedition' }] },
+    { id: 'silkroad', name: 'The Silk Road', size: 'small', era: 1, turns: 150, you: ['Chinese', 'Persians', 'Indians', 'Arabs', 'Mongols'], civs: ['Chinese', 'Persians', 'Indians', 'Arabs', 'Mongols', 'Byzantines'],
+      blurb: 'Caravans of silk, spices and ideas cross the heart of Asia. Grow rich on the road between east and west.',
+      goals: [{ k: 'routes', n: 8, text: 'Run 8 trade routes' }, { k: 'gold', n: 800, text: 'Hold 800 gold' }, { k: 'wonder', w: 'marcopolo', text: 'Build Marco Polo\u2019s Embassy' }] },
+    { id: 'worldwar', name: 'A World at War', size: 'small', era: 3, techEra: 4, year: 1850, cities: 5, citySize: 8, turns: 75, warAll: true, you: ['Germans', 'English', 'French', 'Russians', 'Americans', 'Japanese'], civs: ['Germans', 'English', 'French', 'Russians', 'Americans', 'Japanese'],
+      blurb: 'Six industrial empires, armed and suspicious. Take two enemy capitals before the century is out, and do not lose your own.',
+      goals: [{ k: 'capitals', n: 2, text: 'Hold 2 enemy capitals' }, { k: 'keepcap', n: 1, text: 'Keep your own capital' }] }
+  ],
   MEMORY: { half: 60, cap: 30, keep: 14 },
   PACT: { turns: 30 },
   COALITION: { from: 120, near: 0.7, scoreLead: 1.45, lasts: 80 },

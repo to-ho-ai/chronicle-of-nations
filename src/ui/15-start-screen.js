@@ -193,6 +193,7 @@
   }
   document.addEventListener('click', function (e) { if (window.Sound && e.target.closest && e.target.closest('.btn, .tab, .chip, .opt[data-pr], .opt[data-ded]')) Sound.play('click'); }, true);
   function backToStart() {
+    document.body.classList.remove('editing'); if ($('edPanel')) $('edPanel').hidden = true;
     started = false; sel = null; $('top').hidden = true; $('panel').hidden = true; $('right').hidden = true; $('toasts').innerHTML = '';
     demoWorld(); renderStart(); $('start').hidden = false;
   }

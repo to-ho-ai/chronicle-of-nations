@@ -328,6 +328,19 @@
     if (any) WX.live = true;
   }
 
+  /* ---------- the map editor: numbered start positions ---------- */
+  function drawEditorMarks(ctx, S) {
+    if (!S.edit || !S.edStarts) return;
+    ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    S.edStarts.forEach(function (p, i) {
+      var q = worldOf(p[0], p[1]);
+      ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.ellipse(q[0], q[1] + 4, 14, 6, 0, 0, 7); ctx.fill();
+      ctx.fillStyle = '#ffd34d'; ctx.strokeStyle = '#3a2a10'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(q[0], q[1] - 12, 11, 0, 7); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#2a1d08'; ctx.font = '800 12px sans-serif'; ctx.fillText(String(i + 1), q[0], q[1] - 11.5);
+    });
+    ctx.restore();
+  }
+
   /* ---------- famous battles: crossed swords and a name where they were fought ---------- */
   function drawBattleNames(ctx, S, exp, z, wx0, wx1, wy0, wy1) {
     if (!S.famous || !S.famous.length || z < 0.85) return;

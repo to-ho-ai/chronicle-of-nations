@@ -19,7 +19,7 @@
     centerOn(list[0].x, list[0].y);
     waitPulse = performance.now();
   }
-  function updateVis() { vis = watching() ? new Uint8Array(E.S.w * E.S.h).fill(1) : E.visibility(me).vis; dirty = miniDirty = true; }
+  function updateVis() { vis = watching() || editing() ? new Uint8Array(E.S.w * E.S.h).fill(1) : E.visibility(me).vis; dirty = miniDirty = true; }
   function afterAction() {
     updateVis(); flushEvents(); renderTop(); renderPanel(); renderAdvisor(); dirty = true;
     if (E.S.over) { setTimeout(showGameOver, 600); return; }

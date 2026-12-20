@@ -2145,12 +2145,15 @@ var Engine = (function () {
     GEN.age = adv.age || 'normal';
     // "random" picks one of the generated kinds (not Earth)
     if (o.mapType === 'random') o.mapType = MAP_KINDS[Math.floor(Math.random() * MAP_KINDS.length)];
-    var g, earth = o.mapType === 'earth' && typeof EARTH !== 'undefined' ? EARTH[earthSize(o.size)] : null;
-    var globe = adv.globe !== false && adv.shape !== 'flat';
+    var custom = o.map || null;
+    var g, earth = !custom && o.mapType === 'earth' && typeof EARTH !== 'undefined' ? EARTH[earthSize(o.size)] : null;
+    var globe = !custom && adv.globe !== false && adv.shape !== 'flat';
+    if (custom) { wh = [custom.w, custom.h]; o = Object.assign({}, o, { mapType: 'custom' }); }
     if (globe) { var nT = wh[0] * wh[1], bp = Math.round(Math.sqrt(nT / 1.25)); wh = [bp, Math.round(nT / bp)]; }
     if (earth) wh = globe ? earthDims(earth) : [earth.w, earth.h];
     setTopo(wh[0], wh[1], globe);
-    if (earth) { g = earthMap(earth, seed); }
+    if (custom) { g = customMap(custom, seed); }
+    else if (earth) { g = earthMap(earth, seed); }
     else for (var attempt = 0; attempt < 6; attempt++) {
       g = genMap(wh[0], wh[1], seed + attempt * 7919, o.mapType);
       var big = g.sizes.filter(function (n) { return n >= g.landCount * 0.15; }).length;
@@ -2168,7 +2171,9 @@ var Engine = (function () {
     for (var i = pool.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var tmp = pool[i]; pool[i] = pool[j]; pool[j] = tmp; }
     var picks = [o.civ].concat(pool.slice(0, o.rivals || 3));
     if (o.allAI) picks = pool.slice(0, (o.rivals || 3) + 1);
-    if (earth) {   // only nations whose homelands are not crowded together
+    var named = o.civs && o.civs.length ? o.civs.map(function (nm) { return R.CIVS.map(function (c) { return c.name; }).indexOf(nm); }).filter(function (k) { return k >= 0; }) : null;
+    if (named) picks = [o.civ].concat(named.filter(function (k) { return k !== o.civ; }));
+    if (earth && !named) {   // only nations whose homelands are not crowded together
       var want = (o.rivals || 3) + 1, all = o.allAI ? pool : [o.civ].concat(pool); picks = [];
       all.forEach(function (ci) {
         var st = earth.starts[R.CIVS[ci].name]; if (!st || picks.length >= want) return;
@@ -2185,7 +2190,10 @@ var Engine = (function () {
     S.civs.forEach(rollPersonality);
     // starting positions on the main continent (or the real homelands on Earth)
     var cands = [], starts = [];
-    if (earth) starts = S.civs.map(function (cv) {
+    var cStarts = custom && custom.starts && custom.starts.length >= S.civs.length ? custom.starts.slice() : null;
+    if (cStarts && !custom.keepOrder) for (var cs0 = cStarts.length - 1; cs0 > 0; cs0--) { var cj = Math.floor(Math.random() * (cs0 + 1)), ct = cStarts[cs0]; cStarts[cs0] = cStarts[cj]; cStarts[cj] = ct; }
+    if (cStarts) starts = S.civs.map(function (cv, i) { var q = (custom.civStarts && custom.civStarts[cv.name]) || cStarts[i]; return { x: q[0], y: q[1] }; });
+    else if (earth) starts = S.civs.map(function (cv) {
       var q = earthPos(earth, earth.starts[cv.name]), best = null, bd = 99;
       for (var dy = -3; dy <= 3; dy++) for (var dx = -3; dx <= 3; dx++) { var X = q[0] + dx, Y = q[1] + dy; if (!inb(X, Y)) continue; var t = tile(X, Y); if (T[t.t].water || t.pole || t.t === 'mountains' || t.t === 'glacier') continue; var d = Math.max(Math.abs(dx), Math.abs(dy)); if (d < bd) { bd = d; best = canon(X, Y); } }
       if (!best) best = canon(q[0], q[1]);
@@ -2265,6 +2273,9 @@ var Engine = (function () {
     S.age = null; ageInit(); S.civs.forEach(function (cv) { if (isNation(cv)) cv.maxEra = eraOf(cv); });
     if (adv.nw !== 'none') placeNaturalWonders(earth ? earthSize(o.size) : null, o.size, avoid, adv.nw);
     if (!earth) makeRegions((o.seed || 0) + S.w * 31 + S.h);
+    if (custom) S.mapName = custom.name;
+    if (o.scenario) scenarioSetup(o.scenario);
+    if (o.daily) S.daily = { date: o.daily, until: S.turn + R.DAILY.turns };
     placeAncientDigs(Math.random);
     avoid = avoid.concat(S.nws);
     while (nv > 0 && tries++ < 3000) {
@@ -2337,6 +2348,146 @@ var Engine = (function () {
     return S;
   }
 
+  /* ---------- maps made in the editor ----------
+     A map: { v: 1, name, w, h, t: one terrain letter per tile (as in saves), r: '0'/'1' per tile for rivers,
+     sp: { tileIndex: resource } (none given: scattered at random), starts: [[x, y], ...], civStarts: { Name: [x, y] } }.
+     Editor maps are flat (no wrapping), so tile index = y * w + x. */
+  function customMap(m, seed) {
+    var r = mulberry(seed), tiles = [], land = 0, w = TP.w, h = TP.h, dec = { o: 'ocean', g: 'grass', p: 'plains', d: 'desert', t: 'tundra', f: 'forest', h: 'hills', m: 'mountains', j: 'jungle', s: 'swamp', i: 'glacier' };
+    for (var i = 0; i < w * h; i++) {
+      var t = { t: dec[m.t.charAt(i)] || 'ocean', sp: null, own: -1, v: Math.floor(r() * 4), c: -1 };
+      if (m.r && m.r.charAt(i) === '1' && t.t !== 'ocean') t.river = 1;
+      tiles.push(t);
+    }
+    tiles.forEach(function (t) { if (t.t !== 'ocean') land++; });
+    markDeep(tiles, w, h);
+    var given = m.sp && Object.keys(m.sp).length;
+    if (given) for (var k in m.sp) { if (tiles[+k] && R.SPECIALS[m.sp[k]]) tiles[+k].sp = m.sp[k]; }
+    else placeResources(tiles, w, h, r);
+    return components(tiles, w, h, land, r);
+  }
+  /* after painting in the editor: open sea away from land is deep again */
+  function editRefresh() { markDeep(S.tiles, S.w, S.h); turnCache = { S: null }; }
+  /* the current world as an editor map (flat worlds only) */
+  function mapFromState(name) {
+    if (TP.band) return null;                     // a globe wraps: the editor works on flat worlds
+    var code = { ocean: 'o', grass: 'g', plains: 'p', desert: 'd', tundra: 't', forest: 'f', hills: 'h', mountains: 'm', jungle: 'j', swamp: 's', glacier: 'i' };
+    var t = '', rv = '', sp = {};
+    for (var y = 0; y < S.h; y++) for (var x = 0; x < S.w; x++) {
+      var i = idx(x, y), tl = S.tiles[i]; t += code[tl.t] || 'o'; rv += tl.river ? '1' : '0'; if (tl.sp) sp[y * S.w + x] = tl.sp;
+    }
+    return { v: 1, name: name || 'My map', w: S.w, h: S.h, t: t, r: rv, sp: sp, starts: (S.edStarts || []).slice() };
+  }
+
+  /* ---------- scenarios ----------
+     A scenario (R.SCENARIOS) is a set start on the Earth map: which nations, which era, how long, and goals for the
+     player. S.scen = { id, name, goals: [{ k, n, w, text }], until, caps: [city ids that were capitals at the start] }.
+     Meeting every goal wins; reaching `until` first loses (or, for 'score' goals, wins if you lead). */
+  function scenarioSetup(sc) {
+    var me0 = S.civs.filter(function (c) { return c.human; })[0];
+    if (sc.techEra != null) S.civs.forEach(function (cv) { if (isNation(cv)) R.TECHS.forEach(function (t) { if (t.era <= sc.techEra) cv.techs[t.id] = 1; }); });
+    if (sc.year != null) { var tt = S.turn; while (tt < maxTurns() - 20 && parseInt(String(yearOf(tt)).replace(/[^0-9-]/g, ''), 10) * (/BC/.test(yearOf(tt)) ? -1 : 1) < sc.year) tt++; S.turn = tt; }
+    if (sc.cities) S.civs.forEach(function (cv) { if (isNation(cv)) seedCities(cv, sc.cities, sc.citySize || 6); });
+    if (sc.gold) S.civs.forEach(function (cv) { if (isNation(cv)) cv.gold += sc.gold; });
+    S.civs.forEach(function (cv) { if (isNation(cv) && !cv.human) cv.research = AI.chooseTech(cv); });
+    if (me0) me0.research = null;
+    if (sc.warAll) S.civs.forEach(function (a) { S.civs.forEach(function (b) { if (a.id < b.id && isNation(a) && isNation(b)) { a.met[b.id] = b.met[a.id] = 1; } }); });
+    S.vic = { space: false, culture: false, diplo: false, score: false };
+    S.scen = { id: sc.id, name: sc.name, goals: sc.goals.map(function (g) { return { k: g.k, n: g.n, w: g.w, text: g.text }; }), until: Math.min(maxTurns() - 1, S.turn + sc.turns), caps: S.cities.filter(function (c) { return c.b.palace; }).map(function (c) { return c.id; }) };
+    fxChanged();
+  }
+  /* found n cities for a nation around its start, grown to `size`, with buildings and troops of its age */
+  function seedCities(cv, n, size) {
+    var st = cv.start; if (!st) return;
+    var sets = unitsOf(cv.id).filter(function (u) { return U[u.type].kind === 'settler'; });
+    if (sets.length && !cityAt(st[0], st[1])) { relocate(sets[0], st[0], st[1]); foundCity(sets[0]); }
+    var home = tile(st[0], st[1]).c;
+    for (var k = 1; k < n; k++) {
+      var best = null, bs = -1;
+      for (var dy = -9; dy <= 9; dy++) for (var dx = -9; dx <= 9; dx++) {
+        var x = st[0] + dx, y = st[1] + dy; if (!inb(x, y)) continue;
+        var t = tile(x, y); if (T[t.t].water || t.t === 'mountains' || t.t === 'glacier' || t.pole || t.c !== home || cityAt(x, y)) continue;
+        if (S.cities.some(function (c) { return dist(c.x, c.y, x, y) < 4; })) continue;
+        var sc0 = siteScore(x, y) - dist(x, y, st[0], st[1]) * 0.3; if (sc0 > bs) { bs = sc0; best = [x, y]; }
+      }
+      if (!best) break;
+      var s0 = addUnit(cv.id, 'settlers', best[0], best[1]); foundCity(s0);
+    }
+    unitsOf(cv.id).filter(function (u) { return U[u.type].kind === 'settler' || isMil(u); }).forEach(removeUnit);    // troops of the age replace the old ones
+    citiesOf(cv.id).forEach(function (c, i) {
+      c.size = Math.max(c.size, size - (i ? 2 : 0)); assign(c);
+      ['granary', 'library', 'marketplace', 'barracks', 'harbour', 'temple', 'aqueduct'].forEach(function (b) { if (B[b] && knows(cv, B[b].tech) && (!B[b].coastal || coastal(c))) c.b[b] = 1; });
+      if (i === 0) c.b.walls = 1;
+      var def = bestLand(cv, 'd'), atk = bestLand(cv, 'a');
+      if (def) { var d0 = addUnit(cv.id, def, c.x, c.y); d0.fort = 1; }
+      if (atk) addUnit(cv.id, atk, c.x, c.y);
+      c.build = AI.chooseBuild(c);
+    });
+  }
+  function bestLand(cv, f) {
+    var best = null;
+    Object.keys(U).forEach(function (k) {
+      var u = U[k]; if (!u.tech || u.tech === 'nobuild' || !knows(cv, u.tech) || u.civ || U[k].kind === 'ship' || U[k].kind === 'air' || !(u.a > 0) || u.nuke || u.kind === 'missile') return;
+      if (u.res && !resFree(cv.id, u.res)) return;
+      if (!best || u[f] > U[best][f] || (u[f] === U[best][f] && u.a + u.d > U[best].a + U[best].d)) best = k;
+    });
+    return best ? ownU(cv.id, best) : null;
+  }
+  function goalProgress(g, cv) {
+    var mine = citiesOf(cv.id), cap = mine.filter(function (c) { return c.b.palace; })[0];
+    switch (g.k) {
+      case 'cities': return mine.length;
+      case 'wonder': return S.wonders[g.w] != null && cityById(S.wonders[g.w]) && cityById(S.wonders[g.w]).civ === cv.id ? 1 : 0;
+      case 'overseas': return cap ? mine.filter(function (c) { return tile(c.x, c.y).c !== tile(cap.x, cap.y).c; }).length : 0;
+      case 'routes': return mine.reduce(function (s0, c) { return s0 + (c.routes || []).length; }, 0);
+      case 'gold': return cv.gold;
+      case 'tech': return cv.techs[g.w] ? 1 : 0;
+      case 'capitals': return (S.scen.caps || []).filter(function (id) { var c = cityById(id); return c && c.civ === cv.id && !(cv.start && c.x === cv.start[0] && c.y === cv.start[1]); }).length;
+      case 'keepcap': return (S.scen.caps || []).some(function (id) { var c = cityById(id); return c && c.civ === cv.id && cv.start && c.x === cv.start[0] && c.y === cv.start[1]; }) ? 1 : 0;
+      case 'score': { var top = S.civs.filter(function (o) { return isNation(o) && o.alive; }).sort(function (a, b) { return score(b.id) - score(a.id); })[0]; return top && top.id === cv.id ? 1 : 0; }
+    }
+    return 0;
+  }
+  function scenarioStatus(cid) {
+    if (!S.scen) return null;
+    var cv = civ(cid);
+    return { name: S.scen.name, until: S.scen.until, left: Math.max(0, S.scen.until - S.turn), goals: S.scen.goals.map(function (g) { var have = goalProgress(g, cv), n = g.n || 1; return { text: g.text, have: have, n: n, done: have >= n, k: g.k }; }) };
+  }
+  function scenarioTick() {
+    if (!S.scen || S.over) return;
+    var me0 = S.civs.filter(function (c) { return c.human; })[0]; if (!me0) return;
+    var st = scenarioStatus(me0.id), timed = S.turn >= S.scen.until;
+    var need = st.goals.filter(function (g) { return g.k !== 'score' && g.k !== 'keepcap'; }), allDone = need.length ? need.every(function (g) { return g.done; }) : false;
+    var keep = st.goals.filter(function (g) { return g.k === 'keepcap'; }).every(function (g) { return g.done; });
+    if (!keep) { S.over = { win: false, how: 'scenario', leader: me0.id, why: 'lostcap' }; emit({ type: 'over', civ: me0.id, text: 'Your capital has fallen. The scenario is lost.' }); return; }
+    if (allDone) { S.over = { win: true, how: 'scenario', leader: me0.id }; emit({ type: 'over', civ: me0.id, text: 'Every goal of ' + S.scen.name + ' is met!' }); return; }
+    if (timed) {
+      var sc = st.goals.filter(function (g) { return g.k === 'score'; })[0], win = !!(sc && sc.done && !need.length);
+      S.over = { win: win, how: 'scenario', leader: me0.id, why: 'time' };
+      emit({ type: 'over', civ: me0.id, text: win ? 'Time is up, and you lead the world.' : 'Time is up before every goal was met.' });
+    }
+  }
+
+  function dailyTick() {
+    if (!S.daily || S.over || S.turn < S.daily.until) return;
+    var human = S.civs.filter(function (c) { return c.human; })[0];
+    var best = S.civs.filter(function (o) { return isNation(o) && o.alive; }).sort(function (a, b) { return score(b.id) - score(a.id); })[0];
+    S.over = { win: !!(human && best && best.id === human.id), how: 'daily', leader: best ? best.id : -1 };
+    emit({ type: 'over', civ: human ? human.id : -1, text: 'The daily challenge is over.' });
+  }
+  /* ---------- the daily challenge ----------
+     The same setup for everyone on a given day: the date picks the seed, the nation, the map and the size, and the
+     start is laid out with a seeded random so it comes out the same in every browser. */
+  function dailySetup(dateStr) {
+    var n = 0; for (var i = 0; i < dateStr.length; i++) n = (n * 31 + dateStr.charCodeAt(i)) >>> 0;
+    var r = mulberry(n), kinds = ['continents', 'pangaea', 'archipelago', 'fractal', 'smallcont', 'terra', 'islandcont'];
+    return { seed: (n % 999999937) + 1, civ: Math.floor(r() * R.CIVS.length), mapType: kinds[Math.floor(r() * kinds.length)], size: r() < 0.5 ? 'small' : 'standard', rivals: 4 + Math.floor(r() * 3), difficulty: 'prince', turns: R.DAILY.turns };
+  }
+  function withSeededRandom(seed, f) {
+    var keep = Math.random, r = mulberry(seed);
+    Math.random = r;
+    try { return f(); } finally { Math.random = keep; }
+  }
   /* ---------- yields & cities ---------- */
   function tileYield(x, y, c, cid) {
     var t = tile(x, y), tt = T[t.t], f = tt.f, p = tt.p, tr = tt.t;
@@ -5472,7 +5623,7 @@ var Engine = (function () {
     congressTick();
     wonderRace();
     monoTick(); vassalTick(); migrationTick();
-    spyTick(); dealTick(); corpTick(); cataTick(); civilWarTick(); independenceTick(); regionTick(); livingWorldTick(); weatherTick(); pirateTick(); harvestTick(); generalTick(); dmzTick(); successionTick(); newsTick(); obTick(); canonAll();
+    spyTick(); dealTick(); corpTick(); cataTick(); civilWarTick(); independenceTick(); regionTick(); livingWorldTick(); weatherTick(); pirateTick(); scenarioTick(); dailyTick(); harvestTick(); generalTick(); dmzTick(); successionTick(); newsTick(); obTick(); canonAll();
     checkOver();
   }
 
@@ -6888,7 +7039,7 @@ var Engine = (function () {
     nwOfCity: nwOfCity, mainRel: mainRel, tradeLinks: tradeLinks, wonderCount: wonderCount, shipCount: shipCount,
     att: att, adjAtt: adjAtt, allied: allied, makeAlliance: makeAlliance, breakAlliance: breakAlliance,
     giveTech: giveTech, giveGold: giveGold, techsOnlyA: techsOnlyA, techValue: techValue,
-    xOf: xOf, yOf: yOf, canon: canon, latOf: latOf, eastOf: eastOf, isPole: isPole, topo: function () { return TP; }, enterVillage: enterVillage, enemyReach: enemyReach, airReach: airReach, foundPreview: foundPreview, workedBy: workedBy, routeOptions: routeOptions, warCost: warCost, histAdd: histAdd, histOf: histOf, pins: pins, addPin: addPin, removePin: removePin, roadToStep: roadToStep, emit: emit, flipCity: flipCity, makeRegions: makeRegions, placeName: placeName, depleteLeft: depleteLeft, depleteLife: depleteLife, flooded: flooded, seasonAt: seasonAt, historicOf: historicOf, whyFor: whyFor, whyNote: whyNote, whyHint: whyHint, ceasefireOn: ceasefireOn, ceasefireBlocks: ceasefireBlocks, congressForecast: congressForecast, lobbyCost: lobbyCost, lobby: lobby, placeDeposit: placeDeposit, weatherFronts: weatherFronts, inFront: inFront, weatherAt: weatherAt, weatherTick: weatherTick, pirateTick: pirateTick, seaRouteNear: seaRouteNear, shoreLoot: shoreLoot, pirateRaid: pirateRaid, pirateShipType: pirateShipType, whatIf: whatIf, gaNeed: gaNeed, admiralNear: admiralNear, bestWarship: bestWarship, famousAt: famousAt, famousReport: famousReport, leaderAge: leaderAge, leaderAgeByName: leaderAgeByName, battleFromEvent: battleFromEvent, depleteTick: depleteTick, floodTick: floodTick, historicTick: historicTick, reliefTick: reliefTick, wonderRaces: wonderRaces, remember: remember, memoryOf: memoryOf, gwOwner: gwOwner, digCanal: digCanal, mountainBeside: mountainBeside, RULES_MARKET_CAP: R.MARKET.cap, harvestOf: harvestOf, harvestFood: harvestFood, reliefCost: reliefCost, famineRelief: famineRelief, marketData: marketData, marketIncome: marketIncome, freeCity: freeCity, generalNear: generalNear, generalAge: generalAge, nameGeneral: nameGeneral, dmzOf: dmzOf, dmzIntruders: dmzIntruders, addDmz: addDmz, isProject: isProject, hasPact: hasPact, pactsOf: pactsOf, signPact: signPact, endPact: endPact, inCoalition: inCoalition, coalitionVs: coalitionVs, joinCoalition: joinCoalition, runaway: runaway, turnSteps: turnSteps, weary: weary, warScore: warScore, peaceTerms: peaceTerms, acceptTerms: acceptTerms, termText: termText, paceMul: paceMul, touchUnits: touchUnits, corpsMate: corpsMate, formCorps: formCorps, corpsName: corpsName, corpsMul: corpsMul, outOfSupply: outOfSupply, SUPPLY: SUPPLY, victoryOf: victoryOf, nukesOf: nukesOf, nukeBanned: nukeBanned, canLaunch: canLaunch, nukePreview: nukePreview, launchNuke: launchNuke, victoryStatus: victoryStatus, citySites: citySites, unitsAtRisk: unitsAtRisk, bordersOpen: bordersOpen, closedTo: closedTo, hasOB: hasOB, obLeft: obLeft, signOB: signOB, endOB: endOB, unitClass: unitClass, rangeOf: rangeOf, canRanged: canRanged, rangedAttack: rangedAttack, rangedOdds: rangedOdds, combatPreview: combatPreview, exploreStep: exploreStep, exploreTarget: exploreTarget, expel: expel,
+    xOf: xOf, yOf: yOf, canon: canon, latOf: latOf, eastOf: eastOf, isPole: isPole, topo: function () { return TP; }, enterVillage: enterVillage, enemyReach: enemyReach, airReach: airReach, foundPreview: foundPreview, workedBy: workedBy, routeOptions: routeOptions, warCost: warCost, histAdd: histAdd, histOf: histOf, pins: pins, addPin: addPin, removePin: removePin, roadToStep: roadToStep, emit: emit, flipCity: flipCity, makeRegions: makeRegions, placeName: placeName, depleteLeft: depleteLeft, depleteLife: depleteLife, flooded: flooded, seasonAt: seasonAt, historicOf: historicOf, whyFor: whyFor, whyNote: whyNote, whyHint: whyHint, ceasefireOn: ceasefireOn, ceasefireBlocks: ceasefireBlocks, congressForecast: congressForecast, lobbyCost: lobbyCost, lobby: lobby, placeDeposit: placeDeposit, editRefresh: editRefresh, reindex: reindex, mapFromState: mapFromState, scenarioStatus: scenarioStatus, scenarioTick: scenarioTick, dailySetup: dailySetup, withSeededRandom: withSeededRandom, goalProgress: goalProgress, weatherFronts: weatherFronts, inFront: inFront, weatherAt: weatherAt, weatherTick: weatherTick, pirateTick: pirateTick, seaRouteNear: seaRouteNear, shoreLoot: shoreLoot, pirateRaid: pirateRaid, pirateShipType: pirateShipType, whatIf: whatIf, gaNeed: gaNeed, admiralNear: admiralNear, bestWarship: bestWarship, famousAt: famousAt, famousReport: famousReport, leaderAge: leaderAge, leaderAgeByName: leaderAgeByName, battleFromEvent: battleFromEvent, depleteTick: depleteTick, floodTick: floodTick, historicTick: historicTick, reliefTick: reliefTick, wonderRaces: wonderRaces, remember: remember, memoryOf: memoryOf, gwOwner: gwOwner, digCanal: digCanal, mountainBeside: mountainBeside, RULES_MARKET_CAP: R.MARKET.cap, harvestOf: harvestOf, harvestFood: harvestFood, reliefCost: reliefCost, famineRelief: famineRelief, marketData: marketData, marketIncome: marketIncome, freeCity: freeCity, generalNear: generalNear, generalAge: generalAge, nameGeneral: nameGeneral, dmzOf: dmzOf, dmzIntruders: dmzIntruders, addDmz: addDmz, isProject: isProject, hasPact: hasPact, pactsOf: pactsOf, signPact: signPact, endPact: endPact, inCoalition: inCoalition, coalitionVs: coalitionVs, joinCoalition: joinCoalition, runaway: runaway, turnSteps: turnSteps, weary: weary, warScore: warScore, peaceTerms: peaceTerms, acceptTerms: acceptTerms, termText: termText, paceMul: paceMul, touchUnits: touchUnits, corpsMate: corpsMate, formCorps: formCorps, corpsName: corpsName, corpsMul: corpsMul, outOfSupply: outOfSupply, SUPPLY: SUPPLY, victoryOf: victoryOf, nukesOf: nukesOf, nukeBanned: nukeBanned, canLaunch: canLaunch, nukePreview: nukePreview, launchNuke: launchNuke, victoryStatus: victoryStatus, citySites: citySites, unitsAtRisk: unitsAtRisk, bordersOpen: bordersOpen, closedTo: closedTo, hasOB: hasOB, obLeft: obLeft, signOB: signOB, endOB: endOB, unitClass: unitClass, rangeOf: rangeOf, canRanged: canRanged, rangedAttack: rangedAttack, rangedOdds: rangedOdds, combatPreview: combatPreview, exploreStep: exploreStep, exploreTarget: exploreTarget, expel: expel,
     isBarb: isBarb, govOf: govOf, canGov: canGov, revolution: revolution, wakeSentries: wakeSentries, nextInQueue: nextInQueue,
     canRoute: canRoute, establishRoute: establishRoute, helpWonder: helpWonder, routeValue: routeValue, routeTrade: routeTrade,
     techCost: techCost, researchOptions: researchOptions, setResearch: setResearch, canResearch: canResearch, unlocks: unlocks,

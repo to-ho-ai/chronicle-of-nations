@@ -158,7 +158,12 @@
     if (overShown) return; overShown = true;
     var o = E.S.over, c = myCiv();
     var title = o.win ? 'Victory' : o.how === 'defeat' ? 'Defeat' : 'The age has ended';
-    var why = o.how === 'conquest' ? 'Every rival has fallen. The world is yours.' :
+    var dres = o.how === 'daily' ? recordDaily() : null;
+    if (o.how === 'scenario') title = o.win ? 'Scenario won' : 'Scenario lost';
+    if (o.how === 'daily') title = 'Daily challenge, ' + E.S.daily.date;
+    var why = o.how === 'scenario' ? (o.win ? 'You have met every goal of ' + E.S.scen.name + '.' : o.why === 'lostcap' ? 'Your capital has fallen, and with it your hopes in ' + E.S.scen.name + '.' : 'Time ran out before every goal of ' + E.S.scen.name + ' was met.') :
+      o.how === 'daily' ? 'Your score is ' + E.score(me) + (dres ? ', ' + ordinal(dres.rank) + ' of ' + dres.of + ' nations. Your best today is ' + dres.score + '.' : '.') + ' Come back tomorrow for a new world.' :
+      o.how === 'conquest' ? 'Every rival has fallen. The world is yours.' :
       o.how === 'defeat' ? 'Your last city has fallen and your people are scattered.' :
       o.how === 'culture' ? (o.win ? 'Your culture dominates every nation on Earth. The works and wonders of the ' + c.name + ' are the envy of every people.' : 'The culture of the ' + E.civ(o.leader).name + ' has become the world\u2019s own.') :
       o.how === 'diplomatic' ? (o.win ? 'The United Nations has elected you World Leader.' : 'The United Nations has elected the ' + E.civ(o.leader).name + ' World Leader.') :

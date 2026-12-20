@@ -122,6 +122,17 @@ The game is designed for PC (mouse and keyboard). Press **F1** in game for the C
 - **Leaders who age:** portraits grey over a long reign; an heir looks young again.
 - **Famous battles:** long fights are named after the nearest city or region and marked on the map; click one to read about it.
 - **Golden age celebrations:** banners and crowds in your cities, lanterns and fireworks at night.
+- **Where the money goes:** hover over gold or research in the top bar for a breakdown by city, deals, trade and upkeep; in the city screen, hover over a building to see exactly what it would change.
+- **Saved games browser:** every slot and autosave with a little map, the year, score, era and the latest news (Menu → Saved games, or on the start screen).
+- **The web of nations:** Nations → a chart of every war, alliance, pact, trade link and vassal.
+- **Templates for new cities:** a build-queue template can be set to start every new city, or new coastal or inland cities.
+- **Weather that matters** (optional rule): storms at sea batter ships in open water, blizzards slow troops, with warnings a turn ahead.
+- **Pirates** (optional rule): pirate coves send out ships that rob sea trade routes and raid the shore; take a cove for a rich reward.
+- **More sounds of the world:** rain under the clouds and thunder in storms; an optional town crier reads the great news aloud in the manner of the age.
+- **Great moments:** an animated scene when a capital falls and when a famous battle you fought in is named.
+- **Scenarios:** The Rise of Rome, The Age of Discovery, The Silk Road and A World at War, set on the real Earth with goals and a time limit.
+- **Daily challenge:** the same world for everyone each day; your best score and rank are kept.
+- **Map editor:** paint terrain, rivers and resources, place start positions, save, export and play your own worlds.
 - **Advanced setup:** starting era, game length, barbarians, villages, natural wonders, random events, number of city-states, AI temperament, sea level, climate, rainfall, world age, start distance (close, normal, far or isolated), distance between all nations (5 to 24 tiles), optional rules, victory conditions and map seed.
 
 ## Code layout
@@ -158,6 +169,8 @@ The joined files are kept in the repository, so the game still runs straight fro
 ### Nightly health check
 
 `node tools/health.js` plays whole games with only computer leaders and reports anything that looks wrong. It fails on a crash, broken game state (a unit off the map, NaN gold, two cities on one tile) or a game that never ends, and warns about collapses, stalls and victory types that no game came close to. Options: `--games 4 --size small --pace 300 --rivals 6 --seed 1`; each game's seed is in the report, so a problem can be replayed exactly. GitHub runs it every night on small and standard maps (`.github/workflows/nightly.yml`, which can also be started by hand from the Actions tab) and puts the report on the run's summary page.
+
+Balance and speed: wonders grow 6% dearer for each one a nation holds beyond three (runaway wonder hoarding was the clearest imbalance in a batch of all-AI games), and turns on the largest maps are about 15% faster than before.
 
 `node tools/difficulty.js` checks that each difficulty level is harder than the one below: an AI-played "human" plays games at every level and the report lists its rank and wonders. The nightly run includes it. Options: `--games 2 --turns 220 --levels settler,prince,deity`.
 

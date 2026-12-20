@@ -537,6 +537,7 @@
     if (!flatOn) drawTraffic(ctx, S, exp, vis, now, z, wx0, wx1, wy0, wy1);
     drawRegionNames(ctx, S, exp, z, wx0, wx1, wy0, wy1);
     drawBattleNames(ctx, S, exp, z, wx0, wx1, wy0, wy1);
+    drawEditorMarks(ctx, S);
     if (!flatOn) drawCelebrations(ctx, S, exp, vis, now, z, wx0, wx1, wy0, wy1);
     // a gentle day and night: most turns are day; dusk, night and dawn come round every eight turns
     var dn = dayNight && st.showBuild ? S.turn % 8 : 0;

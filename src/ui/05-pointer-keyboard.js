@@ -6,17 +6,24 @@
     cv.setPointerCapture(e.pointerId);
     pointers[e.pointerId] = { x: e.clientX, y: e.clientY };
     var n = Object.keys(pointers).length;
+    if (n === 1 && editing() && e.button === 0 && e.pointerType === 'mouse') { edStrokeStart(Render.pick(view, e.clientX, e.clientY)); return; }
     if (n === 1) drag = { x: e.clientX, y: e.clientY, cx: view.cx, cy: view.cy, moved: false, touch: e.pointerType !== 'mouse', button: e.button };
     else if (n === 2) { pinch = { d: pdist(), z: view.z }; if (drag) drag.moved = true; }
   });
   cv.addEventListener('pointermove', function (e) {
     if (!started) return;
     if (pointers[e.pointerId]) pointers[e.pointerId] = { x: e.clientX, y: e.clientY };
+    if (ED.stroke) { edPaint(Render.pick(view, e.clientX, e.clientY)); return; }
     if (pinch && Object.keys(pointers).length === 2) { var f = pdist() / pinch.d; zoomAt(pinch.z * f / view.z); return; }
     if (drag) {
       var dx = e.clientX - drag.x, dy = e.clientY - drag.y;
       if (!drag.moved && Math.hypot(dx, dy) > 7) drag.moved = true;
       if (drag.moved) { view.cx = drag.cx - dx / view.z; view.cy = drag.cy - dy / view.z; camT = null; clampCam(); dirty = miniDirty = true; hideTip(); }
+      return;
+    }
+    if (e.pointerType === 'mouse' && !modalOpen && editing()) {          // the editor: show what is under the brush
+      var te = Render.pick(view, e.clientX, e.clientY);
+      if (!hover || hover[0] !== te[0] || hover[1] !== te[1]) { hover = te; dirty = true; if (E.inb(te[0], te[1])) { var tt0 = E.tile(te[0], te[1]); showTip(R.TERRAIN[tt0.t].name + (tt0.river ? ', river' : '') + (tt0.sp ? ', ' + R.SPECIALS[tt0.sp].name : '') + ' (' + te[0] + ', ' + te[1] + ')', e.clientX, e.clientY); } else hideTip(); }
       return;
     }
     if (e.pointerType === 'mouse' && !modalOpen) {
@@ -41,6 +48,7 @@
   });
   function endPointer(e) {
     if (!started) return;
+    if (ED.stroke) { delete pointers[e.pointerId]; edStrokeEnd(); return; }
     var wasDrag = drag && drag.moved, d = drag;
     delete pointers[e.pointerId];
     var n = Object.keys(pointers).length;
@@ -128,6 +136,12 @@
     }
     if (e.target.tagName === 'INPUT') return;
     var k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    if (editing()) {        // the map editor: undo and moving the map only
+      if ((k === 'z' || k === 'Z') && (e.ctrlKey || e.metaKey)) { e.preventDefault(); edUndo(); return; }
+      var ep = 90 / view.z;
+      if (k === 'ArrowUp') view.cy -= ep; else if (k === 'ArrowDown') view.cy += ep; else if (k === 'ArrowLeft') view.cx -= ep; else if (k === 'ArrowRight') view.cx += ep; else return;
+      dirty = miniDirty = true; return;
+    }
     if (cgKey(e)) return;
     var dir = DIRK[e.code] || (e.code.indexOf('Numpad') < 0 && DIRK[k]);
     if (dir && sel && !e.metaKey && !e.ctrlKey && !e.shiftKey) { e.preventDefault(); moveSel(sel.x + dir[0], sel.y + dir[1]); return; }

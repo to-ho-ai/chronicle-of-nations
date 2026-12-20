@@ -44,12 +44,15 @@
     GEN.age = adv.age || 'normal';
     // "random" picks one of the generated kinds (not Earth)
     if (o.mapType === 'random') o.mapType = MAP_KINDS[Math.floor(Math.random() * MAP_KINDS.length)];
-    var g, earth = o.mapType === 'earth' && typeof EARTH !== 'undefined' ? EARTH[earthSize(o.size)] : null;
-    var globe = adv.globe !== false && adv.shape !== 'flat';
+    var custom = o.map || null;
+    var g, earth = !custom && o.mapType === 'earth' && typeof EARTH !== 'undefined' ? EARTH[earthSize(o.size)] : null;
+    var globe = !custom && adv.globe !== false && adv.shape !== 'flat';
+    if (custom) { wh = [custom.w, custom.h]; o = Object.assign({}, o, { mapType: 'custom' }); }
     if (globe) { var nT = wh[0] * wh[1], bp = Math.round(Math.sqrt(nT / 1.25)); wh = [bp, Math.round(nT / bp)]; }
     if (earth) wh = globe ? earthDims(earth) : [earth.w, earth.h];
     setTopo(wh[0], wh[1], globe);
-    if (earth) { g = earthMap(earth, seed); }
+    if (custom) { g = customMap(custom, seed); }
+    else if (earth) { g = earthMap(earth, seed); }
     else for (var attempt = 0; attempt < 6; attempt++) {
       g = genMap(wh[0], wh[1], seed + attempt * 7919, o.mapType);
       var big = g.sizes.filter(function (n) { return n >= g.landCount * 0.15; }).length;
@@ -67,7 +70,9 @@
     for (var i = pool.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var tmp = pool[i]; pool[i] = pool[j]; pool[j] = tmp; }
     var picks = [o.civ].concat(pool.slice(0, o.rivals || 3));
     if (o.allAI) picks = pool.slice(0, (o.rivals || 3) + 1);
-    if (earth) {   // only nations whose homelands are not crowded together
+    var named = o.civs && o.civs.length ? o.civs.map(function (nm) { return R.CIVS.map(function (c) { return c.name; }).indexOf(nm); }).filter(function (k) { return k >= 0; }) : null;
+    if (named) picks = [o.civ].concat(named.filter(function (k) { return k !== o.civ; }));
+    if (earth && !named) {   // only nations whose homelands are not crowded together
       var want = (o.rivals || 3) + 1, all = o.allAI ? pool : [o.civ].concat(pool); picks = [];
       all.forEach(function (ci) {
         var st = earth.starts[R.CIVS[ci].name]; if (!st || picks.length >= want) return;
@@ -84,7 +89,10 @@
     S.civs.forEach(rollPersonality);
     // starting positions on the main continent (or the real homelands on Earth)
     var cands = [], starts = [];
-    if (earth) starts = S.civs.map(function (cv) {
+    var cStarts = custom && custom.starts && custom.starts.length >= S.civs.length ? custom.starts.slice() : null;
+    if (cStarts && !custom.keepOrder) for (var cs0 = cStarts.length - 1; cs0 > 0; cs0--) { var cj = Math.floor(Math.random() * (cs0 + 1)), ct = cStarts[cs0]; cStarts[cs0] = cStarts[cj]; cStarts[cj] = ct; }
+    if (cStarts) starts = S.civs.map(function (cv, i) { var q = (custom.civStarts && custom.civStarts[cv.name]) || cStarts[i]; return { x: q[0], y: q[1] }; });
+    else if (earth) starts = S.civs.map(function (cv) {
       var q = earthPos(earth, earth.starts[cv.name]), best = null, bd = 99;
       for (var dy = -3; dy <= 3; dy++) for (var dx = -3; dx <= 3; dx++) { var X = q[0] + dx, Y = q[1] + dy; if (!inb(X, Y)) continue; var t = tile(X, Y); if (T[t.t].water || t.pole || t.t === 'mountains' || t.t === 'glacier') continue; var d = Math.max(Math.abs(dx), Math.abs(dy)); if (d < bd) { bd = d; best = canon(X, Y); } }
       if (!best) best = canon(q[0], q[1]);
@@ -164,6 +172,9 @@
     S.age = null; ageInit(); S.civs.forEach(function (cv) { if (isNation(cv)) cv.maxEra = eraOf(cv); });
     if (adv.nw !== 'none') placeNaturalWonders(earth ? earthSize(o.size) : null, o.size, avoid, adv.nw);
     if (!earth) makeRegions((o.seed || 0) + S.w * 31 + S.h);
+    if (custom) S.mapName = custom.name;
+    if (o.scenario) scenarioSetup(o.scenario);
+    if (o.daily) S.daily = { date: o.daily, until: S.turn + R.DAILY.turns };
     placeAncientDigs(Math.random);
     avoid = avoid.concat(S.nws);
     while (nv > 0 && tries++ < 3000) {
