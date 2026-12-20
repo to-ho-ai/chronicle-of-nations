@@ -383,9 +383,11 @@ var Render = (function () {
     Greeks: ['helmet', '#b88b3a', '#9a2b22'], Mongols: ['furhat', '#6d4a2a', '#2f5f8a'], Vikings: ['vhelm', '#8a8f96', '#6b3a22'], Zulus: ['headband', '#2b2b2b', '#c9a040'],
     Ottomans: ['turban', '#f5f2ea', '#2a6a3a'], Russians: ['crown', '#30264a', '#e2c045', 1], Incas: ['llautu', '#b8352b', '#e2b440'], Arabs: ['keffiyeh', '#f3f0e6', '#2f6a4a'],
     French: ['bicorne', '#1d1d24', '#2b3f8f'], Germans: ['pickelhaube', '#2b2b2b', '#5a5f66'], Spanish: ['crown', '#3a1f24', '#e2c045', 1], Indians: ['turban', '#e0a33a', '#7a2a5a'],
-    Koreans: ['gat', '#111111', '#3a7a9a'], Babylonians: ['tiara', '#3a5ea0', '#d9b24a'], Americans: ['tophat', '#151515', '#2a2a2a'], Ethiopians: ['crown', '#5a3a22', '#e2c045']
+    Koreans: ['gat', '#111111', '#3a7a9a'], Babylonians: ['tiara', '#3a5ea0', '#d9b24a'], Americans: ['tophat', '#151515', '#2a2a2a'], Ethiopians: ['crown', '#5a3a22', '#e2c045'],
+    Dutch: ['crown', '#e8781e', '#2a2a2a'], Portuguese: ['crown', '#2a5a3a', '#e2c045'], Polish: ['furhat', '#b82a3a', '#e2c045'], Byzantines: ['crown', '#5a2a7a', '#e2c045', 1],
+    Khmer: ['tiara', '#c8963a', '#e2c045'], Celts: ['headband', '#2f6a44', '#c9a040', 1]
   };
-  var SKIN = { Egyptians: '#b07a4f', Malians: '#6b4428', Zulus: '#5a3a24', Ethiopians: '#6e4a2e', Aztecs: '#a8714a', Incas: '#a8714a', Indians: '#a06e48', Arabs: '#b8875c', Persians: '#c09068', Babylonians: '#b8875c', Ottomans: '#c79a72' };
+  var SKIN = { Egyptians: '#b07a4f', Malians: '#6b4428', Zulus: '#5a3a24', Ethiopians: '#6e4a2e', Aztecs: '#a8714a', Incas: '#a8714a', Indians: '#a06e48', Arabs: '#b8875c', Persians: '#c09068', Babylonians: '#b8875c', Ottomans: '#c79a72', Khmer: '#a8714a', Byzantines: '#d0a07a' };
   function skinOf(civName) { return SKIN[civName] || '#e0b896'; }
   /* mood: 'happy' | 'neutral' | 'angry' | 'sad' changes the brows and mouth */
   function portrait(civName, color, size, mood) {
@@ -651,6 +653,9 @@ var Render = (function () {
   }
   /* hand-drawn looks (the Freeciv art uses each unit's `art` sprite instead) */
   var LOOK = {
+    crossbowman: { arm: 'spear', helm: 'kettle' }, machinegun: { arm: 'rifle', helm: 'brodie' }, antitank: { arm: 'rifle', helm: 'brodie' }, specialforces: { arm: 'rifle', helm: 'brodie' },
+    gaesatae: { arm: 'sword', helm: 'none', shield: 1 }, cataphract: { arm: 'lance', helm: 'great' }, wingedhussar: { arm: 'lance', helm: 'kettle' },
+    trebuchet: { arm: 'catapult' }, domrey: { arm: 'catapult' }, privateer: { hull: 'frigate' }, seabeggar: { hull: 'frigate' }, nau: { hull: 'galleon' },
     warrior: { arm: 'club', helm: 'none' }, jaguar: { arm: 'club', helm: 'plume' }, archer: { arm: 'spear', helm: 'none' }, slinger: { arm: 'club', helm: 'straw' }, bowman: { arm: 'spear', helm: 'bronze' },
     spearman: { arm: 'spear', helm: 'bronze', shield: 1 }, hoplite: { arm: 'spear', helm: 'plume', shield: 1 }, swordsman: { arm: 'sword', helm: 'bronze', shield: 1 }, legion: { arm: 'sword', helm: 'plume', shield: 1 }, immortal: { arm: 'spear', helm: 'kettle', shield: 1 },
     pikeman: { arm: 'pike', helm: 'kettle' }, chukonu: { arm: 'spear', helm: 'kettle' }, samurai: { arm: 'sword', helm: 'kettle' }, impi: { arm: 'spear', helm: 'none', shield: 1 },
@@ -1306,6 +1311,7 @@ var Render = (function () {
     function dome(cx, cy, rr, col) { x.fillStyle = col; x.beginPath(); x.arc(cx, cy, rr, Math.PI, 0); x.fill(); }
     switch (k) {
       // wonders added with the wider tech tree
+      case 'machupicchu': x.fillStyle = '#4a6a3a'; x.beginPath(); x.moveTo(sx - 26, gy); x.lineTo(sx, gy - 40); x.lineTo(sx + 26, gy); x.fill(); for (var mq = 0; mq < 4; mq++) { x.fillStyle = '#6f9a46'; x.fillRect(sx - 18 + mq * 4, gy - 8 - mq * 7, 36 - mq * 8, 3); } x.fillStyle = '#c8bca0'; x.fillRect(sx - 6, gy - 34, 5, 4); x.fillRect(sx + 1, gy - 32, 5, 4); return;
       case 'stonehenge': x.fillStyle = '#9a968c'; for (var sh = 0; sh < 5; sh++) { x.fillRect(sx - 22 + sh * 10, gy - 20, 5, 20); } x.fillRect(sx - 23, gy - 24, 18, 4); x.fillRect(sx + 3, gy - 24, 18, 4); return;
       case 'mausoleum': x.fillStyle = stone; x.fillRect(sx - 18, gy - 10, 36, 10); cols(sx - 14, 28, 24, 6); x.fillStyle = stone; x.fillRect(sx - 15, gy - 28, 30, 4); x.beginPath(); x.moveTo(sx - 14, gy - 28); x.lineTo(sx, gy - 42); x.lineTo(sx + 14, gy - 28); x.fill(); x.fillStyle = gold; x.fillRect(sx - 3, gy - 47, 6, 5); return;
       case 'zeus': x.fillStyle = stone; x.fillRect(sx - 16, gy - 6, 32, 6); x.fillStyle = '#d8c8a0'; x.fillRect(sx - 6, gy - 30, 12, 24); circ(x, sx, gy - 34, 5); x.fill(); x.fillStyle = gold; x.fillRect(sx + 6, gy - 40, 2, 22); circ(x, sx - 9, gy - 22, 3); x.fill(); return;
@@ -1530,6 +1536,103 @@ var Render = (function () {
       }
       ctx.globalAlpha = 1;
     });
+  }
+
+  /* ---------- wildlife (pictures only) ----------
+     Birds wheel over forests, whales surface in the open ocean, herds graze the open plains and tundra. Each tile has
+     its own fixed chance of holding them; they thin out near cities, inside borders and as the world industrialises. */
+  var wildOn = true;
+  function wildHash(i) { var h = (i * 2654435761) >>> 0; h ^= h >>> 13; h = (h * 1274126177) >>> 0; return (h >>> 0) / 4294967296; }
+  function drawWildlife(ctx, S, list, vis, now, z) {
+    if (!wildOn || z < 0.55) return;
+    var era = 0, n0 = 0; S.civs.forEach(function (c) { if (c.alive && Engine.isNation(c)) { era += Engine.eraOf(c); n0++; } }); era = n0 ? era / n0 : 0;
+    var tame = Math.max(0.15, 1 - era * 0.14), secs = now / 1000, drawn = 0;
+    for (var k = 0; k < list.length && drawn < 70; k++) {
+      var i = list[k]; if (vis && !vis[i]) continue;
+      var t = S.tiles[i], h = wildHash(i), x = LX[k], y = LY[k], kind = null, ch = 0;
+      if (t.t === 'forest' || t.t === 'jungle') { kind = 'birds'; ch = 0.07; }
+      else if (T[t.t].water && t.deep) { kind = 'whale'; ch = 0.025; }
+      else if (t.t === 'plains' || t.t === 'grass' || t.t === 'tundra' || t.t === 'desert') { kind = t.t === 'desert' ? 'camels' : 'herd'; ch = t.t === 'desert' ? 0.02 : 0.05; }
+      if (!kind) continue;
+      ch *= tame; if (t.own >= 0) ch *= kind === 'birds' ? 0.6 : 0.25; if (t.farm || t.mine || t.road) ch *= 0.2;
+      if (h > ch) continue;
+      if (kind !== 'whale' && kind !== 'birds' && S.cities.some(function (c) { return Math.abs(c.x - x) <= 2 && Math.abs(c.y - y) <= 2; })) continue;
+      var p = worldOf(x, y), r = lcg(i + 7);
+      drawn++;
+      if (kind === 'birds') {
+        ctx.strokeStyle = 'rgba(30,30,36,.75)'; ctx.lineWidth = 1;
+        for (var b = 0; b < 4; b++) {
+          var a = secs * (0.5 + r() * 0.3) + b * 1.6 + h * 40, rx = 14 + r() * 8, bx = p[0] + Math.cos(a) * rx, by = p[1] - 26 + Math.sin(a) * rx * 0.4, fl = Math.sin(secs * 9 + b) * 1.5;
+          ctx.beginPath(); ctx.moveTo(bx - 3, by - 1 - fl); ctx.lineTo(bx, by); ctx.lineTo(bx + 3, by - 1 - fl); ctx.stroke();
+        }
+      } else if (kind === 'whale') {
+        var cyc = (secs + h * 50) % 9;
+        if (cyc < 3) {
+          ctx.fillStyle = 'rgba(30,40,56,.85)'; ctx.beginPath(); ctx.ellipse(p[0] + 4, p[1] + 2, 9, 2.6, 0, Math.PI, 0); ctx.fill();
+          if (cyc < 1.2) { ctx.strokeStyle = 'rgba(235,245,255,' + (0.9 - cyc * 0.6) + ')'; ctx.lineWidth = 1.2; for (var sp = -1; sp <= 1; sp++) { ctx.beginPath(); ctx.moveTo(p[0], p[1] - 1); ctx.quadraticCurveTo(p[0] + sp * 3, p[1] - 8 - cyc * 6, p[0] + sp * 6, p[1] - 6 - cyc * 4); ctx.stroke(); } }
+        } else if (cyc < 4) { ctx.fillStyle = 'rgba(30,40,56,.8)'; ctx.beginPath(); ctx.moveTo(p[0] + 10, p[1] + 1); ctx.lineTo(p[0] + 15, p[1] - 4); ctx.lineTo(p[0] + 13, p[1] + 1); ctx.fill(); }   // the tail as it dives
+      } else {
+        var col = kind === 'camels' ? '#a8885a' : t.t === 'tundra' ? '#8a8478' : '#6a4a2e', nh = kind === 'camels' ? 2 : 3 + Math.floor(r() * 3);
+        for (var q = 0; q < nh; q++) {
+          var dx = (r() - 0.5) * 30 + Math.sin(secs * 0.15 + q + h * 9) * 3, dy = (r() - 0.5) * 10, hx = p[0] + dx, hy = p[1] + dy;
+          ctx.fillStyle = col; ctx.beginPath(); ctx.ellipse(hx, hy, 2.6, 1.5, 0, 0, 7); ctx.fill();
+          ctx.fillRect(hx + 1.8, hy - 2, 1.2, 1.6);                                          // the head, down to graze
+          ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.fillRect(hx - 1.6, hy + 1.2, 1, 1.6); ctx.fillRect(hx + 1, hy + 1.2, 1, 1.6);
+          if (kind === 'camels') { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(hx - 0.4, hy - 1.4, 1.2, Math.PI, 0); ctx.fill(); }
+        }
+      }
+    }
+    if (drawn) WX.live = true;
+  }
+
+  /* ---------- region names on the map ---------- */
+  var REG_COL = { mountains: '#efe4cc', desert: '#f6dca6', forest: '#d2ebc2', jungle: '#c8eab8', lake: '#d4ecff', sea: '#cfe4ff', ocean: '#bcd8ff' };
+  function drawRegionNames(ctx, S, exp, z, wx0, wx1, wy0, wy1) {
+    if (!wildOn || !S.regions || z > 1.15) return;
+    var px = 1 / z;
+    ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    S.regions.forEach(function (rg) {
+      if (exp && !exp[rg.i]) return;
+      if (z > 0.75 && rg.z < 60) return;                    // small places only when zoomed out a little
+      var x = Engine.xOf(rg.i), y = Engine.yOf(rg.i), p = worldOf(x, y);
+      if (p[0] < wx0 - 200 || p[0] > wx1 + 200 || p[1] < wy0 - 40 || p[1] > wy1 + 40) return;
+      var big = rg.k === 'ocean' || rg.z >= 200, fs = (big ? 15 : 12.5) * px, water = rg.k === 'lake' || rg.k === 'sea' || rg.k === 'ocean';
+      ctx.font = (water ? 'italic ' : '') + (big ? '600 ' : '500 ') + fs + 'px Georgia, "Times New Roman", serif';
+      var txt = water || rg.k === 'mountains' ? rg.n.toUpperCase().split('').join('\u2009') : rg.n;
+      ctx.lineWidth = 3 * px; ctx.strokeStyle = 'rgba(10,14,20,.55)'; ctx.strokeText(txt, p[0], p[1]);
+      ctx.fillStyle = REG_COL[rg.k] || '#eee'; ctx.globalAlpha = 0.85; ctx.fillText(txt, p[0], p[1]); ctx.globalAlpha = 1;
+    });
+    ctx.restore();
+  }
+
+  /* ---------- smoke and scars ---------- */
+  function drawScars(ctx, S, exp, vis, now, wx0, wx1, wy0, wy1) {
+    if (!S.scars || !S.scars.length) return;
+    var secs = now / 1000, any = false;
+    S.scars.forEach(function (q, qi) {
+      if (q.until <= S.turn) return;
+      var i = Engine.idx(q.x, q.y); if (exp && !exp[i]) return;
+      var p = worldOf(q.x, q.y); if (p[0] < wx0 - 60 || p[0] > wx1 + 60 || p[1] < wy0 - 120 || p[1] > wy1 + 60) return;
+      var left = (q.until - S.turn) / Math.max(1, q.until - q.t), r = lcg(qi * 97 + q.t + 1); any = true;
+      if (q.k === 'battle') {
+        ctx.globalAlpha = 0.45 * left; ctx.fillStyle = '#2a2016';
+        for (var b = 0; b < 6; b++) { ctx.beginPath(); ctx.ellipse(p[0] + (r() - 0.5) * 34, p[1] + (r() - 0.5) * 12, 4 + r() * 5, 2 + r() * 2, 0, 0, 7); ctx.fill(); }
+        ctx.globalAlpha = 1; return;
+      }
+      if (q.k === 'ruin') {
+        ctx.fillStyle = 'rgba(60,52,44,.8)';
+        for (var w = 0; w < 7; w++) { var rx = p[0] - 18 + r() * 36, ry = p[1] - 4 + r() * 10; ctx.fillRect(rx, ry - 6 - r() * 6, 3 + r() * 5, 6 + r() * 6); }
+      }
+      // rising smoke: puffs that drift up and away, fewer as the fire dies
+      var n = Math.ceil((q.k === 'ruin' ? 6 : 9) * left) + 2;
+      for (var s = 0; s < n; s++) {
+        var ph = (secs * 0.35 + s / n) % 1, sx = p[0] - 10 + (s % 3) * 10 + ph * 14 + Math.sin(secs + s) * 2, sy = p[1] - 10 - ph * 70;
+        ctx.globalAlpha = (1 - ph) * 0.55 * Math.max(0.35, left); ctx.fillStyle = q.k === 'burn' && ph < 0.15 ? '#d0602a' : '#4a4644';
+        ctx.beginPath(); ctx.arc(sx, sy, 4 + ph * 11, 0, 7); ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    });
+    if (any) WX.live = true;
   }
   /* ---------- the old-map backdrop, the edge of the known world, water and borders ---------- */
   var PARCH = '#2f281d', waterAnim = true, dayNight = true;
@@ -1805,6 +1908,25 @@ var Render = (function () {
     // seasons: snow and sea ice in winter, blossom in spring, dry grass in summer, red and gold woods in autumn
     if (seasonsOn && !flatOn) drawSeasons(ctx, S, list, vis);
     drawWater(ctx, S, list, vis, fc, z, now);
+    // canals dug by the Panama Canal: a channel of water across the land
+    for (k = 0; k < list.length; k++) {
+      i = list[k]; var ct = S.tiles[i]; if (!ct.canal || T[ct.t].water) continue;
+      p = worldOf(LX[k], LY[k]);
+      ctx.fillStyle = '#6a5a44'; dia(ctx, p[0], p[1], 46, 22); ctx.fill();
+      ctx.fillStyle = '#3f86b8'; dia(ctx, p[0], p[1], 38, 17); ctx.fill();
+      ctx.globalAlpha = 0.35; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(p[0] - 10, p[1] - 1); ctx.lineTo(p[0] + 8, p[1] - 1); ctx.moveTo(p[0] - 4, p[1] + 3); ctx.lineTo(p[0] + 12, p[1] + 3); ctx.stroke(); ctx.globalAlpha = 1;
+    }
+    var gwo = E.gwOwner ? E.gwOwner() : -1, gwEdges = [];
+    // Machu Picchu, on its mountain: terraces and stone houses on the slope
+    var mpT = S.wonderTile && S.wonderTile.machupicchu;
+    if (mpT != null && (!exp || exp[mpT])) {
+      var mpk = list.indexOf(mpT);
+      if (mpk >= 0) {
+        var mp = worldOf(LX[mpk], LY[mpk]);
+        for (var tq = 0; tq < 4; tq++) { ctx.fillStyle = tq % 2 ? '#5f8a3c' : '#6f9a46'; ctx.fillRect(mp[0] - 22 + tq * 3, mp[1] + 4 - tq * 5, 30 - tq * 4, 4); ctx.fillStyle = '#8a8070'; ctx.fillRect(mp[0] - 22 + tq * 3, mp[1] + 8 - tq * 5, 30 - tq * 4, 1); }
+        ctx.fillStyle = '#c8bca0'; [[-6, -16], [2, -18], [9, -14], [-12, -12]].forEach(function (h) { ctx.fillRect(mp[0] + h[0], mp[1] + h[1], 6, 5); ctx.fillStyle = '#7a6a4a'; ctx.beginPath(); ctx.moveTo(mp[0] + h[0] - 1, mp[1] + h[1]); ctx.lineTo(mp[0] + h[0] + 3, mp[1] + h[1] - 4); ctx.lineTo(mp[0] + h[0] + 7, mp[1] + h[1]); ctx.fill(); ctx.fillStyle = '#c8bca0'; });
+      }
+    }
     // borders: a soft glow of the nation's colour inside the edge, a crisp line on it, heavier where two nations meet
     ctx.lineCap = 'round'; var bEdges = {};
     for (k = 0; k < list.length; k++) {
@@ -1819,7 +1941,20 @@ var Render = (function () {
         ctx.drawImage(borderGlow(bcol, q), p[0] - 32, p[1] - 16, 64, 32);
         // edges are gathered and stroked together, one path per colour and weight (far fewer canvas calls)
         var bk = ow + (meet ? '|1' : '|0'); (bEdges[bk] = bEdges[bk] || []).push(p[0] + e[0] * ix, p[1] + e[1] * ix, p[0] + e[2] * ix, p[1] + e[3] * ix);
+        if (ow === gwo && !T[S.tiles[i].t].water && E.inb(X, Y) && !T[E.tile(X, Y).t].water) gwEdges.push(p[0] + e[0] * 0.8, p[1] + e[1] * 0.8, p[0] + e[2] * 0.8, p[1] + e[3] * 0.8);
       }
+    }
+    // the Great Wall along its owner's land border: a stone wall with battlements and towers
+    if (gwEdges.length) {
+      ctx.lineCap = 'butt';
+      for (var gn = 0; gn < gwEdges.length; gn += 4) {
+        var ax = gwEdges[gn], ay = gwEdges[gn + 1], bx2 = gwEdges[gn + 2], by2 = gwEdges[gn + 3];
+        ctx.strokeStyle = '#6e6656'; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(ax, ay + 1.5); ctx.lineTo(bx2, by2 + 1.5); ctx.stroke();
+        ctx.strokeStyle = '#c8bc9c'; ctx.lineWidth = 4.2; ctx.beginPath(); ctx.moveTo(ax, ay - 1); ctx.lineTo(bx2, by2 - 1); ctx.stroke();
+        ctx.fillStyle = '#a89c80'; for (var gs = 0.15; gs < 1; gs += 0.25) { var mx = ax + (bx2 - ax) * gs, my = ay + (by2 - ay) * gs; ctx.fillRect(mx - 1.2, my - 5, 2.4, 2.6); }
+        ctx.fillStyle = '#b8ac8c'; ctx.fillRect(ax - 2.6, ay - 7, 5.2, 7); ctx.fillStyle = '#8a7e64'; ctx.fillRect(ax - 3, ay - 8, 6, 1.6);
+      }
+      ctx.lineCap = 'round';
     }
     Object.keys(bEdges).forEach(function (bk) {
       var l = bEdges[bk], meet = bk.slice(-1) === '1', cid = +bk.split('|')[0], col = S.civs[cid].color;
@@ -2030,7 +2165,9 @@ var Render = (function () {
       }
     }
     // weather: a few storm fronts each turn, with clouds and rain (or snow in winter far from the equator)
-    if (!flatOn) drawWeather(ctx, S, exp, wx0, wx1, wy0, wy1, now); else WX.live = false;
+    if (!flatOn) { drawWeather(ctx, S, exp, wx0, wx1, wy0, wy1, now); drawWildlife(ctx, S, list, vis, now, z); } else WX.live = false;
+    drawScars(ctx, S, exp, vis, now, wx0, wx1, wy0, wy1);
+    drawRegionNames(ctx, S, exp, z, wx0, wx1, wy0, wy1);
     // a gentle day and night: most turns are day; dusk, night and dawn come round every eight turns
     var dn = dayNight && st.showBuild ? S.turn % 8 : 0;
     if (dn >= 5) {
@@ -2048,6 +2185,24 @@ var Render = (function () {
           ctx.fillStyle = lera >= 5 ? 'rgba(255,244,200,.9)' : 'rgba(255,200,110,.85)';
           for (var wi = 0; wi < nwin; wi++) ctx.fillRect(lp[0] - 18 + wr() * 36, lp[1] - 6 - wr() * 22, 1.1, 1.1);
         });
+        // street lamps along roads and railways near cities, once there is gas or electric light
+        for (var lk = 0; lk < list.length; lk++) {
+          var li = list[lk], lt = S.tiles[li]; if (!(lt.road || lt.rail) || (vis && !vis[li])) continue;
+          var lo = lt.own >= 0 ? E.cityById(lt.own) : null; if (!lo || E.eraOf(S.civs[lo.civ]) < 4 || E.dist(lo.x, lo.y, LX[lk], LY[lk]) > 2) continue;
+          var lq = worldOf(LX[lk], LY[lk]), lr2 = prng(li * 31 + 7);
+          for (var lm = 0; lm < 3; lm++) { var lx2 = lq[0] - 14 + lm * 14 + lr2() * 4, ly2 = lq[1] - 3 + lr2() * 4; var lg2 = ctx.createRadialGradient(lx2, ly2, 0.5, lx2, ly2, 6); lg2.addColorStop(0, 'rgba(255,214,140,.55)'); lg2.addColorStop(1, 'rgba(255,200,120,0)'); ctx.fillStyle = lg2; ctx.fillRect(lx2 - 6, ly2 - 6, 12, 12); }
+        }
+        // lanterns on ships, and the beam of the Lighthouse sweeping the sea
+        S.units.forEach(function (su) {
+          if (!E.isShip(su) || su.on) return; var si = E.idx(su.x, su.y); if (vis && !vis[si] && su.civ !== me) return;
+          var sp = worldOf(su.x, su.y); if (sp[0] < wx0 || sp[0] > wx1 || sp[1] < wy0 || sp[1] > wy1) return;
+          var sg = ctx.createRadialGradient(sp[0], sp[1] - 6, 0.5, sp[0], sp[1] - 6, 7); sg.addColorStop(0, 'rgba(255,220,150,.7)'); sg.addColorStop(1, 'rgba(255,200,120,0)'); ctx.fillStyle = sg; ctx.fillRect(sp[0] - 7, sp[1] - 13, 14, 14);
+        });
+        var lhc = S.wonders.lighthouse != null && S.wonders.lighthouse >= 0 ? E.cityById(S.wonders.lighthouse) : null;
+        if (lhc && (!exp || exp[E.idx(lhc.x, lhc.y)])) {
+          var hp0 = worldOf(lhc.x, lhc.y), ang = (now / 2600) % (Math.PI * 2);
+          ctx.fillStyle = 'rgba(255,236,170,.16)'; ctx.beginPath(); ctx.moveTo(hp0[0], hp0[1] - 20); ctx.arc(hp0[0], hp0[1] - 20, 230, ang - 0.09, ang + 0.09); ctx.closePath(); ctx.fill();
+        }
         ctx.globalCompositeOperation = 'source-over';
       }
     }
@@ -2469,6 +2624,7 @@ var Render = (function () {
         ctx.fillStyle = '#f3ead4'; ctx.fillText(c.name, p[0], p[1] + r + 4.5 * px);
       }
     });
+    drawRegionNames(ctx, S, ex, z, view.cx - W / 2 / z, view.cx + W / 2 / z, view.cy - H / 2 / z, view.cy + H / 2 / z);
     // pins
     (st.pins || []).forEach(function (pn) {
       var p = worldOf(pn.x, pn.y); if (!inView(p)) return;
@@ -2572,7 +2728,7 @@ var Render = (function () {
     x.drawImage(unitSprite(type, color), 0, 0, canvas.width, canvas.height);
   }
 
-  var api = { strat: STRAT, stratZ: STRAT_Z, strategicOn: strategicOn, waitSince: 0, loadArt: loadArt, art: FC, setArt: function (on) { FC.on = !!on; }, draw: draw, pick: pick, worldOf: worldOf, worldRaw: worldRaw, animate: animate, boom: boom, glory: glory, clash: clash, seasonOf: seasonOf, setSeasons: function (on) { seasonsOn = !!on; }, skyline: skyline, audience: audience, floatText: floatText, busy: busy, districtSprite: districtSprite, animPath: animPath, liveLeader: liveLeader, nukeFx: nukeFx, leaderSpeak: leaderSpeak, setSpeed: function (m) { animSpeed = m; }, setGrid: function (on) { gridOn = !!on; }, setFlat: function (on) { flatOn = !!on; }, setBorderPatterns: function (on) { borderPat = !!on; }, setGroundCache: function (on) { GC.on = !!on; GC.blocks.clear(); }, groundStats: function () { return { blocks: GC.blocks.size, built: GC.built, on: GC.on }; }, BORDER_PATS: BORDER_PATS, isFlat: function () { return flatOn; }, isGrid: function () { return gridOn; }, parchmentURL: function () { return cache.parchURL || (cache.parchURL = parchment().toDataURL('image/png')); }, setDayNight: function (on) { dayNight = !!on; }, ambient: function () { return waterAnim || WX.live; }, weatherLive: function () { return WX.live; }, fronts: function () { return Engine.S ? frontsOf(Engine.S) : []; }, setWeather: function (on) { weatherOn = !!on; }, setWaterAnim: function (on) { waterAnim = !!on; },
+  var api = { strat: STRAT, stratZ: STRAT_Z, strategicOn: strategicOn, waitSince: 0, loadArt: loadArt, art: FC, setArt: function (on) { FC.on = !!on; }, draw: draw, pick: pick, worldOf: worldOf, worldRaw: worldRaw, animate: animate, boom: boom, glory: glory, clash: clash, seasonOf: seasonOf, setSeasons: function (on) { seasonsOn = !!on; }, skyline: skyline, audience: audience, floatText: floatText, busy: busy, districtSprite: districtSprite, animPath: animPath, liveLeader: liveLeader, nukeFx: nukeFx, leaderSpeak: leaderSpeak, setSpeed: function (m) { animSpeed = m; }, setGrid: function (on) { gridOn = !!on; }, setFlat: function (on) { flatOn = !!on; }, setBorderPatterns: function (on) { borderPat = !!on; }, setGroundCache: function (on) { GC.on = !!on; GC.blocks.clear(); }, groundStats: function () { return { blocks: GC.blocks.size, built: GC.built, on: GC.on }; }, BORDER_PATS: BORDER_PATS, isFlat: function () { return flatOn; }, isGrid: function () { return gridOn; }, parchmentURL: function () { return cache.parchURL || (cache.parchURL = parchment().toDataURL('image/png')); }, setDayNight: function (on) { dayNight = !!on; }, ambient: function () { return waterAnim || WX.live; }, weatherLive: function () { return WX.live; }, fronts: function () { return Engine.S ? frontsOf(Engine.S) : []; }, setWeather: function (on) { weatherOn = !!on; }, setWildlife: function (on) { wildOn = !!on; }, setWaterAnim: function (on) { waterAnim = !!on; },
     drawMini: drawMini, miniToWorld: miniToWorld, paintUnit: paintUnit, portrait: portrait, csEmblem: csEmblem, relGlyph: relGlyph, campSprite: campSprite, nwSprite: nwSprite, specialSprite: specialSprite, lum: lum, unitSprite: unitSprite, citySprite: citySprite };
   return api;
 })();

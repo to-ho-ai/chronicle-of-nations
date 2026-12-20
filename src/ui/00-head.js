@@ -10,7 +10,7 @@
   var view = { cx: 0, cy: 0, z: 1.1, W: 0, H: 0, dpr: 1 }, camT = null;
   var me = 0, started = false, sel = null, hover = null, info = null, vis = null;
   var dirty = true, miniDirty = true, lastDraw = 0, inputLock = false, gotoMode = false;
-  var group = false, rallyFor = null, distPick = null, overlay = null, multi = [], undoSnap = null, evCount = 0, sizesBefore = null, ovCache = null;
+  var group = false, rallyFor = null, distPick = null, overlay = null, multi = [], undoStack = [], evCount = 0, sizesBefore = null, ovCache = null;
   var skipped = {}, pathPrev = null, pathAttack = false, pendingTap = null, nextTimer = 0;
   var queue = [], modalQueue = [], modalOpen = false, modalOnClose = null, overShown = false;
   var SAVE = 'chronicle-of-nations-save-v1';

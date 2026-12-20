@@ -272,6 +272,25 @@
     // seasons: snow and sea ice in winter, blossom in spring, dry grass in summer, red and gold woods in autumn
     if (seasonsOn && !flatOn) drawSeasons(ctx, S, list, vis);
     drawWater(ctx, S, list, vis, fc, z, now);
+    // canals dug by the Panama Canal: a channel of water across the land
+    for (k = 0; k < list.length; k++) {
+      i = list[k]; var ct = S.tiles[i]; if (!ct.canal || T[ct.t].water) continue;
+      p = worldOf(LX[k], LY[k]);
+      ctx.fillStyle = '#6a5a44'; dia(ctx, p[0], p[1], 46, 22); ctx.fill();
+      ctx.fillStyle = '#3f86b8'; dia(ctx, p[0], p[1], 38, 17); ctx.fill();
+      ctx.globalAlpha = 0.35; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(p[0] - 10, p[1] - 1); ctx.lineTo(p[0] + 8, p[1] - 1); ctx.moveTo(p[0] - 4, p[1] + 3); ctx.lineTo(p[0] + 12, p[1] + 3); ctx.stroke(); ctx.globalAlpha = 1;
+    }
+    var gwo = E.gwOwner ? E.gwOwner() : -1, gwEdges = [];
+    // Machu Picchu, on its mountain: terraces and stone houses on the slope
+    var mpT = S.wonderTile && S.wonderTile.machupicchu;
+    if (mpT != null && (!exp || exp[mpT])) {
+      var mpk = list.indexOf(mpT);
+      if (mpk >= 0) {
+        var mp = worldOf(LX[mpk], LY[mpk]);
+        for (var tq = 0; tq < 4; tq++) { ctx.fillStyle = tq % 2 ? '#5f8a3c' : '#6f9a46'; ctx.fillRect(mp[0] - 22 + tq * 3, mp[1] + 4 - tq * 5, 30 - tq * 4, 4); ctx.fillStyle = '#8a8070'; ctx.fillRect(mp[0] - 22 + tq * 3, mp[1] + 8 - tq * 5, 30 - tq * 4, 1); }
+        ctx.fillStyle = '#c8bca0'; [[-6, -16], [2, -18], [9, -14], [-12, -12]].forEach(function (h) { ctx.fillRect(mp[0] + h[0], mp[1] + h[1], 6, 5); ctx.fillStyle = '#7a6a4a'; ctx.beginPath(); ctx.moveTo(mp[0] + h[0] - 1, mp[1] + h[1]); ctx.lineTo(mp[0] + h[0] + 3, mp[1] + h[1] - 4); ctx.lineTo(mp[0] + h[0] + 7, mp[1] + h[1]); ctx.fill(); ctx.fillStyle = '#c8bca0'; });
+      }
+    }
     // borders: a soft glow of the nation's colour inside the edge, a crisp line on it, heavier where two nations meet
     ctx.lineCap = 'round'; var bEdges = {};
     for (k = 0; k < list.length; k++) {
@@ -286,7 +305,20 @@
         ctx.drawImage(borderGlow(bcol, q), p[0] - 32, p[1] - 16, 64, 32);
         // edges are gathered and stroked together, one path per colour and weight (far fewer canvas calls)
         var bk = ow + (meet ? '|1' : '|0'); (bEdges[bk] = bEdges[bk] || []).push(p[0] + e[0] * ix, p[1] + e[1] * ix, p[0] + e[2] * ix, p[1] + e[3] * ix);
+        if (ow === gwo && !T[S.tiles[i].t].water && E.inb(X, Y) && !T[E.tile(X, Y).t].water) gwEdges.push(p[0] + e[0] * 0.8, p[1] + e[1] * 0.8, p[0] + e[2] * 0.8, p[1] + e[3] * 0.8);
       }
+    }
+    // the Great Wall along its owner's land border: a stone wall with battlements and towers
+    if (gwEdges.length) {
+      ctx.lineCap = 'butt';
+      for (var gn = 0; gn < gwEdges.length; gn += 4) {
+        var ax = gwEdges[gn], ay = gwEdges[gn + 1], bx2 = gwEdges[gn + 2], by2 = gwEdges[gn + 3];
+        ctx.strokeStyle = '#6e6656'; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(ax, ay + 1.5); ctx.lineTo(bx2, by2 + 1.5); ctx.stroke();
+        ctx.strokeStyle = '#c8bc9c'; ctx.lineWidth = 4.2; ctx.beginPath(); ctx.moveTo(ax, ay - 1); ctx.lineTo(bx2, by2 - 1); ctx.stroke();
+        ctx.fillStyle = '#a89c80'; for (var gs = 0.15; gs < 1; gs += 0.25) { var mx = ax + (bx2 - ax) * gs, my = ay + (by2 - ay) * gs; ctx.fillRect(mx - 1.2, my - 5, 2.4, 2.6); }
+        ctx.fillStyle = '#b8ac8c'; ctx.fillRect(ax - 2.6, ay - 7, 5.2, 7); ctx.fillStyle = '#8a7e64'; ctx.fillRect(ax - 3, ay - 8, 6, 1.6);
+      }
+      ctx.lineCap = 'round';
     }
     Object.keys(bEdges).forEach(function (bk) {
       var l = bEdges[bk], meet = bk.slice(-1) === '1', cid = +bk.split('|')[0], col = S.civs[cid].color;
@@ -497,7 +529,9 @@
       }
     }
     // weather: a few storm fronts each turn, with clouds and rain (or snow in winter far from the equator)
-    if (!flatOn) drawWeather(ctx, S, exp, wx0, wx1, wy0, wy1, now); else WX.live = false;
+    if (!flatOn) { drawWeather(ctx, S, exp, wx0, wx1, wy0, wy1, now); drawWildlife(ctx, S, list, vis, now, z); } else WX.live = false;
+    drawScars(ctx, S, exp, vis, now, wx0, wx1, wy0, wy1);
+    drawRegionNames(ctx, S, exp, z, wx0, wx1, wy0, wy1);
     // a gentle day and night: most turns are day; dusk, night and dawn come round every eight turns
     var dn = dayNight && st.showBuild ? S.turn % 8 : 0;
     if (dn >= 5) {
@@ -515,6 +549,24 @@
           ctx.fillStyle = lera >= 5 ? 'rgba(255,244,200,.9)' : 'rgba(255,200,110,.85)';
           for (var wi = 0; wi < nwin; wi++) ctx.fillRect(lp[0] - 18 + wr() * 36, lp[1] - 6 - wr() * 22, 1.1, 1.1);
         });
+        // street lamps along roads and railways near cities, once there is gas or electric light
+        for (var lk = 0; lk < list.length; lk++) {
+          var li = list[lk], lt = S.tiles[li]; if (!(lt.road || lt.rail) || (vis && !vis[li])) continue;
+          var lo = lt.own >= 0 ? E.cityById(lt.own) : null; if (!lo || E.eraOf(S.civs[lo.civ]) < 4 || E.dist(lo.x, lo.y, LX[lk], LY[lk]) > 2) continue;
+          var lq = worldOf(LX[lk], LY[lk]), lr2 = prng(li * 31 + 7);
+          for (var lm = 0; lm < 3; lm++) { var lx2 = lq[0] - 14 + lm * 14 + lr2() * 4, ly2 = lq[1] - 3 + lr2() * 4; var lg2 = ctx.createRadialGradient(lx2, ly2, 0.5, lx2, ly2, 6); lg2.addColorStop(0, 'rgba(255,214,140,.55)'); lg2.addColorStop(1, 'rgba(255,200,120,0)'); ctx.fillStyle = lg2; ctx.fillRect(lx2 - 6, ly2 - 6, 12, 12); }
+        }
+        // lanterns on ships, and the beam of the Lighthouse sweeping the sea
+        S.units.forEach(function (su) {
+          if (!E.isShip(su) || su.on) return; var si = E.idx(su.x, su.y); if (vis && !vis[si] && su.civ !== me) return;
+          var sp = worldOf(su.x, su.y); if (sp[0] < wx0 || sp[0] > wx1 || sp[1] < wy0 || sp[1] > wy1) return;
+          var sg = ctx.createRadialGradient(sp[0], sp[1] - 6, 0.5, sp[0], sp[1] - 6, 7); sg.addColorStop(0, 'rgba(255,220,150,.7)'); sg.addColorStop(1, 'rgba(255,200,120,0)'); ctx.fillStyle = sg; ctx.fillRect(sp[0] - 7, sp[1] - 13, 14, 14);
+        });
+        var lhc = S.wonders.lighthouse != null && S.wonders.lighthouse >= 0 ? E.cityById(S.wonders.lighthouse) : null;
+        if (lhc && (!exp || exp[E.idx(lhc.x, lhc.y)])) {
+          var hp0 = worldOf(lhc.x, lhc.y), ang = (now / 2600) % (Math.PI * 2);
+          ctx.fillStyle = 'rgba(255,236,170,.16)'; ctx.beginPath(); ctx.moveTo(hp0[0], hp0[1] - 20); ctx.arc(hp0[0], hp0[1] - 20, 230, ang - 0.09, ang + 0.09); ctx.closePath(); ctx.fill();
+        }
         ctx.globalCompositeOperation = 'source-over';
       }
     }

@@ -12,7 +12,7 @@ function load() {
   ['rules', 'earth', 'engine', 'ai'].forEach(function (f) {
     vm.runInContext(fs.readFileSync(path.join(root, 'js', f + '.js'), 'utf8'), ctx, { filename: 'js/' + f + '.js' });
   });
-  return { Engine: vm.runInContext('Engine', ctx), AI: vm.runInContext('AI', ctx), RULES: vm.runInContext('RULES', ctx) };
+  return { Engine: vm.runInContext('Engine', ctx), AI: vm.runInContext('AI', ctx), RULES: vm.runInContext('RULES', ctx), EARTH: vm.runInContext('typeof EARTH !== "undefined" ? EARTH : null', ctx) };
 }
 
 /* a new game: every nation run by the computer unless human is true */

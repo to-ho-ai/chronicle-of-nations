@@ -1,7 +1,7 @@
   /* ---------- deals over time ---------- S.deals = [{ id, a (payer), b, k: 'gpt' | 'research', amt, until, t0 }] */
   var DL = R.DEALS;
   function dealsOf(cid) { return (S.deals || []).filter(function (d) { return d.a === cid || d.b === cid; }); }
-  function addDeal(d) { S.deals = S.deals || []; d.id = (S.dealN = (S.dealN || 0) + 1); d.t0 = S.turn; S.deals.push(d); return d; }
+  function addDeal(d) { S.deals = S.deals || []; d.id = (S.dealN = (S.dealN || 0) + 1); d.t0 = S.turn; S.deals.push(d); if (!d.forced) { remember(d.a, d.b, 2, 'traded honestly with us'); remember(d.b, d.a, 2, 'traded honestly with us'); } return d; }
   function researchCost(cid) { return DL.research.cost[Math.min(DL.research.cost.length - 1, eraOf(civ(cid)))]; }
   function startResearchDeal(a, b) {
     var cost = Math.max(researchCost(a), researchCost(b));

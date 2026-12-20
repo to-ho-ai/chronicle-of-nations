@@ -215,6 +215,7 @@
   /* ---------- auto-explore ---------- */
   function exploreTarget(u) {
     var cv = civ(u.civ), ex = cv.explored; if (!ex) return null;
+    var ap = cv.autoPrefs || {}, homes = ap.exploreNear ? citiesOf(u.civ) : null, danger = ap.exploreSafe ? S.units.filter(function (v) { return v.civ !== u.civ && isMil(v) && (atWar(u.civ, v.civ) || civ(v.civ).barb); }) : null;
     var sea = isShip(u), W = S.w, start = idx(u.x, u.y), seen = new Uint8Array(S.w * S.h), q = [start], k = 0, best = null, bv = -1e9;
     seen[start] = 1;
     while (k < q.length && k < 2500) {
@@ -222,8 +223,10 @@
       if (cur !== start) {
         var unk = 0;
         for (var ry = -1; ry <= 1; ry++) for (var rx = -1; rx <= 1; rx++) { var X = cx + rx, Y = cy + ry; if (inb(X, Y) && !ex[idx(X, Y)]) unk++; }
-        var t = S.tiles[cur], v = unk * 2 - dd * 1.2 + (t.hut && !sea ? 12 : 0) + (!sea && (t.t === 'hills' || t.t === 'mountains') && unk ? 2 : 0);
-        if ((unk || (t.hut && !sea)) && v > bv) { bv = v; best = [cx, cy]; }
+        var t = S.tiles[cur], v = unk * 2 - dd * 1.2 + (t.hut && !sea && ap.exploreHuts !== false ? 12 : 0) + (!sea && (t.t === 'hills' || t.t === 'mountains') && unk ? 2 : 0);
+        if (homes && homes.length && !homes.some(function (c) { return dist(c.x, c.y, cx, cy) <= ap.exploreNear; })) v -= 1e6;
+        if (danger && (t.camp || danger.some(function (e) { return dist(e.x, e.y, cx, cy) <= 2; }))) v -= 30;
+        if ((unk || (t.hut && !sea)) && v > bv && v > -1e5) { bv = v; best = [cx, cy]; }
       }
       for (var d = 0; d < 8; d++) {
         var nx = cx + DIR8[d][0], ny = cy + DIR8[d][1]; if (!inb(nx, ny)) continue;

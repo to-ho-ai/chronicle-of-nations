@@ -24,6 +24,7 @@
       if (gv.trade && tr > 0) tr += gv.trade;
       if (gv.penalty) { if (f > 2) f--; if (p > 2) p--; if (tr > 2) tr--; }
     }
+    if (c && t.t === 'mountains' && c.b.machupicchu) { f += 1; tr += 2; }
     if (t.nw) { var nw = R.NATURAL[t.nw]; f += nw.f || 0; p += nw.p || 0; tr += nw.t || 0; }
     if (S.nws && S.nws.length) { var na = nwAdjAt(idx(x, y)); if (na) { f += na.f; p += na.p; tr += na.t; } }
     if (t.pol) { f = Math.floor(f / 2); p = Math.floor(p / 2); tr = Math.floor(tr / 2); }
@@ -381,7 +382,14 @@
     if (b.district && (districtCount(c) >= districtSlots(c) || !districtSites(c, b.district).length)) return false;
     if (b.req && !hasB(c, b.req)) return false;
     if (b.coastal && !coastal(c)) return false;
+    if (b.mountain && mountainBeside(c) < 0) return false;
     if (b.wonder && S.wonders[id] != null) return false;
+    if (b.national) {      // one per nation: not already built or under way elsewhere, a building it needs here, enough cities
+      var mine = citiesOf(c.civ);
+      if (mine.some(function (k) { return k.b[id] || (k !== c && k.build === id); })) return false;
+      if (b.natNeed && !hasB(c, b.natNeed)) return false;
+      if (b.natCities && mine.length < b.natCities) return false;
+    }
     return true;
   }
   function buildOptions(c) {
@@ -518,6 +526,7 @@
   }
   function wonderBuilt(c, w) {
     var cv = civ(c.civ);
+    mapWonderBuilt(c, w);
     if (w === 'marcopolo') S.civs.forEach(function (o) { if (o !== cv && o.alive && !o.barb && !cv.met[o.id]) { cv.met[o.id] = 1; o.met[cv.id] = 1; emit({ type: 'contact', civ: cv.id, other: o.id, text: 'Marco Polo brought the ' + cv.name + ' into contact with the ' + o.name + '.' }); } });
     if (w === 'darwin') for (var i = 0; i < 2; i++) { var o = researchOptions(cv); if (!o.length) break; var t = cv.research && o.indexOf(cv.research) >= 0 ? cv.research : o[Math.floor(Math.random() * o.length)]; cv.techs[t] = S.turn; fxChanged(); if (cv.research === t) cv.research = null; emit({ type: 'tech', civ: cv.id, tech: t, text: "Darwin's Voyage revealed " + TECH[t].name + ' to the ' + cv.name + '.', quiet: !cv.human }); }
     if (w === 'apollo' && cv.explored) for (var k = 0; k < cv.explored.length; k++) cv.explored[k] = 1;

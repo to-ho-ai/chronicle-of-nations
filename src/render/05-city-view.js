@@ -70,6 +70,7 @@
     function dome(cx, cy, rr, col) { x.fillStyle = col; x.beginPath(); x.arc(cx, cy, rr, Math.PI, 0); x.fill(); }
     switch (k) {
       // wonders added with the wider tech tree
+      case 'machupicchu': x.fillStyle = '#4a6a3a'; x.beginPath(); x.moveTo(sx - 26, gy); x.lineTo(sx, gy - 40); x.lineTo(sx + 26, gy); x.fill(); for (var mq = 0; mq < 4; mq++) { x.fillStyle = '#6f9a46'; x.fillRect(sx - 18 + mq * 4, gy - 8 - mq * 7, 36 - mq * 8, 3); } x.fillStyle = '#c8bca0'; x.fillRect(sx - 6, gy - 34, 5, 4); x.fillRect(sx + 1, gy - 32, 5, 4); return;
       case 'stonehenge': x.fillStyle = '#9a968c'; for (var sh = 0; sh < 5; sh++) { x.fillRect(sx - 22 + sh * 10, gy - 20, 5, 20); } x.fillRect(sx - 23, gy - 24, 18, 4); x.fillRect(sx + 3, gy - 24, 18, 4); return;
       case 'mausoleum': x.fillStyle = stone; x.fillRect(sx - 18, gy - 10, 36, 10); cols(sx - 14, 28, 24, 6); x.fillStyle = stone; x.fillRect(sx - 15, gy - 28, 30, 4); x.beginPath(); x.moveTo(sx - 14, gy - 28); x.lineTo(sx, gy - 42); x.lineTo(sx + 14, gy - 28); x.fill(); x.fillStyle = gold; x.fillRect(sx - 3, gy - 47, 6, 5); return;
       case 'zeus': x.fillStyle = stone; x.fillRect(sx - 16, gy - 6, 32, 6); x.fillStyle = '#d8c8a0'; x.fillRect(sx - 6, gy - 30, 12, 24); circ(x, sx, gy - 34, 5); x.fill(); x.fillStyle = gold; x.fillRect(sx + 6, gy - 40, 2, 22); circ(x, sx - 9, gy - 22, 3); x.fill(); return;

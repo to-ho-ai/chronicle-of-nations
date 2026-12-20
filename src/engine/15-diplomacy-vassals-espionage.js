@@ -27,6 +27,8 @@
     if (civ(a).human && isNation(civ(b))) civ(a).warsStarted = (civ(a).warsStarted || 0) + 1;
     civ(a).wd = civ(a).wd || {}; civ(b).wd = civ(b).wd || {}; civ(a).wd[b] = a; civ(b).wd[a] = a;
     if (join == null) adjAtt(b, a, just ? -30 : -60);
+    if (join != null && isNation(civ(join)) && isNation(civ(a))) remember(join, a, 12, 'fought beside us against the ' + civ(b).name);
+    if (join == null && !just && isNation(civ(a)) && isNation(civ(b))) witnessed(a, -4, 'started a war without cause', 1, b);
     if (isNation(civ(a)) && isNation(civ(b))) {
       if (!just) { civ(a).lastWarAt = S.turn; grieve(b, a, R.GRIEVANCE.war, 'declared war on them'); }
       if (wasAlly || mem(b, a) >= 40) { civ(b).betray = civ(b).betray || {}; civ(b).betray[a] = S.turn; }
@@ -84,8 +86,8 @@
     };
     return (L[top] || L.war)[n];
   }
-  function giveTech(from, to, t) { if (!civ(to).techs[t]) { civ(to).techs[t] = S.turn; if (civ(to).research === t) civ(to).research = null; fxChanged(); } }
-  function giveGold(from, to, n) { n = Math.max(0, Math.min(n, civ(from).gold)); civ(from).gold -= n; civ(to).gold += n; return n; }
+  function giveTech(from, to, t) { if (!civ(to).techs[t]) { remember(to, from, 6, 'shared their knowledge with us'); civ(to).techs[t] = S.turn; if (civ(to).research === t) civ(to).research = null; fxChanged(); } }
+  function giveGold(from, to, n) { n = Math.max(0, Math.min(n, civ(from).gold)); civ(from).gold -= n; civ(to).gold += n; if (n >= 20) remember(to, from, Math.min(15, Math.round(n / 15)), 'gave us gold'); return n; }
   function techsOnlyA(a, b) { return Object.keys(civ(a).techs).filter(function (t) { return !civ(b).techs[t] && TECH[t]; }); }
   function techValue(t) { return (TECH[t].era + 1) * 25; }
   function makePeace(a, b) {

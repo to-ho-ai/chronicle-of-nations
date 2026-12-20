@@ -20,7 +20,7 @@
   }
   /* on a globe the view may not be wider than the world, or the far side would show twice */
   function prefOn(k) { try { return localStorage.getItem(k) !== 'off'; } catch (e) { return true; } }
-  Render.setWaterAnim(prefOn('con.water')); Render.setWeather(prefOn('con.weather')); Render.setDayNight(prefOn('con.daynight'));
+  Render.setWaterAnim(prefOn('con.water')); Render.setWeather(prefOn('con.weather')); Render.setWildlife(prefOn('con.wildlife')); Render.setDayNight(prefOn('con.daynight'));
   /* Zooming out past the closest whole-map view switches to the strategic (political) map, which can go much
      further: a globe may then show more than once across the screen, which is fine on a political map. */
   function detailZoom() { var S = E.S; return S && S.topo === 'band' ? Math.max(0.45, view.W / (S.w * 64 - 160)) : 0.45; }

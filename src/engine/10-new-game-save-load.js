@@ -163,6 +163,7 @@
     S.nws = []; S.nwFirst = {}; S.rels = []; S.panTaken = {};
     S.age = null; ageInit(); S.civs.forEach(function (cv) { if (isNation(cv)) cv.maxEra = eraOf(cv); });
     if (adv.nw !== 'none') placeNaturalWonders(earth ? earthSize(o.size) : null, o.size, avoid, adv.nw);
+    if (!earth) makeRegions((o.seed || 0) + S.w * 31 + S.h);
     placeAncientDigs(Math.random);
     avoid = avoid.concat(S.nws);
     while (nv > 0 && tries++ < 3000) {
@@ -230,6 +231,8 @@
     if (S.opts && S.opts.borders === undefined) S.opts.borders = false;
     if (!S.opts) S.opts = { borders: false };
     S.ob = S.ob || {};
-    reindex(); return S;
+    reindex();
+    if (!S.regions && S.mapType !== 'earth') makeRegions(S.w * 31 + S.h);     // saves from before regions had names
+    return S;
   }
 

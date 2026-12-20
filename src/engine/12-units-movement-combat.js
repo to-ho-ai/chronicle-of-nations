@@ -68,6 +68,7 @@
   }
   function flipCity(c, newCiv) {
     fxChanged();
+    for (var nb in c.b) if (B[nb] && B[nb].national) delete c.b[nb];     // national wonders are lost with the city
     var old = c.civ;
     c.loy = R.LOYALTY.captured; c.lw = 0;
     S.units.forEach(function (x) { if (x.x === c.x && x.y === c.y && x.civ === old) { x.civ = newCiv; x.home = c.id; x.path = null; } });
@@ -151,6 +152,7 @@
     if (tileOwner(v.x, v.y) === v.civ) d *= 1 + (f.homeDef || 0);
     if (S.nws && S.nws.length && !isShip(v)) d *= 1 + nwDef(v);
     if (ut.anti && att && U[att.type].mounted) d *= 2;
+    if (ut.antiTank && att && U[att.type].kind === 'tank') d *= ut.antiTank;
     if (ut.antiAir && ak === 'air') d *= ut.antiAir;
     d *= 1 + promoMod(v, att, v.x, v.y, false) + (att ? emBonus(v.civ, att.civ) : 0);
     var dc = cityAt(v.x, v.y); if (dc && dc.civ === v.civ) d *= 1 + gvrF(dc, 'cityDef') + (hasDistrict(dc, 'encampment') ? DST.encampment.def : 0);
@@ -247,12 +249,13 @@
         if (!hasEnemyUnits) return { err: 'Ships cannot capture cities. Land an army.' };
         return attack(u, x, y);
       }
-      if (!wat && !(city && city.civ === u.civ)) return { err: 'Ships must stay at sea or in your own coastal cities.' };
+      if (!wat && !(city && city.civ === u.civ) && !tile(x, y).canal) return { err: 'Ships must stay at sea or in your own coastal cities.' };
       if (wat && U[u.type].coast && tile(x, y).deep) return { err: U[u.type].name + 's must keep within two tiles of land. Deep ocean needs a Caravel or better.' };
       relocate(u, x, y); u.mv = Math.max(0, u.mv - 3); u.fort = 0; u.moved = 1;
       for (i = 0; i < S.units.length; i++) if (S.units[i].on === u.id) relocate(S.units[i], x, y);
       return { moved: true };
     }
+    if (!wat && barbBlocked(u, x, y) && !city) return { err: 'The Great Wall keeps barbarians out.' };
     if (wat) {
       if (foe >= 0) return { err: 'Land units cannot attack ships at sea.' };
       var carrier = shipWithRoom(u.civ, x, y);

@@ -73,6 +73,9 @@
       army.slice().forEach(function (u) { if (Engine.unitById(u.id) && Engine.dist(u.x, u.y, rally.x, rally.y) === 0 && !Engine.corpsMate(u).err) Engine.formCorps(u); });
       army = armyOf(cv);
       var n = armySize(army), ready = n >= w.want || ((age > 24 || atWar && age > 4) && n >= Math.ceil(w.want * 0.6));
+      // against walls, bring something that can break them (unless the muster has dragged on)
+      var tcw = Engine.cityById(w.city), shooters0 = army.filter(function (v) { return U[v.type].kind === 'siege' || Engine.rangeOf(v); }).length;
+      if (ready && tcw && Engine.hasWalls && Engine.hasWalls(tcw) && shooters0 < 1 && age < 30) ready = false;
       // a nation we are planning against may notice troops piling up near its border
       if (!w.warned && o.human && armySize(army) >= Math.ceil(w.want * 0.5) && Engine.citiesOf(o.id).some(function (c) { return Engine.dist(c.x, c.y, rally.x, rally.y) <= 10; })) {
         w.warned = 1;
@@ -111,7 +114,23 @@
   /* a unit in a war plan: gather, then march with the others and take the city */
   function armyTurn(u, cv) {
     var w = cv.wp; if (!w) { u.wp = 0; return false; }
-    if (u.hp <= 3 && !Engine.cityAt(u.x, u.y)) { u.wp = 0; return false; }      // too hurt: fall back and heal
+    // badly hurt: fall back to the nearest of our cities to heal, and rejoin once mended
+    if (u.mend) {
+      if (u.hp >= 8) { u.mend = 0; }
+      else {
+        var hc = Engine.cityById(u.mend);
+        if (!hc || hc.civ !== u.civ) { u.mend = 0; u.wp = 0; return false; }
+        if (u.x !== hc.x || u.y !== hc.y) { u.path = Engine.findPath(u, hc.x, hc.y, 3000); if (u.path) Engine.followPath(u); else { u.mend = 0; u.wp = 0; return false; } }
+        else u.fort = 1;
+        return true;
+      }
+    }
+    if (u.hp <= 4 && !Engine.cityAt(u.x, u.y) && w.stage === 'march') {
+      var near = null, nd = 99;
+      Engine.citiesOf(u.civ).forEach(function (k) { var dk = Engine.dist(k.x, k.y, u.x, u.y); if (dk < nd && compOf(k.x, k.y) === compOf(u.x, u.y)) { nd = dk; near = k; } });
+      if (near && nd <= 12) { u.mend = near.id; u.fort = 0; return armyTurn(u, cv); }
+      u.wp = 0; return false;
+    }
     if (w.stage === 'muster') {
       var r = Engine.cityById(w.rally); if (!r) return false;
       if (Engine.dist(u.x, u.y, r.x, r.y) <= 1) { u.fort = 1; return true; }
@@ -144,6 +163,7 @@
     }
     if (siege && d <= Engine.rangeOf(u) && d >= 1) { u.fort = 1; return true; }   // in range, already fired or out of moves
     if (front > 3 && d <= front && back - front > 3) { u.fort = 1; return true; }  // wait at the front for the rest
+    if (focusFire(u, cv, tc) && (!Engine.unitById(u.id) || u.mv <= 0)) return true;
     if (tryAdjacentAttack(u, 0.65) && (!Engine.unitById(u.id) || u.mv <= 0)) return true;
     var stop = siege ? Math.max(1, Engine.rangeOf(u)) : 1;
     u.path = Engine.findPath(u, tc.x, tc.y, 3000);
@@ -153,14 +173,40 @@
     return true;
   }
 
-  /* in wartime, cities under threat call in spare defenders from safer cities nearby */
+  /* the army picks one wounded enemy next to it and everyone in reach hits it, rather than each unit choosing alone */
+  function focusFire(u, cv, tc) {
+    if (U[u.type].a <= 0 || u.mv <= 0) return false;
+    var best = null, bv = -1;
+    for (var d = 0; d < 8; d++) {
+      var X = u.x + Engine.DIR8[d][0], Y = u.y + Engine.DIR8[d][1]; if (!Engine.inb(X, Y)) continue;
+      if (X === tc.x && Y === tc.y) continue;
+      var defs = defendersAt(X, Y, u.civ); if (!defs || !defs.length) continue;
+      var o = Engine.odds(u, X, Y), hurt = 10 - Math.min.apply(null, defs.map(function (v) { return v.hp; }));
+      var v = o + hurt * 0.04 + (cv.focus && cv.focus.x === X && cv.focus.y === Y ? 0.3 : 0);
+      if (o >= 0.55 && v > bv) { bv = v; best = [X, Y]; }
+    }
+    if (!best) return false;
+    cv.focus = { x: best[0], y: best[1], t: S().turn };
+    Engine.step(u, best[0], best[1]);
+    return true;
+  }
+
+  /* in wartime, cities under threat call in spare defenders from safer cities nearby; the most endangered first */
+  function threatAt(c, cv) {
+    var t = 0;
+    for (var dy = -3; dy <= 3; dy++) for (var dx = -3; dx <= 3; dx++) {
+      var X = c.x + dx, Y = c.y + dy; if (!Engine.inb(X, Y)) continue;
+      Engine.unitsAt(X, Y).forEach(function (v) { if (v.civ !== cv.id && Engine.isMil(v) && Engine.atWar(cv.id, v.civ)) t += U[v.type].a * (v.hp / 10); });
+    }
+    return t;
+  }
   function shoreUp(cv) {
     if (!wars(cv).length) return;
-    var cs = Engine.citiesOf(cv.id);
+    var cs = Engine.citiesOf(cv.id).map(function (c) { return [c, threatAt(c, cv)]; }).sort(function (a, b) { return b[1] - a[1]; }).map(function (q) { return q[0]; });
     cs.forEach(function (c) {
       if (!enemyNear(c, 3)) return;
       var have = garrisonAt(c).length + Engine.unitsAt(c.x, c.y).filter(function (u) { return u.civ === cv.id && landMil(u) && !u.g; }).length;
-      var need = garrisonNeed(c) + 1;
+      var need = garrisonNeed(c) + 1 + Math.min(2, Math.floor(threatAt(c, cv) / 12));
       for (var n = have; n < need; n++) {
         var donor = null, dd = 9;
         cs.forEach(function (k) {

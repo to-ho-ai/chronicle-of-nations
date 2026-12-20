@@ -56,6 +56,37 @@ var Advisor = (function () {
     var polT = S.tiles.filter(function (t) { return t.pol && t.own >= 0 && En.cityById(t.own) && En.cityById(t.own).civ === me; }).length;
     if (polT >= 3) add('domestic', 35, plural(polT, 'tile') + ' in your land are polluted. Workers can clean them; Mass Transit and factories’ cleaner successors help.', null);
 
+    /* ---------- wonders: which are still free, which rivals are racing for, which suit you ---------- */
+    if (cs.length && En.wonderRaces) {
+      var races = En.wonderRaces(), mine = races.filter(function (r) { return r.civ === me; });
+      // a race you are losing
+      mine.forEach(function (m) {
+        var rival = races.filter(function (r) { return r.w === m.w && r.civ !== me && cv.met[r.civ] && r.left < m.left; })[0];
+        if (rival) add('domestic', 58, 'The ' + S.civs[rival.civ].name + ' are building the ' + B[m.w].name + ' too, and should finish in about ' + plural(rival.left, 'turn') + ', before ' + S.cities.filter(function (k) { return k.id === m.city; })[0].name + ' (' + plural(m.left, 'turn') + '). Buy it, send a caravan or a Great Engineer, or switch to something else.', { city: m.city });
+      });
+      if (!mine.length) {
+        var best = cs.slice().sort(function (a, b) { return En.cityYield(b).p - En.cityYield(a).p; })[0];
+        var taken = {}; races.forEach(function (r) { if (r.civ !== me) taken[r.w] = (taken[r.w] || 0) + 1; });
+        var free = Object.keys(B).filter(function (id) { return B[id].wonder && En.canBuild(best, id); });
+        if (free.length) {
+          // what suits this nation now: calm for restless cities, science for scholars, gold when short, faith for the devout
+          var restless = cs.some(function (c) { var h = En.happiness(c); return h.unhappy > h.happy; });
+          var score = function (id) {
+            var b = B[id], v = (b.cult || 0) * 0.3 - (taken[id] || 0) * 3;
+            if (restless && (b.calm || /content/.test(b.desc))) v += 4;
+            if (b.sm || (b.fx && b.fx.sciMul)) v += 2 + (cv.sci >= 60 ? 1 : 0);
+            if ((b.gm || (b.fx && b.fx.goldMul)) && (ctx && ctx.netGold < 3)) v += 3;
+            if (b.faith || (b.fx && (b.fx.cityFaith || b.fx.templeFaith))) v += 1;
+            if (b.pm || (b.fx && b.fx.prodMul)) v += 2;
+            return v - En.itemCost(id, me, best) / 300;
+          };
+          free.sort(function (a, b) { return score(b) - score(a); });
+          var pick = free[0], turns = Math.ceil(En.itemCost(pick, me, best) / Math.max(1, En.cityYield(best).p));
+          add('domestic', 22, (free.length === 1 ? 'One wonder is open to you' : free.length + ' wonders are open to you') + '. The ' + B[pick].name + ' would suit you now: ' + B[pick].desc + ' ' + best.name + ' could build it in about ' + plural(turns, 'turn') + (taken[pick] ? ', though ' + plural(taken[pick], 'rival') + ' already started it' : ', and no rival has started it') + '.', { city: best.id });
+        }
+      }
+    }
+
     /* ---------- military ---------- */
     cs.forEach(function (c) {
       var def = mil.filter(function (u) { return u.x === c.x && u.y === c.y; }).length;

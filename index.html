@@ -31,6 +31,8 @@ h1,h2,h3{font-family:Cinzel,Georgia,serif;font-weight:700;margin:0;line-height:1
 .scroll{overflow-x:auto}
 .bar{height:7px;border-radius:4px;background:rgba(255,255,255,.1);overflow:hidden}.bar>i{display:block;height:100%;border-radius:4px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.qplan td{vertical-align:middle;padding:6px 6px}.qchip{display:inline-flex;align-items:center;gap:6px;margin:2px 4px 2px 0;padding:3px 8px;border-radius:14px;background:#2a3a2e;border:1px solid #4a6a50;cursor:grab;font-size:13.5px}.qchip b{cursor:pointer;color:#ff9f80;font-weight:700}.qchip.over,.qdrop.over{outline:2px solid var(--gold)}.qnow{display:inline-block;margin-right:8px;padding:3px 8px;border-radius:14px;background:#3a3420;border:1px solid #6a5a30;font-size:13.5px}.qdrop{display:inline-block;padding:3px 8px;border:1px dashed #556;border-radius:14px;color:var(--mute);font-size:12.5px}
+.setups{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:10px;font-size:14px}.setups .lbl{margin:0 4px 0 0}.setups .chipbtn{display:inline-flex;align-items:center;gap:6px;padding:3px 4px 3px 10px;border-radius:16px;border:1px solid var(--line);background:#24221c}.setups .chipbtn button{border:0;background:none;color:inherit;cursor:pointer;font:inherit;padding:2px 6px}.setups .chipbtn .go1{color:var(--gold);font-weight:600}
 </style>
 </head>
 <body>
@@ -305,6 +307,7 @@ td.r,th.r{text-align:right}
       </div>
       <div id="advnote" style="font-size:13px;color:var(--mute);margin-top:8px"></div>
     </details>
+    <div id="setups" class="setups"></div>
     <label style="display:flex;gap:8px;align-items:center;font-size:15px;margin-top:10px"><input type="checkbox" id="tutOn"> Show the tutorial (recommended for a first game)</label>
     <div class="go"><button class="btn primary" id="begin">Begin</button><button class="btn" id="cont" hidden>Continue saved game</button><button class="btn" id="loadFile" title="Load a game from a .chron save file">Load save file</button><button class="btn" id="hallBtn">Hall of Fame</button><button class="btn" id="installBtn" hidden title="Install the game as a desktop app with its own window; it then works offline">Install as an app</button></div>
     <p class="note">The world also holds independent city-states to befriend and barbarian camps to clear. Win by conquest, by landing the first spaceship on Alpha Centauri, by cultural dominance (tourism), by a United Nations vote, or by holding the highest score in 2000 AD. Huge and Gigantic worlds with many rivals take longer between turns. Your game is saved in this browser at the start of each turn.</p>

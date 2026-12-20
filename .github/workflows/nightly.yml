@@ -30,3 +30,14 @@ jobs:
       - run: node tools/build.js --check
       - name: Play computer-only games
         run: node tools/health.js --games ${{ github.event.inputs.games || '6' }} --pace ${{ github.event.inputs.pace || '400' }} --size ${{ matrix.size }} --seed ${{ github.run_number }}
+
+  difficulty:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Check that every difficulty level is easier than the one above it
+        run: node tools/difficulty.js --games 3 --turns 220 --seed ${{ github.run_number }}
