@@ -322,7 +322,7 @@
     polDraft = null;
     var c = myCiv();
     var h = '<p style="margin-top:0;font-size:15.5px">' + (c.gov === 'anarchy' ? 'Your people are in anarchy for ' + c.anarchy + ' more turn' + (c.anarchy > 1 ? 's' : '') + ', then ' + esc(R.GOVS[c.nextGov].name) + ' begins.' : 'You rule under <b>' + esc(E.govOf(c).name) + '</b>. Changing government brings ' + R.REVOLUTION_TURNS + ' turns of anarchy: no science, no taxes.') + '</p><div class="opts" style="grid-template-columns:repeat(auto-fill,minmax(260px,1fr))">';
-    ['despotism', 'monarchy', 'republic', 'democracy'].forEach(function (g) {
+    Object.keys(R.GOVS).filter(function (g) { return g !== 'anarchy'; }).forEach(function (g) {
       var G = R.GOVS[g], ok = E.canGov(c, g), cur = c.gov === g || (c.gov === 'anarchy' && c.nextGov === g);
       h += '<div class="opt' + (cur ? ' on' : '') + '" style="flex-direction:column;align-items:stretch;gap:6px"><span><b style="font-size:16px">' + G.name + '</b><small>' + esc(G.desc) + '</small><small>Max rate ' + G.rate + '% \u00b7 ' + G.free + ' free unit' + (G.free > 1 ? 's' : '') + ' per city' + (G.martial ? ' \u00b7 martial law ' + G.martial : '') + (G.weary ? ' \u00b7 war weariness' : '') + '</small></span>' +
         (cur ? '<span style="color:var(--gold);font-weight:700;font-size:13.5px">' + (c.gov === 'anarchy' ? 'Coming' : 'Current') + '</span>' : ok && c.gov !== 'anarchy' ? '<button class="btn" data-gov="' + g + '">Start revolution</button>' : '<span style="color:var(--mute);font-size:13px">' + (G.tech ? 'Needs ' + esc(E.TECH[G.tech].name) : '') + '</span>') + '</div>';

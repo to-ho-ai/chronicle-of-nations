@@ -32,8 +32,8 @@
       var cs = citiesOf(cv.id); if (!cs.length) return;
       var home = cs.slice().sort(function (a, b) { return faithYield(b) - faithYield(a) || b.size - a.size; })[0];
       cv.faith -= cost; cv.prophets = (cv.prophets || 0) + 1;
-      var u = addUnit(cv.id, 'gprophet', home.x, home.y); u.home = home.id;
-      emit({ type: 'great', civ: cv.id, unit: u.id, x: home.x, y: home.y, city: home.id, quiet: !cv.human, text: 'A Great Prophet has appeared in ' + home.name + '!' + (cv.rel == null ? ' Bring them to one of your cities to found a religion.' : '') });
+      var u = addUnit(cv.id, 'gprophet', home.x, home.y); u.home = home.id; var pnm = gpName(cv, 'gprophet'); if (pnm) u.nick = pnm;
+      emit({ type: 'great', civ: cv.id, unit: u.id, x: home.x, y: home.y, city: home.id, quiet: !cv.human, text: (pnm ? pnm + ', a Great Prophet, has appeared in ' : 'A Great Prophet has appeared in ') + home.name + '!' + (cv.rel == null ? ' Bring them to one of your cities to found a religion.' : '') });
     }
   }
   function choosePantheon(cid, k) {

@@ -224,6 +224,28 @@
         x.fillStyle = '#7fd2e6'; x.beginPath(); x.ellipse(32, yy + 2, ww - 3, 2.6, 0, 0, 7); x.fill();
       }
       x.fillStyle = '#e6e1d3'; x.fillRect(8, 46, 48, 3);
+    } else if (art === 'lake') {
+      var salt = k === 'deadsea';
+      x.fillStyle = salt ? '#d9cfae' : '#5d7a4a'; x.beginPath(); x.ellipse(32, 40, 28, 11, 0, 0, 7); x.fill();
+      var lg = x.createLinearGradient(0, 30, 0, 50); lg.addColorStop(0, salt ? '#7fd6d0' : '#3f86b8'); lg.addColorStop(1, salt ? '#4fb0b0' : '#1f5a86');
+      x.fillStyle = lg; x.beginPath(); x.ellipse(31, 40, 23, 8, -0.08, 0, 7); x.fill();
+      x.strokeStyle = 'rgba(255,255,255,.55)'; x.lineWidth = 1; [[22, 38, 8], [34, 42, 10], [28, 45, 6]].forEach(function (q) { x.beginPath(); x.moveTo(q[0], q[1]); x.lineTo(q[0] + q[2], q[1]); x.stroke(); });
+      if (salt) { x.fillStyle = '#f4f1e6'; [[12, 40], [50, 37], [46, 46]].forEach(function (q) { x.beginPath(); x.ellipse(q[0], q[1], 4, 1.6, 0, 0, 7); x.fill(); }); }
+      else { x.fillStyle = '#2f5a3a'; [[8, 34], [14, 31], [52, 33], [57, 38]].forEach(function (q) { poly(x, [q[0] - 3, q[1] + 6, q[0], q[1] - 4, q[0] + 3, q[1] + 6]); x.fill(); }); }
+    } else if (art === 'saltflat') {
+      x.fillStyle = '#f2efe6'; x.beginPath(); x.ellipse(32, 41, 29, 11, 0, 0, 7); x.fill();
+      x.strokeStyle = 'rgba(160,150,130,.55)'; x.lineWidth = 0.8;
+      for (var hx = 0; hx < 7; hx++) for (var hy = 0; hy < 3; hy++) { var cx0 = 12 + hx * 7 + (hy % 2) * 3.5, cy0 = 35 + hy * 5; x.beginPath(); for (var a6 = 0; a6 < 6; a6++) { var an = a6 * Math.PI / 3; x.lineTo(cx0 + Math.cos(an) * 3.4, cy0 + Math.sin(an) * 1.8); } x.closePath(); x.stroke(); }
+      x.fillStyle = 'rgba(140,190,230,.35)'; x.beginPath(); x.ellipse(36, 40, 12, 3.5, 0, 0, 7); x.fill();
+      x.fillStyle = '#8a7a6a'; poly(x, [44, 32, 52, 22, 60, 32]); x.fill();
+    } else if (art === 'mounds') {
+      [[14, 42, 8], [26, 38, 9], [40, 41, 9], [52, 38, 7], [20, 48, 7], [34, 48, 8], [47, 48, 7], [30, 31, 7]].forEach(function (q) {
+        var mg = x.createRadialGradient(q[0] - 2, q[1] - q[2] * 0.8, 1, q[0], q[1] - q[2] * 0.4, q[2]); mg.addColorStop(0, '#b0844a'); mg.addColorStop(1, '#6e4a26');
+        x.fillStyle = mg; x.beginPath(); x.ellipse(q[0], q[1] - q[2] * 0.4, q[2], q[2] * 0.75, 0, Math.PI, 0); x.lineTo(q[0] + q[2], q[1]); x.lineTo(q[0] - q[2], q[1]); x.fill();
+      });
+    } else if (art === 'eye') {
+      ['#c89a5a', '#a87a42', '#d8b070', '#9a6a3a', '#e0c088', '#b8864a'].forEach(function (cl, i) { x.fillStyle = cl; x.beginPath(); x.ellipse(32, 40, 28 - i * 4.5, 11 - i * 1.75, 0, 0, 7); x.fill(); });
+      x.fillStyle = '#6a4a2a'; x.beginPath(); x.ellipse(32, 40, 2.5, 1.2, 0, 0, 7); x.fill();
     }
     cache[key] = c; return c;
   }

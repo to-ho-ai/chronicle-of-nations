@@ -12,13 +12,18 @@ var RULES = {
     despotism: { name: 'Despotism', tech: null,        penalty: 1, trade: 0, free: 2, martial: 2, weary: 0, rate: 60,  desc: 'Rule by force. Tiles producing more than 2 of anything lose 1.' },
     monarchy:  { name: 'Monarchy',  tech: 'monarchy',  penalty: 0, trade: 0, free: 3, martial: 3, weary: 0, rate: 70,  desc: 'No tile penalty, cheap armies, strong martial law. Good for war.' },
     republic:  { name: 'Republic',  tech: 'republic',  penalty: 0, trade: 1, free: 1, martial: 0, weary: 1, rate: 80,  desc: '+1 trade on tiles with trade. Armies are costly, no martial law, and each unit abroad makes a citizen unhappy.' },
+    chiefdom:  { name: 'Chiefdom',  tech: 'warriorcode', penalty: 1, trade: 0, free: 3, martial: 2, weary: 0, rate: 60, fx: { attackMul: 0.05, milProd: 0.1 }, desc: 'Rule by the strongest warrior: cheap armies, +5% attack and +10% production on military units. Tiles producing more than 2 of anything lose 1.' },
+    theocracy: { name: 'Theocracy', tech: 'theology',    penalty: 0, trade: 0, free: 2, martial: 1, weary: 1, rate: 70, fx: { cityFaith: 2, templeContent: 1 }, desc: 'Rule by the faith: +2 faith in every city, and temples calm one more citizen.' },
+    merchant:  { name: 'Merchant Republic', tech: 'banking', penalty: 0, trade: 1, free: 1, martial: 0, weary: 1, rate: 80, fx: { goldMul: 0.2, routeBonus: 1 }, desc: 'Rule by the trading houses: +1 trade on tiles with trade, +20% gold and +1 trade on every route. Armies are costly.' },
+    autocracy: { name: 'Autocracy', tech: 'industrialization', penalty: 0, trade: 0, free: 3, martial: 3, weary: 0, rate: 80, fx: { prodMul: 0.1, milProd: 0.25 }, desc: 'Rule by one party: +10% production, +25% on military units, strong martial law and no war weariness.' },
     democracy: { name: 'Democracy', tech: 'democracy', penalty: 0, trade: 1, free: 1, martial: 0, weary: 2, rate: 90,  noSprawl: 1, desc: '+1 trade on tiles with trade and no unrest from empire size. War weariness is twice as heavy.' }
   },
   REVOLUTION_TURNS: 2,
   /* Policy cards: each government has slots of three kinds. Cards unlock with technologies. Cards can be rearranged
      once every POLICY_EVERY turns, and freely right after a change of government. */
   POLICY_SLOTS: { anarchy: { military: 0, economic: 0, civic: 0 }, despotism: { military: 1, economic: 1, civic: 0 },
-                  monarchy: { military: 2, economic: 1, civic: 1 }, republic: { military: 1, economic: 2, civic: 1 }, democracy: { military: 1, economic: 2, civic: 2 } },
+                  monarchy: { military: 2, economic: 1, civic: 1 }, republic: { military: 1, economic: 2, civic: 1 }, democracy: { military: 1, economic: 2, civic: 2 },
+                  chiefdom: { military: 2, economic: 1, civic: 0 }, theocracy: { military: 1, economic: 1, civic: 2 }, merchant: { military: 1, economic: 3, civic: 1 }, autocracy: { military: 3, economic: 2, civic: 0 } },
   POLICY_EVERY: 10,
   POLICY_KINDS: { military: 'Military', economic: 'Economic', civic: 'Civic' },
   POLICIES: {
@@ -46,6 +51,21 @@ var RULES = {
     bread:        { name: 'Bread and Circuses', slot: 'civic',    tech: 'construction',  desc: 'One more content citizen in every city.', fx: { content: 1 } },
     aesthetics:   { name: 'Aesthetics',         slot: 'civic',    tech: 'literacy',      desc: '+1 culture in every city.', fx: { cityCul: 1 } },
     arts:         { name: 'Patron of the Arts', slot: 'civic',    tech: 'monotheism',    desc: 'Great people come 25% faster.', fx: { gpMul: 0.25 } },
+    supplydepots: { name: 'Supply Depots',      slot: 'military', tech: 'construction',  desc: 'Your units heal 1 more a turn.', fx: { healPlus: 1 } },
+    conscripts:   { name: 'Conscription',       slot: 'military', tech: 'conscription',  desc: 'Land and sea units cost 15% fewer shields.', fx: { unitCost: 0.85 } },
+    depth:        { name: 'Defence in Depth',   slot: 'military', tech: 'metallurgy',    desc: 'Units in your territory get +15% defence.', fx: { homeDef: 0.15 } },
+    cartography:  { name: 'Cartography Office', slot: 'military', tech: 'navigation',    desc: 'Every unit sees one tile further.', fx: { sight: 1 } },
+    coaling:      { name: 'Coaling Stations',   slot: 'military', tech: 'steamengine',   desc: 'Ships get +1 move.', fx: { shipMoves: 1 } },
+    surveyors:    { name: 'Land Surveyors',     slot: 'economic', tech: 'math',          desc: 'Settlers and workers cost 20% less.', fx: { settlerCost: 0.8, workerCost: 0.8 } },
+    publicworks:  { name: 'Public Works',       slot: 'economic', tech: 'engineering',   desc: '+10% production on buildings and wonders.', fx: { wonderProd: 0.1, prodMul: 0.05 } },
+    harbourdues:  { name: 'Harbour Dues',       slot: 'economic', tech: 'seafaring',     desc: '+1 trade in every coastal city.', fx: { coastT: 1 } },
+    corporatetax: { name: 'Corporate Tax',      slot: 'economic', tech: 'thecorporation', desc: '+10% gold and +5% science.', fx: { goldMul: 0.1, sciMul: 0.05 } },
+    greenplan:    { name: 'Green New Plan',     slot: 'economic', tech: 'renewables',    desc: '+10% production and +1 food in every city.', fx: { prodMul: 0.1, cityF: 1 } },
+    exchange:     { name: 'Cultural Exchange',  slot: 'civic',    tech: 'drama',         desc: 'Each trade route brings +1 trade, and great people come 10% faster.', fx: { routeBonus: 1, gpMul: 0.1 } },
+    schools:      { name: 'Public Schools',     slot: 'civic',    tech: 'printingpress', desc: '+10% science.', fx: { sciMul: 0.1 } },
+    pilgrims:     { name: 'Pilgrim Roads',      slot: 'civic',    tech: 'monotheism',    desc: '+1 faith in every city.', fx: { cityFaith: 1 } },
+    museums:      { name: 'Public Museums',     slot: 'civic',    tech: 'archaeology',   desc: '+2 culture in every city.', fx: { cityCul: 2 } },
+    openinternet: { name: 'Open Internet',      slot: 'civic',    tech: 'socialmedia',   desc: '+15% science and +1 culture in every city.', fx: { sciMul: 0.15, cityCul: 1 } },
     propaganda:   { name: 'Propaganda',         slot: 'civic',    tech: 'radio',         desc: 'War weariness is halved.', fx: { wearyHalf: 1 } }
   },
 
@@ -254,9 +274,17 @@ var RULES = {
     victoria: { name: 'Victoria Falls', kind: 'land', terrain: ['grass',  'plains',  'jungle',  'forest'], set: 'grass', art: 'falls', f: 2, p: 0, t: 2, cult: 2, desc: '"The smoke that thunders": a curtain of falling water a mile wide.', pow: { adj: { p: 1 }, city: { wonderPct: 0.25 } }, power: '+1 shield on tiles next to it, and +25% production on wonders in its city.', earth: { small: [48, 33], large: [87, 63] } },
     iguazu: { name: 'Iguazu Falls', kind: 'land', terrain: ['jungle',  'grass',  'forest',  'plains'], set: 'jungle', art: 'falls', f: 2, p: 0, t: 2, cult: 2, desc: 'Hundreds of waterfalls in a horseshoe of rainforest.', pow: { adj: { f: 1, t: 1 } }, power: '+1 food and +1 trade on every tile next to it.', earth: { small: [29, 33], large: [49, 66] } },
     causeway: { name: 'Giant’s Causeway', kind: 'land', terrain: ['grass',  'hills',  'plains'], set: 'hills', art: 'columns', f: 0, p: 2, t: 1, cult: 2, desc: 'Forty thousand basalt columns stepping into the sea.', pow: { adj: { p: 1 }, city: { prodPct: 0.1 } }, power: '+1 shield on tiles next to it, and +10% production in its city.', earth: { small: [41, 12], large: [71, 20] } },
+    baikal: { name: 'Lake Baikal', kind: 'land', terrain: ['tundra', 'forest', 'grass', 'plains'], set: 'grass', art: 'lake', f: 3, p: 0, t: 2, cult: 2, desc: 'The deepest and oldest lake on Earth, holding a fifth of its fresh water.', pow: { adj: { f: 1 }, city: { content: 1 } }, power: '+1 food on every tile next to it, and +1 content citizen in its city.', earth: { small: [68, 12], large: [126, 24] } },
+    uyuni: { name: 'Salar de Uyuni', kind: 'land', terrain: ['desert', 'plains'], set: 'desert', art: 'saltflat', f: 0, p: 1, t: 3, cult: 2, desc: 'The largest salt flat in the world, a mirror for the sky after rain.', pow: { city: { gold: 4, sciPct: 0.1 } }, power: 'Its city gets +4 gold a turn and +10% science.', earth: { small: [26, 33], large: [43, 64] } },
+    zhangjiajie: { name: 'Zhangjiajie', kind: 'land', terrain: ['hills', 'mountains', 'forest'], set: 'hills', art: 'karst', f: 1, p: 1, t: 2, cult: 3, desc: 'Sandstone pillars rising out of the forest mist.', pow: { adj: { t: 1 }, city: { faith: 2 } }, power: '+1 trade on tiles next to it, and +2 faith in its city.', earth: { small: [69, 19], large: [127, 37] } },
+    halfdome: { name: 'Half Dome', kind: 'land', terrain: ['mountains'], set: 'mountains', art: 'horn', f: 0, p: 2, t: 1, cult: 2, desc: 'A granite dome sheared in half above a glacier-carved valley.', pow: { adj: { p: 1 }, near: { content: 1, r: 6 } }, power: '+1 shield on tiles next to it, and +1 content citizen in each of your cities within 6 tiles.', earth: { small: [16, 17], large: [22, 31] } },
+    deadsea: { name: 'Dead Sea', kind: 'land', terrain: ['desert', 'plains', 'hills'], set: 'desert', art: 'lake', f: 0, p: 1, t: 2, cult: 2, desc: 'The lowest place on dry land, a sea so salty that no one can sink in it.', pow: { heal: 1, city: { gold: 2 } }, power: 'Units in its city or next to it heal completely each turn, and its city gets +2 gold.', earth: { small: [51, 19], large: [92, 36] } },
+    roraima: { name: 'Mount Roraima', kind: 'land', terrain: ['mountains', 'hills', 'jungle', 'forest'], set: 'jungle', art: 'mesa', f: 1, p: 2, t: 1, cult: 3, desc: 'A flat-topped mountain with sheer cliffs and a lost world of plants on its summit.', pow: { adj: { f: 1 }, city: { sciPct: 0.15 } }, power: '+1 food on tiles next to it, and +15% science in its city.', earth: { small: [27, 27], large: [44, 52] } },
+    chocolate: { name: 'Chocolate Hills', kind: 'land', terrain: ['hills', 'grass', 'plains'], set: 'hills', art: 'mounds', f: 1, p: 1, t: 1, cult: 2, desc: 'More than a thousand rounded hills that turn brown in the dry season.', pow: { adj: { f: 1, p: 1 } }, power: '+1 food and +1 shield on every tile next to it.', earth: { small: [71, 24], large: [134, 50] } },
+    eyesahara: { name: 'Eye of the Sahara', kind: 'land', terrain: ['desert'], set: 'desert', art: 'eye', f: 0, p: 1, t: 2, cult: 2, desc: 'A great ring of rock in the desert, best seen from space.', pow: { city: { faith: 2, sciPct: 0.1 } }, power: '+2 faith and +10% science in its city.', earth: { small: [40, 21], large: [68, 41] } },
     pamukkale: { name: 'Pamukkale', kind: 'land', terrain: ['hills',  'plains',  'grass'], set: 'hills', art: 'terraces', f: 1, p: 0, t: 2, cult: 2, desc: 'Terraces of white travertine filled with warm blue pools.', pow: { heal: 1, city: { content: 1 } }, power: 'Units in its city or next to it heal completely each turn, and +1 content citizen in its city.', earth: { small: [50, 18], large: [92, 35] } }
   },
-  NW_COUNT: { small: 3, standard: 5, large: 7, huge: 9, gigantic: 11, colossal: 13, titanic: 15 }, NW_EARTH: { small: 9, large: 15 },
+  NW_COUNT: { small: 3, standard: 5, large: 7, huge: 9, gigantic: 11, colossal: 13, titanic: 15 }, NW_EARTH: { small: 11, large: 19 },
   NW_FIND: { first: 60, perEra: 25, later: 15 },
   /* Religion. Faith comes from temples, cathedrals, religious wonders, natural wonders inside your borders and holy cities.
      pantheon = faith for a pantheon belief (one nation per pantheon). prophet = faith for the first Great Prophet; each
@@ -288,7 +316,13 @@ var RULES = {
       festivals:  { name: 'Goddess of Festivals', desc: 'One more content citizen in every city.', fx: { content: 1 } },
       peaks:      { name: 'Sacred Peaks',         desc: '+2 faith from each natural wonder in your borders, +1 from each city beside mountains.', fx: { nwFaith: 2, peakFaith: 1 } },
       monuments:  { name: 'Monument to the Gods', desc: '+15% production on wonders.', fx: { wonderProd: 0.15 } },
-      ancestors:  { name: 'Ancestor Worship',     desc: '+1 faith from every Temple.', fx: { templeFaith: 1 } }
+      ancestors:  { name: 'Ancestor Worship',     desc: '+1 faith from every Temple.', fx: { templeFaith: 1 } },
+      harvest:    { name: 'Goddess of the Harvest', desc: '+1 food in every coastal city and +1 trade in every city.', fx: { coastF: 1, cityT: 1 } },
+      healing:    { name: 'Goddess of Healing',   desc: 'Your units heal 1 more a turn.', fx: { healPlus: 1 } },
+      hunt:       { name: 'God of the Hunt',      desc: 'Land units attack with +5% strength, and new land units are veterans.', fx: { attackMul: 0.05, landVet: 1 } },
+      wisdom:     { name: 'God of Wisdom',        desc: '+5% science.', fx: { sciMul: 0.05 } },
+      hearth:     { name: 'Spirits of the Hearth', desc: 'Settlers and workers cost 15% less.', fx: { settlerCost: 0.85, workerCost: 0.85 } },
+      stars:      { name: 'Star Lore',            desc: 'Every unit sees one tile further.', fx: { sight: 1 } }
     },
     /* founder beliefs: only the founding nation benefits, by how far its religion has spread */
     FOUNDER: {
@@ -297,6 +331,8 @@ var RULES = {
       interfaith: { name: 'Interfaith Dialogue',  desc: '+2 science for every foreign city that follows your religion.' },
       worldchurch:{ name: 'World Church',         desc: '+1 culture for every city that follows your religion.' },
       holyland:   { name: 'Holy Land',            desc: '+1 faith for every city that follows your religion.' },
+      scripture:  { name: 'Holy Scripture',       desc: '+1 science for every city that follows your religion.' },
+      council:    { name: 'Church Councils',      desc: 'Every city that follows your religion is one point more loyal to you each turn.' },
       papal:      { name: 'Papal Primacy',        desc: 'Your influence with city-states that follow your religion never slips below 20.' }
     },
     /* follower beliefs: every city that follows the religion benefits, whoever owns it */
@@ -307,6 +343,9 @@ var RULES = {
       monastic:   { name: 'Monasteries',          desc: '+2 science in each city following this religion.' },
       choral:     { name: 'Choral Music',         desc: '+2 culture in each city following this religion.' },
       ascetic:    { name: 'Asceticism',           desc: 'One more content citizen in each city following this religion.' },
+      hospitals:  { name: 'Hospitals',            desc: 'Units in each city following this religion heal completely each turn.' },
+      almshouses: { name: 'Almshouses',           desc: '+1 food and +1 gold in each city following this religion.' },
+      scriptoria: { name: 'Scriptoria',           desc: '+1 science and +1 culture in each city following this religion.' },
       holywar:    { name: 'Holy Warriors',        desc: 'Land units built in cities following this religion are veterans.' }
     }
   },
@@ -439,6 +478,14 @@ var RULES = {
   },
   EVENTS: { chance: { few: 1 / 55, normal: 1 / 28, many: 1 / 15 }, start: 15 },
   CITY_STATES: [
+    { name: 'Nan Madol', type: 'maritime', leader: 'the Saudeleur', style: 'tropical', color: '#3a9ab8', bonus: '+1 food and +1 shield in every coastal city.', fx: { coastF: 1, coastP: 1 }, earth: { small: [1, 27], large: [150, 50] } },
+    { name: 'Muscat', type: 'maritime', leader: 'the Imam', style: 'babylonian', color: '#4a8ac0', bonus: 'Your ships get +1 move.', fx: { shipMoves: 1 }, earth: { small: [57, 20], large: [104, 39] } },
+    { name: 'Bukhara', type: 'mercantile', leader: 'the Emir', style: 'babylonian', color: '#c8a03a', lux: 'silk', bonus: 'Each of your trade routes earns +1 trade.', fx: { routeBonus: 1 }, earth: { small: [58, 16], large: [105, 31] } },
+    { name: 'Mohenjo-daro', type: 'mercantile', leader: 'the Priest-King', style: 'babylonian', color: '#c89a5a', lux: 'gems', bonus: '+5% gold and +1 food in every city.', fx: { goldMul: 0.05, cityF: 1 }, earth: { small: [58, 19], large: [107, 38] } },
+    { name: 'Kandy', type: 'cultured', leader: 'the King of Kandy', style: 'asian', color: '#b85ab0', bonus: '+1 faith and +1 culture in every city.', fx: { cityFaith: 1, cityCul: 1 }, earth: { small: [61, 25], large: [112, 48] } },
+    { name: 'Ife', type: 'cultured', leader: 'the Ooni', style: 'tropical', color: '#a85a9a', bonus: 'Great people come 10% faster.', fx: { gpMul: 0.1 }, earth: { small: [43, 25], large: [77, 49] } },
+    { name: 'Vilnius', type: 'militaristic', leader: 'the Grand Duke', style: 'celtic', color: '#a83a3a', bonus: 'Land units get +10% defence in your territory.', fx: { homeDef: 0.1 }, earth: { small: [49, 11], large: [87, 23] } },
+    { name: 'Tiwanaku', type: 'militaristic', leader: 'the High Priest', style: 'tropical', color: '#b8483a', bonus: 'New land units are veterans.', fx: { landVet: 1 } , earth: { small: [26, 32], large: [42, 62] } },
     { name: 'Venice', type: 'maritime', leader: 'the Doge', style: 'classical', color: '#3fa7b5', bonus: 'Each of your trade routes earns +2 trade.', fx: { routeBonus: 2 }, earth: { small: [46, 15], large: [81, 29] } },
     { name: 'Sidon', type: 'maritime', leader: 'the King of Sidon', style: 'babylonian', color: '#2f86a6', bonus: '+1 shield in every coastal city.', fx: { coastP: 1 }, earth: { small: [50, 18], large: [92, 37] } },
     { name: 'Ragusa', type: 'maritime', leader: 'the Rector', style: 'classical', color: '#5fc0c8', bonus: '+2 trade in every coastal city.', fx: { coastT: 2 }, earth: { small: [48, 16], large: [85, 30] } },
@@ -646,6 +693,108 @@ var RULES = {
   FLOODS: { chance: 0.3, rivers: 2, damage: 0.12, startTurn: 20, great: 0.05, greatClimate: 0.03 },
   /* A historic moment for each nation: when it first meets its goal it begins a golden age of `turns` turns. */
   HISTORIC_TURNS: 10,
+  /* Leader traits: a small personal trait for each nation's usual leader (alternative leaders have their own). */
+  LEADER_TRAITS: {
+    Romans: { name: 'Pax Augusta', desc: '+5% gold.', fx: { goldMul: 0.05 } },
+    Egyptians: { name: 'Expedition to Punt', desc: 'Trade routes give 10% more.', fx: { tradeMul: 0.1 } },
+    Chinese: { name: 'First Emperor', desc: '+10% production on wonders.', fx: { wonderProd: 0.1 } },
+    Persians: { name: 'King of Kings', desc: 'Land units attack with +5% strength.', fx: { attackMul: 0.05 } },
+    Malians: { name: 'The Pilgrimage', desc: '+1 faith in every city.', fx: { cityFaith: 1 } },
+    English: { name: 'Gloriana', desc: 'Great people come 10% faster.', fx: { gpMul: 0.1 } },
+    Japanese: { name: 'The Long Peace', desc: 'Units in your territory get +10% defence.', fx: { homeDef: 0.1 } },
+    Aztecs: { name: 'Tlatoani', desc: '+10% production on military units.', fx: { milProd: 0.1 } },
+    Greeks: { name: 'Age of Pericles', desc: '+5% science.', fx: { sciMul: 0.05 } },
+    Mongols: { name: 'Yam Riders', desc: 'Mounted units attack with +10% strength.', fx: { mountedAtk: 0.1 } },
+    Vikings: { name: 'Varangian', desc: 'Land units attack with +5% strength.', fx: { attackMul: 0.05 } },
+    Zulus: { name: 'Horns of the Buffalo', desc: 'Your units heal 1 more a turn.', fx: { healPlus: 1 } },
+    Ottomans: { name: 'The Lawgiver', desc: '+5% gold.', fx: { goldMul: 0.05 } },
+    Russians: { name: 'Enlightened Empress', desc: '+5% science.', fx: { sciMul: 0.05 } },
+    Incas: { name: 'Earth Shaker', desc: '+5% production.', fx: { prodMul: 0.05 } },
+    Arabs: { name: 'House of Wisdom', desc: '+5% science.', fx: { sciMul: 0.05 } },
+    French: { name: 'Grande Arm\u00e9e', desc: 'Land units attack with +5% strength.', fx: { attackMul: 0.05 } },
+    Germans: { name: 'Realpolitik', desc: 'Gifts to city-states win 25% more influence.', fx: { giftMul: 0.25 } },
+    Spanish: { name: 'Most Catholic', desc: '+1 faith in every city.', fx: { cityFaith: 1 } },
+    Indians: { name: 'Dhamma', desc: '+1 faith from every Temple.', fx: { templeFaith: 1 } },
+    Koreans: { name: 'Hangul', desc: 'Great people come 10% faster.', fx: { gpMul: 0.1 } },
+    Babylonians: { name: 'The Code', desc: 'One more city before empire size causes unrest.', fx: { empireFree: 1 } },
+    Americans: { name: 'Union', desc: '+5% production.', fx: { prodMul: 0.05 } },
+    Ethiopians: { name: 'Victor of Adwa', desc: 'Units in your territory get +10% defence.', fx: { homeDef: 0.1 } },
+    Dutch: { name: 'The Silent Prince', desc: '+5% gold.', fx: { goldMul: 0.05 } },
+    Portuguese: { name: 'The Perfect Prince', desc: 'Each trade route earns +1 trade.', fx: { routeBonus: 1 } },
+    Polish: { name: 'Builder of Krak\u00f3w', desc: '+1 culture in every city.', fx: { cityCul: 1 } },
+    Byzantines: { name: 'The Purple Empress', desc: 'Great people come 10% faster.', fx: { gpMul: 0.1 } },
+    Khmer: { name: 'The Hospitals', desc: 'Your units heal 1 more a turn.', fx: { healPlus: 1 } },
+    Celts: { name: 'Revolt of the Iceni', desc: 'Units in your territory get +10% defence.', fx: { homeDef: 0.1 } },
+    Maya: { name: 'Warrior Queen of Naranjo', desc: 'Land units attack with +5% strength.', fx: { attackMul: 0.05 } },
+    Carthaginians: { name: 'The Byrsa', desc: 'Settlers cost 15% less.', fx: { settlerCost: 0.85 } },
+    Vietnamese: { name: 'Rider of the Elephant', desc: 'Mounted units attack with +10% strength.', fx: { mountedAtk: 0.1 } },
+    Polynesians: { name: 'Discoverer', desc: 'Every unit sees one tile further.', fx: { sight: 1 } },
+    Swahili: { name: 'Father of Gifts', desc: 'Gifts to city-states win 25% more influence.', fx: { giftMul: 0.25 } },
+    Hungarians: { name: 'Bibliotheca Corviniana', desc: '+5% science.', fx: { sciMul: 0.05 } },
+    Swedes: { name: 'Minerva of the North', desc: '+1 culture in every city.', fx: { cityCul: 1 } },
+    Mapuche: { name: 'The Young Toqui', desc: 'Your units heal 1 more a turn.', fx: { healPlus: 1 } },
+    Hittites: { name: 'Great King', desc: '+10% production on military units.', fx: { milProd: 0.1 } },
+    Venetians: { name: 'Doge of the Crusade', desc: 'Every enemy unit you defeat brings 8 gold.', fx: { plunder: 8 } },
+    Kush: { name: 'The One-Eyed Candace', desc: 'Units in your territory get +10% defence.', fx: { homeDef: 0.1 } },
+    Brazilians: { name: 'The Magnanimous', desc: '+5% science.', fx: { sciMul: 0.05 } }
+  },
+  /* Named great people: historical figures by the culture of the nation they are born to, used in order. */
+  GP_NAMES: {
+    classical: {
+      gscientist: ['Archimedes', 'Euclid', 'Hypatia', 'Ptolemy', 'Eratosthenes', 'Galen', 'Hipparchus', 'Aristarchus of Samos'],
+      gprophet: ['Augustine of Hippo', 'Origen', 'Benedict of Nursia', 'John Chrysostom', 'Basil of Caesarea', 'Plotinus'],
+      gartist: ['Phidias', 'Praxiteles', 'Apelles', 'Polykleitos', 'Myron', 'Lysippos'],
+      gwriter: ['Homer', 'Virgil', 'Sappho', 'Herodotus', 'Ovid', 'Sophocles', 'Thucydides'],
+      gmusician: ['Pindar', 'Terpander', 'Aristoxenus', 'Mesomedes', 'Romanos the Melodist', 'Timotheus of Miletus'],
+      gmerchant: ['Hanno the Navigator', 'Pytheas', 'Hippalus', 'Atticus', 'Crassus'],
+      gengineer: ['Vitruvius', 'Apollodorus of Damascus', 'Hero of Alexandria', 'Ctesibius', 'Isidore of Miletus', 'Anthemius of Tralles']
+    },
+    european: {
+      gscientist: ['Isaac Newton', 'Marie Curie', 'Galileo Galilei', 'Charles Darwin', 'Johannes Kepler', 'Nicolaus Copernicus', 'Michael Faraday', 'Carl Linnaeus'],
+      gprophet: ['Francis of Assisi', 'Martin Luther', 'Hildegard of Bingen', 'Thomas Aquinas', 'Joan of Arc', 'John Wesley'],
+      gartist: ['Leonardo da Vinci', 'Rembrandt', 'Michelangelo', 'Albrecht D\u00fcrer', 'Claude Monet', 'Vincent van Gogh'],
+      gwriter: ['William Shakespeare', 'Dante Alighieri', 'Miguel de Cervantes', 'Leo Tolstoy', 'Victor Hugo', 'Johann Wolfgang von Goethe'],
+      gmusician: ['Johann Sebastian Bach', 'Wolfgang Amadeus Mozart', 'Ludwig van Beethoven', 'Fr\u00e9d\u00e9ric Chopin', 'Antonio Vivaldi', 'Pyotr Tchaikovsky'],
+      gmerchant: ['Jakob Fugger', 'Cosimo de\u2019 Medici', 'Marco Polo', 'Thomas Gresham', 'Francesco Datini', 'Josiah Wedgwood'],
+      gengineer: ['Filippo Brunelleschi', 'Isambard Kingdom Brunel', 'Gustave Eiffel', 'James Watt', 'Thomas Telford', 'Nikola Tesla']
+    },
+    asian: {
+      gscientist: ['Zhang Heng', 'Shen Kuo', 'Aryabhata', 'Jang Yeong-sil', 'Su Song', 'Zu Chongzhi', 'Seki Takakazu', 'Brahmagupta'],
+      gprophet: ['Laozi', 'K\u016bkai', 'Xuanzang', 'Bodhidharma', 'Shinran', 'Wonhyo'],
+      gartist: ['Gu Kaizhi', 'Katsushika Hokusai', 'Wu Daozi', 'Sessh\u016b T\u014dy\u014d', 'Kim Hong-do', 'Raja Ravi Varma'],
+      gwriter: ['Li Bai', 'Murasaki Shikibu', 'Du Fu', 'Matsuo Bash\u014d', 'K\u0101lid\u0101sa', 'Cao Xueqin'],
+      gmusician: ['Tansen', 'Bo Ya', 'Yatsuhashi Kengy\u014d', 'Pak Yeon', 'Purandara Dasa', 'Tyagaraja'],
+      gmerchant: ['Fan Li', 'L\u00fc Buwei', 'Shen Wansan', 'Mitsui Takatoshi', 'Jamsetji Tata', 'Im Sang-ok'],
+      gengineer: ['Li Bing', 'Lu Ban', 'Li Chun', 'Bi Sheng', 'Cai Lun', 'Yuwen Kai']
+    },
+    babylonian: {
+      gscientist: ['Ibn al-Haytham', 'al-Khwarizmi', 'Ibn Sina', 'al-Biruni', 'Omar Khayyam', 'al-Battani', 'Ulugh Beg', 'Imhotep'],
+      gprophet: ['Zarathustra', 'Rumi', 'al-Ghazali', 'Rabia of Basra', 'Ibn Arabi', 'Mani'],
+      gartist: ['Kam\u0101l ud-D\u012bn Behz\u0101d', 'Reza Abbasi', 'Matrak\u00e7\u0131 Nasuh', 'Sultan Muhammad', 'Ibn Muqla', 'Nakka\u015f Osman'],
+      gwriter: ['Ferdowsi', 'Hafez', 'Saadi', 'Ibn Khaldun', 'al-Mutanabbi', 'Nizami Ganjavi'],
+      gmusician: ['Ziryab', 'al-Farabi', 'Ishaq al-Mawsili', 'Safi al-Din al-Urmawi', 'Itri', 'Ibrahim al-Mawsili'],
+      gmerchant: ['Ibn Battuta', 'Ahmad ibn Majid', 'Khadija bint Khuwaylid', 'Ibn Hawqal', 'Sulayman al-Tajir'],
+      gengineer: ['Mimar Sinan', 'al-Jazari', 'Taqi al-Din', 'Ustad Ahmad Lahauri', 'the Banu Musa']
+    },
+    tropical: {
+      gscientist: ['Ahmad Baba', 'Nezahualc\u00f3yotl', 'Oswaldo Cruz', 'Carlos Chagas', 'Mohammed Bagayogo', 'Vital Brazil'],
+      gprophet: ['Kimpa Vita', 'Ce Acatl Topiltzin', 'P\u0101\u02bbao', 'Chilam Balam', 'Simon Kimbangu'],
+      gartist: ['Aleijadinho', 'Olowe of Ise', 'Igueghae', 'Tarsila do Amaral', 'Frida Kahlo', 'Guaman Poma'],
+      gwriter: ['Sor Juana In\u00e9s de la Cruz', 'Machado de Assis', 'Garcilaso de la Vega', 'Thomas Mofolo', 'Wole Soyinka'],
+      gmusician: ['Heitor Villa-Lobos', 'Chiquinha Gonzaga', 'Miriam Makeba', 'Ali Farka Tour\u00e9', 'Fela Kuti'],
+      gmerchant: ['Bar\u00e3o de Mau\u00e1', 'Jaja of Opobo', 'Delmiro Gouveia', 'Francisco Matarazzo'],
+      gengineer: ['Alberto Santos-Dumont', 'Andr\u00e9 Rebou\u00e7as', 'Mestre Valentim', 'Carlos Lauro']
+    },
+    celtic: {
+      gscientist: ['Tycho Brahe', 'Anders Celsius', 'Niels Bohr', 'Dmitri Mendeleev', 'Mikhail Lomonosov', 'James Clerk Maxwell', 'Robert Boyle', 'William Rowan Hamilton'],
+      gprophet: ['Saint Patrick', 'Saint Columba', 'Saint Brigid', 'Ansgar', 'Sergius of Radonezh', 'Bede'],
+      gartist: ['Andrei Rublev', 'Ilya Repin', 'Edvard Munch', 'John Constable', 'Ivan Aivazovsky'],
+      gwriter: ['Snorri Sturluson', 'Alexander Pushkin', 'Jonathan Swift', 'Robert Burns', 'Hans Christian Andersen', 'Fyodor Dostoevsky'],
+      gmusician: ['Turlough O\u2019Carolan', 'Edvard Grieg', 'Jean Sibelius', 'Modest Mussorgsky', 'Carl Nielsen', 'Nikolai Rimsky-Korsakov'],
+      gmerchant: ['Grigory Stroganov', 'Savva Morozov', 'Ottar of H\u00e5logaland', 'Arthur Guinness', 'Thomas Lipton'],
+      gengineer: ['John Loudon McAdam', 'Ivan Kulibin', 'Christopher Polhem', 'Alexander Graham Bell', 'Vladimir Shukhov', 'Charles Parsons']
+    }
+  },
   /* Alternative leaders: some nations can be led by a second historical leader, with a trait of their own, another
      historical agenda and personality, and a different portrait. look: [headwear, its colour, robe, long hair]. */
   ALT_LEADERS: {
@@ -860,6 +1009,12 @@ var RULES = {
       priest:  { name: 'The Priest', desc: '+1 faith and +1 content citizen in every city.', fx: { cityFaith: 1, content: 1 } }
     },
     NAMES: {
+      Maya: ['K\u02bcinich Janaab Pakal', 'Yik\u02bcin Chan K\u02bcawiil', 'Shield Jaguar', 'Bird Jaguar', 'Yax K\u02bcuk\u02bc Mo\u02bc'], Carthaginians: ['Hamilcar', 'Hannibal', 'Hasdrubal', 'Mago', 'Hanno'],
+      Vietnamese: ['L\u00fd Th\u00e1i T\u1ed5', 'Tr\u1ea7n H\u01b0ng \u0110\u1ea1o', 'L\u00ea L\u1ee3i', 'L\u00ea Th\u00e1nh T\u00f4ng', 'Quang Trung'], Polynesians: ['Hotu Matu\u02bba', 'Tangiia', 'Ui-te-Rangiora', 'Kamehameha', 'P\u014dmare'],
+      Swahili: ['Sulaiman', 'Ali ibn al-Hasan', 'Daud', 'Muhammad', 'Abu al-Mawahib'], Hungarians: ['Stephen I', 'Ladislaus I', 'B\u00e9la IV', 'Louis the Great', 'Maria Theresa'],
+      Swedes: ['Gustav Vasa', 'Gustavus Adolphus', 'Charles XII', 'Gustav III', 'Charles XIV John'], Mapuche: ['Caupolic\u00e1n', 'Pelantaro', 'Lientur', 'Kilapan', 'Calfucur\u00e1'],
+      Hittites: ['Mursili II', 'Muwatalli II', 'Hattusili III', 'Tudhaliya IV', 'Puduhepa'], Venetians: ['Pietro II Orseolo', 'Francesco Foscari', 'Andrea Gritti', 'Leonardo Don\u00e0', 'Francesco Morosini'],
+      Kush: ['Piye', 'Taharqa', 'Aspelta', 'Amanishakheto', 'Natakamani'], Brazilians: ['Pedro I', 'Isabel', 'Get\u00falio Vargas', 'Juscelino Kubitschek', 'Deodoro da Fonseca'],
       Romans: ['Trajan', 'Hadrian', 'Marcus Aurelius', 'Constantine', 'Justinian'], Egyptians: ['Thutmose III', 'Ramesses II', 'Cleopatra', 'Akhenaten', 'Seti I'],
       Chinese: ['Wu of Han', 'Taizong of Tang', 'Wu Zetian', 'Kublai', 'Yongle'], Persians: ['Darius', 'Xerxes', 'Shapur', 'Khosrow', 'Abbas'],
       Malians: ['Sundiata', 'Mansa Sulayman', 'Askia Muhammad', 'Sonni Ali', 'Mansa Uli'], English: ['Victoria', 'Henry V', 'Alfred', 'Edward I', 'Anne'],
@@ -880,7 +1035,7 @@ var RULES = {
   DIGS: { battle: 0.3, village: 0.35, ancient: 0.8, max: 160 },
 
 
-  ERAS: ['Ancient', 'Classical', 'Medieval', 'Renaissance', 'Industrial', 'Modern'],
+  ERAS: ['Ancient', 'Classical', 'Medieval', 'Renaissance', 'Industrial', 'Modern', 'Information'],
 
   TECHS: [
     // Ancient
@@ -987,11 +1142,28 @@ var RULES = {
     { id: 'naturalhistory', name: 'Natural History', era: 4, req: ['archaeology', 'humanism'] },
     { id: 'massmedia',    name: 'Mass Media',        era: 5, req: ['radio', 'electronics'] },
     { id: 'globalization',name: 'Globalization',     era: 5, req: ['computers', 'thecorporation'] },
-    { id: 'particlephysics', name: 'Particle Physics', era: 5, req: ['nuclearpower', 'computers'] }
+    { id: 'particlephysics', name: 'Particle Physics', era: 5, req: ['nuclearpower', 'computers'] },
+    // the Information Age
+    { id: 'ai',           name: 'Artificial Intelligence', era: 6, req: ['computers', 'robotics'] },
+    { id: 'renewables',   name: 'Renewable Energy',  era: 6, req: ['recycling', 'superconductor'] },
+    { id: 'socialmedia',  name: 'Social Media',      era: 6, req: ['massmedia', 'globalization'] },
+    { id: 'genomics',     name: 'Genomics',          era: 6, req: ['geneticeng', 'computers'] },
+    { id: 'quantum',      name: 'Quantum Computing', era: 6, req: ['particlephysics', 'ai'] },
+    { id: 'nanotech',     name: 'Nanotechnology',    era: 6, req: ['plastics', 'superconductor'] },
+    { id: 'smartmaterials', name: 'Smart Materials', era: 6, req: ['nanotech', 'renewables'] },
+    { id: 'autonomous',   name: 'Autonomous Systems', era: 6, req: ['ai', 'stealth'] },
+    { id: 'directedenergy', name: 'Directed Energy', era: 6, req: ['laser', 'fusionpower'] },
+    { id: 'cybernetics',  name: 'Cybernetics',       era: 6, req: ['ai', 'genomics'] },
+    { id: 'nanotubes',    name: 'Carbon Nanotubes',  era: 6, req: ['nanotech', 'spaceflight'] },
+    { id: 'climateeng',   name: 'Climate Engineering', era: 6, req: ['smartmaterials', 'quantum'] }
   ],
 
   /* What each technology is, in a line, for the tech tree and the Civilopedia. */
   TECH_DESC: {
+    ai: 'Machines that learn and reason.', renewables: 'Power from the sun, the wind and the tides.', socialmedia: 'Everyone talks to everyone, all the time.',
+    genomics: 'Reading and rewriting the code of life.', quantum: 'Computers built on the strangeness of the very small.', nanotech: 'Engineering one atom at a time.',
+    smartmaterials: 'Materials that sense, heal and change shape.', autonomous: 'Vehicles and machines that need no driver.', directedenergy: 'Weapons and tools of focused energy.',
+    cybernetics: 'Where living things and machines meet.', nanotubes: 'Fibres a hundred times stronger than steel.', climateeng: 'Repairing the climate on a planetary scale.',
     alphabet: 'Letters for sounds: the start of every written record.', bronze: 'The first strong metal, for weapons, tools and statues.',
     ceremonial: 'Rites for the dead, and the first priests.', horse: 'Taming horses to carry riders.', masonry: 'Cut stone, stacked to last.',
     pottery: 'Fired clay to store grain and water.', warriorcode: 'Discipline and the bow: a warrior class.', mapmaking: 'Charting coasts so boats can find their way home.',
@@ -1027,6 +1199,9 @@ var RULES = {
   },
   /* A lasting bonus some technologies give, beyond what they unlock (fx keys as for policies). */
   TECH_BONUS: {
+    socialmedia:   { desc: '+1 culture in every city.', fx: { cityCul: 1 } },
+    quantum:       { desc: '+10% science in every city.', fx: { sciMul: 0.1 } },
+    renewables:    { desc: '+5% shields in every city.', fx: { prodMul: 0.05 } },
     alphabet:      { desc: '+1 science in your capital.', fx: { capSci: 1 } },
     mysticism:     { desc: 'Temples make 1 more citizen content.', fx: { templeContent: 1 } },
     polytheism:    { desc: '+1 faith from every Temple.', fx: { templeFaith: 1 } },
@@ -1126,6 +1301,28 @@ var RULES = {
     wingedhussar: { name: 'Winged Hussar', res: 'horses', civ: 'Polish', replaces: 'dragoon', tech: 'leadership', cost: 50, a: 6, d: 2, m: 3, kind: 'horse', art: 'uhlan', up: 'cavalry', mounted: 1 },
     cataphract: { name: 'Cataphract', res: 'horses', civ: 'Byzantines', replaces: 'knight', tech: 'chivalry', cost: 45, a: 5, d: 3, m: 2, kind: 'horse', art: 'knights', up: 'dragoon', mounted: 1 },
     domrey:     { name: 'Domrey',       civ: 'Khmer',      replaces: 'catapult',  tech: 'math', cost: 45, a: 7, d: 2, m: 1, kind: 'siege', art: 'elephants', up: 'trebuchet' },
+    // filling the gaps
+    slinger:    { name: 'Slinger',      tech: null,           cost: 15,  a: 2,  d: 1,  m: 1,  kind: 'foot', art: 'warriors', bow: 1, up: 'archer' },
+    scout:      { name: 'Scout',        tech: null,           cost: 12,  a: 0,  d: 1,  m: 2,  kind: 'explorer', art: 'explorer', sight: 2, up: 'explorer' },
+    galley:     { name: 'Galley', coast: 1, tech: 'bronze',   cost: 35,  a: 2,  d: 2,  m: 3,  kind: 'ship', art: 'longboat', cap: 1, up: 'caravel' },
+    ram:        { name: 'Battering Ram', tech: 'bronze',      cost: 30,  a: 3,  d: 1,  m: 1,  kind: 'siege', art: 'catapult', ignoreWalls: 1, up: 'catapult' },
+    horsearcher:{ name: 'Horse Archers', res: 'horses', tech: 'horse', cost: 30, a: 3, d: 1, m: 2, kind: 'horse', art: 'mounted_archers', mounted: 1, bow: 1, up: 'knight' },
+    siegetower: { name: 'Siege Tower',  tech: 'construction', cost: 40,  a: 2,  d: 2,  m: 1,  kind: 'siege', art: 'catapult', ignoreWalls: 1, up: 'trebuchet' },
+    longbowman: { name: 'Longbowmen',   tech: 'feudalism',    cost: 40,  a: 6,  d: 2,  m: 1,  kind: 'foot', art: 'arbalests', bow: 1, up: 'musketman' },
+    manatarms:  { name: 'Men-at-Arms', res: 'iron', tech: 'chivalry', cost: 45, a: 5, d: 3, m: 1, kind: 'foot', art: 'pikemen', up: 'musketman' },
+    medic:      { name: 'Medic',        tech: 'medicine',     cost: 30,  a: 0,  d: 1,  m: 1,  kind: 'foot', art: 'emissary', medic: 2 },
+    milengineer:{ name: 'Military Engineers', tech: 'engineering', cost: 40, a: 0, d: 1, m: 1, kind: 'worker', art: 'engineers', fastBuild: 1, up: 'engineers' },
+    supplywagon:{ name: 'Supply Wagon', tech: 'wheel',        cost: 25,  a: 0,  d: 1,  m: 1,  kind: 'foot', art: 'caravan', supply: 1 },
+    balloon:    { name: 'Observation Balloon', tech: 'physics', cost: 30, a: 0, d: 1, m: 1, kind: 'foot', art: 'explorer', sight: 4 },
+    mortar:     { name: 'Mortar',       tech: 'militaryscience', cost: 45, a: 9, d: 2, m: 1,  kind: 'siege', art: 'artillery', gun: 1, up: 'artillery' },
+    biplane:    { name: 'Biplane',      base: 'fighter', tech: 'combustion', cost: 45, a: 3, d: 2, m: 7, up: 'fighter' },
+    antiair:    { name: 'Anti-Air Gun', tech: 'advancedflight', cost: 45, a: 2, d: 5, m: 1, kind: 'foot', art: 'alpine_troops', gun: 1, antiAir: 2 },
+    rocketart:  { name: 'Rocket Artillery', res: 'oil', tech: 'rocketry', cost: 80, a: 16, d: 3, m: 2, kind: 'siege', art: 'howitzer', gun: 1 },
+    jetbomber:  { name: 'Jet Bomber',   base: 'bomber', tech: 'rocketry', cost: 130, a: 14, d: 2, m: 10, up: 'stealthbomber' },
+    // the Information Age
+    hovertank:  { name: 'Hover Tank',   base: 'armor', tech: 'smartmaterials', cost: 110, a: 18, d: 12, m: 4, art: 'heavy_tank' },
+    laserart:   { name: 'Laser Artillery', base: 'howitzer', tech: 'directedenergy', cost: 100, a: 22, d: 3, m: 2 },
+    droneswarm: { name: 'Drone Swarm',  base: 'drone', tech: 'autonomous', cost: 90, a: 12, d: 4, m: 14 },
     holkan:     { name: 'Holkan', base: 'spearman', civ: 'Maya', replaces: 'spearman', a: 2, d: 2, art: 'militia' },
     quinquereme:{ name: 'Quinquereme', base: 'trireme', civ: 'Carthaginians', replaces: 'trireme', a: 3, d: 2, cost: 35, art: 'trireme' },
     voichien:   { name: 'Voi Chiến', base: 'chariot', civ: 'Vietnamese', replaces: 'chariot', a: 4, d: 3, m: 1, art: 'elephants' },
@@ -1289,6 +1486,10 @@ var RULES = {
     clothhall:   { name: 'Cloth Hall', cult: 2, civ: 'Polish',     replaces: 'market',   tech: 'currency',   cost: 60,  up: 0, gm: 0.5, lm: 0.5, desc: '+50% gold and luxuries, and +2 culture.' },
     hippodrome:  { name: 'Hippodrome', cult: 2, civ: 'Byzantines', replaces: 'amphitheatre', tech: 'construction', cost: 70, up: 2, calm: 4, desc: 'Makes 4 unhappy citizens content; +2 culture.' },
     prasat:      { name: 'Prasat', cult: 2, faith: 2, civ: 'Khmer', replaces: 'temple', tech: 'ceremonial', cost: 35, up: 1, calm: 2, desc: 'Makes 2 unhappy citizens content, +2 faith.' },
+    solarfarm:   { name: 'Solar Farm',  tech: 'renewables', cost: 160, up: 1, pm: 0.15, clean: 1, desc: '+15% production, and the city makes less pollution.' },
+    quantumlab:  { name: 'Quantum Lab', cult: 1, tech: 'quantum', cost: 220, up: 3, sm: 0.5, req: 'researchlab', desc: '+50% science. Needs a Research Lab.' },
+    seedvault:   { name: 'Seed Vault',  tech: 'genomics', cost: 150, up: 1, foodPct: 0.15, granary: 1, desc: '+15% food, and keeps half the food store when the city grows.' },
+    arcology:    { name: 'Arcology',    cult: 2, tech: 'smartmaterials', cost: 260, up: 3, calm: 3, desc: 'A city in one tower: 3 content citizens and +2 culture.' },
     egroup:      { name: 'E-Group', base: 'library', civ: 'Maya', replaces: 'library', faith: 1, cult: 2, desc: '+50% science, +1 faith and +2 culture: a plaza for watching the sun.' },
     cothon:      { name: 'Cothon', base: 'harbour', civ: 'Carthaginians', replaces: 'harbour', gm: 0.2, desc: '+1 food on ocean tiles and +20% gold. Coastal cities only.' },
     thanh:       { name: 'Thành', base: 'walls', civ: 'Vietnamese', replaces: 'walls', calm: 1, desc: 'Doubles defence against land attacks; makes 1 unhappy citizen content.' },
@@ -1326,6 +1527,19 @@ var RULES = {
     broadway:    { name: 'Broadway', cult: 10, calm: 3, tech: 'massmedia', cost: 580, wonder: 1, fx: { luxMul: 0.25 }, desc: '+10 culture and 3 content here; luxuries make 25% more happiness everywhere.' },
     exchange:    { name: 'Global Exchange', cult: 4, gm: 0.5, tech: 'globalization', cost: 600, wonder: 1, fx: { goldMul: 0.15, routeBonus: 1 }, desc: '+50% gold here, +15% gold in every city and +1 trade on every trade route.' },
     cern:        { name: 'Large Hadron Collider', cult: 4, sm: 0.5, tech: 'particlephysics', cost: 620, wonder: 1, fx: { sciMul: 0.15 }, desc: '+15% science in every city you own and +50% here.' },
+    greatzimbabwe:{ name: 'Great Zimbabwe', cult: 3, gm: 0.25, tech: 'currency', cost: 260, wonder: 1, fx: { routeBonus: 1 }, desc: '+25% gold here; each of your trade routes earns +1 trade.' },
+    chichenitza: { name: 'Chichen Itza', cult: 3, faith: 2, calm: 2, tech: 'calendar', cost: 220, wonder: 1, fx: { templeFaith: 1 }, desc: 'Temples give +1 faith; +2 faith and 2 content citizens here.' },
+    moai:        { name: 'Moai of Rapa Nui', cult: 4, coastal: 1, tech: 'mysticism', cost: 200, wonder: 1, fx: { coastT: 1 }, desc: 'Coastal cities get +1 trade. Coastal cities only.' },
+    borobudur:   { name: 'Borobudur', cult: 3, faith: 4, tech: 'philosophy', cost: 260, wonder: 1, fx: { cityFaith: 1 }, desc: '+1 faith in every city you own; +4 faith here.' },
+    alhambra:    { name: 'Alhambra', cult: 4, calm: 2, vet: 'land', tech: 'chivalry', cost: 320, wonder: 1, desc: 'Land units built here are veterans; 2 content citizens here.' },
+    kilwa:       { name: 'Kilwa Kisiwani', cult: 3, gm: 0.15, coastal: 1, tech: 'navigation', cost: 320, wonder: 1, fx: { tradeMul: 0.15 }, desc: 'Trade routes give 15% more; +15% gold here. Coastal cities only.' },
+    potala:      { name: 'Potala Palace', cult: 4, faith: 3, tech: 'theology', cost: 340, wonder: 1, fx: { gpMul: 0.15 }, desc: 'Great people come 15% faster; +3 faith here.' },
+    tajmahal:    { name: 'Taj Mahal', cult: 6, tech: 'absolutism', cost: 400, wonder: 1, fx: { cityCul: 1 }, desc: '+1 culture in every city you own; +6 here.' },
+    bigben:      { name: 'Big Ben', cult: 4, tech: 'economics', cost: 420, wonder: 1, fx: { buyDisc: 0.25 }, desc: 'Buying things costs 25% less.' },
+    neuschwanstein:{ name: 'Neuschwanstein', cult: 6, calm: 3, tech: 'electricity', cost: 460, wonder: 1, fx: { luxMul: 0.15 }, desc: 'Luxuries make 15% more happiness everywhere; 3 content citizens here.' },
+    redeemer:    { name: 'Christ the Redeemer', cult: 6, faith: 3, tech: 'radio', cost: 500, wonder: 1, fx: { templeContent: 1 }, desc: 'Temples make one more citizen content; +3 faith here.' },
+    sydney:      { name: 'Sydney Opera House', cult: 12, calm: 3, coastal: 1, tech: 'miniaturization', cost: 560, wonder: 1, desc: '+12 culture and 3 content citizens here. Coastal cities only.' },
+    spaceelevator:{ name: 'Space Elevator', cult: 6, sm: 0.25, tech: 'nanotubes', cost: 1000, wonder: 1, fx: { spaceProd: 0.5 }, desc: 'Spaceship parts are built 50% faster in every city; +25% science here.' },
     cancer:      { name: 'Cure for Cancer', cult: 4,        tech: 'geneticeng',    cost: 600, wonder: 1, desc: 'One more content citizen in every city in the world you own.' },
 
     /* unique buildings */

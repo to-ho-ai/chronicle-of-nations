@@ -117,7 +117,7 @@
       if (!near) return;
       if (lvl !== 'raging' && citiesOf(near.civ).length < 3 && S.turn < 150) continue;   // leave small young nations alone
       if (!T[t.t].water || nd < 3 || nd > 6 || !coastal(near) || unitsAt(x, y).length) continue;
-      var ships = [['trireme'], ['trireme'], ['galleon'], ['galleon'], ['transport'], ['transport']][era];
+      var ships = [['trireme'], ['trireme'], ['galleon'], ['galleon'], ['transport'], ['transport'], ['transport']][Math.min(6, era)];
       var sh = addUnit(S.barb, ships[0], x, y); sh.raid = near.id;
       for (var k = 0; k < Math.min(n, U[sh.type].cap); k++) { var bu = addUnit(S.barb, barbType(near.x, near.y), x, y); bu.on = sh.id; bu.raid = near.id; }
       emit({ type: 'barbs', civ: S.barb, other: near.civ, text: 'Barbarian raiders have been sighted at sea near ' + near.name + '!', x: x, y: y, city: near.id });
@@ -338,7 +338,7 @@
     S.camps = (S.camps || []).filter(function (i) { return S.tiles[i].camp; });
     var start = R.BARB.raidStart[lvl] || 40;
     S.camps.forEach(function (i) {
-      var x = xOf(i), y = yOf(i), t = S.tiles[i], here = unitsAt(x, y), era = barbEra(x, y), defT = CAMP_DEF[era];
+      var x = xOf(i), y = yOf(i), t = S.tiles[i], here = unitsAt(x, y), era = barbEra(x, y), defT = CAMP_DEF[Math.min(CAMP_DEF.length - 1, era)];
       if (t.cove) return;                 // pirate coves send out ships instead (pirateTick)
       var def = here.filter(function (u) { return u.civ === S.barb && u.camp; })[0];
       if (def && U[defT].d > U[def.type].d && Math.random() < 0.03) def.type = defT;    // camps slowly re-arm as their neighbours advance

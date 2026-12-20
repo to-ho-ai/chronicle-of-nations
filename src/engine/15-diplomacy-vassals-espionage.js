@@ -167,9 +167,12 @@
       var arrived = alive.filter(function (c) { return c.ship && c.ship.launched && !c.ship.lost && S.turn >= c.ship.arrive; })[0];
       var cultured = cultureWinner();
       var V = S.vic || {}; if (V.space === false) arrived = null; if (V.culture === false) cultured = null;
+      var faithW = V.religion === false ? null : religionWinner(), econW = V.economy === false ? null : economyWinner();
       if (arrived) S.over = { win: human ? arrived.id === human.id : false, how: 'space', leader: arrived.id };
       else if (cultured) S.over = { win: human ? cultured.id === human.id : false, how: 'culture', leader: cultured.id };
       else if (S.unWinner != null && civ(S.unWinner).alive) S.over = { win: human ? S.unWinner === human.id : false, how: 'diplomatic', leader: S.unWinner };
+      else if (faithW) S.over = { win: human ? faithW.id === human.id : false, how: 'religious', leader: faithW.id };
+      else if (econW) S.over = { win: human ? econW.id === human.id : false, how: 'economic', leader: econW.id };
       else if (S.turn > maxTurns() && (!S.vic || S.vic.score)) {
         var best = alive.slice().sort(function (a, b) { return score(b.id) - score(a.id); })[0];
         S.over = { win: human ? best.id === human.id : false, how: 'score', leader: best.id };
@@ -190,6 +193,8 @@
       else if (arrived) { w = arrived; how = 'space'; }
       else if (cultured) { w = cultured; how = 'culture'; }
       else if (S.unWinner != null && civ(S.unWinner).alive) { w = civ(S.unWinner); how = 'diplomatic'; }
+      else if (V.religion !== false && religionWinner()) { w = religionWinner(); how = 'religious'; }
+      else if (V.economy !== false && economyWinner()) { w = economyWinner(); how = 'economic'; }
       else if (S.turn > maxTurns() && (!S.vic || S.vic.score)) { w = alive.slice().sort(function (a, b) { return score(b.id) - score(a.id); })[0]; how = 'score'; }
       if (w) S.over = { win: !!w.human, how: how, leader: w.id, hot: 1 };
     }

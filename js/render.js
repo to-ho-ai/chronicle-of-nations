@@ -237,6 +237,28 @@ var Render = (function () {
         x.fillStyle = '#7fd2e6'; x.beginPath(); x.ellipse(32, yy + 2, ww - 3, 2.6, 0, 0, 7); x.fill();
       }
       x.fillStyle = '#e6e1d3'; x.fillRect(8, 46, 48, 3);
+    } else if (art === 'lake') {
+      var salt = k === 'deadsea';
+      x.fillStyle = salt ? '#d9cfae' : '#5d7a4a'; x.beginPath(); x.ellipse(32, 40, 28, 11, 0, 0, 7); x.fill();
+      var lg = x.createLinearGradient(0, 30, 0, 50); lg.addColorStop(0, salt ? '#7fd6d0' : '#3f86b8'); lg.addColorStop(1, salt ? '#4fb0b0' : '#1f5a86');
+      x.fillStyle = lg; x.beginPath(); x.ellipse(31, 40, 23, 8, -0.08, 0, 7); x.fill();
+      x.strokeStyle = 'rgba(255,255,255,.55)'; x.lineWidth = 1; [[22, 38, 8], [34, 42, 10], [28, 45, 6]].forEach(function (q) { x.beginPath(); x.moveTo(q[0], q[1]); x.lineTo(q[0] + q[2], q[1]); x.stroke(); });
+      if (salt) { x.fillStyle = '#f4f1e6'; [[12, 40], [50, 37], [46, 46]].forEach(function (q) { x.beginPath(); x.ellipse(q[0], q[1], 4, 1.6, 0, 0, 7); x.fill(); }); }
+      else { x.fillStyle = '#2f5a3a'; [[8, 34], [14, 31], [52, 33], [57, 38]].forEach(function (q) { poly(x, [q[0] - 3, q[1] + 6, q[0], q[1] - 4, q[0] + 3, q[1] + 6]); x.fill(); }); }
+    } else if (art === 'saltflat') {
+      x.fillStyle = '#f2efe6'; x.beginPath(); x.ellipse(32, 41, 29, 11, 0, 0, 7); x.fill();
+      x.strokeStyle = 'rgba(160,150,130,.55)'; x.lineWidth = 0.8;
+      for (var hx = 0; hx < 7; hx++) for (var hy = 0; hy < 3; hy++) { var cx0 = 12 + hx * 7 + (hy % 2) * 3.5, cy0 = 35 + hy * 5; x.beginPath(); for (var a6 = 0; a6 < 6; a6++) { var an = a6 * Math.PI / 3; x.lineTo(cx0 + Math.cos(an) * 3.4, cy0 + Math.sin(an) * 1.8); } x.closePath(); x.stroke(); }
+      x.fillStyle = 'rgba(140,190,230,.35)'; x.beginPath(); x.ellipse(36, 40, 12, 3.5, 0, 0, 7); x.fill();
+      x.fillStyle = '#8a7a6a'; poly(x, [44, 32, 52, 22, 60, 32]); x.fill();
+    } else if (art === 'mounds') {
+      [[14, 42, 8], [26, 38, 9], [40, 41, 9], [52, 38, 7], [20, 48, 7], [34, 48, 8], [47, 48, 7], [30, 31, 7]].forEach(function (q) {
+        var mg = x.createRadialGradient(q[0] - 2, q[1] - q[2] * 0.8, 1, q[0], q[1] - q[2] * 0.4, q[2]); mg.addColorStop(0, '#b0844a'); mg.addColorStop(1, '#6e4a26');
+        x.fillStyle = mg; x.beginPath(); x.ellipse(q[0], q[1] - q[2] * 0.4, q[2], q[2] * 0.75, 0, Math.PI, 0); x.lineTo(q[0] + q[2], q[1]); x.lineTo(q[0] - q[2], q[1]); x.fill();
+      });
+    } else if (art === 'eye') {
+      ['#c89a5a', '#a87a42', '#d8b070', '#9a6a3a', '#e0c088', '#b8864a'].forEach(function (cl, i) { x.fillStyle = cl; x.beginPath(); x.ellipse(32, 40, 28 - i * 4.5, 11 - i * 1.75, 0, 0, 7); x.fill(); });
+      x.fillStyle = '#6a4a2a'; x.beginPath(); x.ellipse(32, 40, 2.5, 1.2, 0, 0, 7); x.fill();
     }
     cache[key] = c; return c;
   }
@@ -1828,7 +1850,7 @@ var Render = (function () {
   }
 
   /* ---------- region names on the map ---------- */
-  var REG_COL = { mountains: '#efe4cc', desert: '#f6dca6', forest: '#d2ebc2', jungle: '#c8eab8', lake: '#d4ecff', sea: '#cfe4ff', ocean: '#bcd8ff' };
+  var REG_COL = { continent: '#f3ead8', mountains: '#efe4cc', desert: '#f6dca6', forest: '#d2ebc2', jungle: '#c8eab8', lake: '#d4ecff', sea: '#cfe4ff', ocean: '#bcd8ff' };
   function drawRegionNames(ctx, S, exp, z, wx0, wx1, wy0, wy1) {
     if (!wildOn || !S.regions || z > 1.15) return;
     var px = 1 / z;
@@ -1838,11 +1860,14 @@ var Render = (function () {
       if (z > 0.75 && rg.z < 60) return;                    // small places only when zoomed out a little
       var x = Engine.xOf(rg.i), y = Engine.yOf(rg.i), p = worldOf(x, y);
       if (p[0] < wx0 - 200 || p[0] > wx1 + 200 || p[1] < wy0 - 40 || p[1] > wy1 + 40) return;
-      var big = rg.k === 'ocean' || rg.z >= 200, fs = (big ? 15 : 12.5) * px, water = rg.k === 'lake' || rg.k === 'sea' || rg.k === 'ocean';
+      if (rg.k === 'continent' && z > 0.6) return;          // a continent's name only from far out
+      if (z <= 0.6 && S.regions.some(function (q) { return q.k === 'continent'; }) && rg.k !== 'continent' && rg.k !== 'sea' && rg.k !== 'ocean') return;   // from far out: continents and seas, like an atlas
+      var big = rg.k === 'ocean' || rg.k === 'continent' || rg.z >= 200, fs = (big ? 15 : 12.5) * px, water = rg.k === 'lake' || rg.k === 'sea' || rg.k === 'ocean';
+      if (rg.k === 'continent') fs = 22 * px;
       ctx.font = (water ? 'italic ' : '') + (big ? '600 ' : '500 ') + fs + 'px Georgia, "Times New Roman", serif';
-      var txt = water || rg.k === 'mountains' ? rg.n.toUpperCase().split('').join('\u2009') : rg.n;
+      var txt = water || rg.k === 'mountains' || rg.k === 'continent' ? rg.n.toUpperCase().split('').join('\u2009') : rg.n;
       ctx.lineWidth = 3 * px; ctx.strokeStyle = 'rgba(10,14,20,.55)'; ctx.strokeText(txt, p[0], p[1]);
-      ctx.fillStyle = REG_COL[rg.k] || '#eee'; ctx.globalAlpha = 0.85; ctx.fillText(txt, p[0], p[1]); ctx.globalAlpha = 1;
+      ctx.fillStyle = REG_COL[rg.k] || '#eee'; ctx.globalAlpha = rg.k === 'continent' ? 0.45 : 0.85; ctx.fillText(txt, p[0], p[1]); ctx.globalAlpha = 1;
     });
     ctx.restore();
   }

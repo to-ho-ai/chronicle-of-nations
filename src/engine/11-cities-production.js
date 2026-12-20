@@ -94,6 +94,7 @@
     if ((f0.coastF || f0.coastP || f0.coastT) && coastal(c)) { f += f0.coastF || 0; p += f0.coastP || 0; t += f0.coastT || 0; }
     if (c.silt > S.turn) f += 2;                    // floodwaters left rich soil
     if (relB(c, 'feed')) f += 2;
+    if (relB(c, 'almshouses')) f += 1;
     if (relB(c, 'guruship')) p += 2;
     if (c.drought > S.turn && !f0.weatherProof) f -= 2;
     if (S.harvest) f += harvestFood(c);
@@ -124,9 +125,11 @@
     var lm = 1 + bSum(c, 'lm') + (f0.luxMul || 0);
     sci = Math.floor(sci * sm); gold = Math.floor(gold * gm); lux = Math.floor(lux * lm);
     if (relB(c, 'zakat')) gold += 2;
+    if (relB(c, 'almshouses')) gold += 1;
     if (gf && gf.goldPop) gold += Math.floor(c.size * gf.goldPop);
     if (S.nws && S.nws.length) gold += nwCityPow(c, 'gold');
     if (relB(c, 'monastic')) sci += 2;
+    if (relB(c, 'scriptoria')) sci += 1;
     if (f0.capSci && c.b.palace) sci += f0.capSci;
     if (!cv.human && !cv.barb) { var dd = D(); if (dd.prod !== 1) prod = Math.max(1, Math.round(prod * dd.prod)); if (dd.sci !== 1) sci = Math.round(sci * dd.sci); if (dd.gold !== 1 && gold > 0) gold = Math.round(gold * dd.gold); }
     var upkeep = 0, smith = hasWonder(c.civ, 'smith');
@@ -269,7 +272,7 @@
     var cap0 = citiesOf(u.civ).filter(function (k) { return k.b.palace; })[0];
     if (!citiesOf(u.civ).length) c.b.palace = 1;
     else if (fx(u.civ).overseasSize && cap0 && tile(cap0.x, cap0.y).c !== tile(u.x, u.y).c) c.size = fx(u.civ).overseasSize;
-    S.cities.push(c); reindex(); claim(c);
+    S.cities.push(c); reindex(); claim(c); if (isNation(cv)) nameRegions(c);
     if (isNation(cv)) S.civs.forEach(function (o) { if (o.id !== u.civ && isNation(o) && o.alive && citiesOf(o.id).some(function (k) { return dist(k.x, k.y, c.x, c.y) <= 5; })) grieve(o.id, u.civ, R.GRIEVANCE.nearCity, 'settled ' + c.name + ' next to their cities', true); });
     removeUnit(u); assign(c);
     c.build = AI.chooseBuild(c);
@@ -313,6 +316,7 @@
       destroyCity(c);
     } else {
       c.civ = newCiv; delete c.b.palace; delete c.b.barracks; c.takenFrom = old; c.takenT = S.turn;
+      partisans(c, old, newCiv);
       for (var ub in c.b) if (B[ub] && B[ub].civ && Math.random() < 0.5) delete c.b[ub];
       if (c.b.walls && Math.random() < 0.5) delete c.b.walls;
       c.stolen = {};

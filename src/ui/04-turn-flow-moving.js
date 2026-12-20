@@ -56,6 +56,7 @@
         var o = E.civ(p.from);
         if (!o || (!o.alive && p.kind !== 'conference')) return;
         if (p.kind === 'conference') { modalQueue.push(showConference); return; }
+        if (p.kind === 'summit') { modalQueue.push(function () { showSummit(o, p); }); return; }
         if (p.kind && p.kind !== 'peace') { modalQueue.push(function () { proposal(o, p); }); return; }
         if (!E.atWar(me, p.from)) return;
         modalQueue.push(function () {

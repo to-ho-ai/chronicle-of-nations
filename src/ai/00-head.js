@@ -202,7 +202,7 @@ var AI = (function () {
     if (c.size >= 4 && Engine.coastal(c)) order.push('harbour');
     if (c.size >= 3) order.push('granary');
     if (c.size >= 6) order.push('aqueduct');
-    if (Engine.pollutionChance(c, y) > 0) order.push('masstransit', 'recycling');
+    if (Engine.pollutionChance(c, y) > 0) order.push('masstransit', 'recycling', 'solarfarm');
     if (Engine.climateStage() >= 1) { var fr = Engine.cityFloodRisk(c); if (fr.center || fr[1] + fr[2] + fr[3] >= 3) order.unshift('floodbarrier'); }
     order.push('university', 'bank', 'printinghouse');
     if (y.rawP >= 6) order.push('workshop');
@@ -210,6 +210,9 @@ var AI = (function () {
     if (c.size >= 10) order.push('supermarket');
     if (y.rawP >= 6) order.push('factory', 'powerplant', 'railstation');
     order.push('stockexchange', 'researchlab', 'datacentre');
+    order.push('quantumlab', 'seedvault');
+    if (y.rawP >= 6 || Engine.pollutionChance(c, y) > 0) order.push('solarfarm');
+    if (c.size >= 12 || c.ent >= 2) order.push('arcology');
     // archaeology: a museum in a big city, then archaeologists while there are sites to dig
     if (cv.techs.archaeology) {
       var digs = Engine.S.digs ? Object.keys(Engine.S.digs).length : 0;

@@ -13,8 +13,8 @@
   }
   function pickBelief(kind, cv) {
     var free = Engine.freeBeliefs(kind); if (!free.length) return null;
-    var w = kind === 'fb' ? { tithe: 3, holyland: 2, pilgrimage: 2, interfaith: 2, worldchurch: 2, papal: S().civs.some(function (o) { return o.cs && o.alive; }) ? 2 : 0.2 }
-                          : { feed: 3, guruship: 3, zakat: 2, monastic: 2.5, choral: 2, ascetic: 2.5, holywar: 1 + cv.aggr * 3 };
+    var w = kind === 'fb' ? { tithe: 3, holyland: 2, pilgrimage: 2, interfaith: 2, worldchurch: 2, scripture: 2.5, council: 1.5, papal: S().civs.some(function (o) { return o.cs && o.alive; }) ? 2 : 0.2 }
+                          : { feed: 3, guruship: 3, zakat: 2, monastic: 2.5, choral: 2, ascetic: 2.5, holywar: 1 + cv.aggr * 3, hospitals: 1 + cv.aggr * 2, almshouses: 2.5, scriptoria: 2.5 };
     var best = null, bv = -1;
     free.forEach(function (k) { var v = (w[k] || 1) + Math.random() * 1.5; if (v > bv) { bv = v; best = k; } });
     return best;
@@ -137,15 +137,22 @@
   }
 
   /* ---------- governments ---------- */
-  var GOV_RANK = { anarchy: -1, despotism: 0, monarchy: 1, republic: 2, democracy: 3 };
+  var GOV_RANK = { anarchy: -1, despotism: 0, chiefdom: 0.5, monarchy: 1, theocracy: 1.5, republic: 2, merchant: 2.2, autocracy: 2.6, democracy: 3 };
+  /* how much a leader would like each government: later ones are better, and temperament tips the balance */
+  function govScore(cv, g, war) {
+    var p = Engine.persOf(cv), s = GOV_RANK[g] * 2;
+    if (g === 'chiefdom' || g === 'monarchy' || g === 'autocracy') s += (p.war - 5) * 0.35 + (war ? 1 : 0);
+    if (g === 'theocracy') s += (p.faith - 5) * 0.5;
+    if (g === 'merchant') s += (p.trade - 5) * 0.45 + (p.navy - 5) * 0.15;
+    if (g === 'republic' || g === 'democracy') s += (p.science - 5) * 0.2 - (p.war - 5) * 0.25 - (war ? 1.5 : 0);
+    return s;
+  }
   function chooseGov(cv) {
     if (cv.gov === 'anarchy' || S().turn - (cv.govAt || -99) < 40) return;
-    var war = wars(cv).length > 0, want = cv.gov || 'despotism';
-    ['monarchy', 'republic', 'democracy'].forEach(function (g) {
-      if (!Engine.canGov(cv, g)) return;
-      if (war && g !== 'monarchy' && GOV_RANK[cv.gov] < 2) return;    // no switching to a republic mid-war
-      if (cv.aggr > 0.7 && g !== 'monarchy' && Math.random() < 0.5) return;
-      if (GOV_RANK[g] > GOV_RANK[want]) want = g;
+    var war = wars(cv).length > 0, want = cv.gov || 'despotism', best = govScore(cv, want, war) + 1.5;     // changing costs anarchy: only for a clear gain
+    Object.keys(R.GOVS).forEach(function (g) {
+      if (g === 'anarchy' || g === cv.gov || !Engine.canGov(cv, g)) return;
+      var sc = govScore(cv, g, war); if (sc > best) { best = sc; want = g; }
     });
     if (want !== cv.gov) Engine.revolution(cv, want);
   }

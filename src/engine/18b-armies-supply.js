@@ -45,6 +45,7 @@
     if (cityAt(u.x, u.y)) return false;
     var near = 99; citiesOf(u.civ).forEach(function (c) { near = Math.min(near, dist(c.x, c.y, u.x, u.y)); });
     if (near <= SUPPLY) return false;
+    if (S.units.some(function (w) { return w.civ === u.civ && U[w.type].supply && dist(w.x, w.y, u.x, u.y) <= 1; })) return false;     // a supply wagon close by
     return !suppliedBy(u);
   }
   function supplyTick() {
