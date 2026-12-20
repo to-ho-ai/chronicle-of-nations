@@ -1322,6 +1322,13 @@ var Render = (function () {
     marks.forEach(function (k, mi) { drawMark(x, k, slots[mi], rowY, era, style, cv.color); });
     // walls in front
     if (c.b.walls || E.hasWonder(c.civ, 'greatwall')) { x.fillStyle = era >= 3 ? '#8a8478' : '#b0a088'; x.fillRect(left, gy - 10, W0 - left, 12); for (var cx0 = left; cx0 < W0; cx0 += 8) x.fillRect(cx0, gy - 14, 4, 4); x.fillStyle = 'rgba(0,0,0,.15)'; x.fillRect(left, gy - 2, W0 - left, 4); }
+    // memorials: a statue on a plinth for each great figure the city remembers
+    (c.mems || []).slice(-4).forEach(function (m, mi) {
+      var sx = W0 - 16 - mi * 20, sy = gy + 16, bronze = m.g === 'war' || m.g === 'navy' ? '#6f7a5a' : '#cfc6b0';
+      x.fillStyle = '#8f8778'; x.fillRect(sx - 5, sy - 6, 10, 6); x.fillStyle = '#a8a090'; x.fillRect(sx - 6, sy - 7, 12, 2);
+      x.fillStyle = bronze; x.fillRect(sx - 2, sy - 16, 4, 9); circ(x, sx, sy - 18.5, 2.4); x.fill();
+      if (m.g === 'war') { x.fillRect(sx + 2, sy - 16, 1.2, 7); } else if (m.g === 'navy') { x.fillRect(sx - 4, sy - 15, 2, 1.2); } else { x.fillRect(sx + 2, sy - 14, 2.5, 1.5); }
+    });
     // people in the street
     for (var pp = 0; pp < Math.min(14, c.size); pp++) { var px = left + 10 + r() * (W0 - left - 20), py = gy + 13 + r() * 5; x.fillStyle = ['#5a3a2a', '#3a4a6a', '#7a2a2a', '#2a5a3a'][pp % 4]; x.fillRect(px - 1, py - 4, 2.4, 4); circ(x, px + 0.2, py - 5.5, 1.3); x.fill(); }
     // smoke over industry

@@ -274,7 +274,7 @@
     var band = d.band, cell = band ? Math.max(4, Math.min(24, Math.floor(860 / (d.w + 0.5)), Math.floor(470 * 4 / d.h))) : Math.max(2, Math.min(8, Math.floor(860 / d.w), Math.floor(470 / d.h))), chh = band ? cell / 4 : cell;
     showModal('Replay', '<div class="row" style="margin-bottom:8px"><b id="hrYear" style="font-size:18px"></b><span><button class="btn" id="hrPlay">Play</button></span></div>' +
       '<canvas id="hrMap" style="max-width:100%;border-radius:8px;background:#070a0e"></canvas><input type="range" id="hrSlide" min="0" value="0" style="width:100%"><p id="hrNews" style="min-height:2.6em;font-size:14px;color:var(--mute)"></p>' +
-      '<div class="go"><button class="btn" id="hrBack">Back to the Hall of Fame</button></div>', function () { clearInterval(timer); });
+      '<div class="go"><button class="btn" id="hrBack">Back to the Hall of Fame</button><button class="btn" id="hrVideo">Save as video</button></div>', function () { clearInterval(timer); });
     var cvs = $('hrMap'), x = cvs.getContext('2d'), sl = $('hrSlide'), timer = 0;
     cvs.width = Math.ceil(band ? (d.w + 0.5) * cell : d.w * cell); cvs.height = Math.ceil(d.h * chh); sl.max = d.snaps.length - 1;
     function frame(i) {
@@ -297,6 +297,11 @@
       timer = setInterval(function () { var v = +sl.value + 1; if (v >= d.snaps.length) { clearInterval(timer); timer = 0; btn.textContent = 'Play'; return; } sl.value = v; frame(v); }, 160);
     };
     $('hrBack').onclick = function () { clearInterval(timer); openHall('hof'); };
+    $('hrVideo').onclick = function () {
+      clearInterval(timer); timer = 0;
+      recordHistoryVideo({ title: d.title || 'A game of Chronicle of Nations', file: d.title || 'Chronicle of Nations history', w: d.w, h: d.h, band: band, cols: d.cols, news: d.news,
+        snaps: d.snaps.map(function (sn) { return { t: sn[0], m: E.unRLE(sn[1], d.w * d.h), year: sn[2] || ('Turn ' + sn[0]) }; }) });
+    };
   }
 
   /* ---------- hints for the later systems ----------

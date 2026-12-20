@@ -1,6 +1,7 @@
   /* ---------- first contact and the turn report ---------- */
   var turnNews = [];
   function firstContact(o) {
+    if (!o.cs && window.Sound && Sound.anthem) Sound.anthem(o.name, styleOf(o), false);
     if (o.cs) {
       var ty = R.CS.TYPES[o.cs.type];
       showModal('A city-state', '<div class="talkhead"><canvas id="fcPortrait" width="192" height="192"></canvas><div>' +

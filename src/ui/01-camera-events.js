@@ -207,10 +207,14 @@
         if (myCiv().met[e.civ]) toast(e.text, 'info', e);
         return;
       }
+      if (e.type === 'elim' && e.obit != null && E.S.obits && E.S.obits[e.obit] && myCiv().met[e.civ]) { var ob = E.S.obits[e.obit]; modalQueue.push(function () { showObit(ob); }); turnNews.push('<b>' + esc(e.text) + '</b> <a href="#" onclick="return false" data-obit="' + e.obit + '">Read the obituary</a>'); return; }
+      if (e.type === 'voyage') { toast(e.civ === me ? e.you : e.text, e.civ === me ? 'good' : '', e); turnNews.push(esc(e.civ === me ? e.you : e.text)); if (e.civ === me && e.first && window.Sound && Sound.anthem) Sound.anthem(myCiv().name, styleOf(myCiv()), false); return; }
+      if (e.type === 'memorial' && e.civ === me) { toast(e.text, 'good', e); return; }
+      if (e.civ === me && window.Sound && Sound.anthem && ((e.type === 'golden' && /begins/.test(e.text || '')) )) setTimeout(function () { Sound.anthem(myCiv().name, styleOf(myCiv()), false); }, 400);
       if (e.type === 'war' && e.other === me) {
         var foe = E.civ(e.civ);
         var cry = e.cry, why0 = E.whyFor(me, 6).filter(function (w) { return w.a === e.civ && w.b === me && w.act === 'war' && w.t === e.turn; })[0];
-        modalQueue.push(function () { showModal('War!', '<div class="talkhead"><canvas id="warPortrait" width="288" height="288" style="width:144px;height:144px"></canvas><div><p style="font-size:17px;margin:0">' + esc(foe.leader) + ' of the ' + esc(foe.name) + ' has declared war on you. Guard your cities.</p>' + (cry ? '<p class="greet">\u201c' + esc(cry) + '\u201d</p>' : '') + (why0 ? '<p style="font-size:14px;color:var(--mute);margin:8px 0 0">Why: ' + esc(why0.r.join('; ')) + '.</p>' : '') + '</div></div><div class="go"><button class="btn primary" data-close>To arms</button></div>'); var wp = $('warPortrait'); if (wp) Render.liveLeader(wp, foe.name, foe.color, E.eraOf(foe), 'war', { talk: cry ? 2600 : 1200 }); });
+        modalQueue.push(function () { showModal('War!', '<div class="talkhead"><canvas id="warPortrait" width="288" height="288" style="width:144px;height:144px"></canvas><div><p style="font-size:17px;margin:0">' + esc(foe.leader) + ' of the ' + esc(foe.name) + ' has declared war on you. Guard your cities.</p>' + (cry ? '<p class="greet">\u201c' + esc(cry) + '\u201d</p>' : '') + (why0 ? '<p style="font-size:14px;color:var(--mute);margin:8px 0 0">Why: ' + esc(why0.r.join('; ')) + '.</p>' : '') + '</div></div><div class="go"><button class="btn primary" data-close>To arms</button>' + (e.letter ? '<button class="btn" data-letter="' + (E.S.letters || []).indexOf(e.letter) + '">Read their declaration</button>' : '') + '</div>'); var wp = $('warPortrait'); if (wp) Render.liveLeader(wp, foe.name, foe.color, E.eraOf(foe), 'war', { talk: cry ? 2600 : 1200 }); });
       }
       if (!relevant(e)) return;
       var kind = '';

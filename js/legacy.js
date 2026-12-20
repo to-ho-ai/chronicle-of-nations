@@ -91,8 +91,9 @@ var Legacy = (function () {
   function keepReplay(E, S) {
     var snaps = (S.snaps || []).slice(); snaps.push({ t: S.turn, m: E.snapOwners() });
     while (snaps.length > 70) snaps = snaps.filter(function (s, i) { return i % 2 === 0 || i === snaps.length - 1; });
-    var news = (S.chron || []).filter(function (e) { return /^(wonder|captured|elim|war|flip|space|religion|congress)$/.test(e.type); }).map(function (e) { return [e.t, e.text]; }).slice(-160);
-    var data = { w: S.w, h: S.h, band: S.topo === 'band', cols: S.civs.map(function (k) { return k.color; }), snaps: snaps.map(function (s) { return [s.t, s.m, E.yearOf(s.t)]; }), news: news };
+    var news = (S.chron || []).filter(function (e) { return /^(wonder|captured|elim|war|flip|space|religion|congress|moon|voyage)$/.test(e.type); }).map(function (e) { return [e.t, e.text]; }).slice(-160);
+    var hu = S.civs.filter(function (k) { return k.human; })[0];
+    var data = { title: hu ? 'The history of the ' + hu.name : null, w: S.w, h: S.h, band: S.topo === 'band', cols: S.civs.map(function (k) { return k.color; }), snaps: snaps.map(function (s) { return [s.t, s.m, E.yearOf(s.t)]; }), news: news };
     var str = JSON.stringify(data); if (str.length > 600000) return null;
     var rid = String(Date.now()); localStorage.setItem(RP + rid, str);
     // keep only the newest few replays
