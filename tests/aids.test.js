@@ -22,7 +22,8 @@ test('an enemy shows where it could move and strike next turn', function () {
 test('the land a new city would claim, and which city works a tile', function () {
   var s = setup(), E = s.E, c = s.c;
   var w = E.workedBy(c.x, c.y); ok(w && w.id === c.id, 'the centre is worked by its city');
-  var p = L.findTile(E, function (x, y) { return L.emptyLand(E, x, y) && E.dist(x, y, c.x, c.y) > 8; });
+  var roomy = function (x, y) { var n = 0; E.DIR8.forEach(function (d) { var X = x + d[0], Y = y + d[1]; if (E.inb(X, Y) && !E.isWater(X, Y) && E.tile(X, Y).own < 0) n++; }); return n >= 7; };
+  var p = L.findTile(E, function (x, y) { return L.emptyLand(E, x, y) && E.dist(x, y, c.x, c.y) > 8 && roomy(x, y); });   // open land, so the claim is not cut short by sea or borders
   var f = E.foundPreview(s.me, p[0], p[1]);
   ok(f.length >= 5, 'claims several tiles: ' + f.length);
   ok(f.indexOf(E.idx(p[0], p[1])) >= 0, 'includes the centre');

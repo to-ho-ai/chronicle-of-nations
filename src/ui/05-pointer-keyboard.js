@@ -122,7 +122,7 @@
   var DIRK = { w: [-1, -1], e: [0, -1], d: [1, -1], c: [1, 0], x: [1, 1], z: [0, 1], a: [-1, 1], q: [-1, 0],
     Numpad8: [-1, -1], Numpad9: [0, -1], Numpad6: [1, -1], Numpad3: [1, 0], Numpad2: [1, 1], Numpad1: [0, 1], Numpad4: [-1, 1], Numpad7: [-1, 0] };
   // the keys are read through keyRemap(): a key the player rebinds arrives here as the key it replaces
-  document.addEventListener('keydown', function (e) { var ev = remapKey(e); if (ev) keyHandler(ev); });
+  document.addEventListener('keydown', function (e) { if (document.body.classList.contains('passing')) return; var ev = remapKey(e); if (ev) keyHandler(ev); });
   function keyHandler(e) {
     if (!started) return;
     if (document.body.classList.contains('turning') && !modalOpen && !(e.shiftKey && (e.key === 'R' || e.key === 'L')) && e.key !== 'Escape') return;   // rivals moving

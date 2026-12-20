@@ -32,7 +32,7 @@
   function pactCall(a, b) {
     pactsOf(b).forEach(function (p) {
       var c = p.a === b ? p.b : p.a; if (c === a || !civ(c).alive || atWar(c, a)) return;
-      if (civ(c).human) { S.pending = S.pending || []; S.pending.push({ from: b, kind: 'pactcall', vs: a }); }
+      if (civ(c).human) pendFor({ from: b, kind: 'pactcall', vs: a }, c);
       else declareWar(c, a, b);
     });
   }
@@ -74,7 +74,6 @@
     L2.coalVs = (L2.coalVs || 0) + 1;
     members.forEach(function (m) { members.forEach(function (n) { if (m !== n) adjAtt(m, n, 10); }); adjAtt(m, L2.id, -12); });
     emit({ type: 'coalition', civ: L2.id, others: members, text: 'Alarmed by the ' + L2.name + (r.why === 'near victory' ? ', who are close to winning' : ', who have pulled far ahead') + ', the ' + members.map(function (m) { return civ(m).name; }).join(', the ') + ' have formed a coalition against them.' });
-    var hu = S.civs.filter(function (c) { return c.human && c.alive; })[0];
-    if (hu && hu.id !== L2.id && hu.met[L2.id]) { S.pending = S.pending || []; S.pending.push({ from: members[0], kind: 'coalition', vs: L2.id }); }
+    humans().forEach(function (hu) { if (hu.id !== L2.id && hu.met[L2.id]) pendFor({ from: members[0], kind: 'coalition', vs: L2.id }, hu.id); });
   }
   function joinCoalition(cid) { if (S.coalition && S.coalition.members.indexOf(cid) < 0 && cid !== S.coalition.vs) { S.coalition.members.push(cid); S.coalition.members.forEach(function (m) { if (m !== cid) { adjAtt(m, cid, 10); } }); } }

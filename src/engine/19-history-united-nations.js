@@ -42,9 +42,9 @@
     var rival = alive.filter(function (c) { return c.id !== owner; }).sort(function (a, b) { return popOf(b.id) - popOf(a.id); })[0];
     if (!rival) return;
     S.unVote = { cands: [owner, rival.id], turn: S.turn };
-    var human = alive.filter(function (c) { return c.human; })[0];
-    if (human && S.unVote.cands.indexOf(human.id) < 0) { S.pending = S.pending || []; S.pending.push({ from: owner, kind: 'unvote', cands: S.unVote.cands }); return; }
-    finishVote(human ? human.id : null);
+    var voters = alive.filter(function (c) { return c.human && S.unVote.cands.indexOf(c.id) < 0; });
+    if (voters.length) { voters.forEach(function (h) { pendFor({ from: owner, kind: 'unvote', cands: S.unVote.cands }, h.id); }); return; }
+    finishVote(null);
   }
   /* humanChoice: the civ id the human votes for, or -1 to abstain (ignored if no human) */
   function finishVote(humanChoice) {
@@ -57,7 +57,7 @@
       var pop = popOf(c.id); total += pop;
       var pick;
       if (v.cands.indexOf(c.id) >= 0) pick = c.id;
-      else if (c.human) pick = humanChoice;
+      else if (c.human) pick = humanChoice && typeof humanChoice === 'object' ? (humanChoice.byCiv[c.id] != null ? humanChoice.byCiv[c.id] : -1) : humanChoice;
       else {
         var a = v.cands[0], b = v.cands[1];
         var sa = att(c.id, a) + (allied(c.id, a) ? 40 : 0) - (atWar(c.id, a) ? 100 : 0) + (c.met[a] ? 0 : -20);

@@ -164,14 +164,14 @@
       if (!cv.war[o.id]) {
         if (o.human) {
           if (s.turn > 50 && ratio > 1.8 && a < 10 && o.gold >= 30 && Math.random() < 0.01 + cv.aggr * 0.02 && ask(cv, 'tribute', 30)) {
-            s.pending.push({ from: cv.id, kind: 'tribute', amount: Math.max(30, Math.min(300, Math.round(o.gold * 0.4))) });
+            s.pending.push({ from: cv.id, to: o.id, kind: 'tribute', amount: Math.max(30, Math.min(300, Math.round(o.gold * 0.4))) });
             Engine.grieve(o.id, cv.id, R.GRIEVANCE.tribute, 'demanded tribute', true);
           }
-          else if (a >= -10 && Math.random() < 0.03 && ask(cv, 'trade', 25)) { var sw = pickSwap(cv.id, o.id); if (sw) s.pending.push({ from: cv.id, kind: 'trade', give: sw.give, get: sw.get }); }
-          else if (a >= -10 && Math.random() < 0.04 && ask(cv, 'restrade', 20)) { var rsw = pickResSwap(cv.id, o.id); if (rsw) s.pending.push({ from: cv.id, kind: 'restrade', give: rsw.give, get: rsw.get }); }
-          else if (shared && a >= 12 && !Engine.allied(cv.id, o.id) && Math.random() < 0.05 && ask(cv, 'alliance', 30)) s.pending.push({ from: cv.id, kind: 'alliance', vs: sharedEnemy(cv.id, o.id) });
-          else if (Engine.opt('borders') && !Engine.bordersOpen(cv.id, o.id) && a >= 15 && Math.random() < 0.03 && ask(cv, 'borders', 30)) s.pending.push({ from: cv.id, kind: 'borders' });
-          else if (a >= 25 && Math.random() < 0.03 && considerPact(cv, o.id) && ask(cv, 'pact', 40)) s.pending.push({ from: cv.id, kind: 'pact' });
+          else if (a >= -10 && Math.random() < 0.03 && ask(cv, 'trade', 25)) { var sw = pickSwap(cv.id, o.id); if (sw) s.pending.push({ from: cv.id, to: o.id, kind: 'trade', give: sw.give, get: sw.get }); }
+          else if (a >= -10 && Math.random() < 0.04 && ask(cv, 'restrade', 20)) { var rsw = pickResSwap(cv.id, o.id); if (rsw) s.pending.push({ from: cv.id, to: o.id, kind: 'restrade', give: rsw.give, get: rsw.get }); }
+          else if (shared && a >= 12 && !Engine.allied(cv.id, o.id) && Math.random() < 0.05 && ask(cv, 'alliance', 30)) s.pending.push({ from: cv.id, to: o.id, kind: 'alliance', vs: sharedEnemy(cv.id, o.id) });
+          else if (Engine.opt('borders') && !Engine.bordersOpen(cv.id, o.id) && a >= 15 && Math.random() < 0.03 && ask(cv, 'borders', 30)) s.pending.push({ from: cv.id, to: o.id, kind: 'borders' });
+          else if (a >= 25 && Math.random() < 0.03 && considerPact(cv, o.id) && ask(cv, 'pact', 40)) s.pending.push({ from: cv.id, to: o.id, kind: 'pact' });
         } else if (cv.id < o.id && !Engine.embargoed(cv.id, o.id)) {
           if (Engine.opt('borders') && !Engine.bordersOpen(cv.id, o.id) && a >= 0 && Engine.att(o.id, cv.id) >= 0 && Math.random() < 0.08) Engine.signOB(cv.id, o.id);
           if (a >= 20 && Engine.att(o.id, cv.id) >= 20 && Math.random() < 0.03) { var sw2 = pickSwap(cv.id, o.id); if (sw2) { Engine.giveTech(cv.id, o.id, sw2.give); Engine.giveTech(o.id, cv.id, sw2.get); } }
@@ -187,7 +187,7 @@
         if (invading && ratio > 0.5) return;
         // a crushing win: demand the loser's surrender
         if (ratio > 2.5 && Engine.masterOf(cv.id) == null && !Engine.surrenderBlock(cv.id, o.id)) {
-          if (o.human) { if (ask(cv, 'surrender', 25)) s.pending.push({ from: cv.id, kind: 'surrender' }); }
+          if (o.human) { if (ask(cv, 'surrender', 25)) s.pending.push({ from: cv.id, to: o.id, kind: 'surrender' }); }
           else if (Math.random() < 0.2 && considerSurrender(o, cv.id)) { Engine.makeVassal(o.id, cv.id); return; }
         }
         var mst0 = Engine.masterOf(cv.id); if (mst0 != null && mst0 !== o.id && Engine.atWar(mst0, o.id)) return;
@@ -199,12 +199,12 @@
         var terms = Engine.peaceTerms(cv.id, o.id), owe = Engine.peaceTerms(o.id, cv.id);
         s.pending = s.pending || [];
         if (terms) {
-          if (o.human) { if (asking) { cv.lastAsk = s.turn; s.pending.push({ from: cv.id, kind: 'peaceterms', terms: terms }); } }
+          if (o.human) { if (asking) { cv.lastAsk = s.turn; s.pending.push({ from: cv.id, to: o.id, kind: 'peaceterms', terms: terms }); } }
           else if (considerTerms(o, cv.id, terms)) Engine.acceptTerms(cv.id, o.id, terms);
         } else if (owe) {
-          if (o.human && asking) { cv.lastAsk = s.turn; s.pending.push({ from: cv.id, kind: 'peaceoffer', terms: owe }); }
+          if (o.human && asking) { cv.lastAsk = s.turn; s.pending.push({ from: cv.id, to: o.id, kind: 'peaceoffer', terms: owe }); }
         } else if (len > (o.human ? 10 : 14)) {
-          if (o.human) { if (asking) { cv.lastAsk = s.turn; s.pending.push({ from: cv.id, kind: 'peace' }); } }
+          if (o.human) { if (asking) { cv.lastAsk = s.turn; s.pending.push({ from: cv.id, to: o.id, kind: 'peace' }); } }
           else if (Math.random() < 0.5) Engine.makePeace(cv.id, o.id);
         }
         return;
@@ -238,7 +238,7 @@
      and a gift between friends. Some answers are promises; breaking one is remembered. */
   function chat(cv, o) {
     var s = S(), a = Engine.att(cv.id, o.id), mine = Engine.citiesOf(cv.id); if (!mine.length) return;
-    var push = function (kind, gap, extra) { if (!ask(cv, kind, gap)) return false; var p = { from: cv.id, kind: kind }; for (var k in extra) p[k] = extra[k]; s.pending.push(p); return true; };
+    var push = function (kind, gap, extra) { if (!ask(cv, kind, gap)) return false; var p = { from: cv.id, to: o.id, kind: kind }; for (var k in extra) p[k] = extra[k]; s.pending.push(p); return true; };
     var pr = cv.promise = cv.promise || {};
     if (!Engine.atWar(cv.id, o.id)) {
       // a city of theirs founded close to ours

@@ -24,6 +24,38 @@
     Render.liveLeader($('fcPortrait'), o.name, o.color, E.eraOf(o), leaderMood(o), { talk: 2200 });
     $('fcTalk').onclick = function () { closeModal(); openTalk(o); };
   }
+  /* the turn digest: shown as a panel at the side (the default), as a window, or not at all (Menu) */
+  function digestMode() { try { return localStorage.getItem('con.digest') || 'panel'; } catch (e) { return 'panel'; } }
+  var digestOpen = true;
+  function hideDigest() { var d = $('digest'); if (d) d.hidden = true; }
+  function showDigest(o) {
+    var d = $('digest'); if (!d) return;
+    var cities = [], h = '', n = 0;
+    function sect(title, list, col, isCity) {
+      if (!list.length) return;
+      n += list.length;
+      h += '<div class="dg-h" style="color:' + col + '">' + title + ' <span>' + list.length + '</span></div>';
+      list.forEach(function (r) {
+        if (isCity) { cities.push(r[0]); h += '<div class="dg-r" data-dgc="' + (cities.length - 1) + '"><b>' + esc(r[0].name) + '</b> ' + esc(r[1]) + '</div>'; }
+        else h += '<div class="dg-r dg-t">' + (typeof r === 'string' && r.indexOf('<') >= 0 ? r : esc(r)) + '</div>';
+      });
+    }
+    sect('Under threat', o.danger, '#ff8a70', true);
+    sect('Need attention', o.rows.map(function (r) { return [r[0], r[2]]; }), '#e0b050', true);
+    sect('Finished', o.done, '#7ed36b', true);
+    sect('Growth', o.grew, '#6fb0d8', true);
+    sect('Research', o.sci, '#9ab8ff');
+    sect('Rivals', o.rivals.slice(0, 12), '#ffb49e');
+    sect('The world', o.world.slice(0, 10), '#e6c87a');
+    sect('Also', o.news, 'var(--mute)');
+    var sum = [o.danger.length ? o.danger.length + ' threat' + (o.danger.length > 1 ? 's' : '') : '', o.done.length ? o.done.length + ' finished' : '', o.grew.length ? o.grew.length + (o.grew.every(function (g) { return /grew/.test(g[1]); }) ? ' grew' : ' changed size') : '', o.sci.length ? o.sci.length + ' discovered' : '', o.rivals.length ? o.rivals.length + ' from rivals' : ''].filter(Boolean).join(' \u00b7 ');
+    d.innerHTML = '<div class="dg-top"><button id="dgTog" title="Show or hide the digest">' + (digestOpen ? '\u25be' : '\u25b8') + ' <b>' + esc(E.yearOf(E.S.turn)) + '</b> <span>' + esc(sum || n + ' items') + '</span></button><button id="dgX" title="Close until next turn">\u00d7</button></div>' +
+      '<div class="dg-body"' + (digestOpen ? '' : ' hidden') + '>' + h + '</div>';
+    d.hidden = false; d.classList.toggle('alert', o.danger.length > 0);
+    $('dgTog').onclick = function () { digestOpen = !digestOpen; d.querySelector('.dg-body').hidden = !digestOpen; this.innerHTML = this.innerHTML.replace(digestOpen ? '\u25b8' : '\u25be', digestOpen ? '\u25be' : '\u25b8'); };
+    $('dgX').onclick = hideDigest;
+    d.querySelectorAll('[data-dgc]').forEach(function (r) { r.onclick = function () { var c = cities[+r.dataset.dgc]; if (c && E.cityById(c.id)) { centerOn(c.x, c.y); if (c.civ === me) openCity(c); } }; });
+  }
   /* a summary at the start of each turn of anything that needs attention */
   function turnReport() {
     var cs = E.citiesOf(me), rows = [], done = [], grew = [], danger = [];
@@ -39,13 +71,22 @@
       var foes = E.S.units.filter(function (v) { return E.atWar(me, v.civ) && E.isMil(v) && !v.on && vis && vis[idx(v.x, v.y)] && E.dist(v.x, v.y, c.x, c.y) <= 3; });
       if (foes.length) danger.push([c, foes.length + ' enemy unit' + (foes.length > 1 ? 's' : '') + ' within 3 tiles' + (E.unitsAt(c.x, c.y).some(function (v) { return v.civ === me && E.isMil(v); }) ? '' : ' — no defender!')]);
     });
+    var sci = [], rivals = [], world = [], seenE = {};
     E.S.log.forEach(function (e) {
       if (e.turn !== E.S.turn - 1 && e.turn !== E.S.turn) return;
       if ((e.type === 'built' || (e.type === 'wonder' && e.civ === me)) && e.civ === me && e.city && E.cityById(e.city)) done.push([E.cityById(e.city), e.text.replace(E.cityById(e.city).name + ' ', '')]);
+      var tx = e.you || e.text; if (!tx || seenE[tx] || e.quiet) return; seenE[tx] = 1;
+      var known = function (id) { return id == null || id === me || myCiv().met[id]; };
+      if (e.type === 'tech' && e.civ === me) sci.push(tx);
+      else if (/^(war|peace|alliance|pact|captured|razed|deal|denounce|vassal|coalition|congress)$/.test(e.type) && known(e.civ) && known(e.other) && (e.civ !== -1)) rivals.push(tx);
+      else if (/^(wonder|historic|wevent|battle|elim|religion|space|age)$/.test(e.type) && e.civ !== me && known(e.civ)) world.push(tx);
     });
     sizesBefore = null;
     var news = turnNews; turnNews = [];
-    if (!rows.length && !news.length && !done.length && !danger.length && !grew.length) return;
+    var dmode = digestMode();
+    if (dmode === 'off') return;
+    if (!rows.length && !news.length && !done.length && !danger.length && !grew.length && !sci.length && !rivals.length && !world.length) { hideDigest(); return; }
+    if (dmode === 'panel') { showDigest({ danger: danger, rows: rows, done: done, grew: grew, sci: sci, rivals: rivals, world: world, news: news }); runModalQueue(); return; }
     var all = [], h = '';
     function sect(title, list, col) {
       if (!list.length) return;
@@ -56,6 +97,9 @@
     sect('Cities that need attention', rows.map(function (r) { return [r[0], r[2], r[1]]; }), '#c98a1e');
     sect('Finished', done, '#7ed36b');
     sect('Growth', grew, '#6fb0d8');
+    if (sci.length) h += '<div class="lbl">Research</div>' + sci.map(function (n) { return '<div style="font-size:15px;margin:3px 0">' + esc(n) + '</div>'; }).join('');
+    if (rivals.length) h += '<div class="lbl">Rivals</div>' + rivals.slice(0, 12).map(function (n) { return '<div style="font-size:15px;margin:3px 0">' + esc(n) + '</div>'; }).join('');
+    if (world.length) h += '<div class="lbl">The world</div>' + world.slice(0, 10).map(function (n) { return '<div style="font-size:15px;margin:3px 0">' + esc(n) + '</div>'; }).join('');
     if (news.length) h += '<div class="lbl">Since your last turn</div>' + news.map(function (n) { return '<div style="font-size:15px;margin:3px 0">' + n + '</div>'; }).join('');
     if (rows.length) h += '<p style="font-size:13px;color:var(--mute);margin-top:8px">Tips: raise the Luxury rate in the top bar, build Temples, station troops (under Despotism or Monarchy), or tick “Keep order automatically” in the city.</p>';
     h += '<div class="go"><button class="btn primary" data-close>Continue</button></div>';

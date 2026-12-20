@@ -75,6 +75,12 @@
       picks = [o.civ].concat(named.filter(function (k) { return k !== o.civ; }));
       pool.forEach(function (k) { if (picks.length < (o.rivals || 3) + 1 && picks.indexOf(k) < 0) picks.push(k); });     // fill up with others
     }
+    var hot = (o.hot || []).filter(function (k) { return k >= 0 && k < R.CIVS.length && k !== o.civ; }).slice(0, 3);
+    if (hot.length && !o.allAI) {     // hotseat: the other players' nations come next, then rivals
+      picks = [o.civ].concat(hot);
+      pool.forEach(function (k) { if (picks.length < Math.max((o.rivals || 3) + 1, hot.length + 2) && picks.indexOf(k) < 0) picks.push(k); });
+      named = picks;
+    }
     if (earth && !named) {   // only nations whose homelands are not crowded together
       var want = (o.rivals || 3) + 1, all = o.allAI ? pool : [o.civ].concat(pool); picks = [];
       all.forEach(function (ci) {
@@ -85,8 +91,8 @@
     picks.forEach(function (ci, n) {
       var tpl = R.CIVS[ci];
       S.civs.push({ id: n, ci: ci, name: tpl.name, land: tpl.land, leader: tpl.leader, color: tpl.color,
-        human: !o.allAI && n === 0, gold: 30, beakers: 0, research: null, techs: {}, sci: 60, alive: true,
-        explored: (!o.allAI && n === 0) ? new Array(S.w * S.h).fill(0) : null, lux: 0,
+        human: !o.allAI && n <= hot.length, gold: 30, beakers: 0, research: null, techs: {}, sci: 60, alive: true,
+        explored: (!o.allAI && n <= hot.length) ? new Array(S.w * S.h).fill(0) : null, lux: 0,
         war: {}, met: {}, att: {}, ally: {}, gov: 'despotism', nameIdx: 0, aggr: 0.25 + Math.random() * 0.6, lastNet: 0, lastSci: 0 });
     });
     S.civs.forEach(rollPersonality);
@@ -186,6 +192,7 @@
     if (o.scenario) scenarioSetup(o.scenario);
     if (o.daily) S.daily = { date: o.daily, until: S.turn + R.DAILY.turns };
     if (o.weekly) S.weekly = { week: o.weekly };
+    if (hot.length && !o.allAI) { S.hot = 1; S.hotCur = 0; }
     placeAncientDigs(Math.random);
     avoid = avoid.concat(S.nws);
     while (nv > 0 && tries++ < 3000) {

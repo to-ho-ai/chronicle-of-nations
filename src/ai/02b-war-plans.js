@@ -82,7 +82,7 @@
         w.warned = 1;
         Engine.emit({ type: 'muster', civ: o.id, other: cv.id, quiet: false, x: rally.x, y: rally.y, text: 'Scouts report the ' + cv.name + ' gathering an army at ' + rally.name + ', near our border.' });
         // sometimes the leader says it outright, and could be bought off
-        if (Math.random() < 0.45) { s.pending = s.pending || []; s.pending.push({ from: cv.id, kind: 'warning', amount: Math.max(40, Math.round(cv.gold * 0.3 + 30)) }); }
+        if (Math.random() < 0.45) { s.pending = s.pending || []; s.pending.push({ from: cv.id, to: o.id, kind: 'warning', amount: Math.max(40, Math.round(cv.gold * 0.3 + 30)) }); }
       }
       if (ready) {
         if (!Engine.atWar(cv.id, w.t)) { if (!mayDeclare(cv, w.t)) { endPlan(cv); return; } Engine.declareWar(cv.id, w.t); }

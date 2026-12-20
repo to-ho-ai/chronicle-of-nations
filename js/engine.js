@@ -904,15 +904,15 @@ var Engine = (function () {
     var sc = Math.max(15, Math.round(EM.turns * ageScale()));
     var e = { k: k, target: target, city: cityId, victim: victim, start: S.turn, end: S.turn + sc, members: [], declined: [], why: why };
     S.wc.em = (S.wc.em || []).concat([e]);
-    var human = null;
+    var human = [];
     S.civs.forEach(function (o) {
       if (!isNation(o) || !o.alive || o.id === target || !o.met[target]) return;
       if (o.id === victim) { e.members.push(o.id); return; }
-      if (o.human) { human = o; return; }
+      if (o.human) { human.push(o); return; }
       if (AI.joinEmergency(o, e)) e.members.push(o.id); else e.declined.push(o.id);
     });
     emit({ type: 'emergency', civ: target, other: victim, em: S.wc.em.length - 1, text: 'The World Congress declares a ' + EM.KINDS[k].name + ' against the ' + T0.name + ': ' + why });
-    if (human && human.id !== victim) { S.pending = S.pending || []; S.pending.push({ from: human.id, kind: 'emergency', em: S.wc.em.length - 1 }); }
+    human.forEach(function (h) { if (h.id !== victim) pendFor({ from: h.id, kind: 'emergency', em: S.wc.em.length - 1 }, h.id); });
   }
   function joinEmergency(cid, i, yes) {
     var e = S.wc && S.wc.em && S.wc.em[i]; if (!e || e.done) return;
@@ -1458,9 +1458,9 @@ var Engine = (function () {
     S.wc.next = S.turn + wcEvery(); S.wc.n = (S.wc.n || 0) + 1;
     if (!res.length) return;
     S.wc.sess = { turn: S.turn, res: res };
-    var human = alive.filter(function (o) { return o.human; })[0];
+    var hs = alive.filter(function (o) { return o.human; });
     emit({ type: 'congress', civ: -1, quiet: true, text: 'The World Congress meets to vote on: ' + res.map(resTitle).join('; ') + '.' });
-    if (human) { S.pending = S.pending || []; S.pending.push({ from: human.id, kind: 'congress' }); return; }
+    if (hs.length) { hs.forEach(function (h) { pendFor({ from: h.id, kind: 'congress' }, h.id); }); return; }
     finishCongress(null);
   }
   /* humanVotes: per resolution 'yes', 'no' or null (abstain) */
@@ -1474,7 +1474,7 @@ var Engine = (function () {
         if (!isNation(o) || !o.alive) return;
         var d = delegates(o.id), v;
         var lob = sess.lobby && sess.lobby[ri] && sess.lobby[ri][o.id];
-        if (o.human) v = humanVotes ? humanVotes[ri] : null;
+        if (o.human) v = !humanVotes ? null : humanVotes.byCiv ? (humanVotes.byCiv[o.id] || [])[ri] || null : humanVotes[ri];
         else if (lob) v = lob;
         else { var s = wcLean(o, r, ri, sess); v = s > 0.5 ? 'yes' : s < -0.5 ? 'no' : null; }
         votes[o.id] = v;
@@ -1499,7 +1499,7 @@ var Engine = (function () {
       }
       return;
     }
-    if (S.wc.sess && S.turn > S.wc.sess.turn + 1) finishCongress(null);     // the player never voted: they abstain
+    if (S.wc.sess && S.turn > S.wc.sess.turn + 1) finishCongress(S.wc.sess.hv ? { byCiv: S.wc.sess.hv } : null);     // the player never voted: they abstain
     if (S.turn >= S.wc.next && !S.wc.sess) openSession();
   }
 
@@ -2176,6 +2176,12 @@ var Engine = (function () {
       picks = [o.civ].concat(named.filter(function (k) { return k !== o.civ; }));
       pool.forEach(function (k) { if (picks.length < (o.rivals || 3) + 1 && picks.indexOf(k) < 0) picks.push(k); });     // fill up with others
     }
+    var hot = (o.hot || []).filter(function (k) { return k >= 0 && k < R.CIVS.length && k !== o.civ; }).slice(0, 3);
+    if (hot.length && !o.allAI) {     // hotseat: the other players' nations come next, then rivals
+      picks = [o.civ].concat(hot);
+      pool.forEach(function (k) { if (picks.length < Math.max((o.rivals || 3) + 1, hot.length + 2) && picks.indexOf(k) < 0) picks.push(k); });
+      named = picks;
+    }
     if (earth && !named) {   // only nations whose homelands are not crowded together
       var want = (o.rivals || 3) + 1, all = o.allAI ? pool : [o.civ].concat(pool); picks = [];
       all.forEach(function (ci) {
@@ -2186,8 +2192,8 @@ var Engine = (function () {
     picks.forEach(function (ci, n) {
       var tpl = R.CIVS[ci];
       S.civs.push({ id: n, ci: ci, name: tpl.name, land: tpl.land, leader: tpl.leader, color: tpl.color,
-        human: !o.allAI && n === 0, gold: 30, beakers: 0, research: null, techs: {}, sci: 60, alive: true,
-        explored: (!o.allAI && n === 0) ? new Array(S.w * S.h).fill(0) : null, lux: 0,
+        human: !o.allAI && n <= hot.length, gold: 30, beakers: 0, research: null, techs: {}, sci: 60, alive: true,
+        explored: (!o.allAI && n <= hot.length) ? new Array(S.w * S.h).fill(0) : null, lux: 0,
         war: {}, met: {}, att: {}, ally: {}, gov: 'despotism', nameIdx: 0, aggr: 0.25 + Math.random() * 0.6, lastNet: 0, lastSci: 0 });
     });
     S.civs.forEach(rollPersonality);
@@ -2287,6 +2293,7 @@ var Engine = (function () {
     if (o.scenario) scenarioSetup(o.scenario);
     if (o.daily) S.daily = { date: o.daily, until: S.turn + R.DAILY.turns };
     if (o.weekly) S.weekly = { week: o.weekly };
+    if (hot.length && !o.allAI) { S.hot = 1; S.hotCur = 0; }
     placeAncientDigs(Math.random);
     avoid = avoid.concat(S.nws);
     while (nv > 0 && tries++ < 3000) {
@@ -4446,6 +4453,7 @@ var Engine = (function () {
   }
   function checkOver() {
     if (S.over) return;
+    if (S.hot) return checkOverHot();
     var human = S.civs.filter(function (c) { return c.human; })[0];
     var alive = S.civs.filter(function (c) { return c.alive && isNation(c); });
     if (human && !human.alive) S.over = { win: false, how: 'defeat' };
@@ -4465,6 +4473,23 @@ var Engine = (function () {
     if (S.over) emit({ type: 'over', civ: human ? human.id : 0, text: 'Game over.' });
   }
 
+  /* hotseat: the game goes on while any player lives; S.over.leader is the winner (win: a player won) */
+  function checkOverHot() {
+    var hs = humans(), alive = S.civs.filter(function (c) { return c.alive && isNation(c); }), V = S.vic || {}, w = null, how = null;
+    if (!hs.length) { S.over = { win: false, how: 'defeat' }; }
+    else {
+      var lord = hs.filter(function (h) { return alive.every(function (c) { return c.id === h.id || c.master === h.id; }); })[0];
+      var arrived = V.space === false ? null : alive.filter(function (c) { return c.ship && c.ship.launched && !c.ship.lost && S.turn >= c.ship.arrive; })[0];
+      var cultured = V.culture === false ? null : cultureWinner();
+      if (lord) { w = lord; how = 'conquest'; }
+      else if (arrived) { w = arrived; how = 'space'; }
+      else if (cultured) { w = cultured; how = 'culture'; }
+      else if (S.unWinner != null && civ(S.unWinner).alive) { w = civ(S.unWinner); how = 'diplomatic'; }
+      else if (S.turn > maxTurns() && (!S.vic || S.vic.score)) { w = alive.slice().sort(function (a, b) { return score(b.id) - score(a.id); })[0]; how = 'score'; }
+      if (w) S.over = { win: !!w.human, how: how, leader: w.id, hot: 1 };
+    }
+    if (S.over) emit({ type: 'over', civ: S.over.leader != null ? S.over.leader : 0, text: 'Game over.' });
+  }
   /* ---------- vassals ----------
      cv.master = the nation it serves (cv.vassalAt = since when). A vassal pays tribute each turn, is at war with whoever
      its master fights, makes peace when its master does and starts no wars of its own. */
@@ -4927,7 +4952,7 @@ var Engine = (function () {
       cv.dyn = (cv.dyn || 0) + 1;
       var nx = names[(cv.dyn - 1) % Math.max(1, names.length)] || (R.CIVS[cv.ci].leader + ' ' + ['II', 'III', 'IV', 'V', 'VI'][(cv.dyn - 1) % 5]);
       cv.leader = nx; cv.reignEnd = S.turn + reignLen(); cv.reignAt = S.turn;
-      if (cv.human) { S.pending = S.pending || []; S.pending.push({ from: cv.id, kind: 'heir', old: old }); }
+      if (cv.human) pendFor({ from: cv.id, kind: 'heir', old: old }, cv.id);
       else {
         var hk = Object.keys(SC.HEIRS); cv.heir = { k: hk[Math.floor(Math.random() * hk.length)], until: S.turn + SC.heirTurns };
         var keys = Object.keys(AGD).filter(function (k) { return k !== cv.agh; }); cv.agx = keys[Math.floor(Math.random() * keys.length)];
@@ -6104,7 +6129,7 @@ var Engine = (function () {
   function pactCall(a, b) {
     pactsOf(b).forEach(function (p) {
       var c = p.a === b ? p.b : p.a; if (c === a || !civ(c).alive || atWar(c, a)) return;
-      if (civ(c).human) { S.pending = S.pending || []; S.pending.push({ from: b, kind: 'pactcall', vs: a }); }
+      if (civ(c).human) pendFor({ from: b, kind: 'pactcall', vs: a }, c);
       else declareWar(c, a, b);
     });
   }
@@ -6146,8 +6171,7 @@ var Engine = (function () {
     L2.coalVs = (L2.coalVs || 0) + 1;
     members.forEach(function (m) { members.forEach(function (n) { if (m !== n) adjAtt(m, n, 10); }); adjAtt(m, L2.id, -12); });
     emit({ type: 'coalition', civ: L2.id, others: members, text: 'Alarmed by the ' + L2.name + (r.why === 'near victory' ? ', who are close to winning' : ', who have pulled far ahead') + ', the ' + members.map(function (m) { return civ(m).name; }).join(', the ') + ' have formed a coalition against them.' });
-    var hu = S.civs.filter(function (c) { return c.human && c.alive; })[0];
-    if (hu && hu.id !== L2.id && hu.met[L2.id]) { S.pending = S.pending || []; S.pending.push({ from: members[0], kind: 'coalition', vs: L2.id }); }
+    humans().forEach(function (hu) { if (hu.id !== L2.id && hu.met[L2.id]) pendFor({ from: members[0], kind: 'coalition', vs: L2.id }, hu.id); });
   }
   function joinCoalition(cid) { if (S.coalition && S.coalition.members.indexOf(cid) < 0 && cid !== S.coalition.vs) { S.coalition.members.push(cid); S.coalition.members.forEach(function (m) { if (m !== cid) { adjAtt(m, cid, 10); } }); } }
 
@@ -7069,6 +7093,38 @@ var Engine = (function () {
     });
     return best;
   }
+  /* ---------- hotseat: two to four players taking turns on one computer ----------
+     S.hot marks such a game. Every living human nation plays its turn in order (S.hotCur is whose turn it is);
+     the rivals move once the last of them ends the turn. Requests from rivals carry p.to, the player they are for,
+     and the World Congress and the United Nations wait until every player has voted. */
+  function humans() { return S.civs.filter(function (c) { return c.human && c.alive; }); }
+  function hotseat() { return !!(S && S.hot); }
+  /* the next player after cid in this round, or null when cid was the last */
+  function hotNext(cid) { var h = humans(); for (var i = 0; i < h.length; i++) if (h[i].id > cid) return h[i].id; return null; }
+  function hotFirst() { var h = humans(); return h.length ? h[0].id : null; }
+  /* a request for one player (or for every player when to is omitted) */
+  function pendFor(p, to) {
+    S.pending = S.pending || [];
+    var who = to != null ? [to] : humans().map(function (c) { return c.id; });
+    who.forEach(function (cid) { var q = {}; for (var k in p) q[k] = p[k]; q.to = cid; S.pending.push(q); });
+  }
+  /* is this request for cid? (older saves have no p.to: those are for the only player) */
+  function pendingFor(p, cid) { return p.to == null || p.to === cid; }
+  /* the World Congress: each player's votes; the session closes once every player has voted */
+  function congressVote(cid, votes) {
+    var sess = S.wc && S.wc.sess; if (!sess) return null;
+    sess.hv = sess.hv || {}; sess.hv[cid] = votes;
+    if (humans().every(function (c) { return sess.hv[c.id]; })) return finishCongress({ byCiv: sess.hv });
+    return null;
+  }
+  function congressWaiting(cid) { var sess = S.wc && S.wc.sess; return !!(sess && sess.hv && sess.hv[cid]); }
+  /* the United Nations: a player's choice (a candidate's id, or -1 to abstain) */
+  function unVoteCast(cid, choice) {
+    var v = S.unVote; if (!v) return null;
+    v.hv = v.hv || {}; v.hv[cid] = choice;
+    if (humans().every(function (c) { return v.cands.indexOf(c.id) >= 0 || v.hv[c.id] != null; })) return finishVote({ byCiv: v.hv });
+    return null;
+  }
   /* ---------- history: scores for the graph, map snapshots for the replay ---------- */
   function popOf(cid) { var p = 0; citiesOf(cid).forEach(function (c) { p += c.size; }); return p; }
   function snapOwners() {
@@ -7113,9 +7169,9 @@ var Engine = (function () {
     var rival = alive.filter(function (c) { return c.id !== owner; }).sort(function (a, b) { return popOf(b.id) - popOf(a.id); })[0];
     if (!rival) return;
     S.unVote = { cands: [owner, rival.id], turn: S.turn };
-    var human = alive.filter(function (c) { return c.human; })[0];
-    if (human && S.unVote.cands.indexOf(human.id) < 0) { S.pending = S.pending || []; S.pending.push({ from: owner, kind: 'unvote', cands: S.unVote.cands }); return; }
-    finishVote(human ? human.id : null);
+    var voters = alive.filter(function (c) { return c.human && S.unVote.cands.indexOf(c.id) < 0; });
+    if (voters.length) { voters.forEach(function (h) { pendFor({ from: owner, kind: 'unvote', cands: S.unVote.cands }, h.id); }); return; }
+    finishVote(null);
   }
   /* humanChoice: the civ id the human votes for, or -1 to abstain (ignored if no human) */
   function finishVote(humanChoice) {
@@ -7128,7 +7184,7 @@ var Engine = (function () {
       var pop = popOf(c.id); total += pop;
       var pick;
       if (v.cands.indexOf(c.id) >= 0) pick = c.id;
-      else if (c.human) pick = humanChoice;
+      else if (c.human) pick = humanChoice && typeof humanChoice === 'object' ? (humanChoice.byCiv[c.id] != null ? humanChoice.byCiv[c.id] : -1) : humanChoice;
       else {
         var a = v.cands[0], b = v.cands[1];
         var sa = att(c.id, a) + (allied(c.id, a) ? 40 : 0) - (atWar(c.id, a) ? 100 : 0) + (c.met[a] ? 0 : -20);
@@ -7216,7 +7272,7 @@ var Engine = (function () {
     endTurn: endTurn, visibility: visibility, score: score, yearOf: yearOf, checkOver: checkOver,
     spSeen: spSeen, resOf: resOf, haveRes: haveRes, nLux: nLux, giveRes: giveRes, resOnlyA: resOnlyA, missingRes: missingRes, markDeep: markDeep, placeResources: placeResources,
     fx: fx, isAir: isAir, aloft: aloft, hasB: hasB, ownU: ownU, ownB: ownB, bList: bList, bSum: bSum, hasRail: hasRail, upgradeOf: upgradeOf,
-    maxTurns: maxTurns, finishVote: finishVote, popOf: popOf, unRLE: unRLE, snapOwners: snapOwners,
+    maxTurns: maxTurns, finishVote: finishVote, humans: humans, hotseat: hotseat, hotNext: hotNext, hotFirst: hotFirst, pendingFor: pendingFor, congressVote: congressVote, congressWaiting: congressWaiting, unVoteCast: unVoteCast, popOf: popOf, unRLE: unRLE, snapOwners: snapOwners,
     cultureYield: cultureYield, cultureLevel: cultureLevel, borderR: borderR, civCulture: civCulture, expandBorders: expandBorders, gpNeed: gpNeed,
     greatActs: greatActs, greatAct: greatAct, GREAT_ACT: GREAT_ACT, startGolden: startGolden,
     upgradeCost: upgradeCost, canUpgrade: canUpgrade, upgrade: upgrade, diploOptions: diploOptions, diploAction: diploAction, inciteCost: inciteCost, canRefuel: canRefuel,

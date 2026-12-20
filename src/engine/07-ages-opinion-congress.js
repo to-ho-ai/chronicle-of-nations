@@ -339,9 +339,9 @@
     S.wc.next = S.turn + wcEvery(); S.wc.n = (S.wc.n || 0) + 1;
     if (!res.length) return;
     S.wc.sess = { turn: S.turn, res: res };
-    var human = alive.filter(function (o) { return o.human; })[0];
+    var hs = alive.filter(function (o) { return o.human; });
     emit({ type: 'congress', civ: -1, quiet: true, text: 'The World Congress meets to vote on: ' + res.map(resTitle).join('; ') + '.' });
-    if (human) { S.pending = S.pending || []; S.pending.push({ from: human.id, kind: 'congress' }); return; }
+    if (hs.length) { hs.forEach(function (h) { pendFor({ from: h.id, kind: 'congress' }, h.id); }); return; }
     finishCongress(null);
   }
   /* humanVotes: per resolution 'yes', 'no' or null (abstain) */
@@ -355,7 +355,7 @@
         if (!isNation(o) || !o.alive) return;
         var d = delegates(o.id), v;
         var lob = sess.lobby && sess.lobby[ri] && sess.lobby[ri][o.id];
-        if (o.human) v = humanVotes ? humanVotes[ri] : null;
+        if (o.human) v = !humanVotes ? null : humanVotes.byCiv ? (humanVotes.byCiv[o.id] || [])[ri] || null : humanVotes[ri];
         else if (lob) v = lob;
         else { var s = wcLean(o, r, ri, sess); v = s > 0.5 ? 'yes' : s < -0.5 ? 'no' : null; }
         votes[o.id] = v;
@@ -380,7 +380,7 @@
       }
       return;
     }
-    if (S.wc.sess && S.turn > S.wc.sess.turn + 1) finishCongress(null);     // the player never voted: they abstain
+    if (S.wc.sess && S.turn > S.wc.sess.turn + 1) finishCongress(S.wc.sess.hv ? { byCiv: S.wc.sess.hv } : null);     // the player never voted: they abstain
     if (S.turn >= S.wc.next && !S.wc.sess) openSession();
   }
 

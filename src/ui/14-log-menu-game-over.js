@@ -48,6 +48,8 @@
       '<label style="display:flex;gap:8px;align-items:center;font-size:14.5px;margin:0 0 10px"><input type="checkbox" id="mWater"' + (prefOn('con.water') ? ' checked' : '') + '> Moving water, surf and idle units (turn off if the map feels slow)</label>' +
       a11yHtml() + '<div class="lbl">Pace and view</div><div class="row" style="font-size:14.5px;margin:0 0 10px;justify-content:flex-start;gap:8px">Animation speed <select id="mSpeed">' + [['normal', 'Normal'], ['fast', 'Fast'], ['instant', 'Instant (no animation)']].map(function (o) { return '<option value="' + o[0] + '"' + (prefGet('speed', 'normal') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></div>' +
       '<div class="row" style="font-size:14.5px;margin:0 0 10px;justify-content:flex-start;gap:8px">Map sharpness <select id="mQuality">' + [['auto', 'Auto (sharp, softer when the map is slow)'], ['sharp', 'Always sharp'], ['fast', 'Fast (normal density)']].map(function (o) { return '<option value="' + o[0] + '"' + (prefGet('quality', 'auto') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></div>' +
+      '<label style="display:flex;gap:8px;align-items:center;font-size:14.5px;margin:0 0 10px"><input type="checkbox" id="mQuick"' + (quickTurns() ? ' checked' : '') + '> Quick rival turns: redraw the map only now and then while rivals move (much faster on big maps)</label>' +
+      '<div class="row" style="font-size:14.5px;margin:0 0 10px;justify-content:flex-start;gap:8px">At the start of each turn <select id="mDigest">' + [['panel', 'a digest panel at the side'], ['window', 'a report window'], ['off', 'nothing']].map(function (o) { return '<option value="' + o[0] + '"' + (digestMode() === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></div>' +
       '<label style="display:flex;gap:8px;align-items:center;font-size:14.5px;margin:0 0 10px"><input type="checkbox" id="mReplay"' + (prefGet('replay', 'on') === 'on' ? ' checked' : '') + '> Replay the moves of foreign units you can see at the start of each turn</label>' +
       '<label style="display:flex;gap:8px;align-items:center;font-size:14.5px;margin:0 0 10px"><input type="checkbox" id="mAutoEnd"' + (prefGet('autoend', 'off') === 'on' ? ' checked' : '') + '> End the turn by itself when no unit or city needs orders</label>' +
       '<label style="display:flex;gap:8px;align-items:center;font-size:14.5px;margin:0 0 10px"><input type="checkbox" id="mTechCard"' + (prefGet('techcard', 'on') === 'on' ? ' checked' : '') + '> Show a card of what each new technology unlocks</label>' +
@@ -97,6 +99,8 @@
     $('mFlat').onchange = function () { Render.setFlat(this.checked); prefSet('flat', this.checked ? 'on' : 'off'); dirty = miniDirty = true; };
     $('mGrid').onchange = function () { Render.setGrid(this.checked); prefSet('grid', this.checked ? 'on' : 'off'); dirty = true; };
     $('mDay').onchange = function () { try { localStorage.setItem('con.daynight', this.checked ? 'on' : 'off'); } catch (e) { } Render.setDayNight(this.checked); dirty = true; };
+    $('mQuick').onchange = function () { try { localStorage.setItem('con.quick', this.checked ? 'on' : 'off'); } catch (e) { } };
+    $('mDigest').onchange = function () { try { localStorage.setItem('con.digest', this.value); } catch (e) { } if (this.value !== 'panel') hideDigest(); };
     $('mWild').onchange = function () { try { localStorage.setItem('con.wildlife', this.checked ? 'on' : 'off'); } catch (e) { } Render.setWildlife(this.checked); dirty = true; };
     $('mWeather').onchange = function () { try { localStorage.setItem('con.weather', this.checked ? 'on' : 'off'); } catch (e) { } Render.setWeather(this.checked); dirty = true; };
     $('mWater').onchange = function () { try { localStorage.setItem('con.water', this.checked ? 'on' : 'off'); } catch (e) { } Render.setWaterAnim(this.checked); dirty = true; };
@@ -127,12 +131,12 @@
     $('mbody').querySelectorAll('[data-load]').forEach(function (b) { b.onclick = function () {
       var slot = b.dataset.load;
       unpack(localStorage.getItem(SAVE + '-slot-' + slot)).then(function (txt) {
-        E.load(txt); me = E.S.civs.filter(function (c) { return c.human; })[0].id; sel = null; closeModal(); enterGame(); startHumanTurn(); toast('Loaded slot ' + slot + '.', 'good');
+        E.load(txt); me = loadMe(); sel = null; closeModal(); enterGame(); startHumanTurn(); toast('Loaded slot ' + slot + '.', 'good');
       }).catch(function (e) { console.error(e); toast('Could not load that slot.', 'alert'); }); }; });
     $('mbody').querySelectorAll('[data-aload]').forEach(function (b) { b.onclick = function () {
       var raw = null; try { raw = JSON.parse(localStorage.getItem(SAVE + '-auto-' + b.dataset.aload)); } catch (e) { }
       if (!raw) { toast('That autosave is gone.', 'alert'); return; }
-      unpack(raw.data).then(function (txt) { E.load(txt); me = E.S.civs.filter(function (c) { return c.human; })[0].id; sel = null; closeModal(); enterGame(); startHumanTurn(); toast('Loaded the autosave from turn ' + E.S.turn + '.', 'good'); })
+      unpack(raw.data).then(function (txt) { E.load(txt); me = loadMe(); sel = null; closeModal(); enterGame(); startHumanTurn(); toast('Loaded the autosave from turn ' + E.S.turn + '.', 'good'); })
         .catch(function (e) { console.error(e); toast('Could not load that autosave.', 'alert'); }); }; });
     $('mExport').onclick = function () { pack(E.save()).then(showExport); };
     $('mFileSave').onclick = function () { downloadSave(); };
@@ -147,7 +151,7 @@
       $('mIO').innerHTML = '<div class="lbl">Paste a save</div><textarea id="ioText" style="width:100%;height:120px;background:#0f1412;color:var(--ink);border:1px solid var(--line);border-radius:8px;font:12px monospace"></textarea><div class="go" style="margin-top:6px"><button class="btn primary" id="ioLoad">Load this save</button></div>';
       $('ioLoad').onclick = function () {
         unpack($('ioText').value.trim()).then(function (txt) {
-          E.load(txt); me = E.S.civs.filter(function (c) { return c.human; })[0].id; sel = null; closeModal(); enterGame(); startHumanTurn(); toast('Save imported.', 'good');
+          E.load(txt); me = loadMe(); sel = null; closeModal(); enterGame(); startHumanTurn(); toast('Save imported.', 'good');
         }).catch(function () { toast('That does not look like a Chronicle of Nations save.', 'alert'); });
       };
     };
@@ -156,8 +160,10 @@
   }
   function showGameOver() {
     if (overShown) return; overShown = true;
-    var o = E.S.over, c = myCiv();
-    var title = o.win ? 'Victory' : o.how === 'defeat' ? 'Defeat' : 'The age has ended';
+    var o = E.S.over;
+    if (o.hot && o.win && o.leader != null) me = o.leader;     // hotseat: the winning player's view
+    var c = myCiv();
+    var title = o.win ? (o.hot ? 'Victory for the ' + c.name : 'Victory') : o.how === 'defeat' ? 'Defeat' : 'The age has ended';
     var dres = o.how === 'daily' ? recordDaily() : null;
     var wres = E.S.weekly ? recordWeekly() : null;
     if (o.how === 'scenario') title = o.win ? 'Scenario won' : 'Scenario lost';

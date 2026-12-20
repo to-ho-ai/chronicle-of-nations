@@ -45,6 +45,13 @@ body.watching #endturn,body.watching #advisor,body.watching #panel{display:none!
 #edPanel{position:fixed;right:12px;top:12px;bottom:12px;width:300px;z-index:20;overflow:auto;background:rgba(28,23,16,.96);border:1px solid var(--line);border-radius:12px;padding:12px;font-size:14px;box-shadow:0 10px 30px rgba(0,0,0,.5)}#edPanel .lbl{margin-top:10px}#edPanel select{font:inherit;background:#151a18;color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:2px 4px}
 .edgrid{display:grid;grid-template-columns:1fr 1fr;gap:5px}.edtool{display:flex;gap:6px;align-items:center;font:600 13px inherit;color:var(--ink);background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:7px;padding:5px 7px;cursor:pointer;text-align:left}.edtool.on{border-color:var(--gold);background:rgba(255,211,77,.15)}.edtool i{width:14px;height:14px;border-radius:3px;flex:none;border:1px solid rgba(0,0,0,.4)}
 body.editing #cgBar,body.editing #watchbar,body.editing #advisor{display:none!important}
+#pass{position:fixed;inset:0;z-index:30;background:radial-gradient(circle at 50% 40%,#2a2218,#0d0b08);display:flex;align-items:center;justify-content:center}#pass[hidden]{display:none}
+#pass .pcard{max-width:520px;text-align:center;padding:34px 38px;background:rgba(28,23,16,.9);border:1px solid var(--line);border-radius:16px}#pass h2{font:700 32px Cinzel,serif;margin:8px 0 10px;display:flex;gap:12px;align-items:center;justify-content:center}#pass h2 i{width:22px;height:22px;border-radius:50%;display:inline-block}#pass p{font-size:16px;color:#d8ccb0}#pass .btn{min-height:50px;font:700 17px Cinzel,serif;padding:0 24px;margin-top:10px}
+body.passing #toasts{display:none}
+#digest{position:fixed;right:12px;top:118px;z-index:6;width:340px;max-width:calc(100vw - 24px);background:rgba(28,23,16,.95);border:1px solid var(--line);border-left:4px solid var(--acc2);border-radius:11px;font-size:13.5px;box-shadow:0 8px 22px rgba(0,0,0,.45)}#digest.alert{border-left-color:#ff6a4a}
+.dg-top{display:flex;align-items:center}.dg-top button{background:none;border:0;color:var(--ink);font:inherit;cursor:pointer;padding:8px 10px;text-align:left}.dg-top button:first-child{flex:1}.dg-top span{color:var(--mute);font-size:12.5px}#dgX{font-size:17px;color:var(--mute)}
+.dg-body{max-height:46vh;overflow:auto;padding:0 10px 8px}.dg-h{font:700 11.5px sans-serif;text-transform:uppercase;letter-spacing:.05em;margin:8px 0 3px}.dg-h span{opacity:.7}.dg-r{padding:3px 6px;border-radius:6px;line-height:1.35}.dg-r[data-dgc]{cursor:pointer}.dg-r[data-dgc]:hover{background:rgba(255,255,255,.07)}.dg-t{color:#d8ccb0}
+body.watching #digest,body.editing #digest{display:none!important}
 </style>
 </head>
 <body>
@@ -301,6 +308,7 @@ td.r,th.r{text-align:right}
     <div id="civinfo"></div>
     <div class="setrow">
       <div><div class="lbl">Rivals</div><div class="seg" id="segR"></div></div>
+      <div><div class="lbl">Players on this computer</div><div class="seg" id="segP"></div><div id="hotpick"></div></div>
       <div><div class="lbl">World size</div><div class="seg wrap" id="segS"></div><div id="sizenote" class="setnote"></div></div>
       <div class="wide"><div class="lbl">Difficulty</div><div class="seg wrap" id="segD"></div><div id="diffnote" class="setnote"></div></div>
       <div class="wide"><div class="lbl">World</div><div class="seg wrap" id="segM"></div>
@@ -353,6 +361,8 @@ td.r,th.r{text-align:right}
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(function () { });
 </script>
 <div id="watchbar" hidden></div>
+<div id="digest" hidden></div>
+<div id="pass" hidden></div>
 <div id="edPanel" hidden></div>
 <div id="cgBar" hidden></div>
 <div id="ecoPop" hidden></div>

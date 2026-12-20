@@ -156,6 +156,7 @@
   }
   function checkOver() {
     if (S.over) return;
+    if (S.hot) return checkOverHot();
     var human = S.civs.filter(function (c) { return c.human; })[0];
     var alive = S.civs.filter(function (c) { return c.alive && isNation(c); });
     if (human && !human.alive) S.over = { win: false, how: 'defeat' };
@@ -175,6 +176,23 @@
     if (S.over) emit({ type: 'over', civ: human ? human.id : 0, text: 'Game over.' });
   }
 
+  /* hotseat: the game goes on while any player lives; S.over.leader is the winner (win: a player won) */
+  function checkOverHot() {
+    var hs = humans(), alive = S.civs.filter(function (c) { return c.alive && isNation(c); }), V = S.vic || {}, w = null, how = null;
+    if (!hs.length) { S.over = { win: false, how: 'defeat' }; }
+    else {
+      var lord = hs.filter(function (h) { return alive.every(function (c) { return c.id === h.id || c.master === h.id; }); })[0];
+      var arrived = V.space === false ? null : alive.filter(function (c) { return c.ship && c.ship.launched && !c.ship.lost && S.turn >= c.ship.arrive; })[0];
+      var cultured = V.culture === false ? null : cultureWinner();
+      if (lord) { w = lord; how = 'conquest'; }
+      else if (arrived) { w = arrived; how = 'space'; }
+      else if (cultured) { w = cultured; how = 'culture'; }
+      else if (S.unWinner != null && civ(S.unWinner).alive) { w = civ(S.unWinner); how = 'diplomatic'; }
+      else if (S.turn > maxTurns() && (!S.vic || S.vic.score)) { w = alive.slice().sort(function (a, b) { return score(b.id) - score(a.id); })[0]; how = 'score'; }
+      if (w) S.over = { win: !!w.human, how: how, leader: w.id, hot: 1 };
+    }
+    if (S.over) emit({ type: 'over', civ: S.over.leader != null ? S.over.leader : 0, text: 'Game over.' });
+  }
   /* ---------- vassals ----------
      cv.master = the nation it serves (cv.vassalAt = since when). A vassal pays tribute each turn, is at war with whoever
      its master fights, makes peace when its master does and starts no wars of its own. */

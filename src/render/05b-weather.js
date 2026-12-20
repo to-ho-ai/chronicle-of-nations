@@ -107,7 +107,7 @@
         else { ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px - 2.4, py + 9); ctx.stroke(); }
       }
       // lightning in sea storms: a brief flash now and then
-      if (heavy) {
+      if (heavy && !calmFx) {
         var cyc = (secs + f.ph) % 7;
         if (cyc < 0.16) {
           ctx.globalAlpha = 0.85 - cyc * 4; ctx.strokeStyle = '#fff6c8'; ctx.lineWidth = 2;
@@ -269,6 +269,9 @@
     if (any) WX.live = true;
   }
 
+  /* calmer effects (an accessibility setting): no lightning flashes or fireworks */
+  var calmFx = false;
+  function setCalm(on) { calmFx = !!on; }
   /* the pirates' black flag: a pole, a flag and a little white skull */
   function jollyRoger(ctx, x, y, k) {
     ctx.save(); ctx.translate(x, y); ctx.scale(k, k);
@@ -317,7 +320,7 @@
         }
         // a firework every few seconds
         var ph = (secs + c.id * 1.37) % 4.2;
-        if (ph < 1.6) {
+        if (ph < 1.6 && !calmFx) {
           var fx = p[0] + ((c.id * 37) % 30 - 15), fy = p[1] - 60 - ((c.id * 11) % 14), rad = 4 + ph * 12, al = Math.max(0, 1 - ph / 1.6);
           var hue = ['255,120,90', '255,220,120', '140,200,255', '200,140,255'][(Math.floor((secs + c.id) / 4.2)) % 4];
           for (var sp = 0; sp < 14; sp++) { var an = sp / 14 * Math.PI * 2; ctx.fillStyle = 'rgba(' + hue + ',' + al.toFixed(2) + ')'; ctx.fillRect(fx + Math.cos(an) * rad, fy + Math.sin(an) * rad + ph * ph * 3, 1.8, 1.8); }
