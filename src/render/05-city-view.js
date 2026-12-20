@@ -110,33 +110,6 @@
     }
   }
   var seasonsOn = true;
-  function seasonOf(turn) { return Math.floor(turn / 2) % 4; }    // 0 spring, 1 summer, 2 autumn, 3 winter (north)
-  function stormsOf(S) {
-    if (cache.storms && cache.storms.t === S.turn && cache.storms.S === S) return cache.storms.v;
-    var seed = S.turn * 9301 + (S.seed || 7), rnd = function () { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }, v = [];
-    var n = 2 + Math.floor(rnd() * 3);
-    for (var k = 0; k < n; k++) { var ti = Math.floor(rnd() * S.tiles.length); v.push({ x: Engine.xOf(ti), y: Engine.yOf(ti), rx: 3 + rnd() * 5, ry: 2 + rnd() * 3, heavy: rnd() < 0.35 }); }
-    cache.storms = { t: S.turn, S: S, v: v }; return v;
-  }
-  function drawWeather(ctx, S, exp, wx0, wx1, wy0, wy1) {
-    var sea = seasonOf(S.turn);
-    stormsOf(S).forEach(function (st) {
-      var c = worldOf(st.x, st.y); if (c[0] < wx0 - 300 || c[0] > wx1 + 300 || c[1] < wy0 - 200 || c[1] > wy1 + 200) return;
-      if (exp && !exp[Engine.idx(st.x, st.y)]) return;
-      var lat0 = Engine.latOf(st.x, st.y), lat = Math.abs(lat0), north = lat0 < 0, snow = lat > 0.45 && ((sea === 3 && north) || (sea === 1 && !north));
-      var W0 = st.rx * 40, H0 = st.ry * 22;
-      ctx.globalAlpha = st.heavy ? 0.32 : 0.2; ctx.fillStyle = st.heavy ? '#5a6068' : '#9aa2aa';
-      for (var b = 0; b < 7; b++) { var bx = c[0] + Math.cos(b * 2.1) * W0 * 0.45, by = c[1] - 40 + Math.sin(b * 1.7) * H0 * 0.35; ctx.beginPath(); ctx.ellipse(bx, by, W0 * 0.28, H0 * 0.3, 0, 0, 7); ctx.fill(); }
-      ctx.globalAlpha = st.heavy ? 0.45 : 0.28; ctx.strokeStyle = snow ? '#ffffff' : '#bcd2e6'; ctx.fillStyle = '#ffffff'; ctx.lineWidth = 0.8;
-      var seed = Math.floor(st.x * 131 + st.y * 71);
-      for (var r = 0; r < (st.heavy ? 90 : 45); r++) {
-        seed = (seed * 1103515245 + 12345) & 0x7fffffff; var rx = c[0] + ((seed % 1000) / 1000 - 0.5) * W0 * 0.9;
-        seed = (seed * 1103515245 + 12345) & 0x7fffffff; var ry = c[1] - 30 + ((seed % 1000) / 1000 - 0.4) * H0 * 0.9;
-        if (snow) { circ(ctx, rx, ry, 0.9); ctx.fill(); } else { ctx.beginPath(); ctx.moveTo(rx, ry); ctx.lineTo(rx - 2, ry + 7); ctx.stroke(); }
-      }
-      ctx.globalAlpha = 1;
-    });
-  }
   function nukeFx(x, y) { effects.push({ k: 'nuke', x: x, y: y, t0: performance.now(), dur: 3200 }); }
   function boom(x, y) { effects.push({ k: 'boom', x: x, y: y, t0: performance.now(), dur: 650 }); }
   /* a fight: the attacker lunges at the defender, blades clash, sparks fly, and each side's losses float up */

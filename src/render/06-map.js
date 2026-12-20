@@ -269,19 +269,8 @@
     Object.keys(tintB).forEach(function (col) { var l = tintB[col]; ctx.fillStyle = col; ctx.beginPath(); for (var n = 0; n < l.length; n += 2) { ctx.moveTo(l[n], l[n + 1] - 16); ctx.lineTo(l[n] + 32, l[n + 1]); ctx.lineTo(l[n], l[n + 1] + 16); ctx.lineTo(l[n] - 32, l[n + 1]); ctx.closePath(); } ctx.fill(); });
     ctx.globalAlpha = 1;
     if (gridOn || flatOn) drawGrid(ctx, list);
-    // seasons: snow on high ground and far north or south in winter, warm colours in autumn
-    if (seasonsOn && !flatOn) {
-      var sea0 = seasonOf(S.turn);
-      for (k = 0; k < list.length; k++) {
-        i = list[k]; x = LX[k]; y = LY[k]; var tt0 = S.tiles[i]; if (T[tt0.t].water) continue;
-        var lat0 = Engine.latOf(x, y), north = lat0 < 0, wint = (sea0 === 3 && north) || (sea0 === 1 && !north), aut = (sea0 === 2 && north) || (sea0 === 0 && !north);
-        var p0 = worldOf(x, y), al = 0;
-        if (wint) al = Math.max(0, (Math.abs(lat0) - 0.42) * 1.5) + (tt0.t === 'mountains' || tt0.t === 'hills' ? 0.25 : 0);
-        if (al > 0) { ctx.globalAlpha = Math.min(0.62, al) * (vis && !vis[i] ? 0.6 : 1); ctx.fillStyle = '#f4f8fc'; dia(ctx, p0[0], p0[1], 64, 32); ctx.fill(); }
-        else if (aut && (tt0.t === 'forest' || tt0.t === 'grass') && Math.abs(lat0) > 0.25) { ctx.globalAlpha = 0.16; ctx.fillStyle = '#d07a2a'; dia(ctx, p0[0], p0[1], 64, 32); ctx.fill(); }
-      }
-      ctx.globalAlpha = 1;
-    }
+    // seasons: snow and sea ice in winter, blossom in spring, dry grass in summer, red and gold woods in autumn
+    if (seasonsOn && !flatOn) drawSeasons(ctx, S, list, vis);
     drawWater(ctx, S, list, vis, fc, z, now);
     // borders: a soft glow of the nation's colour inside the edge, a crisp line on it, heavier where two nations meet
     ctx.lineCap = 'round'; var bEdges = {};
@@ -508,7 +497,7 @@
       }
     }
     // weather: a few storm fronts each turn, with clouds and rain (or snow in winter far from the equator)
-    if (seasonsOn && !flatOn) drawWeather(ctx, S, exp, wx0, wx1, wy0, wy1);
+    if (!flatOn) drawWeather(ctx, S, exp, wx0, wx1, wy0, wy1, now); else WX.live = false;
     // a gentle day and night: most turns are day; dusk, night and dawn come round every eight turns
     var dn = dayNight && st.showBuild ? S.turn % 8 : 0;
     if (dn >= 5) {
