@@ -35,8 +35,8 @@
     for (var i = 0; i < fs.length; i++) if ((fs[i].kind === 'storm' || fs[i].kind === 'snow') && inFront(fs[i], x, y)) return fs[i];
     return null;
   }
-  function stormHits(u, f) { return f && f.kind === 'storm' && isShip(u) && isWater(u.x, u.y) && !cityAt(u.x, u.y); }
-  function blizzardHits(u, f) { return f && f.kind === 'snow' && !isShip(u) && !isAir(u) && !u.on && !isWater(u.x, u.y) && !cityAt(u.x, u.y); }
+  function stormHits(u, f) { return f && f.kind === 'storm' && !fx(u.civ).weatherProof && isShip(u) && isWater(u.x, u.y) && !cityAt(u.x, u.y); }
+  function blizzardHits(u, f) { return f && f.kind === 'snow' && !fx(u.civ).weatherProof && !isShip(u) && !isAir(u) && !u.on && !isWater(u.x, u.y) && !cityAt(u.x, u.y); }
   function weatherTick() {
     if (!opt('weather')) return;
     var hurt = {}, slowed = {};

@@ -95,7 +95,7 @@
     if (c.silt > S.turn) f += 2;                    // floodwaters left rich soil
     if (relB(c, 'feed')) f += 2;
     if (relB(c, 'guruship')) p += 2;
-    if (c.drought > S.turn) f -= 2;
+    if (c.drought > S.turn && !f0.weatherProof) f -= 2;
     if (S.harvest) f += harvestFood(c);
     var gf = gvrFx(c), dy = c.d ? districtYield(c) : null;
     if (gf) { f += gf.food || 0; p += gf.prod || 0; if (gf.routeT) t += gf.routeT * (c.routes || []).length; }
@@ -107,6 +107,7 @@
     if (B[c.build] && B[c.build].wonder) pm += (f0.wonderProd || 0) + (S.nws && S.nws.length ? nwCityPow(c, 'wonderPct') : 0);
     if (U[c.build] && U[c.build].a > 0) pm += (f0.milProd || 0) + (gf ? gf.milPct || 0 : 0) + (fc === 'war' ? 0.2 : 0);
     if (B[c.build] && fc === 'industry') pm += 0.15;
+    if (B[c.build] && B[c.build].space) pm += f0.spaceProd || 0;
     if (gf) { pm += gf.prodPct || 0; if (B[c.build] && B[c.build].wonder) pm += gf.wonderPct || 0; }
     var prod = Math.floor(p * pm);
     var gv = govOf(cv), sciPct = Math.min(cv.sci, gv.rate), luxPct = Math.min(cv.lux || 0, gv.rate, 100 - sciPct);
@@ -133,7 +134,7 @@
   function happiness(c, y) {
     y = y || cityYield(c);
     var cv = civ(c.civ), H = R.HAPPY;
-    var base = (cv.human ? D().you : D().content) + (fx(c.civ).content || 0) - (c.b.palace ? 0 : fx(c.civ).darkContent || 0);
+    var base = (cv.human ? D().you : D().content) + (fx(c.civ).content || 0) - (c.b.palace ? 0 : fx(c.civ).darkContent || 0) + parkContent(c);
     var gv = govOf(cv), cs = citiesOf(c.civ);
     var pen = gv.noSprawl ? 0 : Math.floor(Math.max(0, cs.length - H.empireFree - (fx(c.civ).empireFree || 0)) / H.empireStep);
     var cbase = Math.max(0, base - pen), workers = c.worked.length, ent = c.size - workers;
@@ -252,6 +253,7 @@
     if (t.pole) return 'Nothing can be built on the polar ice.';
     if (t.camp) return 'Clear the barbarian camp first.';
     if (t.nw) return 'No city can be built on ' + R.NATURAL[t.nw].name + '.';
+    if (t.park) return 'No city can be built in a national park.';
     for (var i = 0; i < S.cities.length; i++) if (dist(S.cities[i].x, S.cities[i].y, u.x, u.y) < 3) return 'Too close to another city.';
     if (t.own >= 0 && tileOwner(u.x, u.y) !== u.civ) return 'This land belongs to another nation.';
     return null;
@@ -364,7 +366,7 @@
     if (U[id]) {
       var u = U[id];
       if (!knows(cv, u.tech)) return false;                       // the cheap test first
-      if (u.civ ? u.civ !== cv.name : ownU(c.civ, id) !== id) return false;
+      if (u.civ ? !uniqMine(c.civ, id) : ownU(c.civ, id) !== id) return false;
       if (u.up) { var nu = U[ownU(c.civ, u.up)]; if (knows(cv, nu.tech) && resFree(c.civ, nu.res)) return false; }
       if (u.res && !resFree(c.civ, u.res)) return false;
       if (u.kind === 'ship' && !coastal(c)) return false;
@@ -375,7 +377,7 @@
     var b = B[id]; if (!b) return false;
     if (!knows(cv, b.tech)) return false;
     if (c.b[id]) return false;
-    if (b.civ ? b.civ !== cv.name : ownB(c.civ, id) !== id) return false;
+    if (b.civ ? !uniqMine(c.civ, id) : ownB(c.civ, id) !== id) return false;
     if (b.res && !haveRes(c.civ, b.res)) return false;
     if (b.space) {
       var sp = cv.ship || {}, lim = { s: 16, c: 8, m: 6 };
@@ -387,6 +389,7 @@
     if (b.coastal && !coastal(c)) return false;
     if (b.mountain && mountainBeside(c) < 0) return false;
     if (b.wonder && S.wonders[id] != null) return false;
+    if (b.orbit && S.wonders.apollo == null) return false;      // the space age begins with the Apollo Program
     if (b.national) {      // one per nation: not already built or under way elsewhere, a building it needs here, enough cities
       var mine = citiesOf(c.civ);
       if (mine.some(function (k) { return k.b[id] || (k !== c && k.build === id); })) return false;
@@ -464,9 +467,9 @@
       var b = B[c.build];
       c.shields -= cost;
       if (b.space) {
-        cv.ship = cv.ship || { s: 0, c: 0, m: 0 }; cv.ship[b.space]++;
+        cv.ship = cv.ship || { s: 0, c: 0, m: 0 }; cv.ship[b.space]++; c.spaceN = (c.spaceN || 0) + 1;
         emit({ type: 'space', civ: c.civ, text: c.name + ' finished a ' + b.name + ' for the ' + cv.name + ' spaceship (' + cv.ship.s + ' structurals, ' + cv.ship.c + ' components, ' + cv.ship.m + ' modules).', x: c.x, y: c.y, city: c.id, quiet: !cv.human });
-      } else c.b[c.build] = 1;
+      } else { c.b[c.build] = 1; if (b.national && b.fx) fxChanged(); if (b.orbit) orbitBuilt(c, c.build); }
       if (b.district) {
         var dp = c.dplan && districtSiteOK(c, b.district, c.dplan[0], c.dplan[1]) ? c.dplan : bestDistrictSite(c, b.district);
         if (dp) placeDistrict(c, b.district, dp[0], dp[1]); else delete c.b[c.build];

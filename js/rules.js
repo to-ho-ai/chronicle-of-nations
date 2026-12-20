@@ -513,6 +513,8 @@ var RULES = {
                  desc: 'Walls off and drains the shallow sea next to this coast: it becomes farmed grassland. The Dutch build them twice as fast.' },
     plant:     { name: 'Plant forest', tech: 'naturalhistory', time: { _: 8 }, on: ['grass', 'plains', 'tundra'], into: { grass: 'forest', plains: 'forest', tundra: 'forest' },
                  desc: 'Grassland, plains or tundra becomes forest.' },
+    park:      { name: 'National park', tech: 'naturalhistory', time: { _: 4 }, on: ['forest', 'jungle', 'hills', 'mountains', 'swamp', 'tundra', 'glacier', 'desert'],
+                 desc: 'Sets this wild land aside for ever: no farms, mines, roads or cities. Its city gains culture, and content citizens once it has enough parks. Must be your own land with nothing built on it.' },
     clean:     { name: 'Clean pollution', key: 'P', time: { _: 3 }, on: ['grass', 'plains', 'desert', 'tundra', 'forest', 'hills', 'mountains', 'jungle', 'swamp', 'glacier'],
                  desc: 'Removes pollution from this tile.' }
   },
@@ -638,6 +640,32 @@ var RULES = {
   FLOODS: { chance: 0.3, rivers: 2, damage: 0.12, startTurn: 20, great: 0.05, greatClimate: 0.03 },
   /* A historic moment for each nation: when it first meets its goal it begins a golden age of `turns` turns. */
   HISTORIC_TURNS: 10,
+  /* The space age beyond the spaceship: the first nation to land on the Moon starts a golden age of `golden` turns. */
+  ORBIT: { moonFirst: 300, moonLater: 100, golden: 10 },
+  /* National parks: each park gives its city `cul` culture (`nw` more beside or on a natural wonder);
+     a city with `content[0]` parks gains one content citizen, with `content[1]` a second. */
+  PARKS: { cul: 2, nw: 2, content: [1, 3] },
+  /* Ambassadors' letters: a rival writes about something you did lately, at most once every `gap` turns,
+     with `chance` each turn after that; deeds older than `fresh` turns are forgotten. */
+  LETTERS: { gap: 14, chance: 0.22, fresh: 10, keep: 40 },
+  /* City nicknames, checked every `every` turns: each title goes to the one city in the world that best earns it. */
+  NICKS: {
+    every: 10,
+    kinds: {
+      scholars: { name: 'the City of Scholars', why: 'more science than any other city in the world', min: 20 },
+      forge: { name: 'the Forge of Nations', why: 'more production than any other inland city', min: 25 },
+      port: { name: 'the Iron Port', why: 'more production than any other city on the coast', min: 25 },
+      gold: { name: 'the Golden City', why: 'more gold than any other city', min: 20 },
+      wonders: { name: 'the City of Wonders', why: 'more world wonders than any other city', min: 3 },
+      culture: { name: 'the City of Muses', why: 'more culture than any other city', min: 12 },
+      metropolis: { name: 'the Great Metropolis', why: 'the largest city in the world', min: 14 },
+      garden: { name: 'the Garden City', why: 'more national parks than any other city', min: 3 },
+      holy: { name: 'the Holy City', why: 'the holy city of the faith with the most followers', min: 1 },
+      market: { name: 'the Crossroads of the World', why: 'more trade routes than any other city', min: 4 },
+      ancient: { name: 'the Eternal City', why: 'the oldest city still standing', min: 150 },
+      stars: { name: 'the Gateway to the Stars', why: 'the city that built the most for space', min: 2 }
+    }
+  },
   HISTORIC: {
     Romans: { name: 'Pax Romana', cond: 'cities', n: 10, text: 'Roads and legions bind ten cities into one realm.' },
     Egyptians: { name: 'The Age of the Pyramid Builders', cond: 'wonders', n: 3, text: 'Three great works rise along the river.' },
@@ -1149,6 +1177,12 @@ var RULES = {
     eiffel:      { name: 'Eiffel Tower', cult: 5,           tech: 'industrialization', cost: 400, wonder: 1, desc: '+2 trade in every city you own.' },
     suffrage:    { name: "Women's Suffrage", cult: 3,       tech: 'industrialization', cost: 480, wonder: 1, desc: 'Halves war weariness in all your cities.' },
     hoover:      { name: 'Hoover Dam', cult: 3,             tech: 'electronics',   cost: 550, wonder: 1, desc: '+25% production in every city you own, with no extra pollution.' },
+    spysat:      { name: 'Spy Satellites', national: 1, orbit: 1, tech: 'spaceflight', cost: 300, up: 3, fx: { satSight: 1 }, desc: 'You see every tile of the world, and every unit on it, as it is now. One per nation; needs the Apollo Program built somewhere in the world.' },
+    weathersat:  { name: 'Weather Satellites', national: 1, orbit: 1, tech: 'spaceflight', cost: 220, up: 2, fx: { weatherProof: 1 }, desc: 'Storms at sea and blizzards never catch your units out, and your cities lose no food to drought. One per nation; needs the Apollo Program.' },
+    moonland:    { name: 'Moon Landing', national: 1, orbit: 1, moon: 1, cult: 4, tech: 'spaceflight', cost: 400, desc: 'People walk on the Moon. The first nation to land begins a golden age and its city gains 300 culture; later landings gain 100. One per nation; needs the Apollo Program.' },
+    commsat:     { name: 'Communication Satellites', national: 1, orbit: 1, tech: 'globalization', cost: 260, up: 2, fx: { content: 1, cityCul: 1 }, desc: '+1 content citizen and +1 culture in every city. One per nation; needs the Apollo Program.' },
+    telescope:   { name: 'Orbital Telescope', national: 1, orbit: 1, cult: 2, tech: 'plastics', cost: 350, up: 3, sm: 0.5, fx: { sciMul: 0.1 }, desc: '+50% science here and +10% science in every city. One per nation; needs the Apollo Program.' },
+    station:     { name: 'Space Station', national: 1, orbit: 1, tech: 'superconductor', cost: 450, up: 4, sm: 0.25, fx: { spaceProd: 0.25 }, desc: 'Spaceship parts are built 25% faster in every city; +25% science here. One per nation; needs the Apollo Program.' },
     apollo:      { name: 'Apollo Program', cult: 3,         tech: 'spaceflight',   cost: 600, wonder: 1, desc: 'Reveals the whole map to you and lets every nation build spaceship parts.' },
     manhattan:   { name: 'The Manhattan Project', cult: 2, tech: 'nuclearfission', cost: 600, wonder: 1, desc: 'Every nation that knows Rocketry and has Uranium can build Nuclear Missiles once this exists.' },
     internet:    { name: 'The Internet', cult: 4,           tech: 'computers',     cost: 600, wonder: 1, desc: '+25% science in every city you own.' },

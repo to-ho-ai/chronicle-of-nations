@@ -24,8 +24,8 @@
   }
   function unlocks(id, cid) {
     var out = [], nm = cid != null && S.civs[cid] ? S.civs[cid].name : null;
-    for (var k in U) if (U[k].tech === id && (U[k].civ ? U[k].civ === nm : cid == null || ownU(cid, k) === k)) out.push(U[k].name);
-    for (k in B) if (B[k].tech === id && (B[k].civ ? B[k].civ === nm : cid == null || ownB(cid, k) === k)) out.push(B[k].name);
+    for (var k in U) if (U[k].tech === id && (U[k].civ ? uniqName(nm, k) : cid == null || ownU(cid, k) === k)) out.push(U[k].name);
+    for (k in B) if (B[k].tech === id && (B[k].civ ? uniqName(nm, k) : cid == null || ownB(cid, k) === k)) out.push(B[k].name);
     for (k in R.IMPROVE) if (R.IMPROVE[k].tech === id) out.push(R.IMPROVE[k].name);
     for (k in R.GOVS) if (R.GOVS[k].tech === id) out.push(R.GOVS[k].name);
     return out;
@@ -38,12 +38,12 @@
     o.bonus = R.TECH_BONUS && R.TECH_BONUS[id] ? R.TECH_BONUS[id].desc : '';
     o.notes = R.TECH_NOTES && R.TECH_NOTES[id] || '';
     for (var k in U) {
-      var u = U[k]; if (u.tech !== id || (u.civ ? u.civ !== nm : cid != null && ownU(cid, k) !== k)) continue;
+      var u = U[k]; if (u.tech !== id || (u.civ ? !uniqName(nm, k) : cid != null && ownU(cid, k) !== k)) continue;
       o.units.push({ id: k, name: u.name, a: u.a, d: u.d, m: u.m, kind: u.kind, res: u.res, uniq: !!u.civ });
-      for (var j in U) if (U[j].up === k || (u.replaces && U[j].up === u.replaces)) if (!U[j].civ || U[j].civ === nm) o.obsoletes.push(U[j].name);
+      for (var j in U) if (U[j].up === k || (u.replaces && U[j].up === u.replaces)) if (!U[j].civ || uniqName(nm, j)) o.obsoletes.push(U[j].name);
     }
     for (k in B) {
-      var b = B[k]; if (b.tech !== id || (b.civ ? b.civ !== nm : cid != null && ownB(cid, k) !== k)) continue;
+      var b = B[k]; if (b.tech !== id || (b.civ ? !uniqName(nm, k) : cid != null && ownB(cid, k) !== k)) continue;
       var row = { id: k, name: b.name, desc: b.desc || '', res: b.res, uniq: !!b.civ };
       (b.wonder ? o.wonders : b.district ? o.districts : o.buildings).push(row);
     }
@@ -163,7 +163,7 @@
 
   /* ---------- culture, borders, Great People, celebrations ---------- */
   function cultureYield(c) {
-    var F = fx(c.civ), v = bSum(c, 'cult') + (c.b.palace ? R.CULTURE.palace : 0) + (F.cityCul || 0) + nwCulture(c) + (relB(c, 'choral') ? 2 : 0);
+    var F = fx(c.civ), v = bSum(c, 'cult') + (c.b.palace ? R.CULTURE.palace : 0) + (F.cityCul || 0) + nwCulture(c) + (relB(c, 'choral') ? 2 : 0) + parkCulture(c);
     v += gvrF(c, 'cul') + (c.d ? districtYield(c).cul : 0);
     if (S.works && S.works.length) worksIn(c).forEach(function (w) { v += WK[w.k].cul; });
     if (F.heritage) { v += nwCulture(c); for (var wk in c.b) if (B[wk] && B[wk].wonder) v += B[wk].cult || 0; }
@@ -298,7 +298,7 @@
     var ch = pollutionChance(c, y);
     if (!ch || Math.random() * 100 >= ch) return;
     var opts = [];
-    RAD.forEach(function (d) { var X = c.x + d[0], Y = c.y + d[1]; if (inb(X, Y) && !isWater(X, Y) && !tile(X, Y).pol) opts.push([X, Y]); });
+    RAD.forEach(function (d) { var X = c.x + d[0], Y = c.y + d[1]; if (inb(X, Y) && !isWater(X, Y) && !tile(X, Y).pol && !tile(X, Y).park) opts.push([X, Y]); });
     if (!opts.length) return;
     var o = opts[Math.floor(Math.random() * opts.length)]; tile(o[0], o[1]).pol = 1;
     emit({ type: 'pollution', civ: c.civ, text: 'Pollution near ' + c.name + '. Send Workers to clean it up (P).', x: o[0], y: o[1], city: c.id, quiet: !civ(c.civ).human });
@@ -321,7 +321,8 @@
     var t = tile(x, y), I = R.IMPROVE[k];
     if (!I) return 'Unknown job.';
     if (T[t.t].water) return 'Workers must be on land.';
-    if (t.nw) return R.NATURAL[t.nw].name + ' cannot be changed.';
+    if (t.park && k !== 'clean') return k === 'park' ? 'This is already a national park.' : 'A national park: nothing may be built here.';
+    if (t.nw && k !== 'park') return R.NATURAL[t.nw].name + ' cannot be changed.';
     if (I.tech && !knows(civ(cid), I.tech)) return 'Needs ' + TECH[I.tech].name + '.';
     var ow = tileOwner(x, y); if (ow >= 0 && ow !== cid) return 'This land belongs to another nation.';
     if (k === 'clean') return t.pol ? null : 'There is no pollution here.';
@@ -330,6 +331,11 @@
     if (k === 'rail' && !t.road) return 'Build a road here first.';
     if (k === 'polder') return polderTarget(cid, x, y) ? null : 'There is no shallow sea next to this tile to drain (it must not belong to another nation).';
     if (k === 'plant') return null;
+    if (k === 'park') {
+      if (ow !== cid) return 'A park must be on your own land.';
+      if (t.farm || t.mine || t.road || t.rail || t.fortress || t.airbase || t.pol || t.polder || t.citadel || t.dk) return 'Only unspoiled land can become a park: nothing may be built on it.';
+      return null;
+    }
     if (k === 'transform' && !I.into[t.t]) return 'Cannot transform ' + T[t.t].name.toLowerCase() + '.';
     if (t[k]) return 'This tile already has a ' + I.name.toLowerCase() + '.';
     if (k === 'farm') {
@@ -437,6 +443,6 @@
     congressTick();
     wonderRace();
     monoTick(); vassalTick(); migrationTick();
-    spyTick(); dealTick(); corpTick(); cataTick(); civilWarTick(); independenceTick(); regionTick(); livingWorldTick(); weatherTick(); pirateTick(); scenarioTick(); dailyTick(); worldEventTick(); harvestTick(); generalTick(); dmzTick(); successionTick(); newsTick(); obTick(); canonAll();
+    spyTick(); dealTick(); corpTick(); cataTick(); civilWarTick(); independenceTick(); regionTick(); livingWorldTick(); weatherTick(); pirateTick(); scenarioTick(); dailyTick(); worldEventTick(); nickTick(); letterTick(); harvestTick(); generalTick(); dmzTick(); successionTick(); newsTick(); obTick(); canonAll();
     checkOver();
   }

@@ -89,8 +89,17 @@
     Dutch: ['crown', '#e8781e', '#2a2a2a'], Portuguese: ['crown', '#2a5a3a', '#e2c045'], Polish: ['furhat', '#b82a3a', '#e2c045'], Byzantines: ['crown', '#5a2a7a', '#e2c045', 1],
     Khmer: ['tiara', '#c8963a', '#e2c045'], Celts: ['headband', '#2f6a44', '#c9a040', 1]
   };
-  var SKIN = { Egyptians: '#b07a4f', Malians: '#6b4428', Zulus: '#5a3a24', Ethiopians: '#6e4a2e', Aztecs: '#a8714a', Incas: '#a8714a', Indians: '#a06e48', Arabs: '#b8875c', Persians: '#c09068', Babylonians: '#b8875c', Ottomans: '#c79a72', Khmer: '#a8714a', Byzantines: '#d0a07a' };
-  function skinOf(civName) { return SKIN[civName] || '#e0b896'; }
+  var LEADER_SKIN = { Egyptians: '#b07a4f', Malians: '#6b4428', Zulus: '#5a3a24', Ethiopians: '#6e4a2e', Aztecs: '#a8714a', Incas: '#a8714a', Indians: '#a06e48', Arabs: '#b8875c', Persians: '#c09068', Babylonians: '#b8875c', Ottomans: '#c79a72', Khmer: '#a8714a', Byzantines: '#d0a07a' };
+  var HATS = ['laurel', 'crown', 'tiara', 'turban', 'turbancrown', 'helmet', 'vhelm', 'furhat', 'feathers', 'headband', 'nemes', 'mianguan', 'eboshi', 'gat', 'keffiyeh', 'llautu', 'bicorne', 'tophat', 'pickelhaube'];
+  /* a nation of your own: how its leader looks, and the style of its cities */
+  function addLook(name, look, style) {
+    look = look || {};
+    DRESS[name] = [HATS.indexOf(look.hat) >= 0 ? look.hat : 'crown', look.robe || '#444444', look.trim || '#c9a040', look.female ? 1 : 0];
+    if (look.skin) LEADER_SKIN[name] = look.skin; else delete LEADER_SKIN[name];
+    if (style) CULTURE[name] = style;
+    for (var k in cache) if (k.indexOf('pt' + name) === 0) delete cache[k];
+  }
+  function skinOf(civName) { return LEADER_SKIN[civName] || '#e0b896'; }
   /* mood: 'happy' | 'neutral' | 'angry' | 'sad' changes the brows and mouth */
   function portrait(civName, color, size, mood, age) {
     if (age == null) age = window.Engine && Engine.S && Engine.leaderAgeByName ? Engine.leaderAgeByName(civName) : 0;

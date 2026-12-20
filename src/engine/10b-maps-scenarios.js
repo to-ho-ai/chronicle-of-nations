@@ -178,14 +178,14 @@
   function dailySetup(dateStr) {
     var n = 0; for (var i = 0; i < dateStr.length; i++) n = (n * 31 + dateStr.charCodeAt(i)) >>> 0;
     var r = mulberry(n), kinds = ['continents', 'pangaea', 'archipelago', 'fractal', 'smallcont', 'terra', 'islandcont'];
-    return { seed: (n % 999999937) + 1, civ: Math.floor(r() * R.CIVS.length), mapType: kinds[Math.floor(r() * kinds.length)], size: r() < 0.5 ? 'small' : 'standard', rivals: 4 + Math.floor(r() * 3), difficulty: 'prince', turns: R.DAILY.turns };
+    return { seed: (n % 999999937) + 1, civ: Math.floor(r() * BASE_CIVS), mapType: kinds[Math.floor(r() * kinds.length)], size: r() < 0.5 ? 'small' : 'standard', rivals: 4 + Math.floor(r() * 3), difficulty: 'prince', turns: R.DAILY.turns };
   }
   /* the week's challenge: a full game on a world chosen by the week */
   function weekKey(d) { var t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())), day = t.getUTCDay() || 7; t.setUTCDate(t.getUTCDate() + 4 - day); var y0 = new Date(Date.UTC(t.getUTCFullYear(), 0, 1)); return t.getUTCFullYear() + '-W' + String(Math.ceil(((t - y0) / 86400000 + 1) / 7)).padStart(2, '0'); }
   function weeklySetup(key) {
     var n = 7; for (var i = 0; i < key.length; i++) n = (n * 131 + key.charCodeAt(i)) >>> 0;
     var r = mulberry(n), kinds = ['continents', 'pangaea', 'archipelago', 'smallcont', 'hemispheres', 'inland', 'highlands', 'lakes', 'terra'], diffs = ['prince', 'king', 'king', 'emperor'];
-    return { seed: (n % 999999929) + 1, civ: Math.floor(r() * R.CIVS.length), mapType: kinds[Math.floor(r() * kinds.length)], size: r() < 0.6 ? 'standard' : 'large', rivals: 5 + Math.floor(r() * 3), difficulty: diffs[Math.floor(r() * diffs.length)] };
+    return { seed: (n % 999999929) + 1, civ: Math.floor(r() * BASE_CIVS), mapType: kinds[Math.floor(r() * kinds.length)], size: r() < 0.6 ? 'standard' : 'large', rivals: 5 + Math.floor(r() * 3), difficulty: diffs[Math.floor(r() * diffs.length)] };
   }
   function withSeededRandom(seed, f) {
     var keep = Math.random, r = mulberry(seed);

@@ -242,7 +242,11 @@
   }
   function opinionTip(o) { return 'What ' + o.leader + ' thinks of you: ' + opinionRows(o).map(function (r) { return (r[0] > 0 ? '+' : '') + r[0] + ' ' + r[1]; }).join('; '); }
   function opinionHtml(o) {
-    var h = '<div class="lbl">What ' + esc(o.leader) + ' thinks of you</div><table class="optab"><tbody>';
+    var rv = E.rivalView(o.id, me), ls = E.lettersFor(me, o.id).slice(-3).reverse();
+    var h = rv ? '<div class="lbl">In ' + esc(o.leader) + '\u2019s own words</div><blockquote class="rview">\u201c' + esc(rv.says.join(' ')) + '\u201d</blockquote>' +
+      (rv.would.length ? '<div class="rwould"><b>What would change their mind</b><ul>' + rv.would.map(function (w) { return '<li>' + esc(w) + '</li>'; }).join('') + '</ul></div>' : '') : '';
+    if (ls.length) h += '<div class="lbl">Letters from the ' + esc(o.name) + '</div>' + ls.map(function (L) { return '<div class="lline"><span>' + esc(E.yearOf(L.t)) + '</span> ' + esc(L.body.length > 90 ? L.body.slice(0, 88) + '\u2026' : L.body) + ' <a href="#" onclick="return false" data-letter="' + E.S.letters.indexOf(L) + '">Read</a></div>'; }).join('');
+    h += '<div class="lbl">What ' + esc(o.leader) + ' thinks of you</div><table class="optab"><tbody>';
     opinionRows(o).forEach(function (r) { h += '<tr><td class="r num" style="width:48px;color:' + (r[0] > 0 ? 'var(--food)' : r[0] < 0 ? '#ff8a70' : 'var(--mute)') + '">' + (r[0] > 0 ? '+' : '') + r[0] + '</td><td>' + esc(r[1]) + '</td></tr>'; });
     h += '<tr><td class="r num" style="border-top:1px solid var(--line)"><b>' + E.att(o.id, me) + '</b></td><td style="border-top:1px solid var(--line)">' + mood2(E.att(o.id, me)) + '</td></tr></tbody></table>';
     var gl = (o.grLog || []).filter(function (g) { return g.by === me; }).slice(-4).reverse();

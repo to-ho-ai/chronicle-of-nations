@@ -66,7 +66,7 @@
           topo: globe ? 'band' : undefined, opts: { spy: adv.spy !== false, succession: adv.succession !== false, borders: adv.borders !== false, supply: adv.supply !== false, weather: adv.weather !== false, pirates: adv.pirates !== false }, startDist: adv.startDist || 'normal', ob: {} };
     reindex();
     // choose civs
-    var pool = R.CIVS.map(function (c, i) { return i; }).filter(function (i) { return i !== o.civ; });
+    var pool = R.CIVS.map(function (c, i) { return i; }).filter(function (i) { return i !== o.civ && !R.CIVS[i].custom; });     // nations of your own play only when chosen
     for (var i = pool.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var tmp = pool[i]; pool[i] = pool[j]; pool[j] = tmp; }
     var picks = [o.civ].concat(pool.slice(0, o.rivals || 3));
     if (o.allAI) picks = pool.slice(0, (o.rivals || 3) + 1);
@@ -84,8 +84,8 @@
     if (earth && !named) {   // only nations whose homelands are not crowded together
       var want = (o.rivals || 3) + 1, all = o.allAI ? pool : [o.civ].concat(pool); picks = [];
       all.forEach(function (ci) {
-        var st = earth.starts[R.CIVS[ci].name]; if (!st || picks.length >= want) return;
-        if (picks.every(function (pi) { var q = earth.starts[R.CIVS[pi].name]; return Math.max(Math.abs(q[0] - st[0]), Math.abs(q[1] - st[1])) >= 4; })) picks.push(ci);
+        var st = earthStartOf(earth, R.CIVS[ci].name); if (!st || picks.length >= want) return;
+        if (picks.every(function (pi) { var q = earthStartOf(earth, R.CIVS[pi].name); return Math.max(Math.abs(q[0] - st[0]), Math.abs(q[1] - st[1])) >= 4; })) picks.push(ci);
       });
     }
     picks.forEach(function (ci, n) {
@@ -94,6 +94,7 @@
         human: !o.allAI && n <= hot.length, gold: 30, beakers: 0, research: null, techs: {}, sci: 60, alive: true,
         explored: (!o.allAI && n <= hot.length) ? new Array(S.w * S.h).fill(0) : null, lux: 0,
         war: {}, met: {}, att: {}, ally: {}, gov: 'despotism', nameIdx: 0, aggr: 0.25 + Math.random() * 0.6, lastNet: 0, lastSci: 0 });
+      if (tpl.custom) { S.civs[n].cust = tpl.name; (S.custom = S.custom || []).push(JSON.parse(JSON.stringify(tpl))); }
     });
     S.civs.forEach(rollPersonality);
     // starting positions on the main continent (or the real homelands on Earth)
@@ -107,7 +108,7 @@
       starts = starts.map(function (st) { if (st) return st; var q = rest[k0++]; return { x: q[0], y: q[1] }; });
     }
     else if (earth) starts = S.civs.map(function (cv) {
-      var q = earthPos(earth, earth.starts[cv.name]), best = null, bd = 99;
+      var q = earthPos(earth, earthStartOf(earth, cv.name) || [Math.floor(earth.w / 2), Math.floor(earth.h / 2)]), best = null, bd = 99;
       for (var dy = -3; dy <= 3; dy++) for (var dx = -3; dx <= 3; dx++) { var X = q[0] + dx, Y = q[1] + dy; if (!inb(X, Y)) continue; var t = tile(X, Y); if (T[t.t].water || t.pole || t.t === 'mountains' || t.t === 'glacier') continue; var d = Math.max(Math.abs(dx), Math.abs(dy)); if (d < bd) { bd = d; best = canon(X, Y); } }
       if (!best) best = canon(q[0], q[1]);
       return { x: best[0], y: best[1] };
@@ -248,6 +249,7 @@
       cv.att = cv.att || {}; cv.ally = cv.ally || {}; cv.gov = cv.gov || 'despotism';
     });
     S = s;
+    restoreCustom();
     if (S.barb == null) { S.barb = S.civs.length; S.civs.push(barbCiv(S.barb)); }
     S.nws = S.nws || []; S.nwFirst = S.nwFirst || {}; S.rels = S.rels || []; S.panTaken = S.panTaken || {};
     S.civs.forEach(function (cv) { if (isNation(cv)) { if (!cv.pers) rollPersonality(cv); if (cv.maxEra == null) cv.maxEra = eraOf(cv); } });

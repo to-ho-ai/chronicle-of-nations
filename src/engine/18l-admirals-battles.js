@@ -39,7 +39,7 @@
     Object.keys(U).forEach(function (k) {
       var ut = U[k];
       if (ut.kind !== 'ship' || !(ut.a > 0) || ut.nuke || ut.tech === 'nobuild' || !cv.techs[ut.tech]) return;
-      if (ut.civ && ut.civ !== cv.name) return;
+      if (ut.civ && !uniqMine(cid, k)) return;
       if (ut.res && !have[ut.res]) return;
       if (!best || ut.a + ut.d > U[best].a + U[best].d) best = k;
     });

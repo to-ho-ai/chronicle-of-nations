@@ -140,6 +140,12 @@ The game is designed for PC (mouse and keyboard). Press **F1** in game for the C
 - **Turn digest:** what changed this turn (threats, things finished, growth, discoveries, rivals, the world) in a small panel at the side, as a window, or not at all (Menu).
 - **Quick rival turns** (Menu): the map is redrawn only now and then while rivals move, so turns go much faster on big maps.
 - **Calmer effects** (Menu → Accessibility): no lightning flashes or fireworks, and the great-moment scenes are still pictures. It is on by default if your system asks for less motion.
+- **Nations of your own:** make a nation on the start screen: its name, leader (with headwear, colours and skin), city names, colour and city style, with an ability, unique unit and unique building borrowed from the nations of the game.
+- **The space age:** after the Apollo Program, each nation can build Spy Satellites, Weather Satellites, a Moon Landing (the first to land starts a golden age, with an animated scene), Communication Satellites, an Orbital Telescope and a Space Station.
+- **National parks:** workers set aside unspoiled land for culture and content citizens; nothing can be built there afterwards.
+- **A rival's view of you:** in the Talk screen, leaders say in their own words what they think of you and what would change their mind.
+- **Ambassadors' letters:** rivals write now and then about what you did lately, warmly or coldly as they feel about you.
+- **City nicknames:** the City of Scholars, the Iron Port, the Eternal City and other titles go to the city in the world that earns each.
 - **Hotseat:** two to four players take turns on one computer. Choose the number of players and their nations on the start screen; a screen hides the map between turns, and each player sees only their own map and news.
 - **Advanced setup:** starting era, game length, barbarians, villages, natural wonders, random events, number of city-states, AI temperament, sea level, climate, rainfall, world age, start distance (close, normal, far or isolated), distance between all nations (5 to 24 tiles), optional rules, victory conditions and map seed.
 

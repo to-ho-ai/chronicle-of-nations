@@ -168,6 +168,12 @@
       if (e.type === 'over') return;
       if (wonderEvent(e, q)) return;
       if (csEvent(e)) return;
+      if (e.type === 'letter' && e.civ === me) {
+        turnNews.push('A letter from ' + esc(E.civ(e.other).leader) + ' of the ' + esc(E.civ(e.other).name) + '. <a href="#" onclick="return false" data-letter="' + ((E.S.letters || []).indexOf(e.letter)) + '">Read it</a>');
+        if (prefOn('con.letters')) modalQueue.push(function () { showLetter(e.letter); }); else toast(e.text + ' Read it in the Nations screen.', 'good', e);
+        return;
+      }
+      if (e.type === 'nickname' && e.civ === me) { toast(e.you || e.text, 'good', e); turnNews.push(esc(e.you || e.text)); return; }
       if (e.type === 'era' && e.civ === me) modalQueue.push(function () { eraReport(); });
       if (e.quiet && !(e.type === 'tech' && e.civ === me)) return;
       if (e.type === 'tech' && e.civ === me && e.tech) techCard(e.tech);
