@@ -330,6 +330,7 @@
     if (k === 'clean') return t.pol ? null : 'There is no pollution here.';
     if (I.on.indexOf(t.t) < 0 || !jobTime(k, t.t)) return 'No ' + I.name.toLowerCase() + ' on ' + T[t.t].name.toLowerCase() + '.';
     if (cityAt(x, y)) return k === 'road' || k === 'rail' ? 'Cities already count as roads and railroads.' : 'Not inside a city.';
+    if ((k === 'road' || k === 'rail') && t.t === 'mountains' && !t.tunnel && opt('mountains')) return 'Roads cannot cross mountains: dig a tunnel first (Explosives).';
     if (k === 'rail' && !t.road) return 'Build a road here first.';
     if (k === 'polder') return polderTarget(cid, x, y) ? null : 'There is no shallow sea next to this tile to drain (it must not belong to another nation).';
     if (k === 'plant') return null;
@@ -362,6 +363,7 @@
         if (k === 'clear') { t.t = I.into[t.t] || 'plains'; fixTile(t); }
         else if (k === 'transform') { t.t = I.into[t.t] || t.t; fixTile(t); }
         else if (k === 'clean') t.pol = 0;
+        else if (k === 'tunnel') { t.tunnel = 1; t.road = 1; }                 // the way through carries a road
         else if (k === 'plant') { t.t = 'forest'; t.farm = 0; fixTile(t); }
         else if (k === 'polder') {
           var pt = polderTarget(u.civ, u.x, u.y);

@@ -224,6 +224,13 @@
     return res;
   }
   /* One step to an adjacent tile. Returns {moved}|{combat..}|{captured}|{needWar:civ}|{err} */
+  /* mountains cannot be crossed (a game option, on by default) unless a tunnel runs through them; workers may still climb
+     up to dig a mine or a tunnel */
+  function mountainShut(u, x, y) {
+    if (!opt('mountains') || isAir(u) || isShip(u)) return false;
+    var t = tile(x, y); if (t.t !== 'mountains' || t.tunnel || cityAt(x, y)) return false;
+    return U[u.type].kind !== 'worker';
+  }
   function step(u, x, y) {
     if (!inb(x, y) || dist(u.x, u.y, x, y) !== 1) return { err: 'Too far.' };
     if (TP.band) { var cq = canon(x, y); x = cq[0]; y = cq[1]; if (isPole(x, y) && !isAir(u)) return { err: 'The polar ice cannot be crossed.' }; }
@@ -286,6 +293,7 @@
       var cr = captureCity(city, u.civ);
       return { captured: name, moved: true, liberate: cr ? cr.liberate : undefined };
     }
+    if (mountainShut(u, x, y)) return { err: 'Mountains cannot be crossed. A tunnel (Explosives) would open a way through.' };
     if (tile(x, y).camp && !isBarb(u.civ) && !isMil(u)) return { err: 'Only military units can clear a barbarian camp.' };
     var shut = closedTo(u, x, y);
     if (shut >= 0 && closedTo(u, u.x, u.y) !== shut) return { err: 'The ' + civ(shut).name + ' keep their borders closed to your ' + U[u.type].name + '. Agree open borders with them in Talks (or declare war).', closed: shut };

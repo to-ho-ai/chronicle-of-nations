@@ -458,6 +458,12 @@
         ctx.beginPath(); ctx.ellipse(w[0], w[1], n === st.path.length - 1 ? 6 : 3, n === st.path.length - 1 ? 3 : 1.6, 0, 0, 7); ctx.fill();
       });
     }
+    if (st.battle) {                         // the target of an attack: a ring in the verdict's colour and the odds
+      var bp = worldOf(st.battle.x, st.battle.y), bpp = st.battle.p, bcol = st.battle.ranged ? '#ffb347' : bpp >= 0.7 ? cbc('good', '#6fcf6a') : bpp >= 0.4 ? cbc('mid', '#e8c24a') : cbc('bad', '#e0543e');
+      ctx.save(); ctx.strokeStyle = bcol; ctx.lineWidth = 3; dia(ctx, bp[0], bp[1], 62, 31); ctx.stroke();
+      ctx.globalAlpha = 0.18; ctx.fillStyle = bcol; dia(ctx, bp[0], bp[1], 62, 31); ctx.fill(); ctx.globalAlpha = 1;
+      ctx.restore();
+    }
     if (st.hover && E.inb(st.hover[0], st.hover[1])) { p = worldOf(st.hover[0], st.hover[1]); ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 1.2; dia(ctx, p[0], p[1], 60, 30); ctx.stroke(); }
     // pass 2: things that stand up, back to front
     var sel = st.sel, unitsByTile = {}, SUB = !flatOn ? suburbMap(S) : {};
@@ -485,6 +491,7 @@
       if (t.nw && !c) { var nws = nwSprite(t.nw); ctx.drawImage(seen ? nws : dim(nws), p[0] - 32, p[1] - 44, 64, 56); labels.push({ nw: t.nw, at: [p[0], p[1] + 10] }); }
       if (!fc && t.mine && !c) { var ms = mineSprite(); ctx.drawImage(seen ? ms : dim(ms), p[0] - 26, p[1] - 22, 32, 32); }
       if (t.pol && !c) drawPollution(ctx, p, seen, now, x, y);
+      if (t.tunnel && !c) { var tns = tunnelSprite(); ctx.drawImage(seen ? tns : dim(tns), p[0] - 18, p[1] - 10, 36, 20); }
       if (t.ruin && !c && !T[t.t].water) { var rns = ruinSprite(); ctx.drawImage(seen ? rns : dim(rns), p[0] - 6, p[1] - 22, 28, 24); }
       if (t.boats && !c) { var bts = boatsSprite(); ctx.drawImage(seen ? bts : dim(bts), p[0] - 26, p[1] - 14, 28, 20); }
       var svh = spv(t);
@@ -592,6 +599,14 @@
       }
     }
     // pass 3: labels, bars, effects
+    if (st.battle) {                         // the odds above the target, over the units
+      var bq = worldOf(st.battle.x, st.battle.y), bqp = st.battle.p, bqc = st.battle.ranged ? '#ffb347' : bqp >= 0.7 ? cbc('good', '#6fcf6a') : bqp >= 0.4 ? cbc('mid', '#e8c24a') : cbc('bad', '#e0543e');
+      var lbl = st.battle.ranged ? '-' + st.battle.dmg.toFixed(1) : Math.round(bqp * 100) + '%';
+      ctx.save(); ctx.font = '800 15px sans-serif'; var lw = ctx.measureText(lbl).width + 16, by0 = bq[1] - 62;
+      ctx.fillStyle = 'rgba(14,16,14,.94)'; ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(bq[0] - lw / 2, by0, lw, 22, 11); else ctx.rect(bq[0] - lw / 2, by0, lw, 22); ctx.fill();
+      ctx.strokeStyle = bqc; ctx.lineWidth = 2; ctx.stroke();
+      ctx.fillStyle = bqc; ctx.textAlign = 'center'; ctx.fillText(lbl, bq[0], by0 + 16); ctx.restore();
+    }
     ctx.textBaseline = 'middle';
     labels.forEach(function (L) {
       if (L.nw) {

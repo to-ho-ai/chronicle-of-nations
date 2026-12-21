@@ -308,8 +308,51 @@
   function polarIce(tiles, w, h) {
     for (var i = 0; i < w * h; i++) { var r0 = (i / w) | 0; if (r0 === 0 || r0 === h - 1) { tiles[i].t = 'glacier'; tiles[i].pole = 1; delete tiles[i].river; } }
   }
+  /* Mountains cannot be crossed (until a tunnel is dug), so no valley may be sealed off: wherever a range splits a landmass,
+     the lowest way through it becomes a pass of hills. Pieces of land smaller than 3 tiles are left as they are. */
+  function carvePasses(tiles, w, h) {
+    var N = w * h, i, land = function (k) { return tiles[k].t !== 'ocean' && !tiles[k].pole; }, open = function (k) { return land(k) && tiles[k].t !== 'mountains'; };
+    function nbrs(k, f) { var x = xOf(k), y = yOf(k); for (var d = 0; d < 8; d++) { var X = x + DIR8[d][0], Y = y + DIR8[d][1]; if (inb(X, Y)) f(idx(X, Y)); } }
+    // landmasses, mountains included
+    var mass = new Int32Array(N).fill(-1), nm = 0;
+    for (i = 0; i < N; i++) { if (!land(i) || mass[i] >= 0) continue; var st = [i]; mass[i] = nm; while (st.length) { var k = st.pop(); nbrs(k, function (j) { if (land(j) && mass[j] < 0) { mass[j] = nm; st.push(j); } }); } nm++; }
+    for (var guard = 0; guard < 200; guard++) {
+      // the open (non-mountain) pieces of land
+      var comp = new Int32Array(N).fill(-1), size = [], cm = [], nc = 0;
+      for (i = 0; i < N; i++) { if (!open(i) || comp[i] >= 0) continue; var s2 = [i], n = 0; comp[i] = nc; while (s2.length) { var k2 = s2.pop(); n++; nbrs(k2, function (j) { if (open(j) && comp[j] < 0) { comp[j] = nc; s2.push(j); } }); } size.push(n); cm.push(mass[i]); nc++; }
+      // in each landmass, join the biggest piece to the nearest other piece worth joining
+      var done = true;
+      for (var m = 0; m < nm; m++) {
+        var pieces = []; for (var q = 0; q < nc; q++) if (cm[q] === m && size[q] >= 3) pieces.push(q);
+        if (pieces.length < 2) continue;
+        var big = pieces.sort(function (a, b) { return size[b] - size[a]; })[0];
+        // 0-1 search from the big piece: open land costs 0, mountains 1; stop at the first tile of another piece
+        var dist0 = new Int32Array(N).fill(1e9), prev = new Int32Array(N).fill(-1), dq = [];
+        for (i = 0; i < N; i++) if (comp[i] === big) { dist0[i] = 0; dq.push(i); }
+        var head = 0, hit = -1, buf = [];
+        while (head < dq.length || buf.length) {
+          if (head >= dq.length) { dq = dq.concat(buf); buf = []; }
+          var c0 = dq[head++];
+          if (comp[c0] >= 0 && comp[c0] !== big && size[comp[c0]] >= 3) { hit = c0; break; }
+          nbrs(c0, function (j) {
+            if (!land(j) || mass[j] !== m) return;
+            var cost = dist0[c0] + (tiles[j].t === 'mountains' ? 1 : 0);
+            if (cost < dist0[j]) { dist0[j] = cost; prev[j] = c0; if (tiles[j].t === 'mountains') buf.push(j); else dq.push(j); }
+          });
+        }
+        if (hit < 0) continue;
+        for (var k3 = hit; k3 >= 0; k3 = prev[k3]) if (tiles[k3].t === 'mountains') {
+          tiles[k3].t = 'hills'; tiles[k3].pass = 1;
+          if (tiles[k3].sp && R.SPECIALS[tiles[k3].sp] && R.SPECIALS[tiles[k3].sp].on.indexOf('hills') < 0) delete tiles[k3].sp;
+        }
+        done = false;
+      }
+      if (done) break;
+    }
+  }
   function components(tiles, w, h, landCount, r) {
     var N = w * h, i;
+    carvePasses(tiles, w, h);
     // land components (polar ice does not join the continents)
     var comp = 0, sizes = [];
     for (i = 0; i < N; i++) {

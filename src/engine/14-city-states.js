@@ -423,7 +423,7 @@
       var l = uat.get(n); if (l) for (var q = 0; q < l.length; q++) if (l[q].civ !== me0) return true;
       var oc = cmap[S.tiles[n].own]; return !!(oc && oc.civ !== me0 && idx(oc.x, oc.y) === n);
     }
-    var shutC = null, here0 = closedTo(u, u.x, u.y), gw0 = civ(u.civ).barb ? gwOwner() : -1;
+    var shutC = null, here0 = closedTo(u, u.x, u.y), gw0 = civ(u.civ).barb ? gwOwner() : -1, mtnShut = !air && !sea && opt('mountains') && U[u.type].kind !== 'worker';
     if (!air && !sea && !OB_FREE[U[u.type].kind] && opt('borders')) {
       shutC = {};
       for (i = 0; i < S.cities.length; i++) { var sc0 = S.cities[i]; if (sc0.civ !== here0 && !bordersOpen(u.civ, sc0.civ)) shutC[sc0.id] = 1; }
@@ -453,6 +453,7 @@
         if (air) { /* anywhere */ }
         else if (sea) { if (!wn && n !== goal && !S.tiles[n].canal) { var pc = cmap[S.tiles[n].own]; if (!(pc && pc.x === nx && pc.y === ny && pc.civ === u.civ)) continue; } if (wn && coastOnly && S.tiles[n].deep) continue; }
         else if (wn) continue;
+        else if (mtnShut && S.tiles[n].t === 'mountains' && !S.tiles[n].tunnel) { var mc0 = cmap[S.tiles[n].own]; if (!(mc0 && mc0.x === nx && mc0.y === ny)) continue; }   // mountains without a tunnel (a city on one is fine)
         if (shutC && !wn && S.tiles[n].own >= 0 && shutC[S.tiles[n].own]) continue;
         if (gw0 >= 0 && !wn && n !== goal && tileOwner(nx, ny) === gw0) continue;     // barbarians cannot cross the Great Wall
         if (n !== goal && blocked(n)) continue;

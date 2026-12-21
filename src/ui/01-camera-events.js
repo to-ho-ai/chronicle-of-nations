@@ -76,7 +76,7 @@
   function drawState() {
     if (sel) Render.waitSince = waitPulse;
     return { me: started ? me : -1, explored: started ? myCiv().explored : null, vis: started ? vis : null, sel: sel, hover: hover,
-             path: pathPrev, pathT: pathPrev && sel && pathPrev.length > 1 ? pathTurnList(pathPrev) : null, pathFrom: sel ? [sel.x, sel.y] : null, pathAttack: pathAttack, showBuild: started, turnsFor: turnsFor, unrest: started ? unrest : null, sites: distPick, overlay: started ? overlayData() : null, multi: multi,
+             path: pathPrev, pathT: pathPrev && sel && pathPrev.length > 1 ? pathTurnList(pathPrev) : null, pathFrom: sel ? [sel.x, sel.y] : null, pathAttack: pathAttack, battle: battleAt && sel ? { x: battleAt.x, y: battleAt.y, p: battleAt.pv.ranged ? battleAt.pv.kill : battleAt.pv.win, ranged: !!battleAt.pv.ranged, dmg: battleAt.pv.dmg } : null, showBuild: started, turnsFor: turnsFor, unrest: started ? unrest : null, sites: distPick, overlay: started ? overlayData() : null, multi: multi,
              reach: started && reachFor && E.unitById(reachFor.id) ? reachFor.data : null, air: started ? airState() : null, found: started ? foundState() : null, pins: started ? E.pins(me) : null };
   }
   var drawCost = 16;     // how long a frame takes here; slow machines get fewer ambient frames

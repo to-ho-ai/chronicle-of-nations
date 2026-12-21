@@ -550,6 +550,7 @@ var RULES = {
                  desc: 'Movement along railroads is free. +1 shield on tiles that already make shields.' },
     farm:      { name: 'Farm', key: 'I', time: { hills: 10, _: 5 }, on: ['grass', 'plains', 'desert', 'tundra', 'hills'],
                  desc: '+1 food. Needs water next to it: ocean, a river, another farm or a city.' },
+    tunnel:    { name: 'Tunnel', tech: 'explosives', time: { mountains: 14 }, on: ['mountains'], desc: 'Bore through the mountain: any unit can then cross it, and a road runs through. Needs Explosives.' },
     mine:      { name: 'Mine', key: 'M', time: { hills: 10, mountains: 12, desert: 5, glacier: 10 }, on: ['hills', 'mountains', 'desert', 'glacier'],
                  desc: '+2 shields on hills, +1 on mountains, desert and glacier. Replaces a farm.' },
     clear:     { name: 'Clear land', key: 'O', time: { forest: 6, jungle: 8, swamp: 10 }, on: ['forest', 'jungle', 'swamp'],

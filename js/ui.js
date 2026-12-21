@@ -97,7 +97,7 @@
   function drawState() {
     if (sel) Render.waitSince = waitPulse;
     return { me: started ? me : -1, explored: started ? myCiv().explored : null, vis: started ? vis : null, sel: sel, hover: hover,
-             path: pathPrev, pathT: pathPrev && sel && pathPrev.length > 1 ? pathTurnList(pathPrev) : null, pathFrom: sel ? [sel.x, sel.y] : null, pathAttack: pathAttack, showBuild: started, turnsFor: turnsFor, unrest: started ? unrest : null, sites: distPick, overlay: started ? overlayData() : null, multi: multi,
+             path: pathPrev, pathT: pathPrev && sel && pathPrev.length > 1 ? pathTurnList(pathPrev) : null, pathFrom: sel ? [sel.x, sel.y] : null, pathAttack: pathAttack, battle: battleAt && sel ? { x: battleAt.x, y: battleAt.y, p: battleAt.pv.ranged ? battleAt.pv.kill : battleAt.pv.win, ranged: !!battleAt.pv.ranged, dmg: battleAt.pv.dmg } : null, showBuild: started, turnsFor: turnsFor, unrest: started ? unrest : null, sites: distPick, overlay: started ? overlayData() : null, multi: multi,
              reach: started && reachFor && E.unitById(reachFor.id) ? reachFor.data : null, air: started ? airState() : null, found: started ? foundState() : null, pins: started ? E.pins(me) : null };
   }
   var drawCost = 16;     // how long a frame takes here; slow machines get fewer ambient frames
@@ -996,19 +996,22 @@
       }
     })();
   }
+  var battleAt = null;                     // the attack the battle card shows: { x, y, pv }
   function preview(x, y) {
-    pathPrev = null; pathAttack = false;
+    pathPrev = null; pathAttack = false; battleAt = null;
     if (!sel || !E.inb(x, y) || (sel.x === x && sel.y === y) || !myCiv().explored[idx(x, y)]) { hideTip(); return null; }
     var enemy = E.enemyOn(me, x, y), c = E.cityAt(x, y), foeCity = c && c.civ !== me;
     var tip = '';
     if (multi.length > 1) { pathPrev = E.findPath(sel, x, y, 3000); dirty = true; return 'Send ' + multi.length + ' selected units here'; }
-    if (E.rangeOf(sel) && vis && vis[idx(x, y)] && E.canRanged(sel, x, y)) { pathPrev = [[x, y]]; pathAttack = true; dirty = true; return oddsText(sel, x, y); }
+    if (E.rangeOf(sel) && vis && vis[idx(x, y)] && E.canRanged(sel, x, y)) { pathPrev = [[x, y]]; pathAttack = true; dirty = true; var rpv = E.combatPreview(sel, x, y); if (rpv) { battleAt = { x: x, y: y, pv: rpv }; return ''; } return oddsText(sel, x, y); }
     if (E.dist(sel.x, sel.y, x, y) === 1) pathPrev = [[x, y]];
     else pathPrev = E.findPath(sel, x, y, 3000);
     if (!pathPrev) { var shut = E.closedTo(sel, x, y); return shut >= 0 ? 'Borders closed: the ' + E.civ(shut).name + ' have not agreed open borders' : 'No route'; }
     if ((enemy || foeCity) && pathPrev.length) {
       pathAttack = true;
-      if (enemy && U[sel.type].a) tip = pathPrev.length === 1 ? oddsText(sel, x, y) : 'Attack: ' + Math.round(E.odds(sel, x, y) * 100) + '% chance to win';
+      var mpv = enemy && U[sel.type].a && pathPrev.length === 1 ? E.combatPreview(sel, x, y) : null;
+      if (mpv) { battleAt = { x: x, y: y, pv: mpv }; dirty = true; return ''; }
+      if (enemy && U[sel.type].a) tip = pathPrev.length === 1 ? oddsText(sel, x, y) : 'Attack: ' + Math.round(E.odds(sel, x, y) * 100) + '% chance to win (from where it stands now)';
       else if (foeCity && U[sel.type].a) tip = (E.civ(c.civ).cs ? 'Capture the city-state of ' : 'Capture ') + c.name;
       else tip = 'Cannot attack';
       if (pathPrev.length > 1) tip += ' · ' + pathTurns(pathPrev) + ' turns away';
@@ -1028,6 +1031,30 @@
     if (pv.mods.length) t += ' \u00b7 ' + pv.mods.map(function (m) { return m[0] + (m[1] ? ' ' + m[1] : ''); }).join(', ');
     return t;
   }
+  /* the battle card: what an attack would bring, big enough to read at a glance */
+  function battleVerdict(p) { return p >= 0.7 ? ['Likely win', Render.cbc('good', '#6fcf6a')] : p >= 0.4 ? ['Risky', Render.cbc('mid', '#e8c24a')] : ['Likely loss', Render.cbc('bad', '#e0543e')]; }
+  function showBattle(mx, my) {
+    var b = $('battle'); if (!b) { b = document.createElement('div'); b.id = 'battle'; document.body.appendChild(b); }
+    if (!battleAt || !sel) { b.hidden = true; return; }
+    var pv = battleAt.pv, f1 = function (v) { return (Math.round(v * 10) / 10).toFixed(1); }, foe = E.civ(pv.defCiv);
+    var p = pv.ranged ? pv.kill : pv.win, vd = battleVerdict(pv.ranged ? Math.max(pv.kill, Math.min(1, pv.dmg / Math.max(1, pv.dHp))) : p);
+    var big = pv.ranged ? f1(pv.dmg) + ' <small>damage</small>' : Math.round(p * 100) + '%';
+    var sub = pv.ranged ? Math.round(pv.kill * 100) + '% to destroy it · no damage back' : vd[0];
+    var aAfter = Math.max(0, pv.aHp - (pv.taken || 0)), dAfter = Math.max(0, pv.dHp - pv.dmg);
+    function hp(now, after, col) { return '<div class="bhp"><i style="width:' + after * 10 + '%;background:' + col + '"></i><i class="lost" style="width:' + (now - after) * 10 + '%"></i></div><div class="bhpt">' + now + ' → ~' + f1(after) + ' health</div>'; }
+    var mods = pv.mods.map(function (m) { var good = m[2] > 0; return '<div class="bmod" style="color:' + (good ? Render.cbc('good', '#8fe07a') : Render.cbc('bad', '#ff8a70')) + '">' + (good ? '▲ ' : '▼ ') + esc(m[0]) + (m[1] ? ' <b>' + esc(m[1]) + '</b>' : '') + '</div>'; }).join('');
+    b.innerHTML = '<div class="bh">⚔ ' + (pv.ranged ? 'Ranged attack' : 'Attack') + ': <b>' + esc(pv.att) + '</b> vs <b>' + esc(pv.def) + '</b> <span>(' + esc(foe.barb ? 'barbarians' : 'the ' + foe.name) + ')</span></div>' +
+      '<div class="bv" style="color:' + vd[1] + '">' + big + '<span>' + esc(sub) + '</span></div>' +
+      (pv.ranged ? '' : '<div class="bbar"><i style="width:' + Math.round(p * 100) + '%;background:' + vd[1] + '"></i></div>') +
+      '<div class="bsides"><div><div class="bl">Your ' + esc(pv.att) + '</div><div class="bs">Strength <b>' + f1(pv.A) + '</b></div>' + hp(pv.aHp, aAfter, '#7fb8e0') + '</div>' +
+      '<div><div class="bl">Their ' + esc(pv.def) + '</div><div class="bs">Strength <b>' + f1(pv.D) + '</b></div>' + hp(pv.dHp, dAfter, '#e09a7a') + '</div></div>' +
+      (mods ? '<div class="bmods">' + mods + '</div>' : '') + '<div class="bfoot">Click to attack</div>';
+    b.hidden = false;
+    var w = b.offsetWidth, h = b.offsetHeight;
+    b.style.left = Math.max(8, Math.min(mx + 22, innerWidth - w - 8)) + 'px';
+    b.style.top = Math.max(8, Math.min(my + 22, innerHeight - h - 8)) + 'px';
+  }
+  function hideBattle() { var b = $('battle'); if (b) b.hidden = true; }
   /* the turn (1 = this turn) on which the unit reaches each step of a path */
   function pathTurnList(p) {
     var full = E.fullMv(sel), mv = sel.mv, turns = 1, px = sel.x, py = sel.y, sea = E.isShip(sel), out = [];
@@ -1051,7 +1078,7 @@
     if (o.barb && E.campAt(x, y)) return 'Barbarian camp guarded by ' + U[u.type].name + (us.length > 1 ? ' and ' + (us.length - 1) + ' more' : '');
     return (o.barb ? 'Barbarian ' : o.name + ': ') + U[u.type].name + (us.length > 1 ? ' and ' + (us.length - 1) + ' more' : '') + ' (' + rel + ')';
   }
-  function hideTip() { $('tip').hidden = true; }
+  function hideTip() { $('tip').hidden = true; hideBattle(); }
 
   /* ---------- pointer input ---------- */
   var pointers = {}, drag = null, pinch = null;
@@ -1096,9 +1123,10 @@
         if (rk) tip = 'At risk: an enemy in reach would win ' + Math.round(rk.p * 100) + '% of the time' + (tip ? ' \u00b7 ' + tip : '');
         var fbt = E.inb(t[0], t[1]) && E.famousAt(t[0], t[1]); if (fbt && myCiv().explored && myCiv().explored[idx(t[0], t[1])]) who = (who ? who + ' \u00b7 ' : '') + '\u2694 ' + fbt.name + ', ' + E.yearOf(fbt.t0) + ' (click to read)';
         tip = tip && who ? who + ' \u00b7 ' + tip : tip || who;
-        if (tip) showTip(tip, e.clientX, e.clientY); else hideTip();
+        if (battleAt) { $('tip').hidden = true; showBattle(e.clientX, e.clientY); } else { hideBattle(); if (tip) showTip(tip, e.clientX, e.clientY); else hideTip(); }
         renderTileInfo(t);
-      } else if (!$('tip').hidden) showTip($('tip').textContent, e.clientX, e.clientY);
+      } else if (battleAt && $('battle') && !$('battle').hidden) showBattle(e.clientX, e.clientY);
+      else if (!$('tip').hidden) showTip($('tip').textContent, e.clientX, e.clientY);
     }
   });
   function endPointer(e) {
@@ -2040,6 +2068,8 @@
       citystates: ['City-states', 'Small independent nations of one city each. They never expand, defend themselves, and ask for help when attacked. Every nation has influence with each city-state: gifts of gold or military units, completed quests, trade routes and defeating barbarians or their enemies near the city raise it; it slips back toward zero by a point every other turn. At ' + R.CS.friend + ' you are a friend; at ' + R.CS.ally + ', with more influence than anyone else, you are its one ally. Maritime friends add food to your capital, mercantile ones gold and a luxury, cultured ones culture, militaristic ones a free unit now and then; allies get more, plus the city-state\u2019s resources and its vote in the United Nations. Declaring war drops your influence to ' + R.CS.war + ', and conquering one angers all the others (' + R.CS.capture + '). Take a conquered city-state back from its conqueror and you may set it free, which makes you its ally. Each city-state also has a unique bonus that only its ally gets, and it joins its ally\u2019s wars (making peace when the ally does). Quests include clearing camps, trade routes, wonders, resources, natural wonders, technologies, sending a Great Person and settling an old feud with another city-state. With enough troops near its city you can demand tribute of gold or workers, at a cost in influence with it and every other city-state you know.'],
       religion: ['Religion', 'Faith comes from temples, cathedrals, religious wonders, holy cities and natural wonders inside your borders. At ' + R.RELIGION.pantheon + ' faith you can adopt a pantheon, a small bonus that only one nation can have. More faith brings a Great Prophet, who can found one of a limited number of religions in one of your cities (its holy city), choosing a founder belief, which rewards you by how far your religion spreads, and a follower belief, which helps every city that follows it, whoever owns it. Later prophets can enhance it with a second follower belief, or preach. Religions spread by themselves from city to city (within ' + R.RELIGION.range + ' tiles, faster from holy cities and along trade routes), and you can speed this up with Missionaries bought with faith. Faith also buys temples and cathedrals, and festivals that start a short celebration. City-states convert too. Open the Religion screen from the top bar.'],
       ages: ['Ages and era score', 'The game moves through ages. A new age begins when the world as a whole reaches a new era (or after ' + R.AGES.maxLen + ' turns at most, scaled to the game length). During an age every nation earns era score from historic moments: founding its first few cities each age, a first colony across the sea, wonders (+' + R.AGES.MOMENTS.wonder + '), natural wonders (+' + R.AGES.MOMENTS.nw + ', +' + (R.AGES.MOMENTS.nw + R.AGES.MOMENTS.nwFirst) + ' if first), meeting nations, destroying barbarian camps, Great People, pantheons and religions, entering a new era (+' + R.AGES.MOMENTS.eraFirst + ' if first in the world), new governments, conquests, city-state alliances, big cities and more. When the age ends, a score below the dark threshold brings a Dark Age; reaching the golden threshold brings a Golden Age, and climbing straight from a dark age to golden brings a Heroic Age. The thresholds rise every age, and further after each golden age. A Golden Age gives +1 content citizen in every city, +10% culture and protection from culture flips, plus the golden bonus of your dedication; a Heroic Age the same with three dedications. A Dark Age costs one content citizen in every city but the capital and makes defections likelier, but lets you pick a powerful Dark Age policy. Click the age next to the turn counter to see your score and choose dedications.'],
+      mountains: ['Mountains and tunnels', 'Mountains cannot be crossed by armies, settlers or traders, and no road may climb them: only workers go up, to dig a mine. Every range that splits a landmass keeps at least one pass of hills, so no land is ever sealed off. From Explosives (the Industrial era), workers can bore a tunnel through a mountain: any unit can then cross that tile, and a road runs through it. This is a game option (Impassable mountains), on by default.'],
+      battlecard: ['The battle card', 'Select a unit and point at an enemy it could attack this turn: a card shows the chance to win (green for a likely win, amber for risky, red for a likely loss), both sides\u2019 strength, the health each would have afterwards, and every bonus and penalty in play. The odds also show above the target on the map. A ranged attack shows the damage it would do and its chance to destroy the target.'],
       census: ['The census', 'As your nation enters each new era a census is taken: how many people you have and how that changed since the last census, your largest cities, how your people live (farming, mining and making things, trade, fishing, or as specialists), the faiths of your cities, and where you stand among the nations you know. Reports \u2192 Census keeps every one.'],
       themes: ['Museum themes', 'Three great works or artifacts in one city from the same era, or by the same nation, make a themed collection: +' + R.THEME.cul + ' culture and +' + R.THEME.tour + ' tourism for each theme. The city screen shows your themes, or how close you are to one.'],
       worldgames: ['The World Games', 'From ' + E.yearOf(R.GAMES.from) + ', every ' + R.GAMES.every + ' turns a nation hosts the World Games (a game option, on by default). The host pays gold and gains culture and tourism; if you are the best-placed host you are asked first. Medals bring culture, and the winner is admired abroad. Athletes do well with many people, seasoned soldiers, great people and contented cities. Reports \u2192 World Games has the medal table.'],
@@ -6049,7 +6079,7 @@
     advSeg('aShape', ['globe', 'flat'], 'shape', ['Globe (wraps east\u2013west)', 'Flat']);
     $('aVic').innerHTML = [['space', 'Space race'], ['culture', 'Culture'], ['diplo', 'United Nations'], ['score', 'Score at the end of time'], ['religion', 'Religion (most cities of every nation follow your faith)'], ['economy', 'Economy (half the world\u2019s gold for 20 turns)']].map(function (q) { return '<label><input type="checkbox" data-vic="' + q[0] + '"' + (adv[q[0]] ? ' checked' : '') + '> ' + q[1] + '</label>'; }).join('');
     $('aVic').querySelectorAll('[data-vic]').forEach(function (cb) { cb.onchange = function () { adv[cb.dataset.vic] = cb.checked; }; });
-    $('aRules').innerHTML = [['spy', 'Espionage missions', 'Station spies in rival cities for long missions'], ['succession', 'Leader succession', 'Leaders die and heirs take over'], ['borders', 'Closed borders', 'Units cannot enter the land of a nation at peace without an open-borders agreement'], ['supply', 'Supply lines', 'Troops deep in enemy land, far from your cities, lose health and cannot heal'], ['weather', 'Weather that matters', 'Storms at sea damage ships in open water; blizzards slow land units. You are warned a turn ahead.'], ['pirates', 'Pirates', 'Pirate coves send out ships that rob sea trade routes and raid the shore; take a cove for a rich reward'], ['paths', 'City paths', 'At size 10 each city chooses what it will be known for: a university town, port, holy city, fortress, market or industrial town'], ['fords', 'Rivers crossed at fords and bridges', 'A land unit that steps onto a river with no ford, road or bridge needs all its moves for it; rivers become real borders'], ['partisans', 'Partisans', 'When a city falls in war, fighters rise around it for its old owner'], ['games', 'World Games', 'Every 40 turns a nation hosts the games of the world, for culture, tourism and admiration'], ['settle', 'Barbarians settle down', 'An old barbarian camp far from any city may found a city and become a city-state']].map(function (q) { return '<label title="' + q[2] + '"><input type="checkbox" data-rule="' + q[0] + '"' + (adv[q[0]] !== false ? ' checked' : '') + '> ' + q[1] + '</label>'; }).join('');
+    $('aRules').innerHTML = [['spy', 'Espionage missions', 'Station spies in rival cities for long missions'], ['succession', 'Leader succession', 'Leaders die and heirs take over'], ['borders', 'Closed borders', 'Units cannot enter the land of a nation at peace without an open-borders agreement'], ['supply', 'Supply lines', 'Troops deep in enemy land, far from your cities, lose health and cannot heal'], ['weather', 'Weather that matters', 'Storms at sea damage ships in open water; blizzards slow land units. You are warned a turn ahead.'], ['pirates', 'Pirates', 'Pirate coves send out ships that rob sea trade routes and raid the shore; take a cove for a rich reward'], ['paths', 'City paths', 'At size 10 each city chooses what it will be known for: a university town, port, holy city, fortress, market or industrial town'], ['fords', 'Rivers crossed at fords and bridges', 'A land unit that steps onto a river with no ford, road or bridge needs all its moves for it; rivers become real borders'], ['partisans', 'Partisans', 'When a city falls in war, fighters rise around it for its old owner'], ['mountains', 'Impassable mountains', 'Only workers can climb mountains until a tunnel (Explosives) is dug through; every range keeps a pass'], ['games', 'World Games', 'Every 40 turns a nation hosts the games of the world, for culture, tourism and admiration'], ['settle', 'Barbarians settle down', 'An old barbarian camp far from any city may found a city and become a city-state']].map(function (q) { return '<label title="' + q[2] + '"><input type="checkbox" data-rule="' + q[0] + '"' + (adv[q[0]] !== false ? ' checked' : '') + '> ' + q[1] + '</label>'; }).join('');
     $('aRules').querySelectorAll('[data-rule]').forEach(function (cb) { cb.onchange = function () { adv[cb.dataset.rule] = cb.checked; }; });
     var notes = [];
     if (adv.era) notes.push('Every nation starts with the earlier eras\u2019 technologies, ' + (adv.era + 1) + ' settlers, workers, defenders and gold, in ' + E.yearOf(Math.round([1, 70, 135, 195][adv.era] * adv.turns / 400) || 1) + '.');

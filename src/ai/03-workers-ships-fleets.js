@@ -14,6 +14,13 @@
     if (!t.farm) opt('mine', t.t === 'hills' ? 2.6 : t.t === 'mountains' ? 1.0 : 0.7);
     if (t.t === 'grass' || t.t === 'plains' || t.t === 'desert') opt('road', 1.3);
     if (t.road) opt('rail', 1.1);
+    if (t.t === 'mountains' && !t.tunnel) {                                   // a tunnel where the mountain parts two stretches of our own land
+      var link = [[1, 0], [0, 1], [1, 1], [1, -1]].some(function (d) {
+        var a = [x + d[0], y + d[1]], b = [x - d[0], y - d[1]];
+        return [a, b].every(function (q) { if (!Engine.inb(q[0], q[1])) return false; var tq = Engine.tile(q[0], q[1]); return !Engine.isWater(q[0], q[1]) && (tq.t !== 'mountains' || tq.tunnel) && Engine.tileOwner(q[0], q[1]) === cid; });
+      });
+      if (link) opt('tunnel', 1.7);
+    }
     if (t.t === 'forest' && need && !t.sp) opt('clear', 1.0);
     return best ? [best, bv] : null;
   }

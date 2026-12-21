@@ -221,6 +221,18 @@
     uranium: function (x) { poly(x, [12, 4, 17, 9, 15.5, 18, 8.5, 18, 7, 9]); x.fillStyle = '#4a8a2a'; x.fill(); x.fillStyle = 'rgba(190,255,120,.85)'; circ(x, 12, 12, 2.2); x.fill(); x.strokeStyle = 'rgba(190,255,120,.35)'; x.lineWidth = 1.2; circ(x, 12, 12, 5.5); x.stroke(); },
     amber: function (x) { [[9, 14, 3.4], [15, 15, 2.8], [12, 10, 2.6]].forEach(function (a) { blob(x, '#d98a1a', a[0], a[1], a[2], a[2] * 0.85, 0.4); blob(x, '#f8c04a', a[0] - a[2] * 0.25, a[1] - a[2] * 0.25, a[2] * 0.45, a[2] * 0.35, 0.4); }); }
   };
+  /* a tunnel through a mountain: two stone portals with the road between them (36x20) */
+  function tunnelSprite() {
+    var key = 'tunnel'; if (cache[key]) return cache[key];
+    var o = mk(36, 20), c = o[0], x = o[1];
+    [[7, 12], [29, 9]].forEach(function (q) {
+      x.fillStyle = '#8f8678'; x.beginPath(); x.moveTo(q[0] - 6, q[1] + 6); x.lineTo(q[0] - 6, q[1] - 1); x.arc(q[0], q[1] - 1, 6, Math.PI, 0); x.lineTo(q[0] + 6, q[1] + 6); x.fill();
+      x.fillStyle = '#1c1814'; x.beginPath(); x.moveTo(q[0] - 3.6, q[1] + 6); x.lineTo(q[0] - 3.6, q[1] - 0.5); x.arc(q[0], q[1] - 0.5, 3.6, Math.PI, 0); x.lineTo(q[0] + 3.6, q[1] + 6); x.fill();
+      x.strokeStyle = '#b3aa9a'; x.lineWidth = 0.8; x.beginPath(); x.arc(q[0], q[1] - 1, 6, Math.PI, 0); x.stroke();
+    });
+    x.strokeStyle = 'rgba(150,120,80,.8)'; x.lineWidth = 1.6; x.setLineDash([2, 2]); x.beginPath(); x.moveTo(10, 17); x.quadraticCurveTo(18, 10, 26, 14); x.stroke(); x.setLineDash([]);
+    cache[key] = c; return c;
+  }
   /* the wreck of a pillaged improvement: scattered beams and smoke (28x24) */
   function ruinSprite() {
     var key = 'ruin'; if (cache[key]) return cache[key];

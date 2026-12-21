@@ -1954,8 +1954,51 @@ var Engine = (function () {
   function polarIce(tiles, w, h) {
     for (var i = 0; i < w * h; i++) { var r0 = (i / w) | 0; if (r0 === 0 || r0 === h - 1) { tiles[i].t = 'glacier'; tiles[i].pole = 1; delete tiles[i].river; } }
   }
+  /* Mountains cannot be crossed (until a tunnel is dug), so no valley may be sealed off: wherever a range splits a landmass,
+     the lowest way through it becomes a pass of hills. Pieces of land smaller than 3 tiles are left as they are. */
+  function carvePasses(tiles, w, h) {
+    var N = w * h, i, land = function (k) { return tiles[k].t !== 'ocean' && !tiles[k].pole; }, open = function (k) { return land(k) && tiles[k].t !== 'mountains'; };
+    function nbrs(k, f) { var x = xOf(k), y = yOf(k); for (var d = 0; d < 8; d++) { var X = x + DIR8[d][0], Y = y + DIR8[d][1]; if (inb(X, Y)) f(idx(X, Y)); } }
+    // landmasses, mountains included
+    var mass = new Int32Array(N).fill(-1), nm = 0;
+    for (i = 0; i < N; i++) { if (!land(i) || mass[i] >= 0) continue; var st = [i]; mass[i] = nm; while (st.length) { var k = st.pop(); nbrs(k, function (j) { if (land(j) && mass[j] < 0) { mass[j] = nm; st.push(j); } }); } nm++; }
+    for (var guard = 0; guard < 200; guard++) {
+      // the open (non-mountain) pieces of land
+      var comp = new Int32Array(N).fill(-1), size = [], cm = [], nc = 0;
+      for (i = 0; i < N; i++) { if (!open(i) || comp[i] >= 0) continue; var s2 = [i], n = 0; comp[i] = nc; while (s2.length) { var k2 = s2.pop(); n++; nbrs(k2, function (j) { if (open(j) && comp[j] < 0) { comp[j] = nc; s2.push(j); } }); } size.push(n); cm.push(mass[i]); nc++; }
+      // in each landmass, join the biggest piece to the nearest other piece worth joining
+      var done = true;
+      for (var m = 0; m < nm; m++) {
+        var pieces = []; for (var q = 0; q < nc; q++) if (cm[q] === m && size[q] >= 3) pieces.push(q);
+        if (pieces.length < 2) continue;
+        var big = pieces.sort(function (a, b) { return size[b] - size[a]; })[0];
+        // 0-1 search from the big piece: open land costs 0, mountains 1; stop at the first tile of another piece
+        var dist0 = new Int32Array(N).fill(1e9), prev = new Int32Array(N).fill(-1), dq = [];
+        for (i = 0; i < N; i++) if (comp[i] === big) { dist0[i] = 0; dq.push(i); }
+        var head = 0, hit = -1, buf = [];
+        while (head < dq.length || buf.length) {
+          if (head >= dq.length) { dq = dq.concat(buf); buf = []; }
+          var c0 = dq[head++];
+          if (comp[c0] >= 0 && comp[c0] !== big && size[comp[c0]] >= 3) { hit = c0; break; }
+          nbrs(c0, function (j) {
+            if (!land(j) || mass[j] !== m) return;
+            var cost = dist0[c0] + (tiles[j].t === 'mountains' ? 1 : 0);
+            if (cost < dist0[j]) { dist0[j] = cost; prev[j] = c0; if (tiles[j].t === 'mountains') buf.push(j); else dq.push(j); }
+          });
+        }
+        if (hit < 0) continue;
+        for (var k3 = hit; k3 >= 0; k3 = prev[k3]) if (tiles[k3].t === 'mountains') {
+          tiles[k3].t = 'hills'; tiles[k3].pass = 1;
+          if (tiles[k3].sp && R.SPECIALS[tiles[k3].sp] && R.SPECIALS[tiles[k3].sp].on.indexOf('hills') < 0) delete tiles[k3].sp;
+        }
+        done = false;
+      }
+      if (done) break;
+    }
+  }
   function components(tiles, w, h, landCount, r) {
     var N = w * h, i;
+    carvePasses(tiles, w, h);
     // land components (polar ice does not join the continents)
     var comp = 0, sizes = [];
     for (i = 0; i < N; i++) {
@@ -2200,7 +2243,7 @@ var Engine = (function () {
           wonders: {}, log: [], over: null, seed: seed, diff: OLD_DIFF[o.difficulty] || o.difficulty || 'prince', mapType: o.mapType || 'pangaea', size: o.sizeLabel || o.size || 'standard', sizeKey: o.size || 'standard', hist: [],
           maxTurns: adv.turns || R.MAX_TURNS, barbs: adv.barbs || 'normal', aggr: adv.aggr || 'normal', era: adv.era || 0,
           vic: { space: adv.space !== false, culture: adv.culture !== false, diplo: adv.diplo !== false, score: adv.score !== false, religion: adv.religion !== false, economy: adv.economy !== false },
-          topo: globe ? 'band' : undefined, opts: { spy: adv.spy !== false, succession: adv.succession !== false, borders: adv.borders !== false, supply: adv.supply !== false, weather: adv.weather !== false, pirates: adv.pirates !== false, paths: adv.paths !== false, fords: adv.fords === true, partisans: adv.partisans !== false, settle: adv.settle !== false, games: adv.games !== false }, startDist: adv.startDist || 'normal', ob: {} };
+          topo: globe ? 'band' : undefined, opts: { spy: adv.spy !== false, succession: adv.succession !== false, borders: adv.borders !== false, supply: adv.supply !== false, weather: adv.weather !== false, pirates: adv.pirates !== false, paths: adv.paths !== false, fords: adv.fords === true, partisans: adv.partisans !== false, settle: adv.settle !== false, games: adv.games !== false, mountains: adv.mountains !== false }, startDist: adv.startDist || 'normal', ob: {} };
     reindex();
     // choose civs
     var pool = R.CIVS.map(function (c, i) { return i; }).filter(function (i) { return i !== o.civ && !R.CIVS[i].custom; });     // nations of your own play only when chosen
@@ -2439,6 +2482,7 @@ var Engine = (function () {
     Object.keys(m.nw || {}).forEach(function (i) { var p = flatXY(m, +i); if (R.NATURAL[m.nw[i]] && !tile(p[0], p[1]).nw) placeNW(m.nw[i], p[0], p[1]); });
     (m.camps || []).forEach(function (i) {
       var p = flatXY(m, i), t = tile(p[0], p[1]); if (!t || T[t.t].water || t.camp || cityAt(p[0], p[1])) return;
+      if (t.t === 'mountains' && opt('mountains')) t.t = 'hills';            // a camp on a mountain could never be reached
       t.camp = 1; t.cn = S.turn + 8; S.camps.push(idx(p[0], p[1]));
       var g = addUnit(S.barb, CAMP_DEF[0], p[0], p[1]); g.camp = 1; g.fort = 1;
     });
@@ -3430,6 +3474,13 @@ var Engine = (function () {
     return res;
   }
   /* One step to an adjacent tile. Returns {moved}|{combat..}|{captured}|{needWar:civ}|{err} */
+  /* mountains cannot be crossed (a game option, on by default) unless a tunnel runs through them; workers may still climb
+     up to dig a mine or a tunnel */
+  function mountainShut(u, x, y) {
+    if (!opt('mountains') || isAir(u) || isShip(u)) return false;
+    var t = tile(x, y); if (t.t !== 'mountains' || t.tunnel || cityAt(x, y)) return false;
+    return U[u.type].kind !== 'worker';
+  }
   function step(u, x, y) {
     if (!inb(x, y) || dist(u.x, u.y, x, y) !== 1) return { err: 'Too far.' };
     if (TP.band) { var cq = canon(x, y); x = cq[0]; y = cq[1]; if (isPole(x, y) && !isAir(u)) return { err: 'The polar ice cannot be crossed.' }; }
@@ -3492,6 +3543,7 @@ var Engine = (function () {
       var cr = captureCity(city, u.civ);
       return { captured: name, moved: true, liberate: cr ? cr.liberate : undefined };
     }
+    if (mountainShut(u, x, y)) return { err: 'Mountains cannot be crossed. A tunnel (Explosives) would open a way through.' };
     if (tile(x, y).camp && !isBarb(u.civ) && !isMil(u)) return { err: 'Only military units can clear a barbarian camp.' };
     var shut = closedTo(u, x, y);
     if (shut >= 0 && closedTo(u, u.x, u.y) !== shut) return { err: 'The ' + civ(shut).name + ' keep their borders closed to your ' + U[u.type].name + '. Agree open borders with them in Talks (or declare war).', closed: shut };
@@ -3813,7 +3865,7 @@ var Engine = (function () {
   function campSpotOK(x, y, minCity) {
     if (!inb(x, y)) return false;
     var t = tile(x, y);
-    if (T[t.t].water || t.t === 'glacier' || t.hut || t.camp || t.nw || t.own >= 0 || unitsAt(x, y).length) return false;
+    if (T[t.t].water || t.t === 'glacier' || (t.t === 'mountains' && opt('mountains')) || t.hut || t.camp || t.nw || t.own >= 0 || unitsAt(x, y).length) return false;
     for (var i = 0; i < S.cities.length; i++) if (dist(S.cities[i].x, S.cities[i].y, x, y) < minCity) return false;
     var cs = S.camps || [];
     for (i = 0; i < cs.length; i++) if (dist(cs[i] % S.w, (cs[i] / S.w) | 0, x, y) < 6) return false;
@@ -4313,7 +4365,7 @@ var Engine = (function () {
       var l = uat.get(n); if (l) for (var q = 0; q < l.length; q++) if (l[q].civ !== me0) return true;
       var oc = cmap[S.tiles[n].own]; return !!(oc && oc.civ !== me0 && idx(oc.x, oc.y) === n);
     }
-    var shutC = null, here0 = closedTo(u, u.x, u.y), gw0 = civ(u.civ).barb ? gwOwner() : -1;
+    var shutC = null, here0 = closedTo(u, u.x, u.y), gw0 = civ(u.civ).barb ? gwOwner() : -1, mtnShut = !air && !sea && opt('mountains') && U[u.type].kind !== 'worker';
     if (!air && !sea && !OB_FREE[U[u.type].kind] && opt('borders')) {
       shutC = {};
       for (i = 0; i < S.cities.length; i++) { var sc0 = S.cities[i]; if (sc0.civ !== here0 && !bordersOpen(u.civ, sc0.civ)) shutC[sc0.id] = 1; }
@@ -4343,6 +4395,7 @@ var Engine = (function () {
         if (air) { /* anywhere */ }
         else if (sea) { if (!wn && n !== goal && !S.tiles[n].canal) { var pc = cmap[S.tiles[n].own]; if (!(pc && pc.x === nx && pc.y === ny && pc.civ === u.civ)) continue; } if (wn && coastOnly && S.tiles[n].deep) continue; }
         else if (wn) continue;
+        else if (mtnShut && S.tiles[n].t === 'mountains' && !S.tiles[n].tunnel) { var mc0 = cmap[S.tiles[n].own]; if (!(mc0 && mc0.x === nx && mc0.y === ny)) continue; }   // mountains without a tunnel (a city on one is fine)
         if (shutC && !wn && S.tiles[n].own >= 0 && shutC[S.tiles[n].own]) continue;
         if (gw0 >= 0 && !wn && n !== goal && tileOwner(nx, ny) === gw0) continue;     // barbarians cannot cross the Great Wall
         if (n !== goal && blocked(n)) continue;
@@ -5737,6 +5790,7 @@ var Engine = (function () {
     if (k === 'clean') return t.pol ? null : 'There is no pollution here.';
     if (I.on.indexOf(t.t) < 0 || !jobTime(k, t.t)) return 'No ' + I.name.toLowerCase() + ' on ' + T[t.t].name.toLowerCase() + '.';
     if (cityAt(x, y)) return k === 'road' || k === 'rail' ? 'Cities already count as roads and railroads.' : 'Not inside a city.';
+    if ((k === 'road' || k === 'rail') && t.t === 'mountains' && !t.tunnel && opt('mountains')) return 'Roads cannot cross mountains: dig a tunnel first (Explosives).';
     if (k === 'rail' && !t.road) return 'Build a road here first.';
     if (k === 'polder') return polderTarget(cid, x, y) ? null : 'There is no shallow sea next to this tile to drain (it must not belong to another nation).';
     if (k === 'plant') return null;
@@ -5769,6 +5823,7 @@ var Engine = (function () {
         if (k === 'clear') { t.t = I.into[t.t] || 'plains'; fixTile(t); }
         else if (k === 'transform') { t.t = I.into[t.t] || t.t; fixTile(t); }
         else if (k === 'clean') t.pol = 0;
+        else if (k === 'tunnel') { t.tunnel = 1; t.road = 1; }                 // the way through carries a road
         else if (k === 'plant') { t.t = 'forest'; t.farm = 0; fixTile(t); }
         else if (k === 'polder') {
           var pt = polderTarget(u.civ, u.x, u.y);
@@ -8471,7 +8526,7 @@ var Engine = (function () {
     canRoute: canRoute, establishRoute: establishRoute, helpWonder: helpWonder, routeValue: routeValue, routeTrade: routeTrade,
     techCost: techCost, researchOptions: researchOptions, setResearch: setResearch, canResearch: canResearch, unlocks: unlocks,
     endTurn: endTurn, visibility: visibility, score: score, yearOf: yearOf, checkOver: checkOver,
-    spSeen: spSeen, resOf: resOf, haveRes: haveRes, nLux: nLux, mapGain: mapGain, mapValue: mapValue, shareMap: shareMap, gamesTick: gamesTick, gamesAnswer: gamesAnswer, holdGames: holdGames, gamesCost: gamesCost, medalTable: medalTable, gamesScore: gamesScore, takeCensus: takeCensus, censusTick: censusTick, themesIn: themesIn, themeName: themeName, upgradePlan: upgradePlan, upgradeAll: upgradeAll, boosted: boosted, techNeed: techNeed, boostTick: boostTick, boostStats: boostStats, missionBar: missionBar, greatNear: greatNear, pillageTarget: pillageTarget, pillage: pillage, pillageName: pillageName, pathYields: pathYields, pathPreview: pathPreview, luxContent: luxContent, boatYield: boatYield, canBuildBoats: canBuildBoats, canBuildBoatsAt: canBuildBoatsAt, buildBoats: buildBoats, boatGain: boatGain, cityStrikeOf: cityStrikeOf, cityTarget: cityTarget, cityStrike: cityStrike, cityStrikeTick: cityStrikeTick, realWorkTitle: realWorkTitle, workBy: workBy, placeNear: placeNear, giveRes: giveRes, resOnlyA: resOnlyA, missingRes: missingRes, markDeep: markDeep, placeResources: placeResources,
+    spSeen: spSeen, resOf: resOf, haveRes: haveRes, nLux: nLux, mapGain: mapGain, mapValue: mapValue, shareMap: shareMap, mountainShut: mountainShut, gamesTick: gamesTick, gamesAnswer: gamesAnswer, holdGames: holdGames, gamesCost: gamesCost, medalTable: medalTable, gamesScore: gamesScore, takeCensus: takeCensus, censusTick: censusTick, themesIn: themesIn, themeName: themeName, upgradePlan: upgradePlan, upgradeAll: upgradeAll, boosted: boosted, techNeed: techNeed, boostTick: boostTick, boostStats: boostStats, missionBar: missionBar, greatNear: greatNear, pillageTarget: pillageTarget, pillage: pillage, pillageName: pillageName, pathYields: pathYields, pathPreview: pathPreview, luxContent: luxContent, boatYield: boatYield, canBuildBoats: canBuildBoats, canBuildBoatsAt: canBuildBoatsAt, buildBoats: buildBoats, boatGain: boatGain, cityStrikeOf: cityStrikeOf, cityTarget: cityTarget, cityStrike: cityStrike, cityStrikeTick: cityStrikeTick, realWorkTitle: realWorkTitle, workBy: workBy, placeNear: placeNear, giveRes: giveRes, resOnlyA: resOnlyA, missingRes: missingRes, markDeep: markDeep, placeResources: placeResources,
     fx: fx, isAir: isAir, aloft: aloft, hasB: hasB, ownU: ownU, ownB: ownB, bList: bList, bSum: bSum, hasRail: hasRail, upgradeOf: upgradeOf,
     maxTurns: maxTurns, finishVote: finishVote, humans: humans, hotseat: hotseat, religionProgress: religionProgress, religionWinner: religionWinner, economyShares: economyShares, economyWinner: economyWinner, economyTick: economyTick, settleTick: settleTick, summitTick: summitTick, summitAnswer: summitAnswer, doSummit: doSummit, rulersOf: rulersOf, worldNumbers: worldNumbers, recTick: recTick, nameRegions: nameRegions, practiceBattle: practiceBattle, PRACTICE: PRACTICE, partisans: partisans, gpName: gpName, leaderTrait: leaderTrait, altOf: altOf, choosePath: choosePath, canChoosePath: canChoosePath, pathOf: pathOf, pathsOn: pathsOn, aiPath: aiPath, pathTick: pathTick, goodOf: goodOf, fashionsOf: fashionsOf, fashionLux: fashionLux, fordsOn: fordsOn, placeFords: placeFords, conferenceTick: conferenceTick, conferenceAnswer: conferenceAnswer, conferenceTerms: conferenceTerms, warsNow: warsNow, nLux: nLux, luxContent: luxContent, moveCost: moveCost, checkElim: checkElim, voySector: voySector, voyageOf: voyageOf, voyageStep: voyageStep, memorialFor: memorialFor, memorialCulture: memorialCulture, obituary: obituary, warLetter: warLetter, registerNation: registerNation, unregisterNation: unregisterNation, uniqName: uniqName, BASE_CIVS: BASE_CIVS, parkStats: parkStats, parkCulture: parkCulture, parkContent: parkContent, parksOf: parksOf, nickTick: nickTick, nicksOf: nicksOf, nickOf: nickOf, rivalView: rivalView, letterTick: letterTick, lettersFor: lettersFor, letterBody: letterBody, hotNext: hotNext, hotFirst: hotFirst, pendingFor: pendingFor, congressVote: congressVote, congressWaiting: congressWaiting, unVoteCast: unVoteCast, popOf: popOf, unRLE: unRLE, snapOwners: snapOwners,
     cultureYield: cultureYield, cultureLevel: cultureLevel, borderR: borderR, civCulture: civCulture, expandBorders: expandBorders, gpNeed: gpNeed,

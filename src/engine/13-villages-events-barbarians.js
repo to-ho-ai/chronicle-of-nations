@@ -306,7 +306,7 @@
   function campSpotOK(x, y, minCity) {
     if (!inb(x, y)) return false;
     var t = tile(x, y);
-    if (T[t.t].water || t.t === 'glacier' || t.hut || t.camp || t.nw || t.own >= 0 || unitsAt(x, y).length) return false;
+    if (T[t.t].water || t.t === 'glacier' || (t.t === 'mountains' && opt('mountains')) || t.hut || t.camp || t.nw || t.own >= 0 || unitsAt(x, y).length) return false;
     for (var i = 0; i < S.cities.length; i++) if (dist(S.cities[i].x, S.cities[i].y, x, y) < minCity) return false;
     var cs = S.camps || [];
     for (i = 0; i < cs.length; i++) if (dist(cs[i] % S.w, (cs[i] / S.w) | 0, x, y) < 6) return false;

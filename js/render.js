@@ -541,6 +541,18 @@ var Render = (function () {
     uranium: function (x) { poly(x, [12, 4, 17, 9, 15.5, 18, 8.5, 18, 7, 9]); x.fillStyle = '#4a8a2a'; x.fill(); x.fillStyle = 'rgba(190,255,120,.85)'; circ(x, 12, 12, 2.2); x.fill(); x.strokeStyle = 'rgba(190,255,120,.35)'; x.lineWidth = 1.2; circ(x, 12, 12, 5.5); x.stroke(); },
     amber: function (x) { [[9, 14, 3.4], [15, 15, 2.8], [12, 10, 2.6]].forEach(function (a) { blob(x, '#d98a1a', a[0], a[1], a[2], a[2] * 0.85, 0.4); blob(x, '#f8c04a', a[0] - a[2] * 0.25, a[1] - a[2] * 0.25, a[2] * 0.45, a[2] * 0.35, 0.4); }); }
   };
+  /* a tunnel through a mountain: two stone portals with the road between them (36x20) */
+  function tunnelSprite() {
+    var key = 'tunnel'; if (cache[key]) return cache[key];
+    var o = mk(36, 20), c = o[0], x = o[1];
+    [[7, 12], [29, 9]].forEach(function (q) {
+      x.fillStyle = '#8f8678'; x.beginPath(); x.moveTo(q[0] - 6, q[1] + 6); x.lineTo(q[0] - 6, q[1] - 1); x.arc(q[0], q[1] - 1, 6, Math.PI, 0); x.lineTo(q[0] + 6, q[1] + 6); x.fill();
+      x.fillStyle = '#1c1814'; x.beginPath(); x.moveTo(q[0] - 3.6, q[1] + 6); x.lineTo(q[0] - 3.6, q[1] - 0.5); x.arc(q[0], q[1] - 0.5, 3.6, Math.PI, 0); x.lineTo(q[0] + 3.6, q[1] + 6); x.fill();
+      x.strokeStyle = '#b3aa9a'; x.lineWidth = 0.8; x.beginPath(); x.arc(q[0], q[1] - 1, 6, Math.PI, 0); x.stroke();
+    });
+    x.strokeStyle = 'rgba(150,120,80,.8)'; x.lineWidth = 1.6; x.setLineDash([2, 2]); x.beginPath(); x.moveTo(10, 17); x.quadraticCurveTo(18, 10, 26, 14); x.stroke(); x.setLineDash([]);
+    cache[key] = c; return c;
+  }
   /* the wreck of a pillaged improvement: scattered beams and smoke (28x24) */
   function ruinSprite() {
     var key = 'ruin'; if (cache[key]) return cache[key];
@@ -2553,6 +2565,12 @@ var Render = (function () {
         ctx.beginPath(); ctx.ellipse(w[0], w[1], n === st.path.length - 1 ? 6 : 3, n === st.path.length - 1 ? 3 : 1.6, 0, 0, 7); ctx.fill();
       });
     }
+    if (st.battle) {                         // the target of an attack: a ring in the verdict's colour and the odds
+      var bp = worldOf(st.battle.x, st.battle.y), bpp = st.battle.p, bcol = st.battle.ranged ? '#ffb347' : bpp >= 0.7 ? cbc('good', '#6fcf6a') : bpp >= 0.4 ? cbc('mid', '#e8c24a') : cbc('bad', '#e0543e');
+      ctx.save(); ctx.strokeStyle = bcol; ctx.lineWidth = 3; dia(ctx, bp[0], bp[1], 62, 31); ctx.stroke();
+      ctx.globalAlpha = 0.18; ctx.fillStyle = bcol; dia(ctx, bp[0], bp[1], 62, 31); ctx.fill(); ctx.globalAlpha = 1;
+      ctx.restore();
+    }
     if (st.hover && E.inb(st.hover[0], st.hover[1])) { p = worldOf(st.hover[0], st.hover[1]); ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 1.2; dia(ctx, p[0], p[1], 60, 30); ctx.stroke(); }
     // pass 2: things that stand up, back to front
     var sel = st.sel, unitsByTile = {}, SUB = !flatOn ? suburbMap(S) : {};
@@ -2580,6 +2598,7 @@ var Render = (function () {
       if (t.nw && !c) { var nws = nwSprite(t.nw); ctx.drawImage(seen ? nws : dim(nws), p[0] - 32, p[1] - 44, 64, 56); labels.push({ nw: t.nw, at: [p[0], p[1] + 10] }); }
       if (!fc && t.mine && !c) { var ms = mineSprite(); ctx.drawImage(seen ? ms : dim(ms), p[0] - 26, p[1] - 22, 32, 32); }
       if (t.pol && !c) drawPollution(ctx, p, seen, now, x, y);
+      if (t.tunnel && !c) { var tns = tunnelSprite(); ctx.drawImage(seen ? tns : dim(tns), p[0] - 18, p[1] - 10, 36, 20); }
       if (t.ruin && !c && !T[t.t].water) { var rns = ruinSprite(); ctx.drawImage(seen ? rns : dim(rns), p[0] - 6, p[1] - 22, 28, 24); }
       if (t.boats && !c) { var bts = boatsSprite(); ctx.drawImage(seen ? bts : dim(bts), p[0] - 26, p[1] - 14, 28, 20); }
       var svh = spv(t);
@@ -2687,6 +2706,14 @@ var Render = (function () {
       }
     }
     // pass 3: labels, bars, effects
+    if (st.battle) {                         // the odds above the target, over the units
+      var bq = worldOf(st.battle.x, st.battle.y), bqp = st.battle.p, bqc = st.battle.ranged ? '#ffb347' : bqp >= 0.7 ? cbc('good', '#6fcf6a') : bqp >= 0.4 ? cbc('mid', '#e8c24a') : cbc('bad', '#e0543e');
+      var lbl = st.battle.ranged ? '-' + st.battle.dmg.toFixed(1) : Math.round(bqp * 100) + '%';
+      ctx.save(); ctx.font = '800 15px sans-serif'; var lw = ctx.measureText(lbl).width + 16, by0 = bq[1] - 62;
+      ctx.fillStyle = 'rgba(14,16,14,.94)'; ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(bq[0] - lw / 2, by0, lw, 22, 11); else ctx.rect(bq[0] - lw / 2, by0, lw, 22); ctx.fill();
+      ctx.strokeStyle = bqc; ctx.lineWidth = 2; ctx.stroke();
+      ctx.fillStyle = bqc; ctx.textAlign = 'center'; ctx.fillText(lbl, bq[0], by0 + 16); ctx.restore();
+    }
     ctx.textBaseline = 'middle';
     labels.forEach(function (L) {
       if (L.nw) {

@@ -41,9 +41,10 @@
         if (rk) tip = 'At risk: an enemy in reach would win ' + Math.round(rk.p * 100) + '% of the time' + (tip ? ' \u00b7 ' + tip : '');
         var fbt = E.inb(t[0], t[1]) && E.famousAt(t[0], t[1]); if (fbt && myCiv().explored && myCiv().explored[idx(t[0], t[1])]) who = (who ? who + ' \u00b7 ' : '') + '\u2694 ' + fbt.name + ', ' + E.yearOf(fbt.t0) + ' (click to read)';
         tip = tip && who ? who + ' \u00b7 ' + tip : tip || who;
-        if (tip) showTip(tip, e.clientX, e.clientY); else hideTip();
+        if (battleAt) { $('tip').hidden = true; showBattle(e.clientX, e.clientY); } else { hideBattle(); if (tip) showTip(tip, e.clientX, e.clientY); else hideTip(); }
         renderTileInfo(t);
-      } else if (!$('tip').hidden) showTip($('tip').textContent, e.clientX, e.clientY);
+      } else if (battleAt && $('battle') && !$('battle').hidden) showBattle(e.clientX, e.clientY);
+      else if (!$('tip').hidden) showTip($('tip').textContent, e.clientX, e.clientY);
     }
   });
   function endPointer(e) {
