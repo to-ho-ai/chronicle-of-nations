@@ -30,7 +30,7 @@ var Engine = (function () {
       return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
     };
   }
-  var CHRON = { summit: 1, settled: 1, partisans: 1, conference: 1, path: 1, voyage: 1, memorial: 1, moon: 1, nickname: 1, battle: 1, historic: 1, independence: 1, dmzbroken: 1, coalition: 1, pact: 1, nuke: 1, civilwar: 1, succession: 1, disaster: 1, corp: 1, vassal: 1, monopoly: 1, age: 1, agestart: 1, congress: 1, religion: 1, nwfound: 1, liberated: 1, disaster: 1, wonder: 1, captured: 1, razed: 1, elim: 1, war: 1, peace: 1, alliance: 1, flip: 1, unvote: 1, warming: 1, space: 1, golden: 1, great: 1, gov: 1 };
+  var CHRON = { games: 1, census: 1, summit: 1, settled: 1, partisans: 1, conference: 1, path: 1, voyage: 1, memorial: 1, moon: 1, nickname: 1, battle: 1, historic: 1, independence: 1, dmzbroken: 1, coalition: 1, pact: 1, nuke: 1, civilwar: 1, succession: 1, disaster: 1, corp: 1, vassal: 1, monopoly: 1, age: 1, agestart: 1, congress: 1, religion: 1, nwfound: 1, liberated: 1, disaster: 1, wonder: 1, captured: 1, razed: 1, elim: 1, war: 1, peace: 1, alliance: 1, flip: 1, unvote: 1, warming: 1, space: 1, golden: 1, great: 1, gov: 1 };
   function emit(e) {
     e.turn = S.turn;
     if (S.age) momentOf(e);
@@ -628,12 +628,21 @@ var Engine = (function () {
     S.works = S.works || []; S.wkN = (S.wkN || 0) + 1;
     var real = realWorkTitle(u.nick), w = { id: S.wkN, k: k, title: real || makeTitle(k, c), by: civ(u.civ).name, civ: u.civ, t: S.turn, c: c.id };
     if (u.nick) w.person = u.nick; if (real) w.real = 1;
-    S.works.push(w);
+    w.era = eraOf(civ(u.civ)); S.works.push(w);
     moment(u.civ, 'work', 1, 'Created ' + w.title);
     return { ok: true, work: w };
   }
+  /* museum themes in city c: sets of R.THEME.n works of one era, or of one nation */
+  function themesIn(c) {
+    var ws = worksIn(c), n = R.THEME.n, byEra = {}, byNat = {}, eraSets = [], natSets = [];
+    ws.forEach(function (w) { if (w.era != null) (byEra[w.era] = byEra[w.era] || []).push(w); var nat = w.civ; if (nat != null) (byNat[nat] = byNat[nat] || []).push(w); });
+    for (var e in byEra) for (var i = 0; i + n <= byEra[e].length; i += n) eraSets.push({ kind: 'era', era: +e, works: byEra[e].slice(i, i + n) });
+    for (var k in byNat) for (var j = 0; j + n <= byNat[k].length; j += n) natSets.push({ kind: 'nation', civ: +k, works: byNat[k].slice(j, j + n) });
+    return eraSets.length >= natSets.length ? eraSets : natSets;
+  }
+  function themeName(t) { return t.kind === 'era' ? 'Three works of the ' + R.ERAS[t.era] + ' era' : 'Three works of the ' + (civ(t.civ) ? civ(t.civ).name : 'same people'); }
   function cityTourism(c) {
-    var v = 0;
+    var v = themesIn(c).length * R.THEME.tour + (c.gamesTour && c.gamesTour > S.turn ? R.GAMES.hostTour : 0);
     worksIn(c).forEach(function (w) { v += WK[w.k].tour; });
     for (var b in c.b) if (B[b] && B[b].wonder) v += TOUR.wonder;
     (S.nws || []).forEach(function (n) { if (tile(n.x, n.y).own === c.id) v += TOUR.nw; });
@@ -2191,7 +2200,7 @@ var Engine = (function () {
           wonders: {}, log: [], over: null, seed: seed, diff: OLD_DIFF[o.difficulty] || o.difficulty || 'prince', mapType: o.mapType || 'pangaea', size: o.sizeLabel || o.size || 'standard', sizeKey: o.size || 'standard', hist: [],
           maxTurns: adv.turns || R.MAX_TURNS, barbs: adv.barbs || 'normal', aggr: adv.aggr || 'normal', era: adv.era || 0,
           vic: { space: adv.space !== false, culture: adv.culture !== false, diplo: adv.diplo !== false, score: adv.score !== false, religion: adv.religion !== false, economy: adv.economy !== false },
-          topo: globe ? 'band' : undefined, opts: { spy: adv.spy !== false, succession: adv.succession !== false, borders: adv.borders !== false, supply: adv.supply !== false, weather: adv.weather !== false, pirates: adv.pirates !== false, paths: adv.paths !== false, fords: adv.fords === true, partisans: adv.partisans !== false, settle: adv.settle !== false }, startDist: adv.startDist || 'normal', ob: {} };
+          topo: globe ? 'band' : undefined, opts: { spy: adv.spy !== false, succession: adv.succession !== false, borders: adv.borders !== false, supply: adv.supply !== false, weather: adv.weather !== false, pirates: adv.pirates !== false, paths: adv.paths !== false, fords: adv.fords === true, partisans: adv.partisans !== false, settle: adv.settle !== false, games: adv.games !== false }, startDist: adv.startDist || 'normal', ob: {} };
     reindex();
     // choose civs
     var pool = R.CIVS.map(function (c, i) { return i; }).filter(function (i) { return i !== o.civ && !R.CIVS[i].custom; });     // nations of your own play only when chosen
@@ -4745,7 +4754,7 @@ var Engine = (function () {
     delete S.digs[idx(u.x, u.y)];
     S.works = S.works || []; S.wkN = (S.wkN || 0) + 1;
     var w = { id: S.wkN, k: 'artifact', title: (d.x = u.x, d.y = u.y, DIG_TITLE[d.k](d)), by: 'Excavated by the ' + civ(u.civ).name, civ: u.civ, t: S.turn, c: room.id };
-    S.works.push(w);
+    w.era = eraOf(civ(u.civ)); S.works.push(w);
     if (own >= 0 && own !== u.civ && isNation(civ(own))) { adjAtt(own, u.civ, -8); grieve(own, u.civ, 5, 'dug up their history'); }
     u.digs = (u.digs == null ? U[u.type].digs : u.digs) - 1; u.mv = 0;
     moment(u.civ, 'work', 1, 'Excavated ' + w.title);
@@ -5564,7 +5573,7 @@ var Engine = (function () {
   function cultureYield(c) {
     var F = fx(c.civ), v = bSum(c, 'cult') + (c.b.palace ? R.CULTURE.palace : 0) + (F.cityCul || 0) + nwCulture(c) + (relB(c, 'choral') ? 2 : 0) + (relB(c, 'scriptoria') ? 1 : 0) + parkCulture(c) + memorialCulture(c) + (F.jungleCul ? jungleCulture(c) : 0);
     v += gvrF(c, 'cul') + (c.d ? districtYield(c).cul : 0);
-    if (S.works && S.works.length) worksIn(c).forEach(function (w) { v += WK[w.k].cul; });
+    if (S.works && S.works.length) { worksIn(c).forEach(function (w) { v += WK[w.k].cul; }); v += themesIn(c).length * R.THEME.cul; }
     if (F.heritage) { v += nwCulture(c); for (var wk in c.b) if (B[wk] && B[wk].wonder) v += B[wk].cult || 0; }
     if (civ(c.civ).golden > 0) v = Math.round(v * 1.5);
     if (F.cultureMul) v = Math.max(0, Math.round(v * (1 + F.cultureMul)));
@@ -5843,7 +5852,7 @@ var Engine = (function () {
     congressTick();
     wonderRace();
     monoTick(); vassalTick(); migrationTick();
-    spyTick(); dealTick(); corpTick(); cataTick(); civilWarTick(); independenceTick(); regionTick(); livingWorldTick(); weatherTick(); pirateTick(); scenarioTick(); dailyTick(); worldEventTick(); nickTick(); letterTick(); pathTick(); conferenceTick(); economyTick(); settleTick(); summitTick(); recTick(); cityStrikeTick(); boostTick(); harvestTick(); generalTick(); dmzTick(); successionTick(); newsTick(); obTick(); canonAll();
+    spyTick(); dealTick(); corpTick(); cataTick(); civilWarTick(); independenceTick(); regionTick(); livingWorldTick(); weatherTick(); pirateTick(); scenarioTick(); dailyTick(); worldEventTick(); nickTick(); letterTick(); pathTick(); conferenceTick(); economyTick(); settleTick(); summitTick(); recTick(); cityStrikeTick(); boostTick(); censusTick(); gamesTick(); harvestTick(); generalTick(); dmzTick(); successionTick(); newsTick(); obTick(); canonAll();
     checkOver();
   }
 
@@ -8222,6 +8231,100 @@ var Engine = (function () {
       }
     });
   }
+  /* ---------- the census: taken when a nation enters a new era ----------
+     cv.census = [{ era, t, people, cities, biggest: [[name, size]], faiths: { name: cities }, work: { farmers, makers, traders,
+     fishers, specialists }, techs, rank: { people, cities, techs, of } }] */
+  var PEOPLE_PER_SIZE = 50000;          // as on the Demographics report
+  function takeCensus(cid) {
+    var cv = civ(cid), cs = citiesOf(cid), people = 0, faiths = {}, work = { farmers: 0, makers: 0, traders: 0, fishers: 0, specialists: 0 };
+    cs.forEach(function (c) {
+      people += c.size * PEOPLE_PER_SIZE;
+      var rn = c.rel != null && S.rels && S.rels[c.rel] ? S.rels[c.rel].name : 'no faith'; faiths[rn] = (faiths[rn] || 0) + 1;
+      (c.worked || []).forEach(function (i) {
+        var x = xOf(i), y = yOf(i); if (x === c.x && y === c.y) return;
+        if (T[tile(x, y).t].water) { work.fishers++; return; }
+        var yy = tileYield(x, y, c);
+        if (yy.f >= yy.p && yy.f >= yy.t) work.farmers++; else if (yy.p >= yy.t) work.makers++; else work.traders++;
+      });
+      var sp = c.size - (c.worked || []).filter(function (i) { return !(xOf(i) === c.x && yOf(i) === c.y); }).length; if (sp > 0) work.specialists += sp;
+    });
+    var big = cs.slice().sort(function (a, b) { return b.size - a.size; }).slice(0, 3).map(function (c) { return [c.name, c.size]; });
+    var known = S.civs.filter(function (o) { return o.alive && isNation(o) && (o.id === cid || cv.met[o.id]); });
+    function rank(f) { var mine = f(cv); return 1 + known.filter(function (o) { return f(o) > mine; }).length; }
+    var r = { people: rank(function (o) { return popOf(o.id); }), cities: rank(function (o) { return citiesOf(o.id).length; }), techs: rank(function (o) { return Object.keys(o.techs).length; }), of: known.length };
+    return { era: eraOf(cv), t: S.turn, people: people, cities: cs.length, biggest: big, faiths: faiths, work: work, techs: Object.keys(cv.techs).length, rank: r, gold: cv.gold };
+  }
+  function censusTick() {
+    S.civs.forEach(function (cv) {
+      if (!cv.alive || !isNation(cv) || !cv.human) return;
+      var e = eraOf(cv);
+      if (cv.cenEra == null) { cv.cenEra = e; cv.census = [takeCensus(cv.id)]; return; }
+      if (e <= cv.cenEra) return;
+      cv.cenEra = e; cv.census = cv.census || [];
+      var snap = takeCensus(cv.id); cv.census.push(snap);
+      emit({ type: 'census', civ: cv.id, text: 'The census of the ' + R.ERAS[e] + ' era: ' + Math.round(snap.people / 1000).toLocaleString() + ' thousand people in ' + snap.cities + ' cities.' });
+    });
+  }
+
+  /* ---------- the World Games ----------
+     S.games = [{ t, host, city, name, medals: [cid, cid, cid] }]; S.gamesNext is the turn of the next games. A human who would
+     host is asked first (pending 'gameshost'); otherwise the best-placed computer nation hosts. */
+  var GM = R.GAMES;
+  function gamesCost(cv) { return GM.cost + GM.perEra * eraOf(cv); }
+  function gamesHosts() {
+    return S.civs.filter(function (o) { return o.alive && isNation(o) && citiesOf(o.id).length >= 2 && o.gold >= gamesCost(o) && !wars(o.id); })
+      .sort(function (a, b) { return (civCulture(b.id) + b.gold) - (civCulture(a.id) + a.gold); });
+  }
+  function wars(cid) { return S.civs.some(function (o) { return o.alive && o.id !== cid && isNation(o) && atWar(cid, o.id); }); }
+  function gamesTick(force) {
+    if (!opt('games') && !force) return;
+    if (S.gamesNext == null) S.gamesNext = GM.from;
+    if (S.turn < S.gamesNext && !force) return;
+    if (S.gamesAsk) { if (S.turn - S.gamesAsk.t >= 2) gamesAnswer(S.gamesAsk.civ, false); return; }   // waiting for a human host's answer; no answer is a no
+    var hosts = gamesHosts(); if (!hosts.length) { S.gamesNext = S.turn + 5; return; }
+    var h = hosts[0];
+    if (h.human) { S.gamesAsk = { civ: h.id, t: S.turn, alt: hosts[1] ? hosts[1].id : null }; pendFor({ from: h.id, kind: 'gameshost', cost: gamesCost(h) }, h.id); return; }
+    holdGames(h.id);
+  }
+  /* a human's answer to hosting: yes, or no (then the next nation hosts) */
+  function gamesAnswer(cid, yes) {
+    var ask = S.gamesAsk; if (!ask || ask.civ !== cid) return null;
+    S.gamesAsk = null;
+    if (yes && civ(cid).gold >= gamesCost(civ(cid))) return holdGames(cid);
+    var alt = gamesHosts().filter(function (o) { return o.id !== cid; })[0];
+    if (alt) return holdGames(alt.id);
+    S.gamesNext = S.turn + 5; return null;
+  }
+  /* how well a nation does at the games: its people, its trained soldiers, its great people, its contentment, and luck */
+  function gamesScore(cid) {
+    var cv = civ(cid), lv = 0, gp = 0;
+    unitsOf(cid).forEach(function (u) { if (isMil(u)) lv += unitLevel(u); if (U[u.type].kind === 'great') gp++; });
+    var content = 0; citiesOf(cid).forEach(function (c) { var h = happiness(c); content += Math.max(0, h.happy - h.unhappy); });
+    return popOf(cid) * 0.6 + Math.min(20, lv) * 0.8 + gp * 2 + content * 0.5 + Math.random() * 10;
+  }
+  function holdGames(hid) {
+    var h = civ(hid), cost = gamesCost(h), cap = citiesOf(hid).filter(function (c) { return c.b.palace; })[0] || citiesOf(hid)[0];
+    h.gold -= cost;
+    var field = S.civs.filter(function (o) { return o.alive && isNation(o); }).map(function (o) { return { cid: o.id, s: gamesScore(o.id) + (o.id === hid ? 3 : 0) }; })
+      .sort(function (a, b) { return b.s - a.s; });
+    var medals = field.slice(0, 3).map(function (f) { return f.cid; });
+    var n = (S.games = S.games || []).length + 1, name = 'the ' + ordinalWord(n) + ' World Games, in ' + cap.name;
+    S.games.push({ t: S.turn, host: hid, city: cap.id, name: name, medals: medals });
+    S.gamesNext = S.turn + GM.every;
+    // the host: culture now, and visitors for a while
+    cap.cul = (cap.cul || 0) + GM.hostCul; h.culture = (h.culture || 0) + GM.hostCul; cap.gamesTour = S.turn + GM.tourTurns;
+    medals.forEach(function (cid, i) { var o = civ(cid); var cu = GM.medals[i]; o.culture = (o.culture || 0) + cu; var oc = citiesOf(cid).filter(function (c) { return c.b.palace; })[0] || citiesOf(cid)[0]; if (oc) oc.cul = (oc.cul || 0) + cu; });
+    S.civs.forEach(function (o) { if (o.alive && isNation(o) && o.id !== medals[0] && o.met[medals[0]]) adjAtt(o.id, medals[0], GM.admire); });
+    var MED = ['gold', 'silver', 'bronze'];
+    emit({ type: 'games', civ: hid, city: cap.id, x: cap.x, y: cap.y, medals: medals,
+      text: 'At ' + name + ', ' + medals.map(function (cid, i) { return 'the ' + civ(cid).name + ' took ' + MED[i]; }).join(', ') + '.' });
+    return { ok: true, host: hid, medals: medals, name: name };
+  }
+  function ordinalWord(n) { var W = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth']; return W[n - 1] || n + 'th'; }
+  function medalTable() {
+    var t = {}; (S.games || []).forEach(function (g) { g.medals.forEach(function (cid, i) { var r = t[cid] = t[cid] || [0, 0, 0]; r[i]++; }); });
+    return Object.keys(t).map(function (k) { return { cid: +k, m: t[k] }; }).sort(function (a, b) { return b.m[0] - a.m[0] || b.m[1] - a.m[1] || b.m[2] - a.m[2]; });
+  }
   /* ---------- history: scores for the graph, map snapshots for the replay ---------- */
   function popOf(cid) { var p = 0; citiesOf(cid).forEach(function (c) { p += c.size; }); return p; }
   function snapOwners() {
@@ -8368,7 +8471,7 @@ var Engine = (function () {
     canRoute: canRoute, establishRoute: establishRoute, helpWonder: helpWonder, routeValue: routeValue, routeTrade: routeTrade,
     techCost: techCost, researchOptions: researchOptions, setResearch: setResearch, canResearch: canResearch, unlocks: unlocks,
     endTurn: endTurn, visibility: visibility, score: score, yearOf: yearOf, checkOver: checkOver,
-    spSeen: spSeen, resOf: resOf, haveRes: haveRes, nLux: nLux, mapGain: mapGain, mapValue: mapValue, shareMap: shareMap, upgradePlan: upgradePlan, upgradeAll: upgradeAll, boosted: boosted, techNeed: techNeed, boostTick: boostTick, boostStats: boostStats, missionBar: missionBar, greatNear: greatNear, pillageTarget: pillageTarget, pillage: pillage, pillageName: pillageName, pathYields: pathYields, pathPreview: pathPreview, luxContent: luxContent, boatYield: boatYield, canBuildBoats: canBuildBoats, canBuildBoatsAt: canBuildBoatsAt, buildBoats: buildBoats, boatGain: boatGain, cityStrikeOf: cityStrikeOf, cityTarget: cityTarget, cityStrike: cityStrike, cityStrikeTick: cityStrikeTick, realWorkTitle: realWorkTitle, workBy: workBy, placeNear: placeNear, giveRes: giveRes, resOnlyA: resOnlyA, missingRes: missingRes, markDeep: markDeep, placeResources: placeResources,
+    spSeen: spSeen, resOf: resOf, haveRes: haveRes, nLux: nLux, mapGain: mapGain, mapValue: mapValue, shareMap: shareMap, gamesTick: gamesTick, gamesAnswer: gamesAnswer, holdGames: holdGames, gamesCost: gamesCost, medalTable: medalTable, gamesScore: gamesScore, takeCensus: takeCensus, censusTick: censusTick, themesIn: themesIn, themeName: themeName, upgradePlan: upgradePlan, upgradeAll: upgradeAll, boosted: boosted, techNeed: techNeed, boostTick: boostTick, boostStats: boostStats, missionBar: missionBar, greatNear: greatNear, pillageTarget: pillageTarget, pillage: pillage, pillageName: pillageName, pathYields: pathYields, pathPreview: pathPreview, luxContent: luxContent, boatYield: boatYield, canBuildBoats: canBuildBoats, canBuildBoatsAt: canBuildBoatsAt, buildBoats: buildBoats, boatGain: boatGain, cityStrikeOf: cityStrikeOf, cityTarget: cityTarget, cityStrike: cityStrike, cityStrikeTick: cityStrikeTick, realWorkTitle: realWorkTitle, workBy: workBy, placeNear: placeNear, giveRes: giveRes, resOnlyA: resOnlyA, missingRes: missingRes, markDeep: markDeep, placeResources: placeResources,
     fx: fx, isAir: isAir, aloft: aloft, hasB: hasB, ownU: ownU, ownB: ownB, bList: bList, bSum: bSum, hasRail: hasRail, upgradeOf: upgradeOf,
     maxTurns: maxTurns, finishVote: finishVote, humans: humans, hotseat: hotseat, religionProgress: religionProgress, religionWinner: religionWinner, economyShares: economyShares, economyWinner: economyWinner, economyTick: economyTick, settleTick: settleTick, summitTick: summitTick, summitAnswer: summitAnswer, doSummit: doSummit, rulersOf: rulersOf, worldNumbers: worldNumbers, recTick: recTick, nameRegions: nameRegions, practiceBattle: practiceBattle, PRACTICE: PRACTICE, partisans: partisans, gpName: gpName, leaderTrait: leaderTrait, altOf: altOf, choosePath: choosePath, canChoosePath: canChoosePath, pathOf: pathOf, pathsOn: pathsOn, aiPath: aiPath, pathTick: pathTick, goodOf: goodOf, fashionsOf: fashionsOf, fashionLux: fashionLux, fordsOn: fordsOn, placeFords: placeFords, conferenceTick: conferenceTick, conferenceAnswer: conferenceAnswer, conferenceTerms: conferenceTerms, warsNow: warsNow, nLux: nLux, luxContent: luxContent, moveCost: moveCost, checkElim: checkElim, voySector: voySector, voyageOf: voyageOf, voyageStep: voyageStep, memorialFor: memorialFor, memorialCulture: memorialCulture, obituary: obituary, warLetter: warLetter, registerNation: registerNation, unregisterNation: unregisterNation, uniqName: uniqName, BASE_CIVS: BASE_CIVS, parkStats: parkStats, parkCulture: parkCulture, parkContent: parkContent, parksOf: parksOf, nickTick: nickTick, nicksOf: nicksOf, nickOf: nickOf, rivalView: rivalView, letterTick: letterTick, lettersFor: lettersFor, letterBody: letterBody, hotNext: hotNext, hotFirst: hotFirst, pendingFor: pendingFor, congressVote: congressVote, congressWaiting: congressWaiting, unVoteCast: unVoteCast, popOf: popOf, unRLE: unRLE, snapOwners: snapOwners,
     cultureYield: cultureYield, cultureLevel: cultureLevel, borderR: borderR, civCulture: civCulture, expandBorders: expandBorders, gpNeed: gpNeed,

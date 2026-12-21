@@ -97,7 +97,16 @@
     if (!tot && !ws.length && !tp) return '';
     var sl = E.slotsOf(c), kinds = ['writing', 'art', 'music', 'artifact', 'any'].filter(function (k) { return sl[k]; }).map(function (k) { return sl[k] + ' ' + (k === 'any' ? 'any kind' : k === 'artifact' ? 'artifacts' : k); }).join(', ');
     return '<div class="lbl">Great Works \u00b7 ' + ws.length + ' of ' + tot + ' slots' + (kinds ? ' (' + kinds + ')' : '') + ' \u00b7 tourism ' + tp + '</div>' +
-      (ws.length ? '<div style="font-size:13.5px;line-height:1.55">' + ws.map(function (w) { return '<div>\u201c' + esc(w.title) + '\u201d <span style="color:var(--mute)">' + esc(R.WORKS[w.k].name) + ' by ' + esc(E.workBy(w)) + ', +' + R.WORKS[w.k].cul + ' culture, +' + R.WORKS[w.k].tour + ' tourism</span></div>'; }).join('') + '</div>' : '<div style="font-size:13px;color:var(--mute)">Empty. Bring a Great Writer, Artist or Musician here.</div>');
+      (ws.length ? '<div style="font-size:13.5px;line-height:1.55">' + ws.map(function (w) { return '<div>\u201c' + esc(w.title) + '\u201d <span style="color:var(--mute)">' + esc(R.WORKS[w.k].name) + ' by ' + esc(E.workBy(w)) + ', +' + R.WORKS[w.k].cul + ' culture, +' + R.WORKS[w.k].tour + ' tourism' + (w.era != null ? ', ' + esc(R.ERAS[w.era]) : '') + '</span></div>'; }).join('') + '</div>' : '<div style="font-size:13px;color:var(--mute)">Empty. Bring a Great Writer, Artist or Musician here.</div>') +
+      themeLine(c, ws);
+  }
+  /* museum themes: what this city has, or how close it is to one */
+  function themeLine(c, ws) {
+    var th = E.themesIn(c), n = R.THEME.n;
+    if (th.length) return '<div style="font-size:13.5px;margin-top:4px;color:var(--gold)">\u2726 ' + th.map(function (t) { return esc(E.themeName(t)); }).join('; ') + ': a themed collection, +' + th.length * R.THEME.cul + ' culture and +' + th.length * R.THEME.tour + ' tourism.</div>';
+    if (ws.length < 2) return '';
+    var best = 0; var byE = {}, byN = {}; ws.forEach(function (w) { if (w.era != null) best = Math.max(best, byE[w.era] = (byE[w.era] || 0) + 1); best = Math.max(best, byN[w.civ] = (byN[w.civ] || 0) + 1); });
+    return '<div style="font-size:13px;margin-top:4px;color:var(--mute)">Themes: ' + n + ' works from the same era, or by the same nation, make a themed collection (+' + R.THEME.cul + ' culture, +' + R.THEME.tour + ' tourism)' + (best >= 2 ? '. You have ' + best + ' that match.' : '.') + '</div>';
   }
   function startDistrictPick(c, k) {
     var list = E.districtSites(c, k).map(function (p) { return [p[0], p[1], E.districtValue(c, k, p[0], p[1])]; });

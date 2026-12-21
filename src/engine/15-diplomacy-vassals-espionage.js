@@ -380,7 +380,7 @@
     delete S.digs[idx(u.x, u.y)];
     S.works = S.works || []; S.wkN = (S.wkN || 0) + 1;
     var w = { id: S.wkN, k: 'artifact', title: (d.x = u.x, d.y = u.y, DIG_TITLE[d.k](d)), by: 'Excavated by the ' + civ(u.civ).name, civ: u.civ, t: S.turn, c: room.id };
-    S.works.push(w);
+    w.era = eraOf(civ(u.civ)); S.works.push(w);
     if (own >= 0 && own !== u.civ && isNation(civ(own))) { adjAtt(own, u.civ, -8); grieve(own, u.civ, 5, 'dug up their history'); }
     u.digs = (u.digs == null ? U[u.type].digs : u.digs) - 1; u.mv = 0;
     moment(u.civ, 'work', 1, 'Excavated ' + w.title);

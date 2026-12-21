@@ -53,8 +53,11 @@ test('tech boosts: doing the deed takes 40% off the technology, and the research
   ok(Object.keys(R.BOOSTS).length >= 40, 'plenty of boosts');
   Object.keys(R.BOOSTS).forEach(function (k) { ok(E.TECH[k], 'boost for a real technology: ' + k); });
   delete cv.techs.pottery; if (cv.bst) delete cv.bst.pottery;
-  var p = L.findTile(E, function (x, y) { return L.emptyLand(E, x, y) && E.dist(x, y, s.c.x, s.c.y) >= 5; });
-  E.addUnit(0, 'settlers', p[0], p[1]); E.foundCity(E.unitsAt(p[0], p[1])[0]);
+  L.findTile(E, function (x, y) {                         // the first spot where a second city can stand
+    if (!L.emptyLand(E, x, y) || E.dist(x, y, s.c.x, s.c.y) < 5) return false;
+    var u = E.addUnit(0, 'settlers', x, y); if (E.canFound(u)) { E.removeUnit(u); return false; } E.foundCity(u); return true;
+  });
+  eq(E.citiesOf(0).length, 2, 'a second city');
   E.boostTick();
   ok(E.boosted(cv, 'pottery'), 'a second city boosts Pottery');
   cv.research = 'pottery';

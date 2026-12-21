@@ -268,6 +268,25 @@
   /* ---------- what a city has built, shown around it on the map ----------
      Below the city: the star-shaped bastions of a Star Fort. Above it: a Castle keep, the dish of a Defence Grid,
      and a pier with a moored ship for a Harbour (on the side facing the water). */
+  /* a wonder going up beside the city: a timber or steel frame that rises with the work done (f, 0 to 1), and a crane */
+  function drawScaffold(ctx, p, f, seed) {
+    var bx = p[0] + 16, by = p[1] + 6, w = 22, h = 8 + 26 * f, lv = Math.max(1, Math.round(h / 7));
+    ctx.save();
+    ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.beginPath(); ctx.ellipse(bx + w / 2, by + 1, w * 0.65, 4, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = 'rgba(214,196,160,.9)'; ctx.fillRect(bx + 2, by - h * 0.82, w - 4, h * 0.82);                        // the walls rising inside
+    ctx.strokeStyle = '#7a5a34'; ctx.lineWidth = 1.2;
+    for (var i = 0; i <= 3; i++) { var xx = bx + i * w / 3; ctx.beginPath(); ctx.moveTo(xx, by); ctx.lineTo(xx, by - h); ctx.stroke(); }   // poles
+    for (var j = 1; j <= lv; j++) { var yy = by - j * h / lv; ctx.beginPath(); ctx.moveTo(bx - 1, yy); ctx.lineTo(bx + w + 1, yy); ctx.stroke(); }   // planks
+    ctx.lineWidth = 0.7; ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(bx + w / 3, by - h / lv); ctx.moveTo(bx + w / 3, by); ctx.lineTo(bx + 2 * w / 3, by - h / lv); ctx.stroke();   // braces
+    // the crane: a mast and jib swinging slowly over the site
+    var mx = bx + w + 5, top = by - h - 14, sw = Math.sin((Date.now() / 3000) + seed) * 0.25;
+    ctx.strokeStyle = '#d8a83a'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(mx, by); ctx.lineTo(mx, top); ctx.stroke();
+    ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(mx + 5, top); ctx.lineTo(mx - 20 * Math.cos(sw), top + 20 * Math.sin(sw) * 0.3); ctx.stroke();
+    var hx = mx - 14 * Math.cos(sw), hy = top + 14 * Math.sin(sw) * 0.3;
+    ctx.strokeStyle = '#333'; ctx.lineWidth = 0.6; ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(hx, hy + 9); ctx.stroke();
+    ctx.fillStyle = '#9a8a6a'; ctx.fillRect(hx - 2, hy + 9, 4, 3);
+    ctx.restore();
+  }
   function cityExtrasBelow(ctx, c, p, seen) {
     if (!Engine.hasB(c, 'starfort')) return;
     ctx.save(); ctx.globalAlpha = seen ? 0.95 : 0.55;
@@ -278,6 +297,8 @@
   }
   function cityExtrasAbove(ctx, c, p, seen, color) {
     ctx.save(); if (!seen) ctx.globalAlpha = 0.6;
+    var WB = RULES.BUILDINGS[c.build];
+    if (WB && WB.wonder && c.shields > 0) drawScaffold(ctx, p, Math.min(1, c.shields / Math.max(1, Engine.itemCost(c.build, c.civ, c))), c.id);
     if (Engine.hasB(c, 'castle') && !Engine.hasB(c, 'defencegrid')) {          // a stone keep with a banner, at the back left
       ctx.save(); ctx.translate(p[0] - 19, p[1] - 6); ctx.scale(1.35, 1.35); var kx = 0, ky = 0;
       ctx.fillStyle = '#9a9184'; ctx.fillRect(kx - 5, ky - 14, 10, 16); ctx.fillStyle = '#b4ab9c'; ctx.fillRect(kx - 5, ky - 14, 4, 16);

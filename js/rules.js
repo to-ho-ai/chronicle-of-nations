@@ -759,6 +759,13 @@ var RULES = {
     industrialization: 'Build 3 workshops.', flight: 'Build 3 factories.', refrigeration: 'Build 20 farms.', radio: 'Keep 8 great works in your cities.',
     computers: 'Build 3 research labs.', recycling: 'Build 5 factories.', ai: 'Build 6 research labs.', climateeng: 'Live through a climate crisis (the second stage of warming).'
   },
+  /* museum themes: every three works in a city from the same era, or by the same nation, make a theme
+     (the larger of the two counts) worth extra culture and tourism */
+  THEME: { n: 3, cul: 2, tour: 2 },
+  /* the World Games: from turn `from`, every `every` turns a nation hosts the games of the world. Hosting costs gold (`cost`
+     plus `perEra` for each era) and brings culture and tourism (in the host city for `tourTurns`); medals bring culture,
+     and the winner is admired abroad */
+  GAMES: { from: 90, every: 40, cost: 120, perEra: 40, hostCul: 40, hostTour: 6, tourTurns: 20, medals: [60, 35, 20], admire: 6 },
   RES_TRADE_TURNS: 20,
   /* Strategic resources come in amounts: each connected source supports `perSource` units that need it, each import or
      city-state share `perImport`. Units already in the field are never lost, but no more can be built past the limit. */

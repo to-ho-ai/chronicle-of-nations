@@ -559,6 +559,7 @@
       ctx.fillRect(wx0 - 20, wy0 - 20, wx1 - wx0 + 40, wy1 - wy0 + 40);
       if (dn !== 7) {                     // lamps and lit windows: oil lamps early, electric light later
         ctx.globalCompositeOperation = 'lighter';
+        if (dn === 6) drawNightSky(ctx, S, list, exp, calmFx ? 0 : now);
         labels.forEach(function (L) {
           if (!L.civ && L.civ !== 0 || L.unit || L.nw || L.size == null) return;
           var lp = worldOf(L.x, L.y), lera = E.eraOf(S.civs[L.civ]), lr = 10 + Math.min(16, L.size) * 1.2 + (lera >= 5 ? 8 : 0);

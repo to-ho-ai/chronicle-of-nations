@@ -161,6 +161,7 @@
     else if (/^[6-9]$/.test(k) && !e.ctrlKey && !e.metaKey) setOverlay(['pollution', 'religion', 'loyalty', 'mood'][+k - 6]);
     else if (k === 't' && e.shiftKey) setOverlay('routes');
     else if (k === '?' || (k === '/' && e.shiftKey)) { e.preventDefault(); openKeys(); }
+    else if (e.shiftKey && k === 'o') { if (lastReport) reportModal(lastReport); else toast('No report yet: it comes at the start of your next turn.', 'info'); }
     else if (e.shiftKey && k === 'f') act('heal');
     else if (e.shiftKey && k === 's') act('guard');
     else if (e.shiftKey && k === 'e') act('explore');

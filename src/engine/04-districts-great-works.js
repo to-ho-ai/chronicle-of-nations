@@ -109,12 +109,21 @@
     S.works = S.works || []; S.wkN = (S.wkN || 0) + 1;
     var real = realWorkTitle(u.nick), w = { id: S.wkN, k: k, title: real || makeTitle(k, c), by: civ(u.civ).name, civ: u.civ, t: S.turn, c: c.id };
     if (u.nick) w.person = u.nick; if (real) w.real = 1;
-    S.works.push(w);
+    w.era = eraOf(civ(u.civ)); S.works.push(w);
     moment(u.civ, 'work', 1, 'Created ' + w.title);
     return { ok: true, work: w };
   }
+  /* museum themes in city c: sets of R.THEME.n works of one era, or of one nation */
+  function themesIn(c) {
+    var ws = worksIn(c), n = R.THEME.n, byEra = {}, byNat = {}, eraSets = [], natSets = [];
+    ws.forEach(function (w) { if (w.era != null) (byEra[w.era] = byEra[w.era] || []).push(w); var nat = w.civ; if (nat != null) (byNat[nat] = byNat[nat] || []).push(w); });
+    for (var e in byEra) for (var i = 0; i + n <= byEra[e].length; i += n) eraSets.push({ kind: 'era', era: +e, works: byEra[e].slice(i, i + n) });
+    for (var k in byNat) for (var j = 0; j + n <= byNat[k].length; j += n) natSets.push({ kind: 'nation', civ: +k, works: byNat[k].slice(j, j + n) });
+    return eraSets.length >= natSets.length ? eraSets : natSets;
+  }
+  function themeName(t) { return t.kind === 'era' ? 'Three works of the ' + R.ERAS[t.era] + ' era' : 'Three works of the ' + (civ(t.civ) ? civ(t.civ).name : 'same people'); }
   function cityTourism(c) {
-    var v = 0;
+    var v = themesIn(c).length * R.THEME.tour + (c.gamesTour && c.gamesTour > S.turn ? R.GAMES.hostTour : 0);
     worksIn(c).forEach(function (w) { v += WK[w.k].tour; });
     for (var b in c.b) if (B[b] && B[b].wonder) v += TOUR.wonder;
     (S.nws || []).forEach(function (n) { if (tile(n.x, n.y).own === c.id) v += TOUR.nw; });

@@ -175,6 +175,12 @@ The game is designed for PC (mouse and keyboard). Press **F1** in game for the C
 - **More espionage:** assassinate a great person before it is used, steal a great work from a museum, or stage a coup in a city-state to become its ally.
 - **Upgrade all:** upgrade every unit of one type standing in your cities in one click, with the total cost shown.
 - **Cities show what they have built:** a Castle keep, the bastions of a Star Fort, a Defence Grid radar and a Harbour pier with a ship appear on the map. Snow in winter no longer hides farms and mines.
+- **A census each era:** your people, largest cities, how your people live, their faiths, and your place among the nations, with the change since the last census (Reports → Census).
+- **Museum themes:** three works from one era, or by one nation, in a city make a themed collection for extra culture and tourism.
+- **The World Games:** every 40 turns a nation hosts the games; hosting brings culture and tourism, medals bring culture and admiration (a game option).
+- **Wonders going up:** scaffolding and a crane rise beside a city building a wonder, so rivals' projects can be seen on the map.
+- **The night sky:** with day and night on, auroras ripple over the far north and south, and moonlight glints on the sea.
+- **The turn report on demand:** Shift O opens this turn's report any time, and news of rivals and the world can take you to where it happened.
 - **National anthems:** each nation has its own tune, made up from its name in its culture's scale; heard on meeting, in golden ages, at great deeds and at victory, and slowly when a nation falls.
 - **History as a video:** save the world replay as a video file (WebM, or MP4 where the browser only records that).
 - **Hotseat:** two to four players take turns on one computer. Choose the number of players and their nations on the start screen; a screen hides the map between turns, and each player sees only their own map and news.

@@ -892,6 +892,25 @@ var Render = (function () {
   /* ---------- what a city has built, shown around it on the map ----------
      Below the city: the star-shaped bastions of a Star Fort. Above it: a Castle keep, the dish of a Defence Grid,
      and a pier with a moored ship for a Harbour (on the side facing the water). */
+  /* a wonder going up beside the city: a timber or steel frame that rises with the work done (f, 0 to 1), and a crane */
+  function drawScaffold(ctx, p, f, seed) {
+    var bx = p[0] + 16, by = p[1] + 6, w = 22, h = 8 + 26 * f, lv = Math.max(1, Math.round(h / 7));
+    ctx.save();
+    ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.beginPath(); ctx.ellipse(bx + w / 2, by + 1, w * 0.65, 4, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = 'rgba(214,196,160,.9)'; ctx.fillRect(bx + 2, by - h * 0.82, w - 4, h * 0.82);                        // the walls rising inside
+    ctx.strokeStyle = '#7a5a34'; ctx.lineWidth = 1.2;
+    for (var i = 0; i <= 3; i++) { var xx = bx + i * w / 3; ctx.beginPath(); ctx.moveTo(xx, by); ctx.lineTo(xx, by - h); ctx.stroke(); }   // poles
+    for (var j = 1; j <= lv; j++) { var yy = by - j * h / lv; ctx.beginPath(); ctx.moveTo(bx - 1, yy); ctx.lineTo(bx + w + 1, yy); ctx.stroke(); }   // planks
+    ctx.lineWidth = 0.7; ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(bx + w / 3, by - h / lv); ctx.moveTo(bx + w / 3, by); ctx.lineTo(bx + 2 * w / 3, by - h / lv); ctx.stroke();   // braces
+    // the crane: a mast and jib swinging slowly over the site
+    var mx = bx + w + 5, top = by - h - 14, sw = Math.sin((Date.now() / 3000) + seed) * 0.25;
+    ctx.strokeStyle = '#d8a83a'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(mx, by); ctx.lineTo(mx, top); ctx.stroke();
+    ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(mx + 5, top); ctx.lineTo(mx - 20 * Math.cos(sw), top + 20 * Math.sin(sw) * 0.3); ctx.stroke();
+    var hx = mx - 14 * Math.cos(sw), hy = top + 14 * Math.sin(sw) * 0.3;
+    ctx.strokeStyle = '#333'; ctx.lineWidth = 0.6; ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(hx, hy + 9); ctx.stroke();
+    ctx.fillStyle = '#9a8a6a'; ctx.fillRect(hx - 2, hy + 9, 4, 3);
+    ctx.restore();
+  }
   function cityExtrasBelow(ctx, c, p, seen) {
     if (!Engine.hasB(c, 'starfort')) return;
     ctx.save(); ctx.globalAlpha = seen ? 0.95 : 0.55;
@@ -902,6 +921,8 @@ var Render = (function () {
   }
   function cityExtrasAbove(ctx, c, p, seen, color) {
     ctx.save(); if (!seen) ctx.globalAlpha = 0.6;
+    var WB = RULES.BUILDINGS[c.build];
+    if (WB && WB.wonder && c.shields > 0) drawScaffold(ctx, p, Math.min(1, c.shields / Math.max(1, Engine.itemCost(c.build, c.civ, c))), c.id);
     if (Engine.hasB(c, 'castle') && !Engine.hasB(c, 'defencegrid')) {          // a stone keep with a banner, at the back left
       ctx.save(); ctx.translate(p[0] - 19, p[1] - 6); ctx.scale(1.35, 1.35); var kx = 0, ky = 0;
       ctx.fillStyle = '#9a9184'; ctx.fillRect(kx - 5, ky - 14, 10, 16); ctx.fillStyle = '#b4ab9c'; ctx.fillRect(kx - 5, ky - 14, 4, 16);
@@ -1656,6 +1677,39 @@ var Render = (function () {
       ctx.drawImage(seasonTex(tex, v), p[0] - 32, p[1] - 16, 64, 32);
     }
     ctx.globalAlpha = 1;
+  }
+  /* the night sky: auroras as long wavy ribbons over the far north and south, and moonlight glinting on the sea
+     (drawn with 'lighter'). Ribbons follow every third row of tiles past 62 degrees, across the explored part. */
+  function drawNightSky(ctx, S, list, exp, now) {
+    var rows = {};
+    for (var k = 0; k < list.length; k++) {
+      var i = list[k], x = LX[k], y = LY[k], t = S.tiles[i];
+      if (exp && !exp[i]) continue;
+      var lat = Math.abs(Engine.latOf(x, y)), p = worldOf(x, y);
+      if (lat > 0.62 && ((y % 3) + 3) % 3 === 0) { var r0 = rows[y] = rows[y] || { y: y, x0: 1e9, x1: -1e9, py: 0, n: 0, lat: lat }; r0.x0 = Math.min(r0.x0, p[0]); r0.x1 = Math.max(r0.x1, p[0]); r0.py += p[1]; r0.n++; }
+      if (T[t.t].water && lat < 0.7) {                         // moonlight on the water: a few glints on some tiles
+        var r = lcg(i * 131 + 7); if (r() > 0.3) continue;
+        for (var g2 = 0; g2 < 3; g2++) {
+          var gx2 = p[0] - 20 + r() * 40, gy2 = p[1] - 8 + r() * 16, al = 0.25 + 0.25 * Math.sin(now / 650 + i + g2 * 2);
+          ctx.fillStyle = 'rgba(220,230,255,' + Math.max(0.05, al) + ')'; ctx.fillRect(gx2, gy2, 4 + r() * 4, 0.9);
+        }
+      }
+    }
+    for (var key in rows) {
+      var R0 = rows[key]; if (R0.n < 3) continue;
+      var base = R0.py / R0.n - 30, a = Math.min(1, (R0.lat - 0.62) * 4) * 0.34, ph = now / 3200 + R0.y * 0.9, step = 18;
+      var top = [], bot = [];
+      for (var xx = R0.x0 - 30; xx <= R0.x1 + 30; xx += step) {
+        var w = Math.sin(xx / 90 + ph) * 12 + Math.sin(xx / 37 - ph * 1.3) * 5, hgt = 34 + 14 * Math.sin(xx / 55 + ph * 0.8);
+        bot.push([xx, base + w]); top.push([xx, base + w - hgt]);
+      }
+      var g = ctx.createLinearGradient(0, base - 60, 0, base + 14);
+      g.addColorStop(0, 'rgba(160,100,230,0)'); g.addColorStop(0.45, 'rgba(150,110,235,' + (a * 0.55) + ')'); g.addColorStop(0.8, 'rgba(90,255,170,' + a + ')'); g.addColorStop(1, 'rgba(90,255,170,0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(bot[0][0], bot[0][1]);
+      for (var q = 1; q < bot.length; q++) ctx.lineTo(bot[q][0], bot[q][1]);
+      for (q = top.length - 1; q >= 0; q--) ctx.lineTo(top[q][0], top[q][1]);
+      ctx.closePath(); ctx.fill();
+    }
   }
   function isLakeish(S, x, y) {      // shallow water with land on most sides: lakes and narrow bays freeze first
     var land = 0; for (var d = 0; d < 8; d++) { var X = x + [1, -1, 0, 0, 1, 1, -1, -1][d], Y = y + [0, 0, 1, -1, 1, -1, 1, -1][d]; if (Engine.inb(X, Y) && !T[Engine.tile(X, Y).t].water) land++; }
@@ -2600,6 +2654,7 @@ var Render = (function () {
       ctx.fillRect(wx0 - 20, wy0 - 20, wx1 - wx0 + 40, wy1 - wy0 + 40);
       if (dn !== 7) {                     // lamps and lit windows: oil lamps early, electric light later
         ctx.globalCompositeOperation = 'lighter';
+        if (dn === 6) drawNightSky(ctx, S, list, exp, calmFx ? 0 : now);
         labels.forEach(function (L) {
           if (!L.civ && L.civ !== 0 || L.unit || L.nw || L.size == null) return;
           var lp = worldOf(L.x, L.y), lera = E.eraOf(S.civs[L.civ]), lr = 10 + Math.min(16, L.size) * 1.2 + (lera >= 5 ? 8 : 0);
