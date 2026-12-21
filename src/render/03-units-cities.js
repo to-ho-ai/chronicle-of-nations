@@ -265,6 +265,51 @@
     tropical: { wall: '#c89a68', roof: '#a8843e', rmul: 1.6, round: true },
     celtic: { wall: '#cbb68f', roof: '#5b4b3b', rmul: 1.3, beams: true }
   };
+  /* ---------- what a city has built, shown around it on the map ----------
+     Below the city: the star-shaped bastions of a Star Fort. Above it: a Castle keep, the dish of a Defence Grid,
+     and a pier with a moored ship for a Harbour (on the side facing the water). */
+  function cityExtrasBelow(ctx, c, p, seen) {
+    if (!Engine.hasB(c, 'starfort')) return;
+    ctx.save(); ctx.globalAlpha = seen ? 0.95 : 0.55;
+    ctx.beginPath();
+    for (var i = 0; i < 10; i++) { var a = i / 10 * Math.PI * 2 - Math.PI / 2, r = i % 2 ? 24 : 34; ctx.lineTo(p[0] + Math.cos(a) * r, p[1] + 2 + Math.sin(a) * r * 0.5); }
+    ctx.closePath(); ctx.fillStyle = 'rgba(120,108,88,.55)'; ctx.fill(); ctx.strokeStyle = '#d8ccb0'; ctx.lineWidth = 1.4; ctx.stroke();
+    ctx.restore();
+  }
+  function cityExtrasAbove(ctx, c, p, seen, color) {
+    ctx.save(); if (!seen) ctx.globalAlpha = 0.6;
+    if (Engine.hasB(c, 'castle') && !Engine.hasB(c, 'defencegrid')) {          // a stone keep with a banner, at the back left
+      ctx.save(); ctx.translate(p[0] - 19, p[1] - 6); ctx.scale(1.35, 1.35); var kx = 0, ky = 0;
+      ctx.fillStyle = '#9a9184'; ctx.fillRect(kx - 5, ky - 14, 10, 16); ctx.fillStyle = '#b4ab9c'; ctx.fillRect(kx - 5, ky - 14, 4, 16);
+      ctx.fillStyle = '#9a9184'; for (var b = 0; b < 3; b++) ctx.fillRect(kx - 6 + b * 4.5, ky - 17, 3, 3);
+      ctx.fillStyle = '#3a3026'; ctx.fillRect(kx - 1.2, ky - 4, 2.4, 6);
+      ctx.strokeStyle = '#3a3026'; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(kx, ky - 17); ctx.lineTo(kx, ky - 26); ctx.stroke();
+      ctx.fillStyle = color; ctx.beginPath(); ctx.moveTo(kx, ky - 26); ctx.lineTo(kx + 7, ky - 23.5); ctx.lineTo(kx, ky - 21); ctx.fill();
+      ctx.restore();
+    }
+    if (Engine.hasB(c, 'defencegrid')) {                                       // a radar dish on a mast, at the back right
+      var rx = p[0] + 21, ry = p[1] - 14;
+      ctx.strokeStyle = '#c8ccd2'; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(rx, ry + 8); ctx.lineTo(rx, ry - 4); ctx.stroke();
+      ctx.fillStyle = '#e6e9ee'; ctx.beginPath(); ctx.ellipse(rx, ry - 7, 7, 3.6, -0.5, Math.PI, 0); ctx.fill();
+      ctx.strokeStyle = '#7d848c'; ctx.lineWidth = 0.8; ctx.stroke();
+      ctx.fillStyle = '#ff5a40'; ctx.beginPath(); ctx.arc(rx, ry - 4.5, 1.2, 0, 7); ctx.fill();
+    }
+    if (Engine.hasB(c, 'harbour')) {                                          // a pier out to the nearest water, with a ship tied up
+      var d = null; [[1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]].some(function (q) { var X = c.x + q[0], Y = c.y + q[1]; if (Engine.inb(X, Y) && Engine.isWater(X, Y)) { d = q; return true; } return false; });
+      if (d) {
+        var w = worldOf(c.x + d[0], c.y + d[1]), ex = p[0] + (w[0] - p[0]) * 0.62, ey = p[1] + (w[1] - p[1]) * 0.62, sx = p[0] + (w[0] - p[0]) * 0.28, sy = p[1] + (w[1] - p[1]) * 0.28;
+        ctx.strokeStyle = '#6a4a2c'; ctx.lineWidth = 4.4; ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(ex, ey); ctx.stroke();
+        ctx.strokeStyle = '#b88a58'; ctx.lineWidth = 2.2; ctx.beginPath(); ctx.moveTo(sx, sy - 0.8); ctx.lineTo(ex, ey - 0.8); ctx.stroke();
+        ctx.save(); ctx.translate(ex + 9, ey + 2); ctx.scale(1.45, 1.45); var bx = 0, by = 0;
+        ctx.fillStyle = '#5a3a22'; ctx.beginPath(); ctx.moveTo(bx - 8, by - 2); ctx.lineTo(bx + 8, by - 2); ctx.lineTo(bx + 5.5, by + 2); ctx.lineTo(bx - 5.5, by + 2); ctx.fill();
+        ctx.strokeStyle = '#3a2a1a'; ctx.lineWidth = 0.9; ctx.beginPath(); ctx.moveTo(bx, by - 2); ctx.lineTo(bx, by - 13); ctx.stroke();
+        ctx.fillStyle = '#f0e8d4'; ctx.beginPath(); ctx.moveTo(bx + 0.6, by - 12.5); ctx.lineTo(bx + 6.5, by - 4); ctx.lineTo(bx + 0.6, by - 4); ctx.fill();
+        ctx.fillStyle = color; ctx.fillRect(bx - 0.4, by - 15.5, 4, 2.4);
+        ctx.restore();
+      }
+    }
+    ctx.restore();
+  }
   function citySprite(size, era, walls, color, capital, style) {
     var bucket = size >= 16 ? 4 : size >= 12 ? 3 : size >= 7 ? 2 : size >= 3 ? 1 : 0;
     style = style || 'european';

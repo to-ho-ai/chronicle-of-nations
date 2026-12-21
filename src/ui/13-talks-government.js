@@ -1,6 +1,6 @@
   function dealText(d) {
     var p = [];
-    if (d.tech) p.push(E.TECH[d.tech].name); if (d.res) p.push(R.SPECIALS[d.res].name); if (d.gold) p.push(d.gold + ' gold'); if (d.gpt) p.push(d.gpt + ' gold a turn');
+    if (d.tech) p.push(E.TECH[d.tech].name); if (d.res) p.push(R.SPECIALS[d.res].name); if (d.gold) p.push(d.gold + ' gold'); if (d.gpt) p.push(d.gpt + ' gold a turn'); if (d.map) p.push('a world map');
     return p.length ? p.join(', ') : 'nothing';
   }
   /* ---------- talking to another leader ---------- */
@@ -26,6 +26,7 @@
         h += '<div class="lbl">Exchange</div><div class="talk"><label>You give <select id="tGiveT">' + techOpts(mine) + '</select> <select id="tGiveR">' + resOpts(rMine) + '</select> <select id="tGiveG">' + goldOpts(c.gold) + '</select></label>' +
           '<label>You ask for <select id="tGetT">' + techOpts(theirs) + '</select> <select id="tGetR">' + resOpts(rTheirs) + '</select> <select id="tGetG">' + goldOpts(o.gold) + '</select></label>' +
           '<label>Gold every turn <select id="tGiveP">' + gptOpts('you pay') + '</select> <select id="tGetP">' + gptOpts('they pay') + '</select></label>' +
+          '<label>World maps <span style="white-space:nowrap"><input type="checkbox" id="tGiveM"> give yours <small style="color:var(--mute)">(' + E.mapGain(me, o.id) + ' tiles new to them)</small></span> <span style="white-space:nowrap"><input type="checkbox" id="tGetM"> get theirs <small style="color:var(--mute)">(' + E.mapGain(o.id, me) + ' tiles new to you)</small></span></label>' +
           '<div style="font-size:12.5px;color:var(--mute)">Resources are shared for ' + R.RES_TRADE_TURNS + ' turns; the giver keeps theirs. Gold every turn runs for ' + R.DEALS.turns + ' turns.</div>' +
           '<div class="go" style="margin-top:6px"><button class="btn primary" id="tProp">Propose exchange</button><button class="btn" id="tGift" title="Give what is in the first line and ask nothing back">Give as a gift</button><button class="btn" id="tBal" title="Fill in a deal this leader would accept, changing as little as possible">What would they accept?</button></div></div>';
         h += '<div class="lbl">Relations</div><div class="go" style="margin-top:0">' +
@@ -66,18 +67,20 @@
       if ($('tHistD')) $('tHistD').ontoggle = function () { histOpen = this.open; };
       var pc = $('tPortrait'); if (pc) { pc.width = 288; pc.height = 288; Render.liveLeader(pc, o.name, o.color, E.eraOf(o), E.atWar(me, o.id) ? 'war' : leaderMood(o), { talk: firstDraw ? 2000 : msg ? 1300 : 0 }); firstDraw = false; }
       function val(id) { var e = $(id); return e ? e.value : ''; }
+      function chk(id) { var e = $(id); return e && e.checked ? 1 : 0; }
       if ($('tProp')) $('tProp').onclick = function () {
-        var give = { tech: val('tGiveT'), res: val('tGiveR'), gold: +val('tGiveG') || 0, gpt: +val('tGiveP') || 0 }, get = { tech: val('tGetT'), res: val('tGetR'), gold: +val('tGetG') || 0, gpt: +val('tGetP') || 0 };
-        if (!give.tech && !give.gold && !give.res && !give.gpt && !get.tech && !get.gold && !get.res && !get.gpt) { msg = 'Choose something to give or ask for.'; render(); return; }
+        var give = { tech: val('tGiveT'), res: val('tGiveR'), gold: +val('tGiveG') || 0, gpt: +val('tGiveP') || 0, map: chk('tGiveM') }, get = { tech: val('tGetT'), res: val('tGetR'), gold: +val('tGetG') || 0, gpt: +val('tGetP') || 0, map: chk('tGetM') };
+        if (!give.tech && !give.gold && !give.res && !give.gpt && !give.map && !get.tech && !get.gold && !get.res && !get.gpt && !get.map) { msg = 'Choose something to give or ask for.'; render(); return; }
         if (E.embargoed(me, o.id) && (give.tech || give.res || get.tech || get.res)) { msg = 'The embargo forbids trading technologies or resources with them. Gold is still allowed.'; render(); return; }
         if (AI.considerTrade(o, me, give, get)) {
           if (give.tech) E.giveTech(me, o.id, give.tech); if (get.tech) E.giveTech(o.id, me, get.tech);
           if (give.res) E.giveRes(me, o.id, give.res); if (get.res) E.giveRes(o.id, me, get.res);
           E.giveGold(me, o.id, give.gold); E.giveGold(o.id, me, get.gold);
+          var mapN = 0; if (give.map) E.shareMap(me, o.id); if (get.map) { mapN = E.shareMap(o.id, me); dirty = miniDirty = true; }
           if (give.gpt) E.addDeal({ a: me, b: o.id, k: 'gpt', amt: give.gpt, until: E.S.turn + R.DEALS.turns });
           if (get.gpt) E.addDeal({ a: o.id, b: me, k: 'gpt', amt: get.gpt, until: E.S.turn + R.DEALS.turns });
           E.histAdd(me, o.id, 'Trade: you gave ' + dealText(give) + ' for ' + dealText(get) + '.', 'deal');
-          E.adjAtt(o.id, me, 5); msg = esc(o.leader) + ' agrees.' + (get.tech ? ' Your scholars learn ' + esc(E.TECH[get.tech].name) + '.' : '');
+          E.adjAtt(o.id, me, 5); msg = esc(o.leader) + ' agrees.' + (get.tech ? ' Your scholars learn ' + esc(E.TECH[get.tech].name) + '.' : '') + (get.map ? ' Their map shows you ' + mapN + ' new tiles.' : '');
           renderTop();
         } else {
           var co = AI.counterOffer(o, me, give, get);
@@ -90,13 +93,14 @@
         render();
         if ($('tCoAcc')) $('tCoAcc').onclick = function () { $('tProp').click(); };
       };
+      if (preset) { if ($('tGiveM')) $('tGiveM').checked = !!preset.give.map; if ($('tGetM')) $('tGetM').checked = !!preset.ask.map; }
       if (preset) { [['tGiveT', preset.give.tech], ['tGiveR', preset.give.res], ['tGiveG', preset.give.gold], ['tGiveP', preset.give.gpt], ['tGetT', preset.ask.tech], ['tGetR', preset.ask.res], ['tGetG', preset.ask.gold], ['tGetP', preset.ask.gpt]].forEach(function (q) { var el = $(q[0]); if (el && q[1] != null && q[1] !== '' && q[1] !== 0) el.value = String(q[1]); }); preset = null; }
       if ($('tBal')) $('tBal').onclick = function () {
-        var give = { tech: val('tGiveT'), res: val('tGiveR'), gold: +val('tGiveG') || 0, gpt: +val('tGiveP') || 0 }, get = { tech: val('tGetT'), res: val('tGetR'), gold: +val('tGetG') || 0, gpt: +val('tGetP') || 0 };
-        if (!give.tech && !give.res && !give.gold && !give.gpt && !get.tech && !get.res && !get.gold && !get.gpt) { msg = 'Choose something to offer or to ask for first, then press this to see what ' + esc(o.leader) + ' would want for it.'; render(); return; }
+        var give = { tech: val('tGiveT'), res: val('tGiveR'), gold: +val('tGiveG') || 0, gpt: +val('tGiveP') || 0, map: chk('tGiveM') }, get = { tech: val('tGetT'), res: val('tGetR'), gold: +val('tGetG') || 0, gpt: +val('tGetP') || 0, map: chk('tGetM') };
+        if (!give.tech && !give.res && !give.gold && !give.gpt && !give.map && !get.tech && !get.res && !get.gold && !get.gpt && !get.map) { msg = 'Choose something to offer or to ask for first, then press this to see what ' + esc(o.leader) + ' would want for it.'; render(); return; }
         var b = AI.balanceDeal(o, me, give, get);
         if (!b) { msg = esc(o.leader) + ' would not take any deal for that: ask for something smaller, or improve relations first.'; render(); return; }
-        if (!b.ask.tech && !b.ask.gold && !b.ask.res && !b.ask.gpt && !(get.tech || get.gold || get.res || get.gpt)) { msg = esc(o.leader) + ' would gladly accept that as a gift, but has nothing to give back for it.'; preset = b; render(); return; }
+        if (!b.ask.tech && !b.ask.gold && !b.ask.res && !b.ask.gpt && !b.ask.map && !(get.tech || get.gold || get.res || get.gpt || get.map)) { msg = esc(o.leader) + ' would gladly accept that as a gift, but has nothing to give back for it.'; preset = b; render(); return; }
         preset = b; msg = esc(o.leader) + ' would accept this. Press Propose exchange to make the deal.'; render();
       };
       if ($('tGift')) $('tGift').onclick = function () {

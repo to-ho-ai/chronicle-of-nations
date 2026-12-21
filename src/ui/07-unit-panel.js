@@ -107,6 +107,7 @@
       h += '<div class="acts">';
       if (E.promoPending(u)) h += '<button class="btn primary" data-act="promote" title="This unit has earned a promotion">Promote \u2191</button>';
       if (ut.kind === 'diplomat' && E.opt('spy')) { var oc = E.cityAt(u.x, u.y); if (oc && oc.civ === me && !E.agentsOf(me).some(function (a) { return a.city === oc.id; })) h += '<button class="btn" data-act="counter" title="Stay in ' + esc(oc.name) + ' to catch enemy agents in nearby cities">Station as counter-agent</button>'; }
+      var plk = E.pillageTarget(u); if (plk) h += '<button class="btn" data-act="pillage" title="Wreck the ' + esc(E.pillageName(plk)) + ' here: gold for you, 3 health back, and a grievance from the owner.">Pillage ' + esc(E.pillageName(plk)) + '</button>';
       if (ut.boat) { var bw = E.canBuildBoats(u); h += !bw ? '<button class="btn primary" data-act="boats" title="Build fishing boats here: ' + esc(boatText(E.tile(u.x, u.y).sp)) + '. The Work Boat is used up.">Build fishing boats</button>' : '<span style="font-size:13px;color:var(--mute)">Sail to a sea resource inside your borders to build fishing boats.</span>'; }
       if (ut.kind === 'archaeologist') { var dg = E.digAt(u.x, u.y); h += dg ? '<button class="btn primary" data-act="excavate" title="Dig up an Artifact for one of your cities with room">Excavate</button>' : '<span style="font-size:13px;color:var(--mute);align-self:center">Move onto a dig site (\u26cf on the map) to excavate \u00b7 ' + (u.digs == null ? ut.digs : u.digs) + ' digs left</span>'; }
       if (ut.kind === 'settler') { var why = E.canFound(u); h += '<button class="btn primary" data-act="found"' + (why ? ' disabled title="' + esc(why) + '"' : '') + '>Found city<kbd>B</kbd></button>'; }
@@ -116,7 +117,7 @@
         else {
           var tl0 = E.tile(u.x, u.y), jobs = [tl0.road && E.knows(myCiv(), 'railroad') ? 'rail' : 'road', 'farm', 'mine'];
           ['clean', 'clear', 'transform', 'polder', 'plant', 'park', 'fortress', 'airbase'].forEach(function (k) { if (!E.canImprove(u, k)) jobs.push(k); });
-          jobs.forEach(function (k) { var I = R.IMPROVE[k], why = E.canImprove(u, k); h += '<button class="btn' + (u.job === k ? ' primary' : '') + '" data-act="' + k + '"' + (why ? ' disabled title="' + esc(why) + '"' : ' title="' + esc(I.desc) + '"') + '>' + I.name + (I.key ? '<kbd>' + I.key + '</kbd>' : '') + '</button>'; });
+          jobs.forEach(function (k) { var I = R.IMPROVE[k], why = E.canImprove(u, k); h += '<button class="btn' + (u.job === k ? ' primary' : '') + '" data-act="' + k + '"' + (why ? ' disabled title="' + esc(why) + '"' : ' title="' + esc(E.tile(u.x, u.y).ruin === k ? 'Repair the pillaged ' + I.name.toLowerCase() + ': a third of the usual time.' : I.desc) + '"') + '>' + (E.tile(u.x, u.y).ruin === k ? 'Repair ' + I.name.toLowerCase() : I.name) + (I.key ? '<kbd>' + I.key + '</kbd>' : '') + '</button>'; });
           h += '<button class="btn" data-act="auto" title="Let the worker improve your land on its own">Auto<kbd>U</kbd></button>';
           h += '<button class="btn" data-act="autogentle" title="Work on its own, but never fell forests or change land you improved yourself">Auto (leave my work)</button>';
           h += '<button class="btn" data-act="autoprefs" title="How automated workers and explorers behave">Automation settings\u2026</button>';
@@ -128,7 +129,7 @@
       var upTo = E.upgradeOf(u), upC = E.cityAt(u.x, u.y);
       var alC = E.cityAt(u.x, u.y);
       if (alC && alC.civ === me && alC.b.airport && !E.isShip(u) && !E.isAir(u) && E.airliftTargets) { var whyA = E.canAirlift(u), tg = whyA ? [] : E.airliftTargets(u); h += '<button class="btn" data-act="airlift"' + (whyA || !tg.length ? ' disabled title="' + esc(whyA || 'You need a second city with an Airport.') + '"' : ' title="Fly this unit to another of your cities with an Airport"') + '>Airlift\u2026</button>'; }
-      if (upTo && upC && upC.civ === me) { var whyU = E.canUpgrade(u); h += '<button class="btn" data-act="upgrade"' + (whyU ? ' disabled title="' + esc(whyU) + '"' : ' title="Become ' + esc(U[upTo].name) + '"') + '>Upgrade to ' + esc(U[upTo].name) + ' (' + E.upgradeCost(u) + 'g)</button>'; }
+      if (upTo && upC && upC.civ === me) { var whyU = E.canUpgrade(u); h += '<button class="btn" data-act="upgrade"' + (whyU ? ' disabled title="' + esc(whyU) + '"' : ' title="Become ' + esc(U[upTo].name) + '"') + '>Upgrade to ' + esc(U[upTo].name) + ' (' + E.upgradeCost(u) + 'g)</button>'; var upl = E.upgradePlan(me, u.type); if (upl.units.length > 1) h += '<button class="btn" data-act="upgradeall" title="Upgrade every ' + esc(U[u.type].name) + ' standing in your cities (' + upl.units.length + ' units) for ' + upl.cost + ' gold in all' + (myCiv().gold < upl.cost ? '; you can afford some of them' : '') + '">Upgrade all ' + upl.units.length + ' (' + upl.cost + 'g)</button>'; }
       if (u.on && !E.isWater(u.x, u.y)) h += '<button class="btn" data-act="unload">Disembark<kbd>L</kbd></button>';
       if (ut.kind === 'great' || ut.admiral) {
         E.greatActs(u).forEach(function (k) { var ga = E.GREAT_ACT[k]; h += '<button class="btn' + (k !== 'golden' ? ' primary' : '') + '" data-act="gp:' + k + '" title="' + esc(ga[1]) + '">' + esc(ga[0]) + '</button>'; });
@@ -193,6 +194,7 @@
     if (!tt.water) s += ' · move ' + tt.move + (tt.def > 1 ? ', defence +' + Math.round((tt.def - 1) * 100) + '%' : '');
     var imp = ['rail', 'farm', 'mine', 'fortress', 'airbase'].filter(function (k) { return tl[k]; }).map(function (k) { return R.IMPROVE[k].name; });
     if (tl.road && !tl.rail) imp.unshift('Road');
+    if (tl.ruin && R.IMPROVE[tl.ruin]) imp.push('Pillaged ' + R.IMPROVE[tl.ruin].name.toLowerCase() + ' (a worker can repair it quickly)');
     if (tl.river) imp.unshift('River (+1 trade, +25% defence)');
     if (imp.length) s += ' \u00b7 <b>' + imp.join(', ') + '</b>';
     var dg = E.canSeeDigs(me) && E.digAt(t[0], t[1]);
@@ -257,6 +259,7 @@
       $('mbody').querySelectorAll('[data-alto]').forEach(function (b) { b.onclick = function () { var r0 = E.airlift(u, +b.dataset.alto); closeModal(); if (r0.err) { toast(r0.err, 'alert'); return; } Sound.play('move'); toast(unitName(u) + ' flew from ' + r0.from + ' to ' + r0.to + '.', 'good'); centerOn(u.x, u.y); updateVis(); renderPanel(); dirty = true; }; });
       return;
     }
+    if (a === 'upgradeall') { var ua = E.upgradeAll(me, u.type); if (ua.err) { toast(ua.err, 'alert'); return; } toast('Upgraded ' + ua.n + (ua.n < ua.of ? ' of ' + ua.of : '') + ' units to ' + U[ua.to].name + ' for ' + ua.cost + ' gold' + (ua.n < ua.of ? ' (the gold ran out)' : '') + '.', 'good'); renderTop(); afterAction(); return; }
     if (a === 'upgrade') { var ug = E.upgrade(u); if (ug.err) { toast(ug.err, 'alert'); return; } toast('Upgraded to ' + U[ug.to].name + ' for ' + ug.cost + ' gold.', 'good'); renderTop(); afterAction(); return; }
     if (a === 'auto') { if (U[u.type].kind !== 'worker') return; u.auto = 1; u.gentle = 0; u.job = null; u.roadTo = null; AI.workerTurn(u); afterAction(); return; }
     if (a === 'autoprefs') { openAutoPrefs(); return; }
@@ -272,6 +275,11 @@
     if (a === 'counter') {
       var occ = E.cityAt(u.x, u.y), sr = occ && E.stationAgent(u, occ); if (!sr || sr.err) { toast(sr ? sr.err : 'Go to one of your cities.', 'alert'); return; }
       toast(sr.text, 'good'); sel = null; afterAction(); return;
+    }
+    if (a === 'pillage') {
+      var pr = E.pillage(u); if (pr.err) { toast(pr.err, 'alert'); return; }
+      if (window.Sound) Sound.play('combat');
+      toast('Pillaged the ' + E.pillageName(pr.k) + ': +' + pr.gold + ' gold.', 'good'); flushEvents(); renderTop(); dirty = miniDirty = true; renderPanel(); return;
     }
     if (a === 'boats') {
       var br = E.buildBoats(u); if (br.err) { toast(br.err, 'alert'); return; }

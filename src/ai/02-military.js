@@ -42,6 +42,7 @@
     if (u.on) { disembark(u); return; }
     if (u.wp && armyTurn(u, cv)) return;
     if (Engine.rangeOf(u) && tryRangedShot(u)) return;
+    if (Engine.pillageTarget(u) && (u.hp <= 6 || Math.random() < 0.3 * (0.5 + (cv.aggr || 0.5)))) Engine.pillage(u);   // wreck the enemy's land: gold, and a little healing
     var comp = compOf(u.x, u.y);
     // garrison duty
     if (u.g) {

@@ -541,6 +541,16 @@ var Render = (function () {
     uranium: function (x) { poly(x, [12, 4, 17, 9, 15.5, 18, 8.5, 18, 7, 9]); x.fillStyle = '#4a8a2a'; x.fill(); x.fillStyle = 'rgba(190,255,120,.85)'; circ(x, 12, 12, 2.2); x.fill(); x.strokeStyle = 'rgba(190,255,120,.35)'; x.lineWidth = 1.2; circ(x, 12, 12, 5.5); x.stroke(); },
     amber: function (x) { [[9, 14, 3.4], [15, 15, 2.8], [12, 10, 2.6]].forEach(function (a) { blob(x, '#d98a1a', a[0], a[1], a[2], a[2] * 0.85, 0.4); blob(x, '#f8c04a', a[0] - a[2] * 0.25, a[1] - a[2] * 0.25, a[2] * 0.45, a[2] * 0.35, 0.4); }); }
   };
+  /* the wreck of a pillaged improvement: scattered beams and smoke (28x24) */
+  function ruinSprite() {
+    var key = 'ruin'; if (cache[key]) return cache[key];
+    var o = mk(28, 24), c = o[0], x = o[1];
+    x.fillStyle = 'rgba(40,30,20,.35)'; x.beginPath(); x.ellipse(14, 19, 11, 3.6, 0, 0, 7); x.fill();
+    [[6, 17, 0.5, '#5a3a22'], [15, 18, -0.4, '#6a4528'], [10, 15, 0.1, '#3a2a1c'], [19, 16, 0.9, '#4a3220']].forEach(function (b) { x.save(); x.translate(b[0], b[1]); x.rotate(b[2]); x.fillStyle = b[3]; x.fillRect(-5, -1, 10, 2.2); x.restore(); });
+    x.fillStyle = '#d0581e'; x.beginPath(); x.ellipse(13, 15.5, 2, 1.3, 0, 0, 7); x.fill();
+    [[13, 11, 3, .45], [15, 7, 4, .32], [12, 3, 4.6, .2]].forEach(function (p) { x.fillStyle = 'rgba(90,90,95,' + p[3] + ')'; x.beginPath(); x.arc(p[0], p[1], p[2], 0, 7); x.fill(); });
+    cache[key] = c; return c;
+  }
   /* fishing boats on an improved sea resource (28x20) */
   function boatsSprite() {
     var key = 'boats'; if (cache[key]) return cache[key];
@@ -879,6 +889,51 @@ var Render = (function () {
     tropical: { wall: '#c89a68', roof: '#a8843e', rmul: 1.6, round: true },
     celtic: { wall: '#cbb68f', roof: '#5b4b3b', rmul: 1.3, beams: true }
   };
+  /* ---------- what a city has built, shown around it on the map ----------
+     Below the city: the star-shaped bastions of a Star Fort. Above it: a Castle keep, the dish of a Defence Grid,
+     and a pier with a moored ship for a Harbour (on the side facing the water). */
+  function cityExtrasBelow(ctx, c, p, seen) {
+    if (!Engine.hasB(c, 'starfort')) return;
+    ctx.save(); ctx.globalAlpha = seen ? 0.95 : 0.55;
+    ctx.beginPath();
+    for (var i = 0; i < 10; i++) { var a = i / 10 * Math.PI * 2 - Math.PI / 2, r = i % 2 ? 24 : 34; ctx.lineTo(p[0] + Math.cos(a) * r, p[1] + 2 + Math.sin(a) * r * 0.5); }
+    ctx.closePath(); ctx.fillStyle = 'rgba(120,108,88,.55)'; ctx.fill(); ctx.strokeStyle = '#d8ccb0'; ctx.lineWidth = 1.4; ctx.stroke();
+    ctx.restore();
+  }
+  function cityExtrasAbove(ctx, c, p, seen, color) {
+    ctx.save(); if (!seen) ctx.globalAlpha = 0.6;
+    if (Engine.hasB(c, 'castle') && !Engine.hasB(c, 'defencegrid')) {          // a stone keep with a banner, at the back left
+      ctx.save(); ctx.translate(p[0] - 19, p[1] - 6); ctx.scale(1.35, 1.35); var kx = 0, ky = 0;
+      ctx.fillStyle = '#9a9184'; ctx.fillRect(kx - 5, ky - 14, 10, 16); ctx.fillStyle = '#b4ab9c'; ctx.fillRect(kx - 5, ky - 14, 4, 16);
+      ctx.fillStyle = '#9a9184'; for (var b = 0; b < 3; b++) ctx.fillRect(kx - 6 + b * 4.5, ky - 17, 3, 3);
+      ctx.fillStyle = '#3a3026'; ctx.fillRect(kx - 1.2, ky - 4, 2.4, 6);
+      ctx.strokeStyle = '#3a3026'; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(kx, ky - 17); ctx.lineTo(kx, ky - 26); ctx.stroke();
+      ctx.fillStyle = color; ctx.beginPath(); ctx.moveTo(kx, ky - 26); ctx.lineTo(kx + 7, ky - 23.5); ctx.lineTo(kx, ky - 21); ctx.fill();
+      ctx.restore();
+    }
+    if (Engine.hasB(c, 'defencegrid')) {                                       // a radar dish on a mast, at the back right
+      var rx = p[0] + 21, ry = p[1] - 14;
+      ctx.strokeStyle = '#c8ccd2'; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(rx, ry + 8); ctx.lineTo(rx, ry - 4); ctx.stroke();
+      ctx.fillStyle = '#e6e9ee'; ctx.beginPath(); ctx.ellipse(rx, ry - 7, 7, 3.6, -0.5, Math.PI, 0); ctx.fill();
+      ctx.strokeStyle = '#7d848c'; ctx.lineWidth = 0.8; ctx.stroke();
+      ctx.fillStyle = '#ff5a40'; ctx.beginPath(); ctx.arc(rx, ry - 4.5, 1.2, 0, 7); ctx.fill();
+    }
+    if (Engine.hasB(c, 'harbour')) {                                          // a pier out to the nearest water, with a ship tied up
+      var d = null; [[1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]].some(function (q) { var X = c.x + q[0], Y = c.y + q[1]; if (Engine.inb(X, Y) && Engine.isWater(X, Y)) { d = q; return true; } return false; });
+      if (d) {
+        var w = worldOf(c.x + d[0], c.y + d[1]), ex = p[0] + (w[0] - p[0]) * 0.62, ey = p[1] + (w[1] - p[1]) * 0.62, sx = p[0] + (w[0] - p[0]) * 0.28, sy = p[1] + (w[1] - p[1]) * 0.28;
+        ctx.strokeStyle = '#6a4a2c'; ctx.lineWidth = 4.4; ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(ex, ey); ctx.stroke();
+        ctx.strokeStyle = '#b88a58'; ctx.lineWidth = 2.2; ctx.beginPath(); ctx.moveTo(sx, sy - 0.8); ctx.lineTo(ex, ey - 0.8); ctx.stroke();
+        ctx.save(); ctx.translate(ex + 9, ey + 2); ctx.scale(1.45, 1.45); var bx = 0, by = 0;
+        ctx.fillStyle = '#5a3a22'; ctx.beginPath(); ctx.moveTo(bx - 8, by - 2); ctx.lineTo(bx + 8, by - 2); ctx.lineTo(bx + 5.5, by + 2); ctx.lineTo(bx - 5.5, by + 2); ctx.fill();
+        ctx.strokeStyle = '#3a2a1a'; ctx.lineWidth = 0.9; ctx.beginPath(); ctx.moveTo(bx, by - 2); ctx.lineTo(bx, by - 13); ctx.stroke();
+        ctx.fillStyle = '#f0e8d4'; ctx.beginPath(); ctx.moveTo(bx + 0.6, by - 12.5); ctx.lineTo(bx + 6.5, by - 4); ctx.lineTo(bx + 0.6, by - 4); ctx.fill();
+        ctx.fillStyle = color; ctx.fillRect(bx - 0.4, by - 15.5, 4, 2.4);
+        ctx.restore();
+      }
+    }
+    ctx.restore();
+  }
   function citySprite(size, era, walls, color, capital, style) {
     var bucket = size >= 16 ? 4 : size >= 12 ? 3 : size >= 7 ? 2 : size >= 3 ? 1 : 0;
     style = style || 'european';
@@ -1572,7 +1627,7 @@ var Render = (function () {
     var c = document.createElement('canvas'); c.width = 64; c.height = 32; var x = c.getContext('2d'), r = lcg(97 + v * 131 + kind.length * 7);
     dia(x, 32, 16, 64, 32); x.save(); x.clip();
     var dots = function (n, cols, s0, s1) { for (var i = 0; i < n; i++) { x.fillStyle = cols[Math.floor(r() * cols.length)]; var px = r() * 64, py = r() * 32, s = s0 + r() * (s1 - s0); x.beginPath(); x.ellipse(px, py, s, s * 0.6, 0, 0, 7); x.fill(); } };
-    if (kind === 'snow') { x.fillStyle = 'rgba(244,248,252,.78)'; x.fillRect(0, 0, 64, 32); dots(26, ['rgba(255,255,255,.9)', 'rgba(205,220,235,.7)'], 1.5, 4.5); dots(10, ['rgba(150,170,190,.28)'], 2, 5); }
+    if (kind === 'snow') { x.fillStyle = 'rgba(244,248,252,.6)'; x.fillRect(0, 0, 64, 32); dots(26, ['rgba(255,255,255,.9)', 'rgba(205,220,235,.7)'], 1.5, 4.5); dots(10, ['rgba(150,170,190,.28)'], 2, 5); }
     else if (kind === 'frost') { dots(40, ['rgba(244,248,252,.75)', 'rgba(255,255,255,.6)'], 1, 3.2); }
     else if (kind === 'ice') { x.fillStyle = 'rgba(226,238,246,.82)'; x.fillRect(0, 0, 64, 32); x.strokeStyle = 'rgba(150,180,205,.55)'; x.lineWidth = 0.8; for (var k = 0; k < 6; k++) { x.beginPath(); x.moveTo(r() * 64, r() * 32); x.lineTo(r() * 64, r() * 32); x.stroke(); } dots(8, ['rgba(255,255,255,.8)'], 2, 5); }
     else if (kind === 'autumn') { dots(46, ['rgba(214,104,34,.75)', 'rgba(196,58,32,.7)', 'rgba(228,170,48,.75)', 'rgba(160,82,30,.6)'], 1.4, 3.6); }
@@ -1594,6 +1649,8 @@ var Render = (function () {
       else if (s === 0) { if ((t.t === 'grass' || t.t === 'forest' || t.t === 'plains') && lat > 0.18 && lat < 0.6) { tex = 'blossom'; a = t.t === 'grass' ? 0.9 : 0.6; } else if (hi && lat > 0.4) { tex = 'snow'; a = 0.5; } }
       else if (s === 1) { if ((t.t === 'plains' || t.t === 'grass') && lat < 0.4 && !t.river) { tex = 'dry'; a = t.t === 'plains' ? 1 : 0.7; } }
       if (!tex || a <= 0) continue;
+      // a tile someone has worked (farm, mine, plantation, fort...) only gets a light frost, so what was built there stays clear
+      if ((tex === 'snow' || tex === 'frost') && (t.farm || t.mine || t.plant || t.fortress || t.airbase || t.polder || t.park || t.boats)) { tex = 'frost'; a = Math.min(a, 0.45); }
       var p = worldOf(x, y);
       ctx.globalAlpha = a * (vis && !vis[i] ? 0.6 : 1);
       ctx.drawImage(seasonTex(tex, v), p[0] - 32, p[1] - 16, 64, 32);
@@ -2129,13 +2186,13 @@ var Render = (function () {
         var x = LX[k], y = LY[k], t = S.tiles[i], p = worldOf(x, y);
         if (m === 'yields') {
           if (E.cityAt(x, y)) continue;
-          var yy = E.tileYield(x, y), parts = [[yy.f, '#8fe07a'], [yy.p, '#f0a050'], [yy.t, '#ffd34d']];
+          var yy = E.tileYield(x, y), parts = [[yy.f, cbc('food', '#8fe07a')], [yy.p, cbc('prod', '#f0a050')], [yy.t, cbc('trade', '#ffd34d')]];
           ctx.fillStyle = 'rgba(10,14,12,.62)'; ctx.beginPath(); ctx.ellipse(p[0], p[1], 6 + parts.length * 5, 7, 0, 0, 7); ctx.fill();
           ctx.font = '700 10px sans-serif';
           parts.forEach(function (q, n) { ctx.globalAlpha = q[0] ? 1 : 0.35; ctx.fillStyle = q[1]; ctx.fillText(q[0], p[0] + (n - 1) * 10, p[1] + 3.5); }); ctx.globalAlpha = 1;
         } else if (m === 'res') {
           if (!t.sp) { ctx.fillStyle = 'rgba(8,10,12,.5)'; dia(ctx, p[0], p[1], 64, 32); ctx.fill(); continue; }
-          var SP = RULES.SPECIALS[t.sp], kc = SP && SP.kind === 'luxury' ? '#e0a0ff' : SP && SP.kind === 'strategic' ? '#ff9a5a' : '#9be07a';
+          var SP = RULES.SPECIALS[t.sp], kc = SP && SP.kind === 'luxury' ? cbc('lux', '#e0a0ff') : SP && SP.kind === 'strategic' ? cbc('strat', '#ff9a5a') : cbc('food', '#9be07a');
           ctx.strokeStyle = kc; ctx.lineWidth = 2; dia(ctx, p[0], p[1], 58, 29); ctx.stroke();
           ctx.font = '700 9.5px sans-serif'; ctx.fillStyle = 'rgba(10,14,12,.75)'; var tw = ctx.measureText(SP ? SP.name : t.sp).width + 8; ctx.fillRect(p[0] - tw / 2, p[1] + 6, tw, 12);
           ctx.fillStyle = kc; ctx.fillText(SP ? SP.name : t.sp, p[0], p[1] + 15);
@@ -2452,7 +2509,7 @@ var Render = (function () {
       var c = E.cityAt(x, y);
       if (fc) {
         if (!flatOn) fcStanding(ctx, S, x, y, t, p, seen, c);
-        if (c) { fcCity(ctx, c, p); labels.push(c); }
+        if (c) { cityExtrasBelow(ctx, c, p, seen); fcCity(ctx, c, p); cityExtrasAbove(ctx, c, p, seen, S.civs[c.civ].color); labels.push(c); }
       }
       if (!fc && !flatOn && !T[t.t].water) {
         if (water(x + 1, y)) ctx.drawImage(cliffSprite(0), p[0] - 32, p[1] - 16, 64, 40);
@@ -2469,13 +2526,14 @@ var Render = (function () {
       if (t.nw && !c) { var nws = nwSprite(t.nw); ctx.drawImage(seen ? nws : dim(nws), p[0] - 32, p[1] - 44, 64, 56); labels.push({ nw: t.nw, at: [p[0], p[1] + 10] }); }
       if (!fc && t.mine && !c) { var ms = mineSprite(); ctx.drawImage(seen ? ms : dim(ms), p[0] - 26, p[1] - 22, 32, 32); }
       if (t.pol && !c) drawPollution(ctx, p, seen, now, x, y);
+      if (t.ruin && !c && !T[t.t].water) { var rns = ruinSprite(); ctx.drawImage(seen ? rns : dim(rns), p[0] - 6, p[1] - 22, 28, 24); }
       if (t.boats && !c) { var bts = boatsSprite(); ctx.drawImage(seen ? bts : dim(bts), p[0] - 26, p[1] - 14, 28, 20); }
       var svh = spv(t);
       if (svh && !c && (!fc || drawnSp(svh))) { var sps = specialSprite(svh); ctx.drawImage(seen ? sps : dim(sps), p[0] + 4, p[1] - 16, 24, 24); }
       if (c && !fc) {
         var cv = S.civs[c.civ];
         var csp = citySprite(c.size, E.eraOf(cv), E.hasWalls(c), cv.color, !!c.b.palace, CULTURE[cv.name]);
-        ctx.drawImage(csp, p[0] - 40, p[1] - 48, 80, 72);
+        cityExtrasBelow(ctx, c, p, seen); ctx.drawImage(csp, p[0] - 40, p[1] - 48, 80, 72); cityExtrasAbove(ctx, c, p, seen, cv.color);
         labels.push(c);
       }
       var us = unitsByTile[i];
@@ -2524,7 +2582,7 @@ var Render = (function () {
         unitBadges(ctx, top, up);
         if (top.fort && !fc) { ctx.fillStyle = '#9b9283'; for (var b = 0; b < 4; b++) { ctx.beginPath(); ctx.ellipse(up[0] - 10 + b * 6.5, up[1] + 9 - Math.abs(b - 1.5) * 0.8, 3.6, 2, 0, 0, 7); ctx.fill(); } }
         var wkr = us.filter(function (u) { return u.job; })[0];
-        labels.push({ unit: top, n: us.length, at: up, job: wkr ? (t.jp ? t.jp.n / E.jobTime(t.jp.k, t.t) : 0) : null, left: wkr && wkr.civ === me ? E.jobLeft(wkr) : null });
+        labels.push({ unit: top, n: us.length, at: up, job: wkr ? (t.jp ? t.jp.n / E.jobTime(t.jp.k, t.t, t) : 0) : null, left: wkr && wkr.civ === me ? E.jobLeft(wkr) : null });
       }
     }
     // weather: a few storm fronts each turn, with clouds and rain (or snow in winter far from the equator)
@@ -2720,6 +2778,10 @@ var Render = (function () {
   /* ---------- aids drawn on the map: reach, ranges, the land a new city would claim, pins, pollution,
      overlays for religion, loyalty, mood, trade and pollution, grid lines and the flat map ---------- */
   var animSpeed = 1, gridOn = false, flatOn = false, borderPat = false;
+  /* colour-blind-safe colours (Okabe-Ito): yields and the good / middling / bad scales of the map overlays */
+  var cbSafe = false, CBC = { food: '#2ec4a0', prod: '#E69F00', trade: '#F0E442', good: '#56B4E9', mid: '#F0E442', bad: '#D55E00', lux: '#CC79A7', strat: '#E69F00' };
+  function cbc(k, normal) { return cbSafe ? CBC[k] : normal; }
+  function setCbSafe(on) { cbSafe = !!on; }
   var BORDER_PATS = [[], [12, 5], [3, 4], [12, 4, 3, 4], [7, 3, 2, 3, 2, 3], [18, 6], [2, 6], [9, 3, 9, 7], [5, 5], [14, 3, 3, 3, 3, 3]];
   /* the shortest way from canonical b to canonical a on a globe */
   function relD(dx, dy) { var S = Engine.S; if (S && S.topo === 'band') { var P = S.w, k = Math.round((dy - dx) / (2 * P)); dx += k * P; dy -= k * P; } return [dx, dy]; }
@@ -2827,8 +2889,8 @@ var Render = (function () {
       if (cache0[c.id] !== undefined) return cache0[c.id];
       var v = null;
       if (m === 'religion') { var rel = c.rel != null && S.rels && S.rels[c.rel]; v = rel ? [rel.color || '#c8a0ff', 0.4] : null; }
-      else if (m === 'loyalty') { var L = c.loy == null ? 100 : c.loy; v = [L >= 75 ? '#6fcf6a' : L >= 40 ? '#e8c24a' : '#e0543e', L >= 75 ? 0.22 : 0.42]; }
-      else if (m === 'mood') { var h = E.happiness(c); v = [c.riot || h.disorder ? '#e0543e' : h.happy > h.unhappy ? '#ffd34d' : h.unhappy > h.happy ? '#e8a24a' : '#9ab8c8', c.riot || h.disorder ? 0.45 : 0.28]; }
+      else if (m === 'loyalty') { var L = c.loy == null ? 100 : c.loy; v = [L >= 75 ? cbc('good', '#6fcf6a') : L >= 40 ? cbc('mid', '#e8c24a') : cbc('bad', '#e0543e'), L >= 75 ? 0.22 : 0.42]; }
+      else if (m === 'mood') { var h = E.happiness(c); v = [c.riot || h.disorder ? cbc('bad', '#e0543e') : h.happy > h.unhappy ? cbc('good', '#ffd34d') : h.unhappy > h.happy ? cbc('mid', '#e8a24a') : '#9ab8c8', c.riot || h.disorder ? 0.45 : 0.28]; }
       return cache0[c.id] = v;
     }
     for (k = 0; k < list.length; k++) {
@@ -3133,6 +3195,6 @@ var Render = (function () {
   }
 
   var api = { leaderLooks: leaderLooks, addLook: addLook, hats: HATS, setCalm: setCalm, calm: function () { return calmFx; }, strat: STRAT, stratZ: STRAT_Z, strategicOn: strategicOn, waitSince: 0, loadArt: loadArt, art: FC, setArt: function (on) { FC.on = !!on; }, draw: draw, pick: pick, worldOf: worldOf, worldRaw: worldRaw, animate: animate, boom: boom, glory: glory, clash: clash, seasonOf: seasonOf, setSeasons: function (on) { seasonsOn = !!on; }, skyline: skyline, audience: audience, floatText: floatText, busy: busy, districtSprite: districtSprite, animPath: animPath, liveLeader: liveLeader, nukeFx: nukeFx, leaderSpeak: leaderSpeak, setSpeed: function (m) { animSpeed = m; }, setGrid: function (on) { gridOn = !!on; }, setFlat: function (on) { flatOn = !!on; }, setBorderPatterns: function (on) { borderPat = !!on; }, setGroundCache: function (on) { GC.on = !!on; GC.blocks.clear(); }, groundStats: function () { return { blocks: GC.blocks.size, built: GC.built, on: GC.on }; }, BORDER_PATS: BORDER_PATS, isFlat: function () { return flatOn; }, isGrid: function () { return gridOn; }, parchmentURL: function () { return cache.parchURL || (cache.parchURL = parchment().toDataURL('image/png')); }, setDayNight: function (on) { dayNight = !!on; }, ambient: function () { return waterAnim || WX.live; }, weatherLive: function () { return WX.live; }, fronts: function () { return Engine.S ? frontsOf(Engine.S) : []; }, setWeather: function (on) { weatherOn = !!on; }, setWildlife: function (on) { wildOn = !!on; }, setWaterAnim: function (on) { waterAnim = !!on; },
-    drawMini: drawMini, miniToWorld: miniToWorld, paintUnit: paintUnit, portrait: portrait, csEmblem: csEmblem, relGlyph: relGlyph, campSprite: campSprite, nwSprite: nwSprite, specialSprite: specialSprite, districtIcon: districtIcon, districtIconUrl: districtIconUrl, lum: lum, unitSprite: unitSprite, citySprite: citySprite };
+    drawMini: drawMini, miniToWorld: miniToWorld, paintUnit: paintUnit, portrait: portrait, csEmblem: csEmblem, relGlyph: relGlyph, campSprite: campSprite, nwSprite: nwSprite, specialSprite: specialSprite, setCbSafe: setCbSafe, cbc: cbc, districtIcon: districtIcon, districtIconUrl: districtIconUrl, lum: lum, unitSprite: unitSprite, citySprite: citySprite };
   return api;
 })();

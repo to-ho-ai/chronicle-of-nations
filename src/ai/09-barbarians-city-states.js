@@ -26,6 +26,7 @@
     Engine.unitsOf(cv.id).slice().forEach(function (u) {
       if (!Engine.unitById(u.id)) return;
       if (u.camp) { campGuard(u); return; }
+      if (u.mv > 0 && Engine.pillageTarget(u) && Math.random() < 0.5) Engine.pillage(u);   // barbarians burn what they can
       if (u.pirate) { pirateTurn(u); return; }
       u.age = (u.age || 0) + 1;
       if (u.age > 40) { Engine.removeUnit(u); return; }

@@ -4,7 +4,7 @@
      the whole game longer. */
   function techCost(cv) {
     var k = R.TECH_COST || { base: 16, per: 10, sq: 1.95 }, sc = (k.ref || R.TECHS.length) / R.TECHS.length, n = Object.keys(cv.techs).length * sc;
-    return Math.round((k.base + k.per * n + k.sq * n * n) * sc * maxTurns() / R.MAX_TURNS);
+    return Math.round((k.base + k.per * n + k.sq * n * n) * sc * maxTurns() / R.MAX_TURNS * (R.BOOST ? R.BOOST.costMul || 1 : 1));
   }
   function canResearch(cv, id) { var t = TECH[id]; return !cv.techs[id] && t.req.every(function (r) { return cv.techs[r]; }); }
   function researchOptions(cv) { return R.TECHS.filter(function (t) { return canResearch(cv, t.id); }).map(function (t) { return t.id; }); }
@@ -130,8 +130,8 @@
     cv.gold += gold; cv.lastNet = gold; cv.lastSci = sci;
     cv.beakers += sci;
     if (!cv.research) cv.research = cv.human ? null : AI.chooseTech(cv);
-    if (cv.research && cv.beakers >= techCost(cv)) {
-      cv.beakers -= techCost(cv);
+    if (cv.research && cv.beakers >= techNeed(cv)) {
+      cv.beakers -= techNeed(cv);
       var t = cv.research, era0 = eraOf(cv); cv.techs[t] = S.turn; cv.research = null; fxChanged();
       if (eraOf(cv) > era0) { cv.eraAt = cv.eraAt || {}; cv.eraAt[eraOf(cv)] = S.turn; }
       if (eraOf(cv) > era0 && cv.human) emit({ type: 'era', civ: cv.id, quiet: true, text: 'The ' + cv.name + ' entered the ' + R.ERAS[eraOf(cv)] + ' era with ' + TECH[t].name + '.' });
@@ -311,7 +311,8 @@
   }
 
   /* ---------- workers ---------- */
-  function jobTime(k, t) { var tm = R.IMPROVE[k].time, b = tm[t] || tm._ || 0; return b ? Math.max(1, Math.round(b * Math.sqrt(paceMul()))) : 0; }
+  function jobTime(k, t, tl) { var tm = R.IMPROVE[k].time, b = tm[t] || tm._ || 0; if (b && tl && tl.ruin === k) b /= PILLAGE.repair;    // repairing a pillaged improvement is quicker
+    return b ? Math.max(1, Math.round(b * Math.sqrt(paceMul()))) : 0; }
   function canImprove(u, k) {
     if (U[u.type].kind !== 'worker') return 'Only Workers can do that.';
     if (u.on && isWater(u.x, u.y)) return 'Workers must be on land.';
@@ -348,7 +349,7 @@
   }
   function workRate(u, k) { return (k === 'polder' && civ(u.civ).name === 'Dutch' ? 2 : 1) * (U[u.type].fastBuild && (k === 'fortress' || k === 'road' || k === 'rail') ? 2 : 1) * (U[u.type].work || 1) * ((k === 'road' || k === 'rail') ? (fx(u.civ).roadSpeed || 1) : 1) * (1 + (fx(u.civ).workMul || 0)); }
   function startJob(u, k) { var e = canImprove(u, k); if (e) return { err: e }; u.job = k; u.path = null; u.fort = 0; u.mv = 0; return { ok: true }; }
-  function jobLeft(u) { if (!u.job) return 0; var t = tile(u.x, u.y), done = t.jp && t.jp.k === u.job ? t.jp.n : 0; var crew = 0; S.units.forEach(function (w) { if (w.job === u.job && w.x === u.x && w.y === u.y) crew += workRate(w, w.job); }); return Math.max(1, Math.ceil((jobTime(u.job, t.t) - done) / Math.max(1, crew))); }
+  function jobLeft(u) { if (!u.job) return 0; var t = tile(u.x, u.y), done = t.jp && t.jp.k === u.job ? t.jp.n : 0; var crew = 0; S.units.forEach(function (w) { if (w.job === u.job && w.x === u.x && w.y === u.y) crew += workRate(w, w.job); }); return Math.max(1, Math.ceil((jobTime(u.job, t.t, t) - done) / Math.max(1, crew))); }
   function processJobs() {
     S.units.slice().forEach(function (u) {
       if (!u.job) return;
@@ -356,8 +357,8 @@
       var t = tile(u.x, u.y);
       if (!t.jp || t.jp.k !== u.job) t.jp = { k: u.job, n: 0 };
       t.jp.n += workRate(u, u.job);
-      if (t.jp.n >= jobTime(u.job, t.t)) {
-        var k = u.job, I = R.IMPROVE[k];
+      if (t.jp.n >= jobTime(u.job, t.t, t)) {
+        var k = u.job, I = R.IMPROVE[k]; if (t.ruin === k) delete t.ruin;
         if (k === 'clear') { t.t = I.into[t.t] || 'plains'; fixTile(t); }
         else if (k === 'transform') { t.t = I.into[t.t] || t.t; fixTile(t); }
         else if (k === 'clean') t.pol = 0;
@@ -444,6 +445,6 @@
     congressTick();
     wonderRace();
     monoTick(); vassalTick(); migrationTick();
-    spyTick(); dealTick(); corpTick(); cataTick(); civilWarTick(); independenceTick(); regionTick(); livingWorldTick(); weatherTick(); pirateTick(); scenarioTick(); dailyTick(); worldEventTick(); nickTick(); letterTick(); pathTick(); conferenceTick(); economyTick(); settleTick(); summitTick(); recTick(); cityStrikeTick(); harvestTick(); generalTick(); dmzTick(); successionTick(); newsTick(); obTick(); canonAll();
+    spyTick(); dealTick(); corpTick(); cataTick(); civilWarTick(); independenceTick(); regionTick(); livingWorldTick(); weatherTick(); pirateTick(); scenarioTick(); dailyTick(); worldEventTick(); nickTick(); letterTick(); pathTick(); conferenceTick(); economyTick(); settleTick(); summitTick(); recTick(); cityStrikeTick(); boostTick(); harvestTick(); generalTick(); dmzTick(); successionTick(); newsTick(); obTick(); canonAll();
     checkOver();
   }

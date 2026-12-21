@@ -43,7 +43,7 @@
     $('net').innerHTML = '<span style="color:' + (ec.gold >= 0 ? 'var(--food)' : '#ff8a70') + '">' + (ec.gold >= 0 ? '+' : '') + ec.gold + '</span>';
     $('treasury').innerHTML = '· ' + E.citiesOf(me).length + ' cit' + (E.citiesOf(me).length === 1 ? 'y' : 'ies');
     $('goldenTag').innerHTML = c.golden > 0 ? '· <b style="color:var(--gold)" title="Celebration: +1 shield and +1 trade on productive tiles, +50% culture">celebrating ' + c.golden + 't</b>' : '';
-    var cost = E.techCost(c);
+    var cost = E.techNeed(c);
     if (c.research) {
       var tl = Math.max(1, Math.ceil((cost - c.beakers) / Math.max(1, ec.sci)));
       $('resname').innerHTML = '<span class="y-s">' + esc(E.TECH[c.research].name) + '</span> · ' + (ec.sci > 0 ? tl + ' turns' : 'stalled');

@@ -145,13 +145,13 @@
         var x = LX[k], y = LY[k], t = S.tiles[i], p = worldOf(x, y);
         if (m === 'yields') {
           if (E.cityAt(x, y)) continue;
-          var yy = E.tileYield(x, y), parts = [[yy.f, '#8fe07a'], [yy.p, '#f0a050'], [yy.t, '#ffd34d']];
+          var yy = E.tileYield(x, y), parts = [[yy.f, cbc('food', '#8fe07a')], [yy.p, cbc('prod', '#f0a050')], [yy.t, cbc('trade', '#ffd34d')]];
           ctx.fillStyle = 'rgba(10,14,12,.62)'; ctx.beginPath(); ctx.ellipse(p[0], p[1], 6 + parts.length * 5, 7, 0, 0, 7); ctx.fill();
           ctx.font = '700 10px sans-serif';
           parts.forEach(function (q, n) { ctx.globalAlpha = q[0] ? 1 : 0.35; ctx.fillStyle = q[1]; ctx.fillText(q[0], p[0] + (n - 1) * 10, p[1] + 3.5); }); ctx.globalAlpha = 1;
         } else if (m === 'res') {
           if (!t.sp) { ctx.fillStyle = 'rgba(8,10,12,.5)'; dia(ctx, p[0], p[1], 64, 32); ctx.fill(); continue; }
-          var SP = RULES.SPECIALS[t.sp], kc = SP && SP.kind === 'luxury' ? '#e0a0ff' : SP && SP.kind === 'strategic' ? '#ff9a5a' : '#9be07a';
+          var SP = RULES.SPECIALS[t.sp], kc = SP && SP.kind === 'luxury' ? cbc('lux', '#e0a0ff') : SP && SP.kind === 'strategic' ? cbc('strat', '#ff9a5a') : cbc('food', '#9be07a');
           ctx.strokeStyle = kc; ctx.lineWidth = 2; dia(ctx, p[0], p[1], 58, 29); ctx.stroke();
           ctx.font = '700 9.5px sans-serif'; ctx.fillStyle = 'rgba(10,14,12,.75)'; var tw = ctx.measureText(SP ? SP.name : t.sp).width + 8; ctx.fillRect(p[0] - tw / 2, p[1] + 6, tw, 12);
           ctx.fillStyle = kc; ctx.fillText(SP ? SP.name : t.sp, p[0], p[1] + 15);
@@ -468,7 +468,7 @@
       var c = E.cityAt(x, y);
       if (fc) {
         if (!flatOn) fcStanding(ctx, S, x, y, t, p, seen, c);
-        if (c) { fcCity(ctx, c, p); labels.push(c); }
+        if (c) { cityExtrasBelow(ctx, c, p, seen); fcCity(ctx, c, p); cityExtrasAbove(ctx, c, p, seen, S.civs[c.civ].color); labels.push(c); }
       }
       if (!fc && !flatOn && !T[t.t].water) {
         if (water(x + 1, y)) ctx.drawImage(cliffSprite(0), p[0] - 32, p[1] - 16, 64, 40);
@@ -485,13 +485,14 @@
       if (t.nw && !c) { var nws = nwSprite(t.nw); ctx.drawImage(seen ? nws : dim(nws), p[0] - 32, p[1] - 44, 64, 56); labels.push({ nw: t.nw, at: [p[0], p[1] + 10] }); }
       if (!fc && t.mine && !c) { var ms = mineSprite(); ctx.drawImage(seen ? ms : dim(ms), p[0] - 26, p[1] - 22, 32, 32); }
       if (t.pol && !c) drawPollution(ctx, p, seen, now, x, y);
+      if (t.ruin && !c && !T[t.t].water) { var rns = ruinSprite(); ctx.drawImage(seen ? rns : dim(rns), p[0] - 6, p[1] - 22, 28, 24); }
       if (t.boats && !c) { var bts = boatsSprite(); ctx.drawImage(seen ? bts : dim(bts), p[0] - 26, p[1] - 14, 28, 20); }
       var svh = spv(t);
       if (svh && !c && (!fc || drawnSp(svh))) { var sps = specialSprite(svh); ctx.drawImage(seen ? sps : dim(sps), p[0] + 4, p[1] - 16, 24, 24); }
       if (c && !fc) {
         var cv = S.civs[c.civ];
         var csp = citySprite(c.size, E.eraOf(cv), E.hasWalls(c), cv.color, !!c.b.palace, CULTURE[cv.name]);
-        ctx.drawImage(csp, p[0] - 40, p[1] - 48, 80, 72);
+        cityExtrasBelow(ctx, c, p, seen); ctx.drawImage(csp, p[0] - 40, p[1] - 48, 80, 72); cityExtrasAbove(ctx, c, p, seen, cv.color);
         labels.push(c);
       }
       var us = unitsByTile[i];
@@ -540,7 +541,7 @@
         unitBadges(ctx, top, up);
         if (top.fort && !fc) { ctx.fillStyle = '#9b9283'; for (var b = 0; b < 4; b++) { ctx.beginPath(); ctx.ellipse(up[0] - 10 + b * 6.5, up[1] + 9 - Math.abs(b - 1.5) * 0.8, 3.6, 2, 0, 0, 7); ctx.fill(); } }
         var wkr = us.filter(function (u) { return u.job; })[0];
-        labels.push({ unit: top, n: us.length, at: up, job: wkr ? (t.jp ? t.jp.n / E.jobTime(t.jp.k, t.t) : 0) : null, left: wkr && wkr.civ === me ? E.jobLeft(wkr) : null });
+        labels.push({ unit: top, n: us.length, at: up, job: wkr ? (t.jp ? t.jp.n / E.jobTime(t.jp.k, t.t, t) : 0) : null, left: wkr && wkr.civ === me ? E.jobLeft(wkr) : null });
       }
     }
     // weather: a few storm fronts each turn, with clouds and rain (or snow in winter far from the equator)

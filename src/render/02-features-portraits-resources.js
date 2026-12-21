@@ -221,6 +221,16 @@
     uranium: function (x) { poly(x, [12, 4, 17, 9, 15.5, 18, 8.5, 18, 7, 9]); x.fillStyle = '#4a8a2a'; x.fill(); x.fillStyle = 'rgba(190,255,120,.85)'; circ(x, 12, 12, 2.2); x.fill(); x.strokeStyle = 'rgba(190,255,120,.35)'; x.lineWidth = 1.2; circ(x, 12, 12, 5.5); x.stroke(); },
     amber: function (x) { [[9, 14, 3.4], [15, 15, 2.8], [12, 10, 2.6]].forEach(function (a) { blob(x, '#d98a1a', a[0], a[1], a[2], a[2] * 0.85, 0.4); blob(x, '#f8c04a', a[0] - a[2] * 0.25, a[1] - a[2] * 0.25, a[2] * 0.45, a[2] * 0.35, 0.4); }); }
   };
+  /* the wreck of a pillaged improvement: scattered beams and smoke (28x24) */
+  function ruinSprite() {
+    var key = 'ruin'; if (cache[key]) return cache[key];
+    var o = mk(28, 24), c = o[0], x = o[1];
+    x.fillStyle = 'rgba(40,30,20,.35)'; x.beginPath(); x.ellipse(14, 19, 11, 3.6, 0, 0, 7); x.fill();
+    [[6, 17, 0.5, '#5a3a22'], [15, 18, -0.4, '#6a4528'], [10, 15, 0.1, '#3a2a1c'], [19, 16, 0.9, '#4a3220']].forEach(function (b) { x.save(); x.translate(b[0], b[1]); x.rotate(b[2]); x.fillStyle = b[3]; x.fillRect(-5, -1, 10, 2.2); x.restore(); });
+    x.fillStyle = '#d0581e'; x.beginPath(); x.ellipse(13, 15.5, 2, 1.3, 0, 0, 7); x.fill();
+    [[13, 11, 3, .45], [15, 7, 4, .32], [12, 3, 4.6, .2]].forEach(function (p) { x.fillStyle = 'rgba(90,90,95,' + p[3] + ')'; x.beginPath(); x.arc(p[0], p[1], p[2], 0, 7); x.fill(); });
+    cache[key] = c; return c;
+  }
   /* fishing boats on an improved sea resource (28x20) */
   function boatsSprite() {
     var key = 'boats'; if (cache[key]) return cache[key];

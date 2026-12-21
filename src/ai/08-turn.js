@@ -115,7 +115,10 @@
     (cv.agents || []).forEach(function (a) {
       var c = Engine.cityById(a.city); if (!c || c.civ === cv.id || a.m !== 'intel') return;
       var war = Engine.atWar(cv.id, c.civ), m;
-      if (Engine.techsOnlyA(c.civ, cv.id).length) m = 'steal';
+      if (Engine.isCS(c.civ)) { var cs = Engine.civ(c.civ); m = cs.csAlly != null && cs.csAlly >= 0 && cs.csAlly !== cv.id && Engine.att(cv.id, cs.csAlly) < 0 ? 'coup' : 'intel'; }
+      else if (war && Engine.greatNear(c) && Math.random() < 0.6) m = 'assassin';
+      else if (Engine.techsOnlyA(c.civ, cv.id).length) m = 'steal';
+      else if ((cv.aggr || 0.5) > 0.5 && (Engine.S.works || []).some(function (w) { return w.c === c.id; }) && Math.random() < 0.3) m = 'artheft';
       else if (war) m = B[c.build] && B[c.build].wonder ? 'wonder' : Math.random() < 0.5 ? 'unrest' : 'sabotage';
       else if (B[c.build] && B[c.build].wonder) m = 'wonder';
       else m = Engine.S.wc ? 'rig' : 'intel';
