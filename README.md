@@ -181,6 +181,8 @@ The game is designed for PC (mouse and keyboard). Press **F1** in game for the C
 - **Wonders going up:** scaffolding and a crane rise beside a city building a wonder, so rivals' projects can be seen on the map.
 - **The night sky:** with day and night on, auroras ripple over the far north and south, and moonlight glints on the sea.
 - **The turn report on demand:** Shift O opens this turn's report any time, and news of rivals and the world can take you to where it happened.
+- **Skylines:** cities rise with their size and era: the landmark of each age over a city of 12, towers and arcologies in a modern metropolis, and lit windows at night.
+- **First contact (a game option, off unless ticked):** late in the game a ship from another world lands. Its crew may trade knowledge for gold, demand tribute and raid those who refuse, or invade, which ends every war between nations until the ship falls. Whoever brings it down learns from the wreck.
 - **Impassable mountains (a game option):** only workers climb mountains, and no road crosses them; every range that splits a landmass keeps a pass, and from Explosives workers can bore tunnels through.
 - **The battle card:** point at an enemy to see the chance to win in big coloured figures, both sides' strength and health after the fight, and every bonus and penalty; the odds also show above the target on the map.
 - **National anthems:** each nation has its own tune, made up from its name in its culture's scale; heard on meeting, in golden ages, at great deeds and at victory, and slowly when a nation falls.

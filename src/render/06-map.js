@@ -474,7 +474,7 @@
       var c = E.cityAt(x, y);
       if (fc) {
         if (!flatOn) fcStanding(ctx, S, x, y, t, p, seen, c);
-        if (c) { cityExtrasBelow(ctx, c, p, seen); fcCity(ctx, c, p); cityExtrasAbove(ctx, c, p, seen, S.civs[c.civ].color); labels.push(c); }
+        if (c) { cityExtrasBelow(ctx, c, p, seen); var sks = skylineSprite(c.size, E.eraOf(S.civs[c.civ])); if (sks) { if (!seen) ctx.globalAlpha = 0.6; ctx.drawImage(sks, p[0] - 56, p[1] - 112, 112, 132); ctx.globalAlpha = 1; } fcCity(ctx, c, p); cityExtrasAbove(ctx, c, p, seen, S.civs[c.civ].color); labels.push(c); }
       }
       if (!fc && !flatOn && !T[t.t].water) {
         if (water(x + 1, y)) ctx.drawImage(cliffSprite(0), p[0] - 32, p[1] - 16, 64, 40);
@@ -499,7 +499,7 @@
       if (c && !fc) {
         var cv = S.civs[c.civ];
         var csp = citySprite(c.size, E.eraOf(cv), E.hasWalls(c), cv.color, !!c.b.palace, CULTURE[cv.name]);
-        cityExtrasBelow(ctx, c, p, seen); ctx.drawImage(csp, p[0] - 40, p[1] - 48, 80, 72); cityExtrasAbove(ctx, c, p, seen, cv.color);
+        cityExtrasBelow(ctx, c, p, seen); ctx.drawImage(csp, p[0] - 40, p[1] - 72, 80, 96); cityExtrasAbove(ctx, c, p, seen, cv.color);
         labels.push(c);
       }
       var us = unitsByTile[i];
@@ -512,6 +512,14 @@
         else if (an) { var f = (now - an.t0) / an.dur; if (f >= 1) delete anims[top.id]; else { f = f * f * (3 - 2 * f); ux = an.fx + (an.tx - an.fx) * f; uy = an.fy + (an.ty - an.fy) * f; } }
         var up = worldOf(ux, uy);
         if (c) up = [up[0] + 10, up[1] + 5];
+        if (U[top.type].mother) {                // a pulsing ring of light on the ground under the Visitors' ship
+          var pul = calmFx ? 0.5 : 0.5 + 0.5 * Math.sin(now / 420);
+          ctx.save(); ctx.globalCompositeOperation = 'lighter';
+          var mg = ctx.createRadialGradient(up[0], up[1], 2, up[0], up[1], 30); mg.addColorStop(0, 'rgba(120,240,255,' + (0.35 + 0.25 * pul) + ')'); mg.addColorStop(1, 'rgba(80,200,255,0)');
+          ctx.fillStyle = mg; ctx.beginPath(); ctx.ellipse(up[0], up[1], 30, 15, 0, 0, 7); ctx.fill();
+          ctx.strokeStyle = 'rgba(160,250,255,' + (0.4 + 0.4 * pul) + ')'; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.ellipse(up[0], up[1], 18 + 8 * pul, 9 + 4 * pul, 0, 0, 7); ctx.stroke();
+          ctx.restore();
+        }
         var isSel = us.indexOf(sel) >= 0;
         if (isSel && top.civ === me) {
           var age = now - (api.waitSince || 0), bounce = Math.abs(Math.sin(now / 260)) * 5, big = age < 900 ? 1 + (900 - age) / 900 : 1;
@@ -544,7 +552,7 @@
           ctx.globalAlpha = 0.55; ctx.strokeStyle = S.civs[top.civ].color; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.ellipse(up[0], up[1] + 4, 12, 4.4, 0, 0, 7); ctx.stroke(); ctx.globalAlpha = 1;
           fcUnit(ctx, top, upb);
           if (!c && t.fortress) fcBases(ctx, t, p, seen, true);
-        } else ctx.drawImage(unitSprite(top.type, S.civs[top.civ].color), upb[0] - 24, upb[1] - 36, 48, 48);
+        } else { var uk = U[top.type].mother ? 1.6 : 1; ctx.drawImage(unitSprite(top.type, S.civs[top.civ].color), upb[0] - 24 * uk, upb[1] - 40 * uk + 4, 48 * uk, 48 * uk); }
         unitBadges(ctx, top, up);
         if (top.fort && !fc) { ctx.fillStyle = '#9b9283'; for (var b = 0; b < 4; b++) { ctx.beginPath(); ctx.ellipse(up[0] - 10 + b * 6.5, up[1] + 9 - Math.abs(b - 1.5) * 0.8, 3.6, 2, 0, 0, 7); ctx.fill(); } }
         var wkr = us.filter(function (u) { return u.job; })[0];
@@ -573,9 +581,15 @@
           var lg = ctx.createRadialGradient(lp[0], lp[1] - 8, 1, lp[0], lp[1] - 8, lr);
           lg.addColorStop(0, lera >= 5 ? 'rgba(255,236,170,.55)' : 'rgba(255,190,90,.42)'); lg.addColorStop(1, 'rgba(255,170,60,0)');
           ctx.fillStyle = lg; ctx.fillRect(lp[0] - lr, lp[1] - 8 - lr, lr * 2, lr * 2);
-          var wr = prng(L.id * 977 + 3), nwin = Math.min(14, 3 + L.size);
-          ctx.fillStyle = lera >= 5 ? 'rgba(255,244,200,.9)' : 'rgba(255,200,110,.85)';
-          for (var wi = 0; wi < nwin; wi++) ctx.fillRect(lp[0] - 18 + wr() * 36, lp[1] - 6 - wr() * 22, 1.1, 1.1);
+          if (!fc) {                     // the city's own windows and doorways
+            var lcs = citySprite(L.size, lera, E.hasWalls(L), S.civs[L.civ].color, !!L.b.palace, CULTURE[S.civs[L.civ].name]);
+            if (lcs.lights) { ctx.globalAlpha = 0.8; ctx.drawImage(lcs.lights, lp[0] - 40, lp[1] - 72, 80, 96); ctx.globalAlpha = 1; }
+          } else {
+            var lsk = skylineSprite(L.size, lera); if (lsk && lsk.lights) { ctx.globalAlpha = 0.8; ctx.drawImage(lsk.lights, lp[0] - 56, lp[1] - 112, 112, 132); ctx.globalAlpha = 1; }
+            var wr = prng(L.id * 977 + 3), nwin = Math.min(14, 3 + L.size);
+            ctx.fillStyle = lera >= 5 ? 'rgba(255,244,200,.9)' : 'rgba(255,200,110,.85)';
+            for (var wi = 0; wi < nwin; wi++) ctx.fillRect(lp[0] - 18 + wr() * 36, lp[1] - 6 - wr() * 22, 1.1, 1.1);
+          }
         });
         // street lamps along roads and railways near cities, once there is gas or electric light
         for (var lk = 0; lk < list.length; lk++) {

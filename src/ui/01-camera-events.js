@@ -232,6 +232,7 @@
   }
   /* vassals, monopolies, migration and artifacts: toasts for what touches you, the turn report for the rest */
   function worldEvent(e) {
+    if (e.type === 'aliens') { alienEvent(e); return true; }
     if (e.type === 'spy') {
       if (e.civ === me) { toast(e.text, e.ok ? 'good' : 'alert', e); turnNews.push(esc(e.text)); }
       else if (e.other === me) { var m0 = e.victim ? e.text : e.caught ? 'Our counter-agents caught a spy of the ' + E.civ(e.civ).name + ' in ' + (E.cityById(e.city) || {}).name + '.' : null; if (m0) { toast(m0, e.caught ? 'good' : 'alert', e); turnNews.push('<b>' + esc(m0) + '</b>'); } }

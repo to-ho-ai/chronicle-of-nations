@@ -437,12 +437,27 @@ var AI = (function () {
   function garrisonNeed(c) { var cv = Engine.civ(c.civ); return (wars(cv).length ? 2 : 1) + (c.size >= 8 ? 1 : 0); }
   function garrisonAt(c) { return Engine.unitsAt(c.x, c.y).filter(function (u) { return u.civ === c.civ && landMil(u) && u.g === c.id; }); }
 
+  function huntShip(u, comp) {
+    var sh = Engine.unitById(S().aliens.ship), ut = U[u.type];
+    if (!sh || u.id % 2 || ut.a < 3 || u.hp < 6 || compOf(sh.x, sh.y) !== comp || Engine.dist(u.x, u.y, sh.x, sh.y) > 24) return false;
+    if (Engine.dist(u.x, u.y, sh.x, sh.y) === 1) {
+      var o = Engine.odds(u, sh.x, sh.y);
+      if (o >= 0.25 || sh.hp <= 5 || Math.random() < 0.35) Engine.step(u, sh.x, sh.y); else u.fort = 1;
+      return true;
+    }
+    u.path = Engine.findPath(u, sh.x, sh.y, 4000);
+    if (!u.path || u.path.length < 2) return false;
+    u.path = u.path.slice(0, -1); Engine.followPath(u);
+    if (Engine.unitById(u.id) && u.mv > 0) tryAdjacentAttack(u, 0.5);
+    return true;
+  }
   function tryAdjacentAttack(u, minOdds) {
     var best = null, bo = minOdds, ship = Engine.isShip(u);
     Engine.DIR8.forEach(function (d) {
       var x = u.x + d[0], y = u.y + d[1];
       if (!Engine.inb(x, y) || (!ship && Engine.isWater(x, y))) return;
       var foe = Engine.unitsAt(x, y).filter(function (v) { return v.civ !== u.civ && !v.on; });
+      if (foe.length && foe.every(Engine.alienShielded)) return;
       var c = Engine.cityAt(x, y);
       if (ship && !foe.length) return;
       if (!foe.length && !(c && c.civ !== u.civ)) return;
@@ -497,6 +512,7 @@ var AI = (function () {
       if (again) { u.fort = 1; return; }
       u.g = needy[0].id; return milTurn(u, cv, true);
     }
+    if (Engine.alienTruce() && huntShip(u, comp)) return;       // the world against the Visitors: half the army goes for their ship
     var foes = wars(cv);
     if (barbNear(cv, 6)) foes.push(s.barb);
     if (foes.length) {
@@ -2111,6 +2127,7 @@ var AI = (function () {
     var s = S();
     Engine.unitsOf(cv.id).slice().forEach(function (u) {
       if (!Engine.unitById(u.id)) return;
+      if (Engine.isAlien(u)) { alienTurn(u); return; }
       if (u.camp) { campGuard(u); return; }
       if (u.mv > 0 && Engine.pillageTarget(u) && Math.random() < 0.5) Engine.pillage(u);   // barbarians burn what they can
       if (u.pirate) { pirateTurn(u); return; }
@@ -2157,6 +2174,28 @@ var AI = (function () {
     });
   }
 
+  /* the Visitors: the ship stays where it landed; saucers go for their prey's cities (raiders) or the nearest city on the
+     landmass (invaders), striking at what they can beat on the way */
+  function alienTurn(u) {
+    if (U[u.type].mother) return;          // the ship never moves (and never digs in)
+    if (tryAdjacentAttack(u, 0.45) && (!Engine.unitById(u.id) || u.mv <= 0)) return;
+    if (!Engine.unitById(u.id)) return;
+    var s = S(), comp = compOf(u.x, u.y), tgt = u.raid && Engine.cityById(u.raid);
+    if (tgt && (compOf(tgt.x, tgt.y) !== comp || (u.prey != null && tgt.civ !== u.prey))) tgt = null;
+    if (!tgt) {
+      var bd = 999;
+      s.cities.forEach(function (c) { if (u.prey != null && c.civ !== u.prey) return; var d = Engine.dist(c.x, c.y, u.x, u.y); if (d < bd && compOf(c.x, c.y) === comp) { bd = d; tgt = c; } });
+      u.raid = tgt ? tgt.id : 0;
+    }
+    if (!tgt) { if (u.prey != null) Engine.removeUnit(u); else u.fort = 1; return; }     // raiders with nothing left to raid fly home
+    if (Engine.dist(u.x, u.y, tgt.x, tgt.y) === 1) {
+      var o = Engine.odds(u, tgt.x, tgt.y);
+      if (o >= 0.3 || Math.random() < 0.3) Engine.step(u, tgt.x, tgt.y); else u.fort = 1;
+      return;
+    }
+    u.path = Engine.findPath(u, tgt.x, tgt.y, 4000);
+    if (u.path && u.path.length > 1) { u.path = u.path.slice(0, -1); Engine.followPath(u); }
+  }
   /* a camp's guard never leaves; it strikes at anything next to the camp it can beat */
   function campGuard(u) {
     if (!Engine.campAt(u.x, u.y)) { u.camp = 0; return; }

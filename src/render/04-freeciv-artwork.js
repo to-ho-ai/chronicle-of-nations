@@ -339,6 +339,7 @@
   }
   function fcUnit(ctx, u, up) {
     var cv = Engine.S.civs[u.civ];
+    if (U[u.type].alien) { var ak = U[u.type].mother ? 1.6 : 1; ctx.drawImage(unitSprite(u.type, cv.color), up[0] - 24 * ak, up[1] - 40 * ak + 4, 48 * ak, 48 * ak); return; }      // the Visitors fly no flag
     if (FC.spr['flag.' + cv.name]) fcBlit(ctx, FC.spr['flag.' + cv.name], up, 25, -8, true);
     else { var fk = FC.k; ctx.strokeStyle = '#2b2b2b'; ctx.lineWidth = 0.8; line(ctx, up[0] - 32 + 27 * fk, up[1] - 16 - 6 * fk, up[0] - 32 + 27 * fk, up[1] - 16 + 6 * fk); ctx.fillStyle = cv.color; ctx.fillRect(up[0] - 32 + 27 * fk, up[1] - 16 - 6 * fk, 9 * fk, 6 * fk); }
     var usp = FC.spr['unit.' + (U[u.type].art || u.type)];

@@ -171,6 +171,7 @@
 
   /* declaring war: say first what it will cost */
   function confirmWar(oid, then) {
+    if (E.alienTruce() && E.isNation(E.civ(oid))) { showModal('The world stands together', '<p style="font-size:16px;margin-top:0">While the Visitors\u2019 ship stands on Earth, no nation can make war on another. Bring the ship down first.</p><div class="go"><button class="btn primary" data-close>Understood</button></div>'); return; }
     var o = E.civ(oid), lines = E.warCost(me, oid);
     showModal('Declare war on the ' + o.name + '?', '<p style="font-size:16px;margin-top:0">Before you decide, this is what war will bring:</p><ul style="font-size:15px;line-height:1.55;margin:0 0 6px;padding-left:20px">' + lines.map(function (l) { return '<li>' + esc(l) + '</li>'; }).join('') + '</ul>' +
       '<div class="go"><button class="btn primary" id="cwYes" style="background:#8a2f22;border-color:#c0503c">Declare war</button><button class="btn" data-close>Not now</button></div>');

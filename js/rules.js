@@ -766,6 +766,9 @@ var RULES = {
   /* the World Games: from turn `from`, every `every` turns a nation hosts the games of the world. Hosting costs gold (`cost`
      plus `perEra` for each era) and brings culture and tourism (in the host city for `tourTurns`); medals bring culture,
      and the winner is admired abroad */
+  ALIENS: { era: 5, late: 0.72, chance: 0.06, minDist: 4, moods: { trade: 1, tribute: 1, invade: 1 }, every: 10, rounds: 3, techGold: 260, techEra: 40,
+            tribute: 0.25, tributeMin: 60, raiders: 3, wave: 2, spawnEvery: 4, maxSaucers: 8, invadeStay: 80,
+            reward: { techs: 2, gold: 300, culture: 200, admire: 15 } },
   GAMES: { from: 90, every: 40, cost: 120, perEra: 40, hostCul: 40, hostTour: 6, tourTurns: 20, medals: [60, 35, 20], admire: 6 },
   RES_TRADE_TURNS: 20,
   /* Strategic resources come in amounts: each connected source supports `perSource` units that need it, each import or
@@ -1438,6 +1441,8 @@ var RULES = {
     /* Great People are born, never built */
     gscientist: { name: 'Great Scientist', tech: 'nobuild', cost: 0, a: 0, d: 1, m: 1, kind: 'great', art: 'emissary', gp: 'science' },
     gprophet:   { name: 'Great Prophet',   tech: 'nobuild', cost: 0, a: 0, d: 1, m: 1, kind: 'great', art: 'leader', gp: 'faith' },
+    saucer:     { name: 'Saucer',          tech: 'nobuild', cost: 0, a: 14, d: 10, m: 4, kind: 'tank', art: 'saucer', alien: 1, hover: 1 },
+    mothership: { name: 'Mothership',      tech: 'nobuild', cost: 0, a: 0, d: 16, m: 0, kind: 'tank', art: 'mothership', alien: 1, mother: 1, hover: 1 },
     missionary: { name: 'Missionary',      tech: 'nobuild', cost: 0, a: 0, d: 1, m: 2, kind: 'missionary', art: 'migrants' },
     gartist:    { name: 'Great Artist',    tech: 'nobuild', cost: 0, a: 0, d: 1, m: 1, kind: 'great', art: 'operative', gp: 'culture', work: 'art' },
     gwriter:    { name: 'Great Writer',    tech: 'nobuild', cost: 0, a: 0, d: 1, m: 1, kind: 'great', art: 'emissary', gp: 'culture', work: 'writing' },

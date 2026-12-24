@@ -30,6 +30,7 @@
   function launchNuke(u, x, y) {
     var err = canLaunch(u, x, y); if (err) return { err: err };
     var by = u.civ, cv = civ(by), pv = nukePreview(u, x, y);
+    if (S.aliens && alienActive()) { var sh0 = unitById(S.aliens.ship); if (sh0 && Math.abs(sh0.x - x) <= NK.radius && Math.abs(sh0.y - y) <= NK.radius) S.aliens.hit = by; }
     removeUnit(u);
     for (var dy = -NK.radius; dy <= NK.radius; dy++) for (var dx = -NK.radius; dx <= NK.radius; dx++) {
       var X = x + dx, Y = y + dy; if (!inb(X, Y)) continue;
