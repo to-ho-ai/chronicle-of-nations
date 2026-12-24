@@ -205,6 +205,12 @@ var AI = (function () {
     if (c.ent >= 2 || c.size >= 11) order.push('operahouse', 'zoo', 'stadium');
     order.push('library', 'market');
     if (y.rawP >= 4) order.push('forge');
+    if (Engine.tile(c.x, c.y).river) order.push('watermill');
+    if (c.worked && c.worked.filter(function (i) { return s.tiles[i].farm; }).length >= 3) order.push('windmill');
+    if ((c.routes || []).length >= 2) order.push('caravanserai');
+    if (c.size >= 10) order.push('hospital');
+    if (c.ent > 0 && c.size >= 10 || cv.gov === 'communism' || cv.gov === 'fascism') order.push('police');
+    if (c.size >= 14 && Engine.pollutionChance(c, y) > 0) order.push('subway');
     if (c.size >= 4 && Engine.coastal(c)) order.push('harbour');
     if (c.size >= 3) order.push('granary');
     if (c.size >= 6) order.push('aqueduct');
@@ -1453,11 +1459,14 @@ var AI = (function () {
   }
 
   /* ---------- governments ---------- */
-  var GOV_RANK = { anarchy: -1, despotism: 0, chiefdom: 0.5, monarchy: 1, theocracy: 1.5, republic: 2, merchant: 2.2, autocracy: 2.6, democracy: 3 };
+  var GOV_RANK = { anarchy: -1, despotism: 0, chiefdom: 0.5, monarchy: 1, theocracy: 1.5, republic: 2, merchant: 2.2, federation: 2.4, communism: 2.5, fascism: 2.5, autocracy: 2.6, democracy: 3, technocracy: 3.2 };
   /* how much a leader would like each government: later ones are better, and temperament tips the balance */
   function govScore(cv, g, war) {
     var p = Engine.persOf(cv), s = GOV_RANK[g] * 2;
-    if (g === 'chiefdom' || g === 'monarchy' || g === 'autocracy') s += (p.war - 5) * 0.35 + (war ? 1 : 0);
+    if (g === 'chiefdom' || g === 'monarchy' || g === 'autocracy' || g === 'fascism') s += (p.war - 5) * 0.35 + (war ? 1 : 0);
+    if (g === 'communism') s += (p.wonder - 5) * 0.25 + (p.war - 5) * 0.15 - (p.trade - 5) * 0.2;
+    if (g === 'technocracy') s += (p.science - 5) * 0.4 - (p.war - 5) * 0.15;
+    if (g === 'federation') s += (Engine.citiesOf(cv.id).length - 8) * 0.15 + (p.expand - 5) * 0.2;
     if (g === 'theocracy') s += (p.faith - 5) * 0.5;
     if (g === 'merchant') s += (p.trade - 5) * 0.45 + (p.navy - 5) * 0.15;
     if (g === 'republic' || g === 'democracy') s += (p.science - 5) * 0.2 - (p.war - 5) * 0.25 - (war ? 1.5 : 0);
@@ -1938,7 +1947,9 @@ var AI = (function () {
       granary: 1 + n * 0.8, godking: building ? 5 : 1.5, colonies: n < 6 && hasSites(cv) ? 5 : 0.5, craftsmen: 1 + n * 0.8,
       caravans: 1 + routes * 1.2, scholasticism: 1 + n * 0.6, mercantilism: 2 + n * 0.5, freemarket: 1 + n * 1.2, fiveyear: 1 + n * 1.1,
       faith: 1 + cs.filter(function (c) { return Engine.hasB(c, 'temple'); }).length * 0.5, patronage: met ? 1 + met * 0.6 : 0, diplomacy: met ? 1 + met * 0.5 : 0,
-      meritocracy: n > 6 ? 2 + (n - 6) * 0.6 : 0.5, bread: 1 + n * 0.9, aesthetics: 1 + n * 0.5, arts: 3, propaganda: war && Engine.govOf(cv).weary ? 6 : 0.5
+      meritocracy: n > 6 ? 2 + (n - 6) * 0.6 : 0.5, bread: 1 + n * 0.9, aesthetics: 1 + n * 0.5, arts: 3, propaganda: war && Engine.govOf(cv).weary ? 6 : 0.5,
+      censorship: 0.8 + n * 0.5 - fl(cv, 'science') * 0.15, welfare: cv.lastNet > n * 3 ? 1 + n * 0.8 : 0.3, secretpolice: 1 + (cs.some(function (c) { return c.riot; }) ? 3 : 0),
+      tariffs: 1 + routes * 0.9 - fl(cv, 'trade') * 0.1, rationing: war ? 4 : 0.2, autarky: Engine.nLux(cv.id) < 2 ? 2 + n * 0.3 : 0.5
     }[id];
     var P = R.POLICIES[id], lean = P.slot === 'military' ? flm(cv, 'war', 0.06) : 1;
     if (id === 'naval') lean = flm(cv, 'navy', 0.08); if (id === 'caravans' || id === 'mercantilism' || id === 'freemarket') lean = flm(cv, 'trade', 0.06);

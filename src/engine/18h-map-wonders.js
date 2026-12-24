@@ -47,9 +47,9 @@
     return best;
   }
   function mapWonderBuilt(c, w) {
-    if (w === 'panama') {
+    if (w === 'panama' || w === 'suez') {
       var len = digCanal(c);
-      emit({ type: 'info', civ: c.civ, x: c.x, y: c.y, text: len ? 'The Panama Canal is open: ' + len + ' tile' + (len > 1 ? 's' : '') + ' of channel from ' + c.name + ' join two seas, and ships may now sail across.' : 'The Panama Canal is open in ' + c.name + ', though no second sea lay close enough to dig through to.' });
+      emit({ type: 'info', civ: c.civ, x: c.x, y: c.y, text: len ? 'The ' + B[w].name + ' is open: ' + len + ' tile' + (len > 1 ? 's' : '') + ' of channel from ' + c.name + ' join two seas, and ships may now sail across.' : 'The ' + B[w].name + ' is open in ' + c.name + ', though no second sea lay close enough to dig through to.' });
     }
     if (w === 'machupicchu') { var m = mountainBeside(c); if (m >= 0) { S.wonderTile = S.wonderTile || {}; S.wonderTile.machupicchu = m; } }
   }

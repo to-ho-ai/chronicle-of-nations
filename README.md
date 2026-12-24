@@ -181,6 +181,13 @@ The game is designed for PC (mouse and keyboard). Press **F1** in game for the C
 - **Wonders going up:** scaffolding and a crane rise beside a city building a wonder, so rivals' projects can be seen on the map.
 - **The night sky:** with day and night on, auroras ripple over the far north and south, and moonlight glints on the sea.
 - **The turn report on demand:** Shift O opens this turn's report any time, and news of rivals and the world can take you to where it happened.
+- **More of everything:**
+  - Seven new techs: Archery, Optics, Rifling, Ballistics (siege guns reach 2 tiles), Telegraph, Vaccines (no more plague) and Radar.
+  - Four new governments: Communism, Fascism, Technocracy and Federation.
+  - Six new policies: Censorship, Welfare State, Secret Police, Tariffs, Rationing and Autarky.
+  - Six new buildings: Hospital, Police Station, Windmill, Watermill, Caravanserai and Subway.
+  - Eight new wonders: the Leaning Tower of Pisa, Mont-Saint-Michel, the Great Mosque of Djenné, the Suez Canal, the Golden Gate Bridge, the Three Gorges Dam, the Hubble Space Telescope and the Burj Khalifa.
+  - Four new units: the Zeppelin, the Spy Plane, the Hovercraft (crosses coastal water) and the Giant Robot.
 - **Skylines:** cities rise with their size and era: the landmark of each age over a city of 12, towers and arcologies in a modern metropolis, and lit windows at night.
 - **First contact (a game option, off unless ticked):** late in the game a ship from another world lands. Its crew may trade knowledge for gold, demand tribute and raid those who refuse, or invade, which ends every war between nations until the ship falls. Whoever brings it down learns from the wreck.
 - **Impassable mountains (a game option):** only workers climb mountains, and no road crosses them; every range that splits a landmass keeps a pass, and from Explosives workers can bore tunnels through.

@@ -85,6 +85,8 @@
     var f0 = fx(c.civ);
     t += routeTrade(c);
     f += bSum(c, 'food');
+    var farmP = bSum(c, 'farmP'); if (farmP) for (var fk = 0; fk < c.worked.length; fk++) if (S.tiles[c.worked[fk]].farm) p += farmP;   // windmills
+    if (tile(c.x, c.y).river) p += bSum(c, 'riverP');                                                                                    // watermills
     if (!cv.cs && !cv.barb) { var cb = csBonus(c.civ); f += c.b.palace ? cb.food : cb.foodAll; }   // maritime city-states
     f += f0.cityF || 0; p += f0.cityP || 0; t += f0.cityT || 0;
     if (f0.capFood && c.b.palace) f += f0.capFood;
@@ -104,7 +106,7 @@
     f = Math.floor(f * (1 + bSum(c, 'foodPct') + (gf ? gf.foodPct || 0 : 0)));
     if (hasWonder(c.civ, 'eiffel')) t += 2;
     if (c.path === 'port') t += CPATH.kinds.port.trade;
-    var pm = 1 + bSum(c, 'pm') + (f0.prodMul || 0) + (hasWonder(c.civ, 'hoover') ? 0.25 : 0);
+    var pm = 1 + bSum(c, 'pm') + (f0.prodMul || 0) + (hasWonder(c.civ, 'hoover') ? 0.25 : 0) + (tile(c.x, c.y).river && hasWonder(c.civ, 'threegorges') ? 0.25 : 0);
     if (S.nws && S.nws.length) pm += nwCityPow(c, 'prodPct');
     if (B[c.build] && B[c.build].wonder) pm += (f0.wonderProd || 0) + (S.nws && S.nws.length ? nwCityPow(c, 'wonderPct') : 0);
     if (U[c.build] && U[c.build].a > 0) pm += (f0.milProd || 0) + (gf ? gf.milPct || 0 : 0) + (fc === 'war' ? 0.2 : 0);
@@ -134,6 +136,7 @@
     if (!cv.human && !cv.barb) { var dd = D(); if (dd.prod !== 1) prod = Math.max(1, Math.round(prod * dd.prod)); if (dd.sci !== 1) sci = Math.round(sci * dd.sci); if (dd.gold !== 1 && gold > 0) gold = Math.round(gold * dd.gold); }
     var upkeep = 0, smith = hasWonder(c.civ, 'smith');
     bList(c).forEach(function (b) { var u0 = B[b].up || 0; if (!(smith && u0 === 1)) upkeep += u0; });
+    upkeep += f0.cityUpkeep || 0;                                                     // the Welfare State
     return { f: f, p: prod, rawP: p, t: t, sci: sci, gold: gold, lux: lux, upkeep: upkeep, surplus: f - c.size * 2, specialists: specialists };
   }
   /* happy / content / unhappy citizens; disorder when unhappy outnumber happy */
@@ -162,6 +165,7 @@
     var calm = bSum(c, 'calm');
     if (!c.b.cathedral && hasWonder(c.civ, 'michelangelo')) calm += B.cathedral.calm;
     if (hasB(c, 'temple') && hasWonder(c.civ, 'artemis')) calm += 2;
+    if (hasB(c, 'police') && (cv.gov === 'communism' || cv.gov === 'fascism')) calm += 1;
     if (hasB(c, 'temple') && fx(c.civ).templeContent) calm += fx(c.civ).templeContent;
     if (hasWonder(c.civ, 'gardens')) calm += 1;
     if (hasWonder(c.civ, 'bach')) calm += 2;
@@ -200,8 +204,14 @@
     return v;
   }
   function routeTrade(c) {
-    var t = 0; (c.routes || []).forEach(function (id) { var o = cmap[id]; if (o && !embargoed(c.civ, o.civ) && !plundered(c, o)) t += routeValue(c, o); });
-    return Math.round(t * (1 + (fx(c.civ).tradeMul || 0))) + (fx(c.civ).routeBonus || 0) * (c.routes || []).filter(function (id) { return cmap[id]; }).length;
+    var t = 0, tar = 0, mine = fx(c.civ).tariff;
+    (c.routes || []).forEach(function (id) {
+      var o = cmap[id]; if (!o || embargoed(c.civ, o.civ) || plundered(c, o)) return;
+      t += routeValue(c, o);
+      if (o.civ !== c.civ) { if (mine) tar += 2; if (fx(o.civ).tariff) tar -= 1; }                 // tariffs: ours on them, theirs on us
+    });
+    var live = (c.routes || []).filter(function (id) { return cmap[id]; }).length;
+    return Math.max(0, Math.round(t * (1 + (fx(c.civ).tradeMul || 0))) + ((fx(c.civ).routeBonus || 0) + bSum(c, 'routeT')) * live + tar);
   }
   function canRoute(u, c) {
     if (U[u.type].kind !== 'caravan') return 'Only Caravans can set up trade routes.';
@@ -364,6 +374,7 @@
     } else if ((id === 'walls' || B[id].replaces === 'walls') && f.cheapWalls) c /= 2;
     else if ((id === 'harbour' || B[id].replaces === 'harbour') && f.cheapHarbour) c /= 2;
     else if ((id === 'forge' || B[id].replaces === 'forge') && f.cheapForge) c /= 2;
+    if (B[id] && !B[id].wonder && !B[id].space && f.bldCost) c *= f.bldCost;              // Communism: cheaper buildings
     if (B[id] && B[id].wonder && !S.civs[cid].human && D().wonderCost) c *= D().wonderCost;     // easier levels: wonders cost rivals more
     if (B[id] && B[id].wonder && R.WONDER_SCALE) c *= 1 + R.WONDER_SCALE * Math.max(0, wonderCount(cid) - R.WONDER_FREE);   // each wonder held beyond a few makes the next dearer
     return Math.round(c);
@@ -396,6 +407,7 @@
     if (b.district && (districtCount(c) >= districtSlots(c) || !districtSites(c, b.district).length)) return false;
     if (b.req && !hasB(c, b.req)) return false;
     if (b.coastal && !coastal(c)) return false;
+    if (b.river && !tile(c.x, c.y).river) return false;
     if (b.mountain && mountainBeside(c) < 0) return false;
     if (b.wonder && S.wonders[id] != null) return false;
     if (b.orbit && S.wonders.apollo == null) return false;      // the space age begins with the Apollo Program

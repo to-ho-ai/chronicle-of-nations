@@ -190,7 +190,9 @@
       granary: 1 + n * 0.8, godking: building ? 5 : 1.5, colonies: n < 6 && hasSites(cv) ? 5 : 0.5, craftsmen: 1 + n * 0.8,
       caravans: 1 + routes * 1.2, scholasticism: 1 + n * 0.6, mercantilism: 2 + n * 0.5, freemarket: 1 + n * 1.2, fiveyear: 1 + n * 1.1,
       faith: 1 + cs.filter(function (c) { return Engine.hasB(c, 'temple'); }).length * 0.5, patronage: met ? 1 + met * 0.6 : 0, diplomacy: met ? 1 + met * 0.5 : 0,
-      meritocracy: n > 6 ? 2 + (n - 6) * 0.6 : 0.5, bread: 1 + n * 0.9, aesthetics: 1 + n * 0.5, arts: 3, propaganda: war && Engine.govOf(cv).weary ? 6 : 0.5
+      meritocracy: n > 6 ? 2 + (n - 6) * 0.6 : 0.5, bread: 1 + n * 0.9, aesthetics: 1 + n * 0.5, arts: 3, propaganda: war && Engine.govOf(cv).weary ? 6 : 0.5,
+      censorship: 0.8 + n * 0.5 - fl(cv, 'science') * 0.15, welfare: cv.lastNet > n * 3 ? 1 + n * 0.8 : 0.3, secretpolice: 1 + (cs.some(function (c) { return c.riot; }) ? 3 : 0),
+      tariffs: 1 + routes * 0.9 - fl(cv, 'trade') * 0.1, rationing: war ? 4 : 0.2, autarky: Engine.nLux(cv.id) < 2 ? 2 + n * 0.3 : 0.5
     }[id];
     var P = R.POLICIES[id], lean = P.slot === 'military' ? flm(cv, 'war', 0.06) : 1;
     if (id === 'naval') lean = flm(cv, 'navy', 0.08); if (id === 'caravans' || id === 'mercantilism' || id === 'freemarket') lean = flm(cv, 'trade', 0.06);

@@ -16,6 +16,10 @@ var RULES = {
     theocracy: { name: 'Theocracy', tech: 'theology',    penalty: 0, trade: 0, free: 2, martial: 1, weary: 1, rate: 70, fx: { cityFaith: 2, templeContent: 1 }, desc: 'Rule by the faith: +2 faith in every city, and temples calm one more citizen.' },
     merchant:  { name: 'Merchant Republic', tech: 'banking', penalty: 0, trade: 1, free: 1, martial: 0, weary: 1, rate: 80, fx: { goldMul: 0.2, routeBonus: 1 }, desc: 'Rule by the trading houses: +1 trade on tiles with trade, +20% gold and +1 trade on every route. Armies are costly.' },
     autocracy: { name: 'Autocracy', tech: 'industrialization', penalty: 0, trade: 0, free: 3, martial: 3, weary: 0, rate: 80, fx: { prodMul: 0.1, milProd: 0.25 }, desc: 'Rule by one party: +10% production, +25% on military units, strong martial law and no war weariness.' },
+    communism: { name: 'Communism', tech: 'industrialization', penalty: 0, trade: 0, free: 3, martial: 3, weary: 1, rate: 80, fx: { prodMul: 0.15, bldCost: 0.8, goldMul: -0.25, content: -1 }, desc: 'Rule by the party for the workers: +15% production and buildings cost 20% less, but \u221225% gold and one fewer content citizen in every city (Police Stations calm an extra citizen).' },
+    fascism:   { name: 'Fascism', tech: 'conscription', penalty: 0, trade: 0, free: 4, martial: 3, weary: 2, rate: 70, fx: { milProd: 0.5, unitCost: 0.8, attackMul: 0.1 }, desc: 'Rule by a leader and the army: +50% production on military units, units cost 20% less and attack 10% harder. Other nations trust you less, and war weariness is heavy.' },
+    technocracy: { name: 'Technocracy', tech: 'computers', penalty: 0, trade: 1, free: 1, martial: 0, weary: 1, rate: 90, fx: { sciMul: 0.2, spaceProd: 0.25, cultureMul: -0.2 }, desc: 'Rule by experts: +1 trade on tiles with trade, +20% science, space projects 25% faster, but \u221220% culture.' },
+    federation: { name: 'Federation', tech: 'economics', penalty: 0, trade: 1, free: 2, martial: 1, weary: 1, rate: 80, fx: { empireFree: 6, loyalPlus: 5, cityT: 1 }, desc: 'A union of self-governing provinces: +1 trade on tiles with trade and in every city, six more cities before empire size causes unrest, and every city gains 5 loyalty a turn.' },
     democracy: { name: 'Democracy', tech: 'democracy', penalty: 0, trade: 1, free: 1, martial: 0, weary: 2, rate: 90,  noSprawl: 1, desc: '+1 trade on tiles with trade and no unrest from empire size. War weariness is twice as heavy.' }
   },
   REVOLUTION_TURNS: 2,
@@ -23,7 +27,8 @@ var RULES = {
      once every POLICY_EVERY turns, and freely right after a change of government. */
   POLICY_SLOTS: { anarchy: { military: 0, economic: 0, civic: 0 }, despotism: { military: 1, economic: 1, civic: 0 },
                   monarchy: { military: 2, economic: 1, civic: 1 }, republic: { military: 1, economic: 2, civic: 1 }, democracy: { military: 1, economic: 2, civic: 2 },
-                  chiefdom: { military: 2, economic: 1, civic: 0 }, theocracy: { military: 1, economic: 1, civic: 2 }, merchant: { military: 1, economic: 3, civic: 1 }, autocracy: { military: 3, economic: 2, civic: 0 } },
+                  chiefdom: { military: 2, economic: 1, civic: 0 }, theocracy: { military: 1, economic: 1, civic: 2 }, merchant: { military: 1, economic: 3, civic: 1 }, autocracy: { military: 3, economic: 2, civic: 0 },
+                  communism: { military: 2, economic: 3, civic: 0 }, fascism: { military: 3, economic: 1, civic: 1 }, technocracy: { military: 1, economic: 2, civic: 2 }, federation: { military: 1, economic: 2, civic: 2 } },
   POLICY_EVERY: 10,
   POLICY_KINDS: { military: 'Military', economic: 'Economic', civic: 'Civic' },
   POLICIES: {
@@ -66,7 +71,13 @@ var RULES = {
     pilgrims:     { name: 'Pilgrim Roads',      slot: 'civic',    tech: 'monotheism',    desc: '+1 faith in every city.', fx: { cityFaith: 1 } },
     museums:      { name: 'Public Museums',     slot: 'civic',    tech: 'archaeology',   desc: '+2 culture in every city.', fx: { cityCul: 2 } },
     openinternet: { name: 'Open Internet',      slot: 'civic',    tech: 'socialmedia',   desc: '+15% science and +1 culture in every city.', fx: { sciMul: 0.15, cityCul: 1 } },
-    propaganda:   { name: 'Propaganda',         slot: 'civic',    tech: 'radio',         desc: 'War weariness is halved.', fx: { wearyHalf: 1 } }
+    propaganda:   { name: 'Propaganda',         slot: 'civic',    tech: 'radio',         desc: 'War weariness is halved.', fx: { wearyHalf: 1 } },
+    censorship:   { name: 'Censorship',         slot: 'civic',    tech: 'massmedia',     desc: 'One more content citizen in every city, but \u221210% science and \u221215% culture.', fx: { content: 1, sciMul: -0.1, cultureMul: -0.15 } },
+    welfare:      { name: 'Welfare State',      slot: 'civic',    tech: 'sanitation',    desc: 'One more content citizen in every city; each city costs 2 gold a turn.', fx: { content: 1, cityUpkeep: 2 } },
+    secretpolice: { name: 'Secret Police',      slot: 'civic',    tech: 'espionage',     desc: 'Foreign spy missions in your cities succeed far less often, and rebels rarely rise.', fx: { secretPolice: 1 } },
+    tariffs:      { name: 'Tariffs',            slot: 'economic', tech: 'economics',     desc: 'Trade routes with foreign cities earn you +2 trade each, and theirs earn 1 less from you. Your trading partners resent it.', fx: { tariff: 1 } },
+    rationing:    { name: 'Rationing',          slot: 'economic', tech: 'conscription',  desc: 'While you are at war, cities neither starve nor grow.', fx: { ration: 1 } },
+    autarky:      { name: 'Autarky',            slot: 'economic', tech: 'industrialization', desc: 'One more content citizen in every city, but you cannot trade luxuries or strategic resources with other nations.', fx: { autarky: 1, content: 1 } }
   },
 
   /* Trade routes follow a path on the map. An enemy (or barbarian) military unit standing on it plunders the route: it
@@ -1259,7 +1270,7 @@ var RULES = {
     { id: 'chivalry',     name: 'Chivalry',          era: 2, req: ['feudalism', 'horse'] },
     { id: 'banking',      name: 'Banking',           era: 2, req: ['trade', 'republic'] },
     { id: 'university',   name: 'University',        era: 2, req: ['astronomy', 'philosophy'] },
-    { id: 'navigation',   name: 'Navigation',        era: 2, req: ['seafaring', 'astronomy'] },
+    { id: 'navigation',   name: 'Navigation',        era: 2, req: ['seafaring', 'optics'] },
     { id: 'physics',      name: 'Physics',           era: 2, req: ['literacy', 'navigation'] },
     { id: 'medicine',     name: 'Medicine',          era: 2, req: ['philosophy', 'trade'] },
     { id: 'invention',    name: 'Invention',         era: 2, req: ['literacy', 'bridgebuilding'] },
@@ -1276,7 +1287,7 @@ var RULES = {
     { id: 'metallurgy',   name: 'Metallurgy',        era: 4, req: ['gunpowder', 'university'] },
     { id: 'steamengine',  name: 'Steam Engine',      era: 4, req: ['physics', 'invention'] },
     { id: 'railroad',     name: 'Railroad',          era: 4, req: ['bridgebuilding', 'steamengine'] },
-    { id: 'conscription', name: 'Conscription',      era: 4, req: ['democracy', 'metallurgy', 'militaryscience'] },
+    { id: 'conscription', name: 'Conscription',      era: 4, req: ['democracy', 'rifling'] },
     { id: 'tactics',      name: 'Tactics',           era: 4, req: ['conscription', 'leadership'] },
     { id: 'industrialization', name: 'Industrialization', era: 4, req: ['railroad', 'banking'] },
     { id: 'electricity',  name: 'Electricity',       era: 4, req: ['metallurgy', 'magnetism'] },
@@ -1342,11 +1353,22 @@ var RULES = {
     { id: 'directedenergy', name: 'Directed Energy', era: 6, req: ['laser', 'fusionpower'] },
     { id: 'cybernetics',  name: 'Cybernetics',       era: 6, req: ['ai', 'genomics'] },
     { id: 'nanotubes',    name: 'Carbon Nanotubes',  era: 6, req: ['nanotech', 'spaceflight'] },
-    { id: 'climateeng',   name: 'Climate Engineering', era: 6, req: ['smartmaterials', 'quantum'] }
+    { id: 'climateeng',   name: 'Climate Engineering', era: 6, req: ['smartmaterials', 'quantum'] },
+    { id: 'archery',      name: 'Archery',           era: 0, req: [] },
+    { id: 'optics',       name: 'Optics',            era: 2, req: ['astronomy', 'seafaring'] },
+    { id: 'rifling',      name: 'Rifling',           era: 4, req: ['metallurgy', 'militaryscience'] },
+    { id: 'ballistics',   name: 'Ballistics',        era: 4, req: ['metallurgy', 'physics'] },
+    { id: 'telegraph',    name: 'Telegraph',         era: 4, req: ['electricity'] },
+    { id: 'vaccines',     name: 'Vaccines',          era: 4, req: ['sanitation', 'chemistry'] },
+    { id: 'radar',        name: 'Radar',             era: 5, req: ['radio'] }
   ],
 
   /* What each technology is, in a line, for the tech tree and the Civilopedia. */
   TECH_DESC: {
+    archery: 'Bows, arrows and the first armies that strike from afar.', optics: 'Lenses and telescopes: seeing further than the eye.',
+    rifling: 'Spiralled barrels: guns that hit what they aim at.', ballistics: 'The science of the shell\u2019s flight: guns that reach further.',
+    telegraph: 'Messages along wires, faster than any rider.', vaccines: 'Training the body to beat disease before it strikes.',
+    radar: 'Radio echoes that see aircraft and ships beyond the horizon.',
     ai: 'Machines that learn and reason.', renewables: 'Power from the sun, the wind and the tides.', socialmedia: 'Everyone talks to everyone, all the time.',
     genomics: 'Reading and rewriting the code of life.', quantum: 'Computers built on the strangeness of the very small.', nanotech: 'Engineering one atom at a time.',
     smartmaterials: 'Materials that sense, heal and change shape.', autonomous: 'Vehicles and machines that need no driver.', directedenergy: 'Weapons and tools of focused energy.',
@@ -1386,6 +1408,11 @@ var RULES = {
   },
   /* A lasting bonus some technologies give, beyond what they unlock (fx keys as for policies). */
   TECH_BONUS: {
+    optics:        { desc: 'Ships see 1 tile further.', fx: { shipSight: 1 } },
+    ballistics:    { desc: 'Catapults, trebuchets and cannons can fire from 2 tiles away.', fx: { siegeRange: 1 } },
+    telegraph:     { desc: 'Spy missions take a quarter less time, and new governors settle in twice as fast.', fx: { spyFast: 1, govFast: 1 } },
+    vaccines:      { desc: 'No more plague in your cities.', fx: { noPlague: 1 } },
+    radar:         { desc: 'Your cities see 4 tiles around them.', fx: { radar: 1 } },
     socialmedia:   { desc: '+1 culture in every city.', fx: { cityCul: 1 } },
     quantum:       { desc: '+10% science in every city.', fx: { sciMul: 0.1 } },
     renewables:    { desc: '+5% shields in every city.', fx: { prodMul: 0.05 } },
@@ -1455,7 +1482,7 @@ var RULES = {
     spy:        { name: 'Spy',          tech: 'espionage',    cost: 30,  a: 0,  d: 2,  m: 3,  kind: 'diplomat', art: 'spy', spy: 1 },
 
     warrior:    { name: 'Warriors',     tech: null,           cost: 10,  a: 1,  d: 1,  m: 1,  kind: 'foot',  art: 'warriors', up: 'pikeman' },
-    archer:     { name: 'Archers',      tech: 'warriorcode',  cost: 30,  a: 3,  d: 2,  m: 1,  kind: 'foot',  art: 'archers', up: 'crossbowman' },
+    archer:     { name: 'Archers',      tech: 'archery',      cost: 30,  a: 3,  d: 2,  m: 1,  kind: 'foot',  art: 'archers', up: 'crossbowman' },
     spearman:   { name: 'Spearmen',     tech: 'bronze',       cost: 20,  a: 1,  d: 2,  m: 1,  kind: 'foot',  art: 'phalanx', up: 'pikeman' },
     horseman:   { name: 'Horsemen', res: 'horses',     tech: 'horse',        cost: 20,  a: 2,  d: 1,  m: 2,  kind: 'horse', art: 'horsemen', up: 'knight', mounted: 1 },
     chariot:    { name: 'Chariots', res: 'horses',     tech: 'wheel',        cost: 30,  a: 3,  d: 1,  m: 2,  kind: 'horse', art: 'chariot', up: 'knight', mounted: 1 },
@@ -1467,7 +1494,7 @@ var RULES = {
     musketman:  { name: 'Musketeers',   tech: 'gunpowder',    cost: 30,  a: 3,  d: 3,  m: 1,  kind: 'foot',  art: 'musketeers', up: 'rifleman', gun: 1 },
     dragoon:    { name: 'Dragoons', res: 'horses',     tech: 'leadership',   cost: 50,  a: 5,  d: 1,  m: 2,  kind: 'horse', art: 'dragoons', up: 'cavalry', mounted: 1, gun: 1 },
     cannon:     { name: 'Cannon', res: 'saltpeter',       tech: 'metallurgy',   cost: 40,  a: 8,  d: 1,  m: 1,  kind: 'siege', art: 'cannon', up: 'artillery', gun: 1 },
-    rifleman:   { name: 'Riflemen',     tech: 'conscription', cost: 40,  a: 5,  d: 4,  m: 1,  kind: 'foot',  art: 'riflemen', up: 'infantry', gun: 1 },
+    rifleman:   { name: 'Riflemen',     tech: 'rifling',      cost: 40,  a: 5,  d: 4,  m: 1,  kind: 'foot',  art: 'riflemen', up: 'infantry', gun: 1 },
     cavalry:    { name: 'Cavalry', res: 'horses',      tech: 'tactics',      cost: 60,  a: 8,  d: 3,  m: 2,  kind: 'horse', art: 'cavalry', up: 'tank', mounted: 1, gun: 1 },
     infantry:   { name: 'Infantry',     tech: 'machinetools', cost: 50,  a: 6,  d: 6,  m: 1,  kind: 'foot',  art: 'alpine_troops', up: 'mechinf', gun: 1 },
     artillery:  { name: 'Artillery', res: 'saltpeter',    tech: 'machinetools', cost: 50,  a: 10, d: 1,  m: 1,  kind: 'siege', art: 'artillery', up: 'howitzer', gun: 1 },
@@ -1507,6 +1534,10 @@ var RULES = {
     biplane:    { name: 'Biplane',      base: 'fighter', tech: 'combustion', cost: 45, a: 3, d: 2, m: 7, up: 'fighter' },
     antiair:    { name: 'Anti-Air Gun', tech: 'advancedflight', cost: 45, a: 2, d: 5, m: 1, kind: 'foot', art: 'alpine_troops', gun: 1, antiAir: 2 },
     rocketart:  { name: 'Rocket Artillery', res: 'oil', tech: 'rocketry', cost: 80, a: 16, d: 3, m: 2, kind: 'siege', art: 'howitzer', gun: 1 },
+    zeppelin:   { name: 'Zeppelin',     base: 'bomber', res: null, tech: 'flight', cost: 70, a: 6, d: 2, m: 5, fuel: 3, up: 'bomber', art: 'zeppelin', look: 'zeppelin' },
+    spyplane:   { name: 'Spy Plane',    base: 'fighter', res: 'oil', tech: 'radar', cost: 60, a: 0, d: 2, m: 16, fuel: 1, sight: 6, a2a: 0, up: 0, art: 'spyplane' },
+    hovercraft: { name: 'Hovercraft',   res: 'oil', tech: 'amphibiouswarfare', cost: 75, a: 7, d: 5, m: 4, kind: 'tank', art: 'hovercraft', skim: 1, gun: 1 },
+    giantrobot: { name: 'Giant Robot',  res: 'aluminium', tech: 'cybernetics', cost: 320, a: 32, d: 26, m: 3, kind: 'tank', art: 'giantrobot', robot: 1, gun: 1 },
     jetbomber:  { name: 'Jet Bomber',   base: 'bomber', tech: 'rocketry', cost: 130, a: 14, d: 2, m: 10, up: 'stealthbomber' },
     // the Information Age
     hovertank:  { name: 'Hover Tank',   base: 'armor', tech: 'smartmaterials', cost: 110, a: 18, d: 12, m: 4, art: 'heavy_tank' },
@@ -1564,16 +1595,16 @@ var RULES = {
     impi:       { name: 'Impi',            civ: 'Zulus',       replaces: 'pikeman',   tech: 'feudalism',  cost: 25, a: 2, d: 2, m: 2, kind: 'foot',  art: 'militia', up: 'musketman', anti: 1 },
     janissary:  { name: 'Janissaries',     civ: 'Ottomans',    replaces: 'musketman', tech: 'gunpowder',  cost: 30, a: 4, d: 4, m: 1, kind: 'foot',  art: 'grenadier', up: 'rifleman', gun: 1 },
     cossack:    { name: 'Cossacks', res: 'horses',        civ: 'Russians',    replaces: 'cavalry',   tech: 'tactics',    cost: 60, a: 8, d: 4, m: 3, kind: 'horse', art: 'uhlan', up: 'tank', mounted: 1, gun: 1 },
-    slinger:    { name: 'Slingers',        civ: 'Incas',       replaces: 'archer',    tech: 'warriorcode', cost: 25, a: 3, d: 2, m: 1, kind: 'foot', art: 'archers', up: 'musketman', allTerrain: 1 },
+    slinger:    { name: 'Slingers',        civ: 'Incas',       replaces: 'archer',    tech: 'archery', cost: 25, a: 3, d: 2, m: 1, kind: 'foot', art: 'archers', up: 'musketman', allTerrain: 1 },
     camelarcher:{ name: 'Camel Archers',   civ: 'Arabs',       replaces: 'knight',    tech: 'chivalry',   cost: 40, a: 5, d: 2, m: 2, kind: 'horse', art: 'dromedari', up: 'dragoon', mounted: 1 },
-    guard:      { name: 'Imperial Guard',  civ: 'French',      replaces: 'rifleman',  tech: 'conscription', cost: 40, a: 6, d: 5, m: 1, kind: 'foot', art: 'line_infantry', up: 'infantry', gun: 1 },
+    guard:      { name: 'Imperial Guard',  civ: 'French',      replaces: 'rifleman',  tech: 'rifling', cost: 40, a: 6, d: 5, m: 1, kind: 'foot', art: 'line_infantry', up: 'infantry', gun: 1 },
     panzer:     { name: 'Panzers', res: 'oil',         civ: 'Germans',     replaces: 'tank',      tech: 'automobile', cost: 70, a: 11, d: 5, m: 3, kind: 'tank', art: 'heavy_tank', up: 'armor', gun: 1 },
     conquistador: { name: 'Conquistadors', res: 'horses', civ: 'Spanish',     replaces: 'knight',    tech: 'chivalry',   cost: 40, a: 5, d: 2, m: 2, kind: 'horse', art: 'dragoons', up: 'dragoon', mounted: 1, allTerrain: 1 },
     elephant:   { name: 'War Elephants',   civ: 'Indians',     replaces: 'horseman',  tech: 'horse',      cost: 30, a: 4, d: 2, m: 1, kind: 'horse', art: 'elephants', up: 'knight' },
     turtleship: { name: 'Turtle Ship', res: 'iron',     civ: 'Koreans',     replaces: 'frigate',   tech: 'magnetism',  cost: 50, a: 5, d: 5, m: 4, kind: 'ship',  art: 'junk', cap: 2, up: 'ironclad' },
-    bowman:     { name: 'Bowmen',          civ: 'Babylonians', replaces: 'archer',    tech: 'warriorcode', cost: 30, a: 3, d: 3, m: 1, kind: 'foot', art: 'archers', up: 'crossbowman' },
+    bowman:     { name: 'Bowmen',          civ: 'Babylonians', replaces: 'archer',    tech: 'archery', cost: 30, a: 3, d: 3, m: 1, kind: 'foot', art: 'archers', up: 'crossbowman' },
     minuteman:  { name: 'Minutemen',       civ: 'Americans',   replaces: 'musketman', tech: 'gunpowder',  cost: 30, a: 3, d: 4, m: 1, kind: 'foot',  art: 'musket_militia', up: 'rifleman', gun: 1, allTerrain: 1 },
-    mehalsefari:{ name: 'Mehal Sefari',    civ: 'Ethiopians',  replaces: 'rifleman',  tech: 'conscription', cost: 40, a: 5, d: 5, m: 1, kind: 'foot', art: 'marksman', up: 'infantry', gun: 1 }
+    mehalsefari:{ name: 'Mehal Sefari',    civ: 'Ethiopians',  replaces: 'rifleman',  tech: 'rifling', cost: 40, a: 5, d: 5, m: 1, kind: 'foot', art: 'marksman', up: 'infantry', gun: 1 }
   },
 
   /* Buildings. Effects: sm/gm/lm/pm = +% science/gold/luxury/production, calm = unhappy made content,
@@ -1682,6 +1713,12 @@ var RULES = {
     solarfarm:   { name: 'Solar Farm',  tech: 'renewables', cost: 160, up: 1, pm: 0.15, clean: 1, desc: '+15% production, and the city makes less pollution.' },
     quantumlab:  { name: 'Quantum Lab', cult: 1, tech: 'quantum', cost: 220, up: 3, sm: 0.5, req: 'researchlab', desc: '+50% science. Needs a Research Lab.' },
     seedvault:   { name: 'Seed Vault',  tech: 'genomics', cost: 150, up: 1, foodPct: 0.15, granary: 1, desc: '+15% food, and keeps half the food store when the city grows.' },
+    hospital:    { name: 'Hospital',      tech: 'vaccines',     cost: 110, up: 2, calm: 1, foodPct: 0.1, hospital: 1, desc: 'Units here heal fully each turn; +10% food and 1 content citizen.' },
+    police:      { name: 'Police Station', tech: 'electricity', cost: 90,  up: 2, calm: 1, police: 1, desc: '1 content citizen (2 under Communism or Fascism), and foreign spy missions here succeed less often.' },
+    windmill:    { name: 'Windmill',      tech: 'invention',    cost: 70,  up: 1, farmP: 1, desc: '+1 shield on every farm the city works.' },
+    watermill:   { name: 'Watermill',     tech: 'engineering',  cost: 60,  up: 1, riverP: 2, river: 1, desc: '+2 shields. Cities on a river only.' },
+    caravanserai:{ name: 'Caravanserai',  tech: 'trade',        cost: 60,  up: 1, routeT: 2, desc: '+2 trade on every trade route from this city.' },
+    subway:      { name: 'Subway',        tech: 'massproduction', cost: 140, up: 2, calm: 1, cleanProd: 0.25, req: 'masstransit', desc: '1 content citizen, and production makes 25% less pollution. Needs Mass Transit.' },
     arcology:    { name: 'Arcology',    cult: 2, tech: 'smartmaterials', cost: 260, up: 3, calm: 3, desc: 'A city in one tower: 3 content citizens and +2 culture.' },
     egroup:      { name: 'E-Group', base: 'library', civ: 'Maya', replaces: 'library', faith: 1, cult: 2, desc: '+50% science, +1 faith and +2 culture: a plaza for watching the sun.' },
     cothon:      { name: 'Cothon', base: 'harbour', civ: 'Carthaginians', replaces: 'harbour', gm: 0.2, desc: '+1 food on ocean tiles and +20% gold. Coastal cities only.' },
@@ -1733,6 +1770,14 @@ var RULES = {
     redeemer:    { name: 'Christ the Redeemer', cult: 6, faith: 3, tech: 'radio', cost: 500, wonder: 1, fx: { templeContent: 1 }, desc: 'Temples make one more citizen content; +3 faith here.' },
     sydney:      { name: 'Sydney Opera House', cult: 12, calm: 3, coastal: 1, tech: 'miniaturization', cost: 560, wonder: 1, desc: '+12 culture and 3 content citizens here. Coastal cities only.' },
     spaceelevator:{ name: 'Space Elevator', cult: 6, sm: 0.25, tech: 'nanotubes', cost: 1000, wonder: 1, fx: { spaceProd: 0.5 }, desc: 'Spaceship parts are built 50% faster in every city; +25% science here.' },
+    pisa:        { name: 'Leaning Tower of Pisa', cult: 4, tech: 'architecture', cost: 320, wonder: 1, fx: { gpMul: 0.2 }, desc: 'Great people come 20% faster in all your cities.' },
+    montstmichel:{ name: 'Mont-Saint-Michel', cult: 3, faith: 3, tech: 'theology', cost: 300, wonder: 1, fx: { cityDef: 0.25 }, desc: 'Units in your cities get +25% defence; +3 faith here.' },
+    djenne:      { name: 'Great Mosque of Djenn\u00e9', cult: 3, faith: 4, tech: 'monotheism', cost: 300, wonder: 1, fx: { missionaryCost: 0.5 }, desc: 'Missionaries cost half; +4 faith here.' },
+    suez:        { name: 'Suez Canal', cult: 3, tech: 'industrialization', cost: 480, wonder: 1, coastal: 1, fx: { routeBonus: 1, shipMoves: 1 }, desc: 'Digs a channel from this city to the nearest other sea that ships can sail through; your ships get +1 move and trade routes +1 trade. Must be built on the coast.' },
+    goldengate:  { name: 'Golden Gate Bridge', cult: 4, tech: 'steel', cost: 480, wonder: 1, fx: { coastT: 1, coastP: 1 }, desc: '+1 trade and +1 shield in every coastal city you own.' },
+    threegorges: { name: 'Three Gorges Dam', cult: 3, tech: 'renewables', cost: 750, wonder: 1, desc: 'Every city you own on a river gets +25% production and is safe from floods.' },
+    hubble:      { name: 'Hubble Space Telescope', cult: 4, sm: 0.25, tech: 'spaceflight', cost: 650, wonder: 1, fx: { sciMul: 0.1 }, desc: '+10% science in every city you own; +25% more here.' },
+    burj:        { name: 'Burj Khalifa', cult: 6, tech: 'globalization', cost: 650, wonder: 1, fx: { goldMul: 0.2 }, desc: '+20% gold in every city you own.' },
     cancer:      { name: 'Cure for Cancer', cult: 4,        tech: 'geneticeng',    cost: 600, wonder: 1, desc: 'One more content citizen in every city in the world you own.' },
 
     /* unique buildings */

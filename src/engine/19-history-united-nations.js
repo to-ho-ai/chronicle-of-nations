@@ -88,8 +88,9 @@
     var v = new Uint8Array(S.w * S.h);
     function mark(x, y, r) { for (var dy = -r; dy <= r; dy++) for (var dx = -r; dx <= r; dx++) { var X = x + dx, Y = y + dy; if (inb(X, Y)) v[idx(X, Y)] = 1; } }
     var extra = fx(cid).sight || 0;
-    S.units.forEach(function (u) { if (u.civ === cid) { var t = tile(u.x, u.y).t; mark(u.x, u.y, (U[u.type].sight || (isAir(u) || t === 'hills' || t === 'mountains' ? 2 : 1)) + extra); } });
-    S.cities.forEach(function (c) { if (c.civ === cid) { RAD.forEach(function (d) { var X = c.x + d[0], Y = c.y + d[1]; if (inb(X, Y)) v[idx(X, Y)] = 1; }); mark(c.x, c.y, 2); } });
+    var shipX = fx(cid).shipSight || 0, radar = fx(cid).radar;
+    S.units.forEach(function (u) { if (u.civ === cid) { var t = tile(u.x, u.y).t; mark(u.x, u.y, (U[u.type].sight || (isAir(u) || t === 'hills' || t === 'mountains' ? 2 : 1)) + extra + (isShip(u) ? shipX : 0)); } });
+    S.cities.forEach(function (c) { if (c.civ === cid) { RAD.forEach(function (d) { var X = c.x + d[0], Y = c.y + d[1]; if (inb(X, Y)) v[idx(X, Y)] = 1; }); mark(c.x, c.y, radar ? 4 : 2); } });
     var cv = civ(cid), added = 0;
     if (fx(cid).satSight) v.fill(1);       // Spy Satellites: the whole world, as it is now
     if (cv.explored) for (var i = 0; i < v.length; i++) if (v[i] && !cv.explored[i]) { cv.explored[i] = 1; added++; }

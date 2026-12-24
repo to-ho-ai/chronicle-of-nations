@@ -66,7 +66,7 @@
         var t = tile(x, y); if (t.river && !T[t.t].water && t.t !== 'mountains' && t.t !== 'hills' && !(t.own === c.id && x === c.x && y === c.y)) riv.push(idx(x, y));
       }
       if (riv.length < FLD.rivers || riv.every(function (i) { return flooded(S.tiles[i]); }) || Math.random() >= FLD.chance) return;
-      var safe = hasB(c, 'floodbarrier') || hasWonder(c.civ, 'hoover'), lost = 0;
+      var safe = hasB(c, 'floodbarrier') || hasWonder(c.civ, 'hoover') || hasWonder(c.civ, 'threegorges'), lost = 0;
       riv.forEach(function (i) { var t = S.tiles[i]; t.flood = S.turn + 2; if (!safe && t.farm && Math.random() < FLD.damage) { t.farm = 0; lost++; } });
       var cv = civ(c.civ);
       // now and then (more often as the climate warms) the river bursts into the city itself: a great flood

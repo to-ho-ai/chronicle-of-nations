@@ -271,6 +271,12 @@
       return { moved: true };
     }
     if (!wat && barbBlocked(u, x, y) && !city) return { err: 'The Great Wall keeps barbarians out.' };
+    if (wat && U[u.type].skim) {                    // a hovercraft skims over coastal water
+      if (tile(x, y).deep) return { err: 'A hovercraft keeps to coastal waters.' };
+      if (foe >= 0) { if (!atWar(u.civ, foe)) return { needWar: foe }; if (!defenderOf(x, y, u)) return { err: 'Nothing there to attack.' }; return attack(u, x, y); }
+      relocate(u, x, y); u.mv = Math.max(0, u.mv - 3); u.fort = 0; u.moved = 1; u.job = null; u.on = 0;
+      return { moved: true };
+    }
     if (wat) {
       if (foe >= 0) return { err: 'Land units cannot attack ships at sea.' };
       var carrier = shipWithRoom(u.civ, x, y);

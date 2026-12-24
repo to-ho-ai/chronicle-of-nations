@@ -137,11 +137,14 @@
   }
 
   /* ---------- governments ---------- */
-  var GOV_RANK = { anarchy: -1, despotism: 0, chiefdom: 0.5, monarchy: 1, theocracy: 1.5, republic: 2, merchant: 2.2, autocracy: 2.6, democracy: 3 };
+  var GOV_RANK = { anarchy: -1, despotism: 0, chiefdom: 0.5, monarchy: 1, theocracy: 1.5, republic: 2, merchant: 2.2, federation: 2.4, communism: 2.5, fascism: 2.5, autocracy: 2.6, democracy: 3, technocracy: 3.2 };
   /* how much a leader would like each government: later ones are better, and temperament tips the balance */
   function govScore(cv, g, war) {
     var p = Engine.persOf(cv), s = GOV_RANK[g] * 2;
-    if (g === 'chiefdom' || g === 'monarchy' || g === 'autocracy') s += (p.war - 5) * 0.35 + (war ? 1 : 0);
+    if (g === 'chiefdom' || g === 'monarchy' || g === 'autocracy' || g === 'fascism') s += (p.war - 5) * 0.35 + (war ? 1 : 0);
+    if (g === 'communism') s += (p.wonder - 5) * 0.25 + (p.war - 5) * 0.15 - (p.trade - 5) * 0.2;
+    if (g === 'technocracy') s += (p.science - 5) * 0.4 - (p.war - 5) * 0.15;
+    if (g === 'federation') s += (Engine.citiesOf(cv.id).length - 8) * 0.15 + (p.expand - 5) * 0.2;
     if (g === 'theocracy') s += (p.faith - 5) * 0.5;
     if (g === 'merchant') s += (p.trade - 5) * 0.45 + (p.navy - 5) * 0.15;
     if (g === 'republic' || g === 'democracy') s += (p.science - 5) * 0.2 - (p.war - 5) * 0.25 - (war ? 1.5 : 0);

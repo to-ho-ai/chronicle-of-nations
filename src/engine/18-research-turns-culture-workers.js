@@ -69,8 +69,10 @@
         return;
       }
       if (c.riot) { emit({ type: 'order', civ: cv.id, text: 'Order has been restored in ' + c.name + '.', x: c.x, y: c.y, city: c.id, quiet: !cv.human }); c.riot = 0; }
-      c.food += y.surplus;
-      if (c.food >= growCost(c.size, c.civ)) {
+      var rat = fx(cv.id).ration && S.civs.some(function (o) { return o.alive && isNation(o) && o.id !== cv.id && atWar(cv.id, o.id); });
+      if (rat) { if (c.food + y.surplus < growCost(c.size, c.civ)) c.food = Math.max(0, c.food + y.surplus); }   // Rationing: no famine, no growth
+      else c.food += y.surplus;
+      if (rat) {} else if (c.food >= growCost(c.size, c.civ)) {
         if (c.size < sizeCap(c)) {
           c.size++; c.food = bSum(c, 'granary') ? Math.floor(growCost(c.size - 1, c.civ) / 2) : 0; assign(c);
         } else {
@@ -427,7 +429,7 @@
         var c = cityAt(u.x, u.y);
         var hm = fx(u.civ).healFast ? 2 : 1, hp0 = u.hp;
         if (S.nws && S.nws.length && nwHeals(u)) u.hp = 10;
-        else if (c && c.civ === u.civ && (gvrF(c, 'heal') || relB(c, 'hospitals'))) u.hp = 10;
+        else if (c && c.civ === u.civ && (gvrF(c, 'heal') || relB(c, 'hospitals') || hasB(c, 'hospital'))) u.hp = 10;
         else if (c) u.hp = Math.min(10, u.hp + hm * (bList(c).some(function (k) { return B[k].vet; }) || (isShip(u) && hasB(c, 'harbour')) || (isAir(u) && hasB(c, 'airport')) ? 10 : 3));
         else if (!isShip(u) && !isAir(u)) u.hp = Math.min(10, u.hp + hm * (tile(u.x, u.y).fortress ? 3 : u.fort ? 2 : 1));
         if (u.pr || medics.length) u.hp = Math.min(10, u.hp + promoHeal(u, medics));
