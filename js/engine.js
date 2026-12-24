@@ -151,7 +151,7 @@ var Engine = (function () {
   /* a nation's unique-ability effects */
   /* A nation's effects: its trait, plus the unique bonus of each city-state it is the ally of, plus its policy cards.
      Cost factors (below 1 = cheaper) multiply; everything else adds. Cached until something changes (S.fxGen). */
-  var FX_MUL = { unitCost: 1, caravanCost: 1, settlerCost: 1, workerCost: 1, upgradeCost: 1, missionaryCost: 1 };
+  var FX_MUL = { unitCost: 1, caravanCost: 1, settlerCost: 1, workerCost: 1, upgradeCost: 1, missionaryCost: 1, bldCost: 1 };
   var fxCache = {};
   function fxBase(cv) { var t = R.CIVS[cv.ci]; return (t && t.ability && t.ability.fx) || {}; }
   function fxMerge(o, add) { for (var k in add) { var v = add[k]; if (FX_MUL[k]) o[k] = (o[k] || 1) * v; else if (typeof v === 'number') o[k] = (o[k] || 0) + v; else o[k] = v; } }
@@ -1047,7 +1047,7 @@ var Engine = (function () {
     if (!g) { if ((cv.gtitles || 0) < 1) return { err: 'You need a governor title to appoint a new governor.' }; cv.gtitles--; g = cv.gvr[k] = { c: -1, t: [], at: 0 }; }
     if (g.c === c.id) return { err: GV[k].name + ' already serves in ' + c.name + '.' };
     for (var o in cv.gvr) if (o !== k && cv.gvr[o].c === c.id) cv.gvr[o].c = -1;      // one governor to a city
-    g.c = c.id; g.at = S.turn + R.GOV_ESTABLISH;
+    g.c = c.id; g.at = S.turn + (fx(cv.id).govFast ? Math.ceil(R.GOV_ESTABLISH / 2) : R.GOV_ESTABLISH);
     return { ok: true };
   }
   function promoteGov(cid, k, t) {
@@ -1103,6 +1103,7 @@ var Engine = (function () {
     else if (h.happy > h.unhappy) parts.push({ v: LY.happy, x: 'Happy citizens' });
     if (c.rel != null && S.rels[c.rel] && S.rels[c.rel].founder === c.civ) parts.push({ v: LY.faith, x: 'Follows your faith' });
     if (c.rel != null && S.rels[c.rel] && S.rels[c.rel].founder === c.civ && S.rels[c.rel].fb === 'council') parts.push({ v: 1, x: 'Church councils' });
+    if (fx(c.civ).loyalPlus) parts.push({ v: fx(c.civ).loyalPlus, x: 'Self-government (Federation)' });
     var v = 0; parts.forEach(function (q) { v += q.v; });
     return { v: Math.round(v * 10) / 10, parts: parts, pull: pull };
   }
@@ -1374,6 +1375,8 @@ var Engine = (function () {
       var g = grievances(a, b);
       if (g >= 1) out.push({ v: -Math.min(GR.cap, Math.round(g / 2)), k: 'grievance', x: 'Grievances against you (' + g + ')' });
       if (condemned(b)) out.push({ v: -15, k: 'congress', x: 'Condemned by the World Congress' });
+      if (civ(b).gov === 'fascism' && civ(a).gov !== 'fascism') out.push({ v: -10, k: 'gov', x: 'Their fascist government' });
+      if (fx(b).tariff && citiesOf(a).some(function (c) { return (c.routes || []).some(function (id) { var o = cityById(id); return o && o.civ === b; }); })) out.push({ v: -6, k: 'tariff', x: 'Their tariffs on our trade' });
       memoryMods(a, b).forEach(function (q) { out.push(q); });
       return out;
     });
@@ -2111,7 +2114,7 @@ var Engine = (function () {
     resChanged();
   }
   /* resources `a` could export to `b` (owned by a, missing for b) */
-  function resOnlyA(a, b) { var va = resOf(a), vb = resOf(b), out = []; for (var k in va) if (va[k] === 'own' && !vb[k]) out.push(k); return out; }
+  function resOnlyA(a, b) { if (fx(a).autarky || fx(b).autarky) return []; var va = resOf(a), vb = resOf(b), out = []; for (var k in va) if (va[k] === 'own' && !vb[k]) out.push(k); return out; }   // Autarky: no resource trade
 
   function siteScore(x, y, forAI) {
     if (!inb(x, y)) return -1;
@@ -2735,6 +2738,8 @@ var Engine = (function () {
     var f0 = fx(c.civ);
     t += routeTrade(c);
     f += bSum(c, 'food');
+    var farmP = bSum(c, 'farmP'); if (farmP) for (var fk = 0; fk < c.worked.length; fk++) if (S.tiles[c.worked[fk]].farm) p += farmP;   // windmills
+    if (tile(c.x, c.y).river) p += bSum(c, 'riverP');                                                                                    // watermills
     if (!cv.cs && !cv.barb) { var cb = csBonus(c.civ); f += c.b.palace ? cb.food : cb.foodAll; }   // maritime city-states
     f += f0.cityF || 0; p += f0.cityP || 0; t += f0.cityT || 0;
     if (f0.capFood && c.b.palace) f += f0.capFood;
@@ -2754,7 +2759,7 @@ var Engine = (function () {
     f = Math.floor(f * (1 + bSum(c, 'foodPct') + (gf ? gf.foodPct || 0 : 0)));
     if (hasWonder(c.civ, 'eiffel')) t += 2;
     if (c.path === 'port') t += CPATH.kinds.port.trade;
-    var pm = 1 + bSum(c, 'pm') + (f0.prodMul || 0) + (hasWonder(c.civ, 'hoover') ? 0.25 : 0);
+    var pm = 1 + bSum(c, 'pm') + (f0.prodMul || 0) + (hasWonder(c.civ, 'hoover') ? 0.25 : 0) + (tile(c.x, c.y).river && hasWonder(c.civ, 'threegorges') ? 0.25 : 0);
     if (S.nws && S.nws.length) pm += nwCityPow(c, 'prodPct');
     if (B[c.build] && B[c.build].wonder) pm += (f0.wonderProd || 0) + (S.nws && S.nws.length ? nwCityPow(c, 'wonderPct') : 0);
     if (U[c.build] && U[c.build].a > 0) pm += (f0.milProd || 0) + (gf ? gf.milPct || 0 : 0) + (fc === 'war' ? 0.2 : 0);
@@ -2784,6 +2789,7 @@ var Engine = (function () {
     if (!cv.human && !cv.barb) { var dd = D(); if (dd.prod !== 1) prod = Math.max(1, Math.round(prod * dd.prod)); if (dd.sci !== 1) sci = Math.round(sci * dd.sci); if (dd.gold !== 1 && gold > 0) gold = Math.round(gold * dd.gold); }
     var upkeep = 0, smith = hasWonder(c.civ, 'smith');
     bList(c).forEach(function (b) { var u0 = B[b].up || 0; if (!(smith && u0 === 1)) upkeep += u0; });
+    upkeep += f0.cityUpkeep || 0;                                                     // the Welfare State
     return { f: f, p: prod, rawP: p, t: t, sci: sci, gold: gold, lux: lux, upkeep: upkeep, surplus: f - c.size * 2, specialists: specialists };
   }
   /* happy / content / unhappy citizens; disorder when unhappy outnumber happy */
@@ -2812,6 +2818,7 @@ var Engine = (function () {
     var calm = bSum(c, 'calm');
     if (!c.b.cathedral && hasWonder(c.civ, 'michelangelo')) calm += B.cathedral.calm;
     if (hasB(c, 'temple') && hasWonder(c.civ, 'artemis')) calm += 2;
+    if (hasB(c, 'police') && (cv.gov === 'communism' || cv.gov === 'fascism')) calm += 1;
     if (hasB(c, 'temple') && fx(c.civ).templeContent) calm += fx(c.civ).templeContent;
     if (hasWonder(c.civ, 'gardens')) calm += 1;
     if (hasWonder(c.civ, 'bach')) calm += 2;
@@ -2850,8 +2857,14 @@ var Engine = (function () {
     return v;
   }
   function routeTrade(c) {
-    var t = 0; (c.routes || []).forEach(function (id) { var o = cmap[id]; if (o && !embargoed(c.civ, o.civ) && !plundered(c, o)) t += routeValue(c, o); });
-    return Math.round(t * (1 + (fx(c.civ).tradeMul || 0))) + (fx(c.civ).routeBonus || 0) * (c.routes || []).filter(function (id) { return cmap[id]; }).length;
+    var t = 0, tar = 0, mine = fx(c.civ).tariff;
+    (c.routes || []).forEach(function (id) {
+      var o = cmap[id]; if (!o || embargoed(c.civ, o.civ) || plundered(c, o)) return;
+      t += routeValue(c, o);
+      if (o.civ !== c.civ) { if (mine) tar += 2; if (fx(o.civ).tariff) tar -= 1; }                 // tariffs: ours on them, theirs on us
+    });
+    var live = (c.routes || []).filter(function (id) { return cmap[id]; }).length;
+    return Math.max(0, Math.round(t * (1 + (fx(c.civ).tradeMul || 0))) + ((fx(c.civ).routeBonus || 0) + bSum(c, 'routeT')) * live + tar);
   }
   function canRoute(u, c) {
     if (U[u.type].kind !== 'caravan') return 'Only Caravans can set up trade routes.';
@@ -3014,6 +3027,7 @@ var Engine = (function () {
     } else if ((id === 'walls' || B[id].replaces === 'walls') && f.cheapWalls) c /= 2;
     else if ((id === 'harbour' || B[id].replaces === 'harbour') && f.cheapHarbour) c /= 2;
     else if ((id === 'forge' || B[id].replaces === 'forge') && f.cheapForge) c /= 2;
+    if (B[id] && !B[id].wonder && !B[id].space && f.bldCost) c *= f.bldCost;              // Communism: cheaper buildings
     if (B[id] && B[id].wonder && !S.civs[cid].human && D().wonderCost) c *= D().wonderCost;     // easier levels: wonders cost rivals more
     if (B[id] && B[id].wonder && R.WONDER_SCALE) c *= 1 + R.WONDER_SCALE * Math.max(0, wonderCount(cid) - R.WONDER_FREE);   // each wonder held beyond a few makes the next dearer
     return Math.round(c);
@@ -3046,6 +3060,7 @@ var Engine = (function () {
     if (b.district && (districtCount(c) >= districtSlots(c) || !districtSites(c, b.district).length)) return false;
     if (b.req && !hasB(c, b.req)) return false;
     if (b.coastal && !coastal(c)) return false;
+    if (b.river && !tile(c.x, c.y).river) return false;
     if (b.mountain && mountainBeside(c) < 0) return false;
     if (b.wonder && S.wonders[id] != null) return false;
     if (b.orbit && S.wonders.apollo == null) return false;      // the space age begins with the Apollo Program
@@ -3521,6 +3536,12 @@ var Engine = (function () {
       return { moved: true };
     }
     if (!wat && barbBlocked(u, x, y) && !city) return { err: 'The Great Wall keeps barbarians out.' };
+    if (wat && U[u.type].skim) {                    // a hovercraft skims over coastal water
+      if (tile(x, y).deep) return { err: 'A hovercraft keeps to coastal waters.' };
+      if (foe >= 0) { if (!atWar(u.civ, foe)) return { needWar: foe }; if (!defenderOf(x, y, u)) return { err: 'Nothing there to attack.' }; return attack(u, x, y); }
+      relocate(u, x, y); u.mv = Math.max(0, u.mv - 3); u.fort = 0; u.moved = 1; u.job = null; u.on = 0;
+      return { moved: true };
+    }
     if (wat) {
       if (foe >= 0) return { err: 'Land units cannot attack ships at sea.' };
       var carrier = shipWithRoom(u.civ, x, y);
@@ -3709,7 +3730,7 @@ var Engine = (function () {
     earthquake: { w: 3, ok: function (cv, c) { return near(c, function (t) { return t.t === 'mountains' || t.t === 'hills'; }) && S.turn > 30; },
       run: function (cv, c) { var lost = loseBuilding(c); if (!lost) c.shields = Math.floor(c.shields / 2); evEmit(cv, c, 'earthquake', 'An earthquake struck ' + c.name + '.', 'An earthquake shook ' + c.name + '! ' + (lost ? 'The ' + lost + ' collapsed.' : 'Half the work on ' + itemName(c.build || 'wealth') + ' was lost.'), false, true); } },
     // river floods are no longer a random event: they come with the spring (see floodTick)
-    plague: { w: 2, ok: function (cv, c) { return c.size >= 7 && eraOf(cv) >= 1 && !(hasB(c, 'aqueduct') && knows(cv, 'medicine')) && (!hasB(c, 'aqueduct') || Math.random() < 0.5); },
+    plague: { w: 2, ok: function (cv, c) { return c.size >= 7 && !fx(cv.id).noPlague && eraOf(cv) >= 1 && !(hasB(c, 'aqueduct') && knows(cv, 'medicine')) && (!hasB(c, 'aqueduct') || Math.random() < 0.5); },
       run: function (cv, c) { var n = c.size >= 12 ? 2 : 1; c.size -= n; assign(c); evEmit(cv, c, 'plague', 'Plague broke out in ' + c.name + '.', 'Plague has broken out in ' + c.name + '! ' + n + ' population lost. Aqueducts and Medicine protect cities.', false, true); } },
     drought: { w: 2, climate: 1, ok: function (cv, c) { var t = tile(c.x, c.y); return !t.river && (t.t === 'plains' || t.t === 'desert' || t.t === 'grass') && !(c.drought > S.turn); },
       run: function (cv, c) { c.drought = S.turn + 8; evEmit(cv, c, 'drought', 'Drought in ' + c.name + '.', 'Drought around ' + c.name + ': -2 food a turn for 8 turns.', false); } },
@@ -3732,7 +3753,7 @@ var Engine = (function () {
       run: function (cv, c) { S.cometAt = S.turn; S.civs.forEach(function (o) { if (isNation(o) && o.alive) o.omen = S.turn + 6; });
         emit({ type: 'disaster', kind: 'comet', civ: cv.id, good: true, text: 'A great comet blazed across the sky, seen by every people on Earth.', you: 'A great comet blazes across the sky! Every nation takes it as a good omen: 1 more content citizen in every city for 6 turns.' }); } },
     // choices
-    rebels: { w: 2, choice: true, ok: function (cv, c) { return (c.riot > 0 || (c.taken && S.turn - c.taken < 15)) && c.size >= 3; },
+    rebels: { w: 2, choice: true, ok: function (cv, c) { return (c.riot > 0 || (c.taken && S.turn - c.taken < 15)) && c.size >= 3 && !(fx(cv.id).secretPolice && Math.random() < 0.75); },
       opts: function (cv, c) { var g = 30 + 20 * eraOf(cv); return [['Pay ' + g + ' gold', g], ['Refuse']]; },
       text: function (cv, c) { return 'Rebels in ' + c.name + ' demand ' + (30 + 20 * eraOf(cv)) + ' gold, or they will take up arms.'; },
       pick: function (cv) { return cv.gold >= 30 + 20 * eraOf(cv) + 40 ? 0 : 1; },
@@ -4359,7 +4380,7 @@ var Engine = (function () {
     var sea = isShip(u), air = isAir(u), coastOnly = sea && U[u.type].coast;
     if (air) { /* aircraft fly straight */ }
     else if (sea) { var gc = cityAt(tx, ty); if (!isWater(tx, ty) && !(gc && gc.civ === u.civ) && !tile(tx, ty).canal && !enemyOn(u.civ, tx, ty)) return null; }
-    else if (isWater(tx, ty)) return null;
+    else if (isWater(tx, ty) && !U[u.type].skim) return null;
     if (u.x === tx && u.y === ty) return [];
     var W = S.w, N = S.w * S.h, goal = idx(tx, ty), i;
     // a tile is blocked by another nation's unit or city (looked up only for tiles the search reaches)
@@ -4397,7 +4418,7 @@ var Engine = (function () {
         var wn = T[S.tiles[n].t].water;
         if (air) { /* anywhere */ }
         else if (sea) { if (!wn && n !== goal && !S.tiles[n].canal) { var pc = cmap[S.tiles[n].own]; if (!(pc && pc.x === nx && pc.y === ny && pc.civ === u.civ)) continue; } if (wn && coastOnly && S.tiles[n].deep) continue; }
-        else if (wn) continue;
+        else if (wn && !(U[u.type].skim && !S.tiles[n].deep)) continue;
         else if (mtnShut && S.tiles[n].t === 'mountains' && !S.tiles[n].tunnel) { var mc0 = cmap[S.tiles[n].own]; if (!(mc0 && mc0.x === nx && mc0.y === ny)) continue; }   // mountains without a tunnel (a city on one is fine)
         if (shutC && !wn && S.tiles[n].own >= 0 && shutC[S.tiles[n].own]) continue;
         if (gw0 >= 0 && !wn && n !== goal && tileOwner(nx, ny) === gw0) continue;     // barbarians cannot cross the Great Wall
@@ -4870,6 +4891,8 @@ var Engine = (function () {
     // counter-agents nearby
     S.civs.forEach(function (o) { if (o.id !== c.civ) return; (o.agents || []).forEach(function (g) { var gc = cityById(g.city); if (g.m === 'counter' && gc && gc.civ === o.id && dist(gc.x, gc.y, c.x, c.y) <= SPY.counterRange) p -= SPY.counter + g.rank * 0.05; }); });
     if (c.b.palace) p -= 0.1;
+    if (fx(c.civ).secretPolice) p -= 0.2;
+    if (hasB(c, 'police')) p -= 0.15;
     return Math.max(0.05, Math.min(0.95, p));
   }
   function spyTick() {
@@ -4880,7 +4903,7 @@ var Engine = (function () {
         var c = cityById(a.city); if (!c) return false;
         if (c.civ === cv.id && a.m !== 'counter') a.m = 'counter';
         var M = SPY.MISSIONS[a.m]; if (!M || !M.turns) return true;
-        if (++a.p < M.turns) return true;
+        if (++a.p < Math.ceil(M.turns * (fx(cv.id).spyFast ? 0.75 : 1))) return true;
         a.p = 0;
         var ok = Math.random() < missionChance(cv.id, a, c), owner = civ(c.civ), text;
         if (ok) {
@@ -5310,7 +5333,7 @@ var Engine = (function () {
     if (ut.kind === 'horse') return 'mounted';
     return 'melee';
   }
-  function rangeOf(u) { return R.RANGED.units[u.type] || 0; }
+  function rangeOf(u) { var r = R.RANGED.units[u.type] || 0; if (r === 1 && U[u.type].kind === 'siege' && fx(u.civ).siegeRange) r = 2; return r; }   // Ballistics
   function canRanged(u, x, y) {
     var r = rangeOf(u); if (!r || u.mv <= 0 || !inb(x, y)) return false;
     var d = dist(u.x, u.y, x, y); if (d < 1 || d > r) return false;
@@ -5534,8 +5557,10 @@ var Engine = (function () {
         return;
       }
       if (c.riot) { emit({ type: 'order', civ: cv.id, text: 'Order has been restored in ' + c.name + '.', x: c.x, y: c.y, city: c.id, quiet: !cv.human }); c.riot = 0; }
-      c.food += y.surplus;
-      if (c.food >= growCost(c.size, c.civ)) {
+      var rat = fx(cv.id).ration && S.civs.some(function (o) { return o.alive && isNation(o) && o.id !== cv.id && atWar(cv.id, o.id); });
+      if (rat) { if (c.food + y.surplus < growCost(c.size, c.civ)) c.food = Math.max(0, c.food + y.surplus); }   // Rationing: no famine, no growth
+      else c.food += y.surplus;
+      if (rat) {} else if (c.food >= growCost(c.size, c.civ)) {
         if (c.size < sizeCap(c)) {
           c.size++; c.food = bSum(c, 'granary') ? Math.floor(growCost(c.size - 1, c.civ) / 2) : 0; assign(c);
         } else {
@@ -5892,7 +5917,7 @@ var Engine = (function () {
         var c = cityAt(u.x, u.y);
         var hm = fx(u.civ).healFast ? 2 : 1, hp0 = u.hp;
         if (S.nws && S.nws.length && nwHeals(u)) u.hp = 10;
-        else if (c && c.civ === u.civ && (gvrF(c, 'heal') || relB(c, 'hospitals'))) u.hp = 10;
+        else if (c && c.civ === u.civ && (gvrF(c, 'heal') || relB(c, 'hospitals') || hasB(c, 'hospital'))) u.hp = 10;
         else if (c) u.hp = Math.min(10, u.hp + hm * (bList(c).some(function (k) { return B[k].vet; }) || (isShip(u) && hasB(c, 'harbour')) || (isAir(u) && hasB(c, 'airport')) ? 10 : 3));
         else if (!isShip(u) && !isAir(u)) u.hp = Math.min(10, u.hp + hm * (tile(u.x, u.y).fortress ? 3 : u.fort ? 2 : 1));
         if (u.pr || medics.length) u.hp = Math.min(10, u.hp + promoHeal(u, medics));
@@ -6580,9 +6605,9 @@ var Engine = (function () {
     return best;
   }
   function mapWonderBuilt(c, w) {
-    if (w === 'panama') {
+    if (w === 'panama' || w === 'suez') {
       var len = digCanal(c);
-      emit({ type: 'info', civ: c.civ, x: c.x, y: c.y, text: len ? 'The Panama Canal is open: ' + len + ' tile' + (len > 1 ? 's' : '') + ' of channel from ' + c.name + ' join two seas, and ships may now sail across.' : 'The Panama Canal is open in ' + c.name + ', though no second sea lay close enough to dig through to.' });
+      emit({ type: 'info', civ: c.civ, x: c.x, y: c.y, text: len ? 'The ' + B[w].name + ' is open: ' + len + ' tile' + (len > 1 ? 's' : '') + ' of channel from ' + c.name + ' join two seas, and ships may now sail across.' : 'The ' + B[w].name + ' is open in ' + c.name + ', though no second sea lay close enough to dig through to.' });
     }
     if (w === 'machupicchu') { var m = mountainBeside(c); if (m >= 0) { S.wonderTile = S.wonderTile || {}; S.wonderTile.machupicchu = m; } }
   }
@@ -6791,7 +6816,7 @@ var Engine = (function () {
         var t = tile(x, y); if (t.river && !T[t.t].water && t.t !== 'mountains' && t.t !== 'hills' && !(t.own === c.id && x === c.x && y === c.y)) riv.push(idx(x, y));
       }
       if (riv.length < FLD.rivers || riv.every(function (i) { return flooded(S.tiles[i]); }) || Math.random() >= FLD.chance) return;
-      var safe = hasB(c, 'floodbarrier') || hasWonder(c.civ, 'hoover'), lost = 0;
+      var safe = hasB(c, 'floodbarrier') || hasWonder(c.civ, 'hoover') || hasWonder(c.civ, 'threegorges'), lost = 0;
       riv.forEach(function (i) { var t = S.tiles[i]; t.flood = S.turn + 2; if (!safe && t.farm && Math.random() < FLD.damage) { t.farm = 0; lost++; } });
       var cv = civ(c.civ);
       // now and then (more often as the climate warms) the river bursts into the city itself: a great flood
@@ -8629,8 +8654,9 @@ var Engine = (function () {
     var v = new Uint8Array(S.w * S.h);
     function mark(x, y, r) { for (var dy = -r; dy <= r; dy++) for (var dx = -r; dx <= r; dx++) { var X = x + dx, Y = y + dy; if (inb(X, Y)) v[idx(X, Y)] = 1; } }
     var extra = fx(cid).sight || 0;
-    S.units.forEach(function (u) { if (u.civ === cid) { var t = tile(u.x, u.y).t; mark(u.x, u.y, (U[u.type].sight || (isAir(u) || t === 'hills' || t === 'mountains' ? 2 : 1)) + extra); } });
-    S.cities.forEach(function (c) { if (c.civ === cid) { RAD.forEach(function (d) { var X = c.x + d[0], Y = c.y + d[1]; if (inb(X, Y)) v[idx(X, Y)] = 1; }); mark(c.x, c.y, 2); } });
+    var shipX = fx(cid).shipSight || 0, radar = fx(cid).radar;
+    S.units.forEach(function (u) { if (u.civ === cid) { var t = tile(u.x, u.y).t; mark(u.x, u.y, (U[u.type].sight || (isAir(u) || t === 'hills' || t === 'mountains' ? 2 : 1)) + extra + (isShip(u) ? shipX : 0)); } });
+    S.cities.forEach(function (c) { if (c.civ === cid) { RAD.forEach(function (d) { var X = c.x + d[0], Y = c.y + d[1]; if (inb(X, Y)) v[idx(X, Y)] = 1; }); mark(c.x, c.y, radar ? 4 : 2); } });
     var cv = civ(cid), added = 0;
     if (fx(cid).satSight) v.fill(1);       // Spy Satellites: the whole world, as it is now
     if (cv.explored) for (var i = 0; i < v.length; i++) if (v[i] && !cv.explored[i]) { cv.explored[i] = 1; added++; }

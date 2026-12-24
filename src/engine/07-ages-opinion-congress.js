@@ -235,6 +235,8 @@
       var g = grievances(a, b);
       if (g >= 1) out.push({ v: -Math.min(GR.cap, Math.round(g / 2)), k: 'grievance', x: 'Grievances against you (' + g + ')' });
       if (condemned(b)) out.push({ v: -15, k: 'congress', x: 'Condemned by the World Congress' });
+      if (civ(b).gov === 'fascism' && civ(a).gov !== 'fascism') out.push({ v: -10, k: 'gov', x: 'Their fascist government' });
+      if (fx(b).tariff && citiesOf(a).some(function (c) { return (c.routes || []).some(function (id) { var o = cityById(id); return o && o.civ === b; }); })) out.push({ v: -6, k: 'tariff', x: 'Their tariffs on our trade' });
       memoryMods(a, b).forEach(function (q) { out.push(q); });
       return out;
     });

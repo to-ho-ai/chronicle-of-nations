@@ -173,6 +173,22 @@
     var heli = type === 'helicopter', big = /bomber/.test(type), stealth = /stealth/.test(type), body = stealth ? '#2b2f36' : '#8f989f';
     x.fillStyle = 'rgba(0,0,0,.22)'; x.beginPath(); x.ellipse(px, py + 1, big ? 15 : 11, 3.5, 0, 0, 7); x.fill();
     var ay = py - 18;
+    if (type === 'zeppelin') {                       // a long silver envelope with a gondola beneath
+      var zg = x.createLinearGradient(0, ay - 7, 0, ay + 6); zg.addColorStop(0, '#e4e6e2'); zg.addColorStop(1, '#8e948f');
+      x.fillStyle = zg; x.beginPath(); x.ellipse(px, ay - 2, 17, 6.5, 0, 0, 7); x.fill();
+      x.strokeStyle = 'rgba(80,80,80,.45)'; x.lineWidth = 0.6; for (var zr = -10; zr <= 10; zr += 5) line(x, px + zr, ay - 8, px + zr, ay + 4);
+      x.fillStyle = '#7a8078'; poly(x, [px - 15, ay - 2, px - 20, ay - 8, px - 18, ay - 2, px - 20, ay + 4]); x.fill();
+      x.fillStyle = '#5a4a3a'; rrect(x, px - 4, ay + 4, 8, 3, 1); x.fill();
+      x.fillStyle = color; x.fillRect(px + 4, ay - 4, 6, 3);
+      return;
+    }
+    if (type === 'spyplane') {                       // long glider wings, all black
+      x.fillStyle = '#23262c'; x.beginPath(); x.ellipse(px, ay, 13, 2.2, 0, 0, 7); x.fill();
+      poly(x, [px + 1, ay - 1, px - 2, ay - 15, px - 4, ay - 15, px - 3, ay - 1, px - 3, ay + 1, px - 4, ay + 15, px - 2, ay + 15, px + 1, ay + 1]); x.fill();
+      poly(x, [px - 11, ay, px - 14, ay - 5, px - 12, ay - 5, px - 8, ay]); x.fill();
+      x.fillStyle = color; circ(x, px - 3, ay - 11, 1.3); x.fill(); circ(x, px - 3, ay + 11, 1.3); x.fill();
+      return;
+    }
     if (heli) {
       x.fillStyle = body; x.beginPath(); x.ellipse(px, ay, 8, 4.4, 0, 0, 7); x.fill();
       x.fillRect(px - 16, ay - 1, 10, 2); x.fillStyle = '#3b4f63'; x.beginPath(); x.ellipse(px + 3.5, ay - 1, 3, 2.2, 0, 0, 7); x.fill();
@@ -210,6 +226,30 @@
     var key = 'u' + type + color; if (cache[key]) return cache[key];
     var o = mk(48, 48), c = o[0], x = o[1], ut = U[type], px = 24, py = 40;
     if (ut.alien) { visitorCraft(x, px, ut.mother); cache[key] = c; return c; }
+    if (ut.skim) {                                   // a hovercraft: a hull on a black skirt, with a big fan at the back
+      x.fillStyle = 'rgba(220,240,255,.35)'; x.beginPath(); x.ellipse(px, py, 17, 5, 0, 0, 7); x.fill();
+      x.fillStyle = '#26282c'; rrect(x, px - 15, py - 7, 30, 6, 3); x.fill();
+      x.fillStyle = '#8d9aa4'; rrect(x, px - 13, py - 13, 24, 7, 2); x.fill();
+      x.fillStyle = '#3b4f63'; x.fillRect(px + 2, py - 12, 7, 3);
+      x.strokeStyle = '#3a3e44'; x.lineWidth = 1.4; x.beginPath(); x.arc(px - 11, py - 18, 5.5, 0, 7); x.stroke();
+      x.lineWidth = 0.8; line(x, px - 16, py - 18, px - 6, py - 18); line(x, px - 11, py - 23, px - 11, py - 13);
+      x.fillStyle = color; x.fillRect(px - 6, py - 11, 6, 2);
+      cache[key] = c; return c;
+    }
+    if (ut.robot) {                                  // a giant robot: steel body, glowing visor, cannon arm
+      x.fillStyle = 'rgba(0,0,0,.3)'; x.beginPath(); x.ellipse(px, py + 1, 12, 3.6, 0, 0, 7); x.fill();
+      x.fillStyle = '#5c636b'; x.fillRect(px - 7, py - 12, 5, 12); x.fillRect(px + 2, py - 12, 5, 12);          // legs
+      x.fillStyle = '#3a3f45'; x.fillRect(px - 8, py - 2, 7, 3); x.fillRect(px + 1, py - 2, 7, 3);               // feet
+      var rg = x.createLinearGradient(px - 10, 0, px + 10, 0); rg.addColorStop(0, '#a9b3bc'); rg.addColorStop(1, '#5f6870');
+      x.fillStyle = rg; rrect(x, px - 10, py - 30, 20, 19, 3); x.fill();                                         // body
+      x.fillStyle = color; x.fillRect(px - 10, py - 22, 20, 2.4);
+      x.fillStyle = '#7f8992'; rrect(x, px - 5, py - 38, 10, 8, 2); x.fill();                                    // head
+      x.fillStyle = '#ff4a3a'; x.fillRect(px - 4, py - 35.5, 8, 2);                                               // visor
+      x.fillStyle = '#5c636b'; x.fillRect(px - 15, py - 29, 5, 13);                                               // arm
+      x.fillStyle = '#3a3f45'; x.fillRect(px + 10, py - 28, 10, 5); x.fillRect(px + 18, py - 27, 6, 3);           // cannon arm
+      x.fillStyle = 'rgba(120,220,255,.9)'; circ(x, px, py - 26, 2); x.fill();
+      cache[key] = c; return c;
+    }
     if (ut.kind === 'ship') {
       x.fillStyle = 'rgba(255,255,255,.28)'; x.beginPath(); x.ellipse(px, py + 1, 19, 4, 0, 0, 7); x.fill();
       x.strokeStyle = color; x.lineWidth = 1.6; x.globalAlpha = 0.9; x.beginPath(); x.ellipse(px, py + 1, 19, 4, 0, 0, 7); x.stroke(); x.globalAlpha = 1;

@@ -146,7 +146,7 @@
     if (ut.kind === 'horse') return 'mounted';
     return 'melee';
   }
-  function rangeOf(u) { return R.RANGED.units[u.type] || 0; }
+  function rangeOf(u) { var r = R.RANGED.units[u.type] || 0; if (r === 1 && U[u.type].kind === 'siege' && fx(u.civ).siegeRange) r = 2; return r; }   // Ballistics
   function canRanged(u, x, y) {
     var r = rangeOf(u); if (!r || u.mv <= 0 || !inb(x, y)) return false;
     var d = dist(u.x, u.y, x, y); if (d < 1 || d > r) return false;

@@ -465,7 +465,7 @@
     resChanged();
   }
   /* resources `a` could export to `b` (owned by a, missing for b) */
-  function resOnlyA(a, b) { var va = resOf(a), vb = resOf(b), out = []; for (var k in va) if (va[k] === 'own' && !vb[k]) out.push(k); return out; }
+  function resOnlyA(a, b) { if (fx(a).autarky || fx(b).autarky) return []; var va = resOf(a), vb = resOf(b), out = []; for (var k in va) if (va[k] === 'own' && !vb[k]) out.push(k); return out; }   // Autarky: no resource trade
 
   function siteScore(x, y, forAI) {
     if (!inb(x, y)) return -1;

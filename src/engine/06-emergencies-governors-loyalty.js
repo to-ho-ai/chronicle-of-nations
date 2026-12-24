@@ -140,7 +140,7 @@
     if (!g) { if ((cv.gtitles || 0) < 1) return { err: 'You need a governor title to appoint a new governor.' }; cv.gtitles--; g = cv.gvr[k] = { c: -1, t: [], at: 0 }; }
     if (g.c === c.id) return { err: GV[k].name + ' already serves in ' + c.name + '.' };
     for (var o in cv.gvr) if (o !== k && cv.gvr[o].c === c.id) cv.gvr[o].c = -1;      // one governor to a city
-    g.c = c.id; g.at = S.turn + R.GOV_ESTABLISH;
+    g.c = c.id; g.at = S.turn + (fx(cv.id).govFast ? Math.ceil(R.GOV_ESTABLISH / 2) : R.GOV_ESTABLISH);
     return { ok: true };
   }
   function promoteGov(cid, k, t) {
@@ -196,6 +196,7 @@
     else if (h.happy > h.unhappy) parts.push({ v: LY.happy, x: 'Happy citizens' });
     if (c.rel != null && S.rels[c.rel] && S.rels[c.rel].founder === c.civ) parts.push({ v: LY.faith, x: 'Follows your faith' });
     if (c.rel != null && S.rels[c.rel] && S.rels[c.rel].founder === c.civ && S.rels[c.rel].fb === 'council') parts.push({ v: 1, x: 'Church councils' });
+    if (fx(c.civ).loyalPlus) parts.push({ v: fx(c.civ).loyalPlus, x: 'Self-government (Federation)' });
     var v = 0; parts.forEach(function (q) { v += q.v; });
     return { v: Math.round(v * 10) / 10, parts: parts, pull: pull };
   }

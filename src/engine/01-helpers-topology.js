@@ -128,7 +128,7 @@
   /* a nation's unique-ability effects */
   /* A nation's effects: its trait, plus the unique bonus of each city-state it is the ally of, plus its policy cards.
      Cost factors (below 1 = cheaper) multiply; everything else adds. Cached until something changes (S.fxGen). */
-  var FX_MUL = { unitCost: 1, caravanCost: 1, settlerCost: 1, workerCost: 1, upgradeCost: 1, missionaryCost: 1 };
+  var FX_MUL = { unitCost: 1, caravanCost: 1, settlerCost: 1, workerCost: 1, upgradeCost: 1, missionaryCost: 1, bldCost: 1 };
   var fxCache = {};
   function fxBase(cv) { var t = R.CIVS[cv.ci]; return (t && t.ability && t.ability.fx) || {}; }
   function fxMerge(o, add) { for (var k in add) { var v = add[k]; if (FX_MUL[k]) o[k] = (o[k] || 1) * v; else if (typeof v === 'number') o[k] = (o[k] || 0) + v; else o[k] = v; } }

@@ -205,6 +205,12 @@ var AI = (function () {
     if (c.ent >= 2 || c.size >= 11) order.push('operahouse', 'zoo', 'stadium');
     order.push('library', 'market');
     if (y.rawP >= 4) order.push('forge');
+    if (Engine.tile(c.x, c.y).river) order.push('watermill');
+    if (c.worked && c.worked.filter(function (i) { return s.tiles[i].farm; }).length >= 3) order.push('windmill');
+    if ((c.routes || []).length >= 2) order.push('caravanserai');
+    if (c.size >= 10) order.push('hospital');
+    if (c.ent > 0 && c.size >= 10 || cv.gov === 'communism' || cv.gov === 'fascism') order.push('police');
+    if (c.size >= 14 && Engine.pollutionChance(c, y) > 0) order.push('subway');
     if (c.size >= 4 && Engine.coastal(c)) order.push('harbour');
     if (c.size >= 3) order.push('granary');
     if (c.size >= 6) order.push('aqueduct');

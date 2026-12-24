@@ -440,6 +440,8 @@
     // counter-agents nearby
     S.civs.forEach(function (o) { if (o.id !== c.civ) return; (o.agents || []).forEach(function (g) { var gc = cityById(g.city); if (g.m === 'counter' && gc && gc.civ === o.id && dist(gc.x, gc.y, c.x, c.y) <= SPY.counterRange) p -= SPY.counter + g.rank * 0.05; }); });
     if (c.b.palace) p -= 0.1;
+    if (fx(c.civ).secretPolice) p -= 0.2;
+    if (hasB(c, 'police')) p -= 0.15;
     return Math.max(0.05, Math.min(0.95, p));
   }
   function spyTick() {
@@ -450,7 +452,7 @@
         var c = cityById(a.city); if (!c) return false;
         if (c.civ === cv.id && a.m !== 'counter') a.m = 'counter';
         var M = SPY.MISSIONS[a.m]; if (!M || !M.turns) return true;
-        if (++a.p < M.turns) return true;
+        if (++a.p < Math.ceil(M.turns * (fx(cv.id).spyFast ? 0.75 : 1))) return true;
         a.p = 0;
         var ok = Math.random() < missionChance(cv.id, a, c), owner = civ(c.civ), text;
         if (ok) {

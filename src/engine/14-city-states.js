@@ -414,7 +414,7 @@
     var sea = isShip(u), air = isAir(u), coastOnly = sea && U[u.type].coast;
     if (air) { /* aircraft fly straight */ }
     else if (sea) { var gc = cityAt(tx, ty); if (!isWater(tx, ty) && !(gc && gc.civ === u.civ) && !tile(tx, ty).canal && !enemyOn(u.civ, tx, ty)) return null; }
-    else if (isWater(tx, ty)) return null;
+    else if (isWater(tx, ty) && !U[u.type].skim) return null;
     if (u.x === tx && u.y === ty) return [];
     var W = S.w, N = S.w * S.h, goal = idx(tx, ty), i;
     // a tile is blocked by another nation's unit or city (looked up only for tiles the search reaches)
@@ -452,7 +452,7 @@
         var wn = T[S.tiles[n].t].water;
         if (air) { /* anywhere */ }
         else if (sea) { if (!wn && n !== goal && !S.tiles[n].canal) { var pc = cmap[S.tiles[n].own]; if (!(pc && pc.x === nx && pc.y === ny && pc.civ === u.civ)) continue; } if (wn && coastOnly && S.tiles[n].deep) continue; }
-        else if (wn) continue;
+        else if (wn && !(U[u.type].skim && !S.tiles[n].deep)) continue;
         else if (mtnShut && S.tiles[n].t === 'mountains' && !S.tiles[n].tunnel) { var mc0 = cmap[S.tiles[n].own]; if (!(mc0 && mc0.x === nx && mc0.y === ny)) continue; }   // mountains without a tunnel (a city on one is fine)
         if (shutC && !wn && S.tiles[n].own >= 0 && shutC[S.tiles[n].own]) continue;
         if (gw0 >= 0 && !wn && n !== goal && tileOwner(nx, ny) === gw0) continue;     // barbarians cannot cross the Great Wall
