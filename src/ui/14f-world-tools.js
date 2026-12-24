@@ -101,7 +101,7 @@
     var S = E.S, c0 = myCiv(), ns = S.civs.filter(function (o) { return E.isNation(o) && o.alive && (o.id === me || c0.met[o.id]); });
     showModal('The web of nations', '<div style="display:flex;gap:14px;flex-wrap:wrap;align-items:flex-start"><canvas id="dwCv" width="620" height="520" style="max-width:100%;border-radius:12px;background:rgba(0,0,0,.25);cursor:pointer"></canvas>' +
       '<div style="font-size:14px;line-height:1.9;min-width:180px"><div class="lbl">Key</div>' +
-      '<div><span class="dwk" style="background:#e0543e"></span>At war</div><div><span class="dwk" style="background:#ffd34d"></span>Allied</div><div><span class="dwk" style="background:#6aa8ff"></span>Defensive pact</div><div><span class="dwk dash" style="border-color:#7ed36b"></span>Trade route or gold deal</div><div><span class="dwk" style="background:#b070e0"></span>Master and vassal</div>' +
+      '<div><span class="dwk" style="background:' + Render.cbc('bad', '#e0543e') + '"></span>At war</div><div><span class="dwk" style="background:' + Render.cbc('trade', '#ffd34d') + '"></span>Allied</div><div><span class="dwk" style="background:' + Render.cbc('good', '#6aa8ff') + '"></span>Defensive pact</div><div><span class="dwk dash" style="border-color:' + Render.cbc('food', '#7ed36b') + '"></span>Trade route or gold deal</div><div><span class="dwk" style="background:' + Render.cbc('lux', '#b070e0') + '"></span>Master and vassal</div>' +
       '<p style="color:var(--mute);font-size:13px;max-width:200px">Circle size is score. Hover over a nation to see only its ties; click to talk.</p><div id="dwInfo" style="font-size:14px"></div></div></div>');
     var cv = $('dwCv'), x = cv.getContext('2d'), W = cv.width, H = cv.height, n = ns.length, pos = {}, hover = null;
     var maxS = Math.max.apply(null, ns.map(function (o) { return E.score(o.id); }).concat([1]));
@@ -120,7 +120,7 @@
       }
       return out;
     }
-    var T0 = ties(), COL = { war: '#e0543e', ally: '#ffd34d', pact: '#6aa8ff', trade: '#7ed36b', vassal: '#b070e0' };
+    var T0 = ties(), COL = { war: Render.cbc('bad', '#e0543e'), ally: Render.cbc('trade', '#ffd34d'), pact: Render.cbc('good', '#6aa8ff'), trade: Render.cbc('food', '#7ed36b'), vassal: Render.cbc('lux', '#b070e0') };
     function draw() {
       x.clearRect(0, 0, W, H);
       T0.forEach(function (t) {

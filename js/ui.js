@@ -97,7 +97,7 @@
   function drawState() {
     if (sel) Render.waitSince = waitPulse;
     return { me: started ? me : -1, explored: started ? myCiv().explored : null, vis: started ? vis : null, sel: sel, hover: hover,
-             path: pathPrev, pathT: pathPrev && sel && pathPrev.length > 1 ? pathTurnList(pathPrev) : null, pathFrom: sel ? [sel.x, sel.y] : null, pathAttack: pathAttack, showBuild: started, turnsFor: turnsFor, unrest: started ? unrest : null, sites: distPick, overlay: started ? overlayData() : null, multi: multi,
+             path: pathPrev, pathT: pathPrev && sel && pathPrev.length > 1 ? pathTurnList(pathPrev) : null, pathFrom: sel ? [sel.x, sel.y] : null, pathAttack: pathAttack, battle: battleAt && sel ? { x: battleAt.x, y: battleAt.y, p: battleAt.pv.ranged ? battleAt.pv.kill : battleAt.pv.win, ranged: !!battleAt.pv.ranged, dmg: battleAt.pv.dmg } : null, showBuild: started, turnsFor: turnsFor, unrest: started ? unrest : null, sites: distPick, overlay: started ? overlayData() : null, multi: multi,
              reach: started && reachFor && E.unitById(reachFor.id) ? reachFor.data : null, air: started ? airState() : null, found: started ? foundState() : null, pins: started ? E.pins(me) : null };
   }
   var drawCost = 16;     // how long a frame takes here; slow machines get fewer ambient frames
@@ -231,6 +231,7 @@
       if (e.type === 'elim' && e.obit != null && E.S.obits && E.S.obits[e.obit] && myCiv().met[e.civ]) { var ob = E.S.obits[e.obit]; modalQueue.push(function () { showObit(ob); }); turnNews.push('<b>' + esc(e.text) + '</b> <a href="#" onclick="return false" data-obit="' + e.obit + '">Read the obituary</a>'); return; }
       if (e.type === 'voyage') { toast(e.civ === me ? e.you : e.text, e.civ === me ? 'good' : '', e); turnNews.push(esc(e.civ === me ? e.you : e.text)); if (e.civ === me && e.first && window.Sound && Sound.anthem) Sound.anthem(myCiv().name, styleOf(myCiv()), false); return; }
       if (e.type === 'memorial' && e.civ === me) { toast(e.text, 'good', e); return; }
+      if (e.type === 'census' && e.civ === me) { modalQueue.push(showCensus); return; }
       if (e.type === 'pathask' && e.civ === me) { var pc0 = E.cityById(e.city); modalQueue.push(function () { showPathChooser(pc0); }); return; }
       if (e.type === 'path' && e.civ === me) { toast(e.text, 'good', e); return; }
       if (e.civ === me && window.Sound && Sound.anthem && ((e.type === 'golden' && /begins/.test(e.text || '')) )) setTimeout(function () { Sound.anthem(myCiv().name, styleOf(myCiv()), false); }, 400);
@@ -252,6 +253,7 @@
   }
   /* vassals, monopolies, migration and artifacts: toasts for what touches you, the turn report for the rest */
   function worldEvent(e) {
+    if (e.type === 'aliens') { alienEvent(e); return true; }
     if (e.type === 'spy') {
       if (e.civ === me) { toast(e.text, e.ok ? 'good' : 'alert', e); turnNews.push(esc(e.text)); }
       else if (e.other === me) { var m0 = e.victim ? e.text : e.caught ? 'Our counter-agents caught a spy of the ' + E.civ(e.civ).name + ' in ' + (E.cityById(e.city) || {}).name + '.' : null; if (m0) { toast(m0, e.caught ? 'good' : 'alert', e); turnNews.push('<b>' + esc(m0) + '</b>'); } }
@@ -318,7 +320,8 @@
         h += '<div class="agent"><div class="row"><b>' + esc(a.name) + '</b> <span style="color:var(--mute)">' + RANK[a.rank] + '</span><span>' + (mine ? 'Counter-agent in ' + esc(c.name) : 'In ' + esc(c.name) + ' (' + esc(E.civ(c.civ).name) + ')') + '</span><button class="btn" data-recall="' + a.id + '" style="min-height:30px">Recall</button></div>';
         if (!mine) {
           h += '<div style="font-size:13px;color:var(--mute);margin:2px 0 6px">Size ' + rep.size + ' · building ' + esc(rep.build) + ' (' + rep.shields + ' shields, +' + rep.prod + '/turn) · ' + rep.units + ' units inside · their research: ' + esc(rep.research) + ' · their gold: ' + rep.gold + '</div>';
-          h += '<div class="seg missions">' + Object.keys(M).map(function (k) { return '<button data-mis="' + a.id + ':' + k + '"' + (a.m === k ? ' class="on"' : '') + ' title="' + esc(M[k].desc) + '">' + esc(M[k].name) + '</button>'; }).join('') + '</div>';
+          h += '<div class="seg missions">' + Object.keys(M).filter(function (k) { return !E.missionBar(k, c) || a.m === k; }).map(function (k) { return '<button data-mis="' + a.id + ':' + k + '"' + (a.m === k ? ' class="on"' : '') + ' title="' + esc(M[k].desc) + '">' + esc(M[k].name) + '</button>'; }).join('') + '</div>';
+          if (a.m === 'assassin') { var gpn = E.greatNear(c); h += '<div style="font-size:13px;color:var(--mute)">' + (gpn ? 'Target in sight: ' + esc((gpn.nick ? gpn.nick + ', ' : '') + 'a ' + U[gpn.type].name) + '.' : 'No great person of theirs is near the city right now.') + '</div>'; }
           h += '<div style="font-size:13px;margin-top:4px">' + esc(cur.desc) + (cur.turns ? ' · progress ' + a.p + '/' + cur.turns + ' turns · success chance ' + Math.round(E.missionChance(me, a, c) * 100) + '%' : '') + '</div>';
         } else h += '<div style="font-size:13px;color:var(--mute)">Catches enemy agents in your cities within ' + R.SPY.counterRange + ' tiles of ' + esc(c.name) + '.</div>';
         h += '</div>';
@@ -753,6 +756,8 @@
         var o = E.civ(p.from);
         if (!o || (!o.alive && p.kind !== 'conference')) return;
         if (p.kind === 'conference') { modalQueue.push(showConference); return; }
+        if (p.kind === 'gameshost') { modalQueue.push(function () { showGamesHost(p); }); return; }
+        if (p.kind === 'aliens') { modalQueue.push(function () { showAlienOffer(p); }); return; }
         if (p.kind === 'summit') { modalQueue.push(function () { showSummit(o, p); }); return; }
         if (p.kind && p.kind !== 'peace') { modalQueue.push(function () { proposal(o, p); }); return; }
         if (!E.atWar(me, p.from)) return;
@@ -993,19 +998,22 @@
       }
     })();
   }
+  var battleAt = null;                     // the attack the battle card shows: { x, y, pv }
   function preview(x, y) {
-    pathPrev = null; pathAttack = false;
+    pathPrev = null; pathAttack = false; battleAt = null;
     if (!sel || !E.inb(x, y) || (sel.x === x && sel.y === y) || !myCiv().explored[idx(x, y)]) { hideTip(); return null; }
     var enemy = E.enemyOn(me, x, y), c = E.cityAt(x, y), foeCity = c && c.civ !== me;
     var tip = '';
     if (multi.length > 1) { pathPrev = E.findPath(sel, x, y, 3000); dirty = true; return 'Send ' + multi.length + ' selected units here'; }
-    if (E.rangeOf(sel) && vis && vis[idx(x, y)] && E.canRanged(sel, x, y)) { pathPrev = [[x, y]]; pathAttack = true; dirty = true; return oddsText(sel, x, y); }
+    if (E.rangeOf(sel) && vis && vis[idx(x, y)] && E.canRanged(sel, x, y)) { pathPrev = [[x, y]]; pathAttack = true; dirty = true; var rpv = E.combatPreview(sel, x, y); if (rpv) { battleAt = { x: x, y: y, pv: rpv }; return ''; } return oddsText(sel, x, y); }
     if (E.dist(sel.x, sel.y, x, y) === 1) pathPrev = [[x, y]];
     else pathPrev = E.findPath(sel, x, y, 3000);
     if (!pathPrev) { var shut = E.closedTo(sel, x, y); return shut >= 0 ? 'Borders closed: the ' + E.civ(shut).name + ' have not agreed open borders' : 'No route'; }
     if ((enemy || foeCity) && pathPrev.length) {
       pathAttack = true;
-      if (enemy && U[sel.type].a) tip = pathPrev.length === 1 ? oddsText(sel, x, y) : 'Attack: ' + Math.round(E.odds(sel, x, y) * 100) + '% chance to win';
+      var mpv = enemy && U[sel.type].a && pathPrev.length === 1 ? E.combatPreview(sel, x, y) : null;
+      if (mpv) { battleAt = { x: x, y: y, pv: mpv }; dirty = true; return ''; }
+      if (enemy && U[sel.type].a) tip = pathPrev.length === 1 ? oddsText(sel, x, y) : 'Attack: ' + Math.round(E.odds(sel, x, y) * 100) + '% chance to win (from where it stands now)';
       else if (foeCity && U[sel.type].a) tip = (E.civ(c.civ).cs ? 'Capture the city-state of ' : 'Capture ') + c.name;
       else tip = 'Cannot attack';
       if (pathPrev.length > 1) tip += ' · ' + pathTurns(pathPrev) + ' turns away';
@@ -1025,6 +1033,30 @@
     if (pv.mods.length) t += ' \u00b7 ' + pv.mods.map(function (m) { return m[0] + (m[1] ? ' ' + m[1] : ''); }).join(', ');
     return t;
   }
+  /* the battle card: what an attack would bring, big enough to read at a glance */
+  function battleVerdict(p) { return p >= 0.7 ? ['Likely win', Render.cbc('good', '#6fcf6a')] : p >= 0.4 ? ['Risky', Render.cbc('mid', '#e8c24a')] : ['Likely loss', Render.cbc('bad', '#e0543e')]; }
+  function showBattle(mx, my) {
+    var b = $('battle'); if (!b) { b = document.createElement('div'); b.id = 'battle'; document.body.appendChild(b); }
+    if (!battleAt || !sel) { b.hidden = true; return; }
+    var pv = battleAt.pv, f1 = function (v) { return (Math.round(v * 10) / 10).toFixed(1); }, foe = E.civ(pv.defCiv);
+    var p = pv.ranged ? pv.kill : pv.win, vd = battleVerdict(pv.ranged ? Math.max(pv.kill, Math.min(1, pv.dmg / Math.max(1, pv.dHp))) : p);
+    var big = pv.ranged ? f1(pv.dmg) + ' <small>damage</small>' : Math.round(p * 100) + '%';
+    var sub = pv.ranged ? Math.round(pv.kill * 100) + '% to destroy it · no damage back' : vd[0];
+    var aAfter = Math.max(0, pv.aHp - (pv.taken || 0)), dAfter = Math.max(0, pv.dHp - pv.dmg);
+    function hp(now, after, col) { return '<div class="bhp"><i style="width:' + after * 10 + '%;background:' + col + '"></i><i class="lost" style="width:' + (now - after) * 10 + '%"></i></div><div class="bhpt">' + now + ' → ~' + f1(after) + ' health</div>'; }
+    var mods = pv.mods.map(function (m) { var good = m[2] > 0; return '<div class="bmod" style="color:' + (good ? Render.cbc('good', '#8fe07a') : Render.cbc('bad', '#ff8a70')) + '">' + (good ? '▲ ' : '▼ ') + esc(m[0]) + (m[1] ? ' <b>' + esc(m[1]) + '</b>' : '') + '</div>'; }).join('');
+    b.innerHTML = '<div class="bh">⚔ ' + (pv.ranged ? 'Ranged attack' : 'Attack') + ': <b>' + esc(pv.att) + '</b> vs <b>' + esc(pv.def) + '</b> <span>(' + esc(foe.barb ? (/^(Saucer|Mothership)$/.test(pv.def) ? 'the Visitors' : 'barbarians') : 'the ' + foe.name) + ')</span></div>' +
+      '<div class="bv" style="color:' + vd[1] + '">' + big + '<span>' + esc(sub) + '</span></div>' +
+      (pv.ranged ? '' : '<div class="bbar"><i style="width:' + Math.round(p * 100) + '%;background:' + vd[1] + '"></i></div>') +
+      '<div class="bsides"><div><div class="bl">Your ' + esc(pv.att) + '</div><div class="bs">Strength <b>' + f1(pv.A) + '</b></div>' + hp(pv.aHp, aAfter, '#7fb8e0') + '</div>' +
+      '<div><div class="bl">Their ' + esc(pv.def) + '</div><div class="bs">Strength <b>' + f1(pv.D) + '</b></div>' + hp(pv.dHp, dAfter, '#e09a7a') + '</div></div>' +
+      (mods ? '<div class="bmods">' + mods + '</div>' : '') + '<div class="bfoot">Click to attack</div>';
+    b.hidden = false;
+    var w = b.offsetWidth, h = b.offsetHeight;
+    b.style.left = Math.max(8, Math.min(mx + 22, innerWidth - w - 8)) + 'px';
+    b.style.top = Math.max(8, Math.min(my + 22, innerHeight - h - 8)) + 'px';
+  }
+  function hideBattle() { var b = $('battle'); if (b) b.hidden = true; }
   /* the turn (1 = this turn) on which the unit reaches each step of a path */
   function pathTurnList(p) {
     var full = E.fullMv(sel), mv = sel.mv, turns = 1, px = sel.x, py = sel.y, sea = E.isShip(sel), out = [];
@@ -1045,10 +1077,11 @@
     if (c && c.civ !== me && o.cs) return R.CS.TYPES[o.cs.type].name + ' city-state of ' + c.name + relT + ', size ' + c.size + ' (' + rel + ')' + (us.length ? ' \u00b7 ' + us.length + ' unit' + (us.length > 1 ? 's' : '') : '');
     if (c && c.civ !== me) return (o.barb ? '' : who + ' city of ') + c.name + relT + ', size ' + c.size + ' (' + rel + ')' + (us.length ? ' \u00b7 ' + us.length + ' unit' + (us.length > 1 ? 's' : '') : '');
     var u = us[0];
+    if (E.isAlien(u)) { var sh = us.some(E.alienShielded); return 'The Visitors\u2019 ' + U[u.type].name + (us.length > 1 ? ' and ' + (us.length - 1) + ' more' : '') + ' (' + (sh ? 'shielded: they come in peace' : 'hostile') + ')'; }
     if (o.barb && E.campAt(x, y)) return 'Barbarian camp guarded by ' + U[u.type].name + (us.length > 1 ? ' and ' + (us.length - 1) + ' more' : '');
     return (o.barb ? 'Barbarian ' : o.name + ': ') + U[u.type].name + (us.length > 1 ? ' and ' + (us.length - 1) + ' more' : '') + ' (' + rel + ')';
   }
-  function hideTip() { $('tip').hidden = true; }
+  function hideTip() { $('tip').hidden = true; hideBattle(); }
 
   /* ---------- pointer input ---------- */
   var pointers = {}, drag = null, pinch = null;
@@ -1093,9 +1126,10 @@
         if (rk) tip = 'At risk: an enemy in reach would win ' + Math.round(rk.p * 100) + '% of the time' + (tip ? ' \u00b7 ' + tip : '');
         var fbt = E.inb(t[0], t[1]) && E.famousAt(t[0], t[1]); if (fbt && myCiv().explored && myCiv().explored[idx(t[0], t[1])]) who = (who ? who + ' \u00b7 ' : '') + '\u2694 ' + fbt.name + ', ' + E.yearOf(fbt.t0) + ' (click to read)';
         tip = tip && who ? who + ' \u00b7 ' + tip : tip || who;
-        if (tip) showTip(tip, e.clientX, e.clientY); else hideTip();
+        if (battleAt) { $('tip').hidden = true; showBattle(e.clientX, e.clientY); } else { hideBattle(); if (tip) showTip(tip, e.clientX, e.clientY); else hideTip(); }
         renderTileInfo(t);
-      } else if (!$('tip').hidden) showTip($('tip').textContent, e.clientX, e.clientY);
+      } else if (battleAt && $('battle') && !$('battle').hidden) showBattle(e.clientX, e.clientY);
+      else if (!$('tip').hidden) showTip($('tip').textContent, e.clientX, e.clientY);
     }
   });
   function endPointer(e) {
@@ -1213,6 +1247,7 @@
     else if (/^[6-9]$/.test(k) && !e.ctrlKey && !e.metaKey) setOverlay(['pollution', 'religion', 'loyalty', 'mood'][+k - 6]);
     else if (k === 't' && e.shiftKey) setOverlay('routes');
     else if (k === '?' || (k === '/' && e.shiftKey)) { e.preventDefault(); openKeys(); }
+    else if (e.shiftKey && k === 'o') { if (lastReport) reportModal(lastReport); else toast('No report yet: it comes at the start of your next turn.', 'info'); }
     else if (e.shiftKey && k === 'f') act('heal');
     else if (e.shiftKey && k === 's') act('guard');
     else if (e.shiftKey && k === 'e') act('explore');
@@ -1290,7 +1325,7 @@
     $('net').innerHTML = '<span style="color:' + (ec.gold >= 0 ? 'var(--food)' : '#ff8a70') + '">' + (ec.gold >= 0 ? '+' : '') + ec.gold + '</span>';
     $('treasury').innerHTML = '· ' + E.citiesOf(me).length + ' cit' + (E.citiesOf(me).length === 1 ? 'y' : 'ies');
     $('goldenTag').innerHTML = c.golden > 0 ? '· <b style="color:var(--gold)" title="Celebration: +1 shield and +1 trade on productive tiles, +50% culture">celebrating ' + c.golden + 't</b>' : '';
-    var cost = E.techCost(c);
+    var cost = E.techNeed(c);
     if (c.research) {
       var tl = Math.max(1, Math.ceil((cost - c.beakers) / Math.max(1, ec.sci)));
       $('resname').innerHTML = '<span class="y-s">' + esc(E.TECH[c.research].name) + '</span> · ' + (ec.sci > 0 ? tl + ' turns' : 'stalled');
@@ -1344,7 +1379,16 @@
     if (!tot && !ws.length && !tp) return '';
     var sl = E.slotsOf(c), kinds = ['writing', 'art', 'music', 'artifact', 'any'].filter(function (k) { return sl[k]; }).map(function (k) { return sl[k] + ' ' + (k === 'any' ? 'any kind' : k === 'artifact' ? 'artifacts' : k); }).join(', ');
     return '<div class="lbl">Great Works \u00b7 ' + ws.length + ' of ' + tot + ' slots' + (kinds ? ' (' + kinds + ')' : '') + ' \u00b7 tourism ' + tp + '</div>' +
-      (ws.length ? '<div style="font-size:13.5px;line-height:1.55">' + ws.map(function (w) { return '<div>\u201c' + esc(w.title) + '\u201d <span style="color:var(--mute)">' + esc(R.WORKS[w.k].name) + ' by ' + esc(E.workBy(w)) + ', +' + R.WORKS[w.k].cul + ' culture, +' + R.WORKS[w.k].tour + ' tourism</span></div>'; }).join('') + '</div>' : '<div style="font-size:13px;color:var(--mute)">Empty. Bring a Great Writer, Artist or Musician here.</div>');
+      (ws.length ? '<div style="font-size:13.5px;line-height:1.55">' + ws.map(function (w) { return '<div>\u201c' + esc(w.title) + '\u201d <span style="color:var(--mute)">' + esc(R.WORKS[w.k].name) + ' by ' + esc(E.workBy(w)) + ', +' + R.WORKS[w.k].cul + ' culture, +' + R.WORKS[w.k].tour + ' tourism' + (w.era != null ? ', ' + esc(R.ERAS[w.era]) : '') + '</span></div>'; }).join('') + '</div>' : '<div style="font-size:13px;color:var(--mute)">Empty. Bring a Great Writer, Artist or Musician here.</div>') +
+      themeLine(c, ws);
+  }
+  /* museum themes: what this city has, or how close it is to one */
+  function themeLine(c, ws) {
+    var th = E.themesIn(c), n = R.THEME.n;
+    if (th.length) return '<div style="font-size:13.5px;margin-top:4px;color:var(--gold)">\u2726 ' + th.map(function (t) { return esc(E.themeName(t)); }).join('; ') + ': a themed collection, +' + th.length * R.THEME.cul + ' culture and +' + th.length * R.THEME.tour + ' tourism.</div>';
+    if (ws.length < 2) return '';
+    var best = 0; var byE = {}, byN = {}; ws.forEach(function (w) { if (w.era != null) best = Math.max(best, byE[w.era] = (byE[w.era] || 0) + 1); best = Math.max(best, byN[w.civ] = (byN[w.civ] || 0) + 1); });
+    return '<div style="font-size:13px;margin-top:4px;color:var(--mute)">Themes: ' + n + ' works from the same era, or by the same nation, make a themed collection (+' + R.THEME.cul + ' culture, +' + R.THEME.tour + ' tourism)' + (best >= 2 ? '. You have ' + best + ' that match.' : '.') + '</div>';
   }
   function startDistrictPick(c, k) {
     var list = E.districtSites(c, k).map(function (p) { return [p[0], p[1], E.districtValue(c, k, p[0], p[1])]; });
@@ -1535,6 +1579,7 @@
       h += '<div class="acts">';
       if (E.promoPending(u)) h += '<button class="btn primary" data-act="promote" title="This unit has earned a promotion">Promote \u2191</button>';
       if (ut.kind === 'diplomat' && E.opt('spy')) { var oc = E.cityAt(u.x, u.y); if (oc && oc.civ === me && !E.agentsOf(me).some(function (a) { return a.city === oc.id; })) h += '<button class="btn" data-act="counter" title="Stay in ' + esc(oc.name) + ' to catch enemy agents in nearby cities">Station as counter-agent</button>'; }
+      var plk = E.pillageTarget(u); if (plk) h += '<button class="btn" data-act="pillage" title="Wreck the ' + esc(E.pillageName(plk)) + ' here: gold for you, 3 health back, and a grievance from the owner.">Pillage ' + esc(E.pillageName(plk)) + '</button>';
       if (ut.boat) { var bw = E.canBuildBoats(u); h += !bw ? '<button class="btn primary" data-act="boats" title="Build fishing boats here: ' + esc(boatText(E.tile(u.x, u.y).sp)) + '. The Work Boat is used up.">Build fishing boats</button>' : '<span style="font-size:13px;color:var(--mute)">Sail to a sea resource inside your borders to build fishing boats.</span>'; }
       if (ut.kind === 'archaeologist') { var dg = E.digAt(u.x, u.y); h += dg ? '<button class="btn primary" data-act="excavate" title="Dig up an Artifact for one of your cities with room">Excavate</button>' : '<span style="font-size:13px;color:var(--mute);align-self:center">Move onto a dig site (\u26cf on the map) to excavate \u00b7 ' + (u.digs == null ? ut.digs : u.digs) + ' digs left</span>'; }
       if (ut.kind === 'settler') { var why = E.canFound(u); h += '<button class="btn primary" data-act="found"' + (why ? ' disabled title="' + esc(why) + '"' : '') + '>Found city<kbd>B</kbd></button>'; }
@@ -1544,7 +1589,7 @@
         else {
           var tl0 = E.tile(u.x, u.y), jobs = [tl0.road && E.knows(myCiv(), 'railroad') ? 'rail' : 'road', 'farm', 'mine'];
           ['clean', 'clear', 'transform', 'polder', 'plant', 'park', 'fortress', 'airbase'].forEach(function (k) { if (!E.canImprove(u, k)) jobs.push(k); });
-          jobs.forEach(function (k) { var I = R.IMPROVE[k], why = E.canImprove(u, k); h += '<button class="btn' + (u.job === k ? ' primary' : '') + '" data-act="' + k + '"' + (why ? ' disabled title="' + esc(why) + '"' : ' title="' + esc(I.desc) + '"') + '>' + I.name + (I.key ? '<kbd>' + I.key + '</kbd>' : '') + '</button>'; });
+          jobs.forEach(function (k) { var I = R.IMPROVE[k], why = E.canImprove(u, k); h += '<button class="btn' + (u.job === k ? ' primary' : '') + '" data-act="' + k + '"' + (why ? ' disabled title="' + esc(why) + '"' : ' title="' + esc(E.tile(u.x, u.y).ruin === k ? 'Repair the pillaged ' + I.name.toLowerCase() + ': a third of the usual time.' : I.desc) + '"') + '>' + (E.tile(u.x, u.y).ruin === k ? 'Repair ' + I.name.toLowerCase() : I.name) + (I.key ? '<kbd>' + I.key + '</kbd>' : '') + '</button>'; });
           h += '<button class="btn" data-act="auto" title="Let the worker improve your land on its own">Auto<kbd>U</kbd></button>';
           h += '<button class="btn" data-act="autogentle" title="Work on its own, but never fell forests or change land you improved yourself">Auto (leave my work)</button>';
           h += '<button class="btn" data-act="autoprefs" title="How automated workers and explorers behave">Automation settings\u2026</button>';
@@ -1556,7 +1601,7 @@
       var upTo = E.upgradeOf(u), upC = E.cityAt(u.x, u.y);
       var alC = E.cityAt(u.x, u.y);
       if (alC && alC.civ === me && alC.b.airport && !E.isShip(u) && !E.isAir(u) && E.airliftTargets) { var whyA = E.canAirlift(u), tg = whyA ? [] : E.airliftTargets(u); h += '<button class="btn" data-act="airlift"' + (whyA || !tg.length ? ' disabled title="' + esc(whyA || 'You need a second city with an Airport.') + '"' : ' title="Fly this unit to another of your cities with an Airport"') + '>Airlift\u2026</button>'; }
-      if (upTo && upC && upC.civ === me) { var whyU = E.canUpgrade(u); h += '<button class="btn" data-act="upgrade"' + (whyU ? ' disabled title="' + esc(whyU) + '"' : ' title="Become ' + esc(U[upTo].name) + '"') + '>Upgrade to ' + esc(U[upTo].name) + ' (' + E.upgradeCost(u) + 'g)</button>'; }
+      if (upTo && upC && upC.civ === me) { var whyU = E.canUpgrade(u); h += '<button class="btn" data-act="upgrade"' + (whyU ? ' disabled title="' + esc(whyU) + '"' : ' title="Become ' + esc(U[upTo].name) + '"') + '>Upgrade to ' + esc(U[upTo].name) + ' (' + E.upgradeCost(u) + 'g)</button>'; var upl = E.upgradePlan(me, u.type); if (upl.units.length > 1) h += '<button class="btn" data-act="upgradeall" title="Upgrade every ' + esc(U[u.type].name) + ' standing in your cities (' + upl.units.length + ' units) for ' + upl.cost + ' gold in all' + (myCiv().gold < upl.cost ? '; you can afford some of them' : '') + '">Upgrade all ' + upl.units.length + ' (' + upl.cost + 'g)</button>'; }
       if (u.on && !E.isWater(u.x, u.y)) h += '<button class="btn" data-act="unload">Disembark<kbd>L</kbd></button>';
       if (ut.kind === 'great' || ut.admiral) {
         E.greatActs(u).forEach(function (k) { var ga = E.GREAT_ACT[k]; h += '<button class="btn' + (k !== 'golden' ? ' primary' : '') + '" data-act="gp:' + k + '" title="' + esc(ga[1]) + '">' + esc(ga[0]) + '</button>'; });
@@ -1621,6 +1666,7 @@
     if (!tt.water) s += ' · move ' + tt.move + (tt.def > 1 ? ', defence +' + Math.round((tt.def - 1) * 100) + '%' : '');
     var imp = ['rail', 'farm', 'mine', 'fortress', 'airbase'].filter(function (k) { return tl[k]; }).map(function (k) { return R.IMPROVE[k].name; });
     if (tl.road && !tl.rail) imp.unshift('Road');
+    if (tl.ruin && R.IMPROVE[tl.ruin]) imp.push('Pillaged ' + R.IMPROVE[tl.ruin].name.toLowerCase() + ' (a worker can repair it quickly)');
     if (tl.river) imp.unshift('River (+1 trade, +25% defence)');
     if (imp.length) s += ' \u00b7 <b>' + imp.join(', ') + '</b>';
     var dg = E.canSeeDigs(me) && E.digAt(t[0], t[1]);
@@ -1685,6 +1731,7 @@
       $('mbody').querySelectorAll('[data-alto]').forEach(function (b) { b.onclick = function () { var r0 = E.airlift(u, +b.dataset.alto); closeModal(); if (r0.err) { toast(r0.err, 'alert'); return; } Sound.play('move'); toast(unitName(u) + ' flew from ' + r0.from + ' to ' + r0.to + '.', 'good'); centerOn(u.x, u.y); updateVis(); renderPanel(); dirty = true; }; });
       return;
     }
+    if (a === 'upgradeall') { var ua = E.upgradeAll(me, u.type); if (ua.err) { toast(ua.err, 'alert'); return; } toast('Upgraded ' + ua.n + (ua.n < ua.of ? ' of ' + ua.of : '') + ' units to ' + U[ua.to].name + ' for ' + ua.cost + ' gold' + (ua.n < ua.of ? ' (the gold ran out)' : '') + '.', 'good'); renderTop(); afterAction(); return; }
     if (a === 'upgrade') { var ug = E.upgrade(u); if (ug.err) { toast(ug.err, 'alert'); return; } toast('Upgraded to ' + U[ug.to].name + ' for ' + ug.cost + ' gold.', 'good'); renderTop(); afterAction(); return; }
     if (a === 'auto') { if (U[u.type].kind !== 'worker') return; u.auto = 1; u.gentle = 0; u.job = null; u.roadTo = null; AI.workerTurn(u); afterAction(); return; }
     if (a === 'autoprefs') { openAutoPrefs(); return; }
@@ -1700,6 +1747,11 @@
     if (a === 'counter') {
       var occ = E.cityAt(u.x, u.y), sr = occ && E.stationAgent(u, occ); if (!sr || sr.err) { toast(sr ? sr.err : 'Go to one of your cities.', 'alert'); return; }
       toast(sr.text, 'good'); sel = null; afterAction(); return;
+    }
+    if (a === 'pillage') {
+      var pr = E.pillage(u); if (pr.err) { toast(pr.err, 'alert'); return; }
+      if (window.Sound) Sound.play('combat');
+      toast('Pillaged the ' + E.pillageName(pr.k) + ': +' + pr.gold + ' gold.', 'good'); flushEvents(); renderTop(); dirty = miniDirty = true; renderPanel(); return;
     }
     if (a === 'boats') {
       var br = E.buildBoats(u); if (br.err) { toast(br.err, 'alert'); return; }
@@ -1788,7 +1840,7 @@
   function openReports(tab) {
     var S = E.S, c = myCiv();
     var alive = S.civs.filter(function (k) { return k.alive && E.isNation(k); });
-    var TABS = [['victory', 'Victory'], ['demo', 'Demographics'], ['graph', 'History'], ['culture', 'Culture and tourism'], ['climate', 'Climate'], ['wonders', 'Wonders'], ['res', 'Resources'], ['market', 'World market'], ['watch', 'Rival watch'], ['cities', 'Top cities'], ['chron', 'Chronicle'], ['replay', 'World replay']];
+    var TABS = [['victory', 'Victory'], ['demo', 'Demographics'], ['census', 'Census'], ['games', 'World Games'], ['graph', 'History'], ['culture', 'Culture and tourism'], ['climate', 'Climate'], ['wonders', 'Wonders'], ['res', 'Resources'], ['market', 'World market'], ['watch', 'Rival watch'], ['cities', 'Top cities'], ['chron', 'Chronicle'], ['replay', 'World replay']];
     function stat(k) {
       var cs = E.citiesOf(k.id), pop = 0, land = 0, prod = 0, gnp = 0, hap = 0, cits = 0;
       cs.forEach(function (ct) { var y = E.cityYield(ct), h = E.happiness(ct, y); pop += ct.size; prod += y.p; gnp += y.t; hap += h.happy + h.content; cits += ct.size; });
@@ -1797,7 +1849,9 @@
     }
     function body(t) {
       var h = '';
-      if (t === 'demo') {
+      if (t === 'census') h += censusTab();
+      else if (t === 'games') h += gamesTab();
+      else if (t === 'demo') {
         var st = {}; alive.forEach(function (k) { st[k.id] = stat(k); });
         var rows = [['Population', 'pop', function (v) { return (v * 50000).toLocaleString() + ' people'; }], ['Land area', 'land', function (v) { return (v * 10000).toLocaleString() + ' sq mi'; }],
           ['Production', 'prod', function (v) { return v + ' shields'; }], ['Trade', 'gnp', function (v) { return v + ' a turn'; }], ['Military', 'mil', function (v) { return Math.round(v) + ' strength'; }],
@@ -2011,12 +2065,22 @@
       strategic: ['The strategic map', 'Zoom out past the whole map, or press F3 at any zoom, for the strategic map: every nation\u2019s land in its colour with bold borders, cities sized by population with their names (capitals ringed in gold), armies as markers showing how many units stand together, and your map pins. Zoom in, or press F3 again, for the full map.'],
       projects: ['City projects', 'When a city has nothing better to build it can run a project instead. Projects never finish: each turn the city\u2019s shields are turned into something else. Coinage turns shields into gold. Research grants (Writing) turn half the shields into science. A festival (Mysticism) turns half into culture and keeps one unhappy citizen content. Military drills (Bronze Working) give experience to the military units standing in the city, up to ' + R.PROJECTS.drills.cap + ' XP. Switching from a project to a normal build loses nothing.'],
       armies: ['Corps, armies and supply', 'With Feudalism, two land units of the same type standing on one tile can join into a corps, which fights at +30% strength; with Leadership a corps can take in a third to become an army at +55%. Each counts as one unit on the map, keeps the best experience of those that joined, and costs more to upgrade. Supply lines: troops in the land of a nation you are at war with, more than ' + E.SUPPLY + ' tiles from any of your cities, cannot heal and lose 1 health a turn (never below 2) unless a Great General or a unit with the medic promotion is within 2 tiles. Supply lines can be turned off before the game. Rival leaders now plan their wars too: they gather an army in a city near your border before they declare, and your scouts may warn you when they see it.'],
-      victory: ['Victory', 'There are seven ways to win: conquer every rival; land a spaceship on Alpha Centauri; dominate every other nation with your culture (tourism; see Reports \u2192 Culture and tourism); be elected World Leader by the United Nations (two thirds of the world’s people); spread your religion to the capital of every other nation and 60% of the world\u2019s cities; from the Industrial era, earn 40% of the world\u2019s gold for 15 turns in a row; or have the highest score when the age ends in 2000 AD (turn ' + R.MAX_TURNS + ').'],
+      victory: ['Victory', 'There are seven ways to win: conquer every rival; land a spaceship on Alpha Centauri; dominate every other nation with your culture (tourism; see Reports \u2192 Culture and tourism); be elected World Leader by the United Nations (two thirds of the world’s people); spread your religion to most of the cities of every other nation; from the Industrial era, earn half of all the world\u2019s gold for 20 turns in a row; or have the highest score when the age ends in 2000 AD (turn ' + R.MAX_TURNS + ').'],
       diplomacy: ['Diplomacy', 'In Nations you can talk to any leader you have met: exchange technologies, resources and gold, make or break alliances, demand tribute, declare war or ask for peace. Diplomats and Spies can open embassies, steal technology, sabotage and incite revolts.'],
       pollution: ['Pollution', 'Factories, power plants and large industrial cities pollute nearby land, halving its output until Workers clean it. Too much pollution across the world brings global warming, which dries out farmland and forest. Mass Transit, Recycling Centers and Nuclear Plants help.'],
       citystates: ['City-states', 'Small independent nations of one city each. They never expand, defend themselves, and ask for help when attacked. Every nation has influence with each city-state: gifts of gold or military units, completed quests, trade routes and defeating barbarians or their enemies near the city raise it; it slips back toward zero by a point every other turn. At ' + R.CS.friend + ' you are a friend; at ' + R.CS.ally + ', with more influence than anyone else, you are its one ally. Maritime friends add food to your capital, mercantile ones gold and a luxury, cultured ones culture, militaristic ones a free unit now and then; allies get more, plus the city-state\u2019s resources and its vote in the United Nations. Declaring war drops your influence to ' + R.CS.war + ', and conquering one angers all the others (' + R.CS.capture + '). Take a conquered city-state back from its conqueror and you may set it free, which makes you its ally. Each city-state also has a unique bonus that only its ally gets, and it joins its ally\u2019s wars (making peace when the ally does). Quests include clearing camps, trade routes, wonders, resources, natural wonders, technologies, sending a Great Person and settling an old feud with another city-state. With enough troops near its city you can demand tribute of gold or workers, at a cost in influence with it and every other city-state you know.'],
       religion: ['Religion', 'Faith comes from temples, cathedrals, religious wonders, holy cities and natural wonders inside your borders. At ' + R.RELIGION.pantheon + ' faith you can adopt a pantheon, a small bonus that only one nation can have. More faith brings a Great Prophet, who can found one of a limited number of religions in one of your cities (its holy city), choosing a founder belief, which rewards you by how far your religion spreads, and a follower belief, which helps every city that follows it, whoever owns it. Later prophets can enhance it with a second follower belief, or preach. Religions spread by themselves from city to city (within ' + R.RELIGION.range + ' tiles, faster from holy cities and along trade routes), and you can speed this up with Missionaries bought with faith. Faith also buys temples and cathedrals, and festivals that start a short celebration. City-states convert too. Open the Religion screen from the top bar.'],
       ages: ['Ages and era score', 'The game moves through ages. A new age begins when the world as a whole reaches a new era (or after ' + R.AGES.maxLen + ' turns at most, scaled to the game length). During an age every nation earns era score from historic moments: founding its first few cities each age, a first colony across the sea, wonders (+' + R.AGES.MOMENTS.wonder + '), natural wonders (+' + R.AGES.MOMENTS.nw + ', +' + (R.AGES.MOMENTS.nw + R.AGES.MOMENTS.nwFirst) + ' if first), meeting nations, destroying barbarian camps, Great People, pantheons and religions, entering a new era (+' + R.AGES.MOMENTS.eraFirst + ' if first in the world), new governments, conquests, city-state alliances, big cities and more. When the age ends, a score below the dark threshold brings a Dark Age; reaching the golden threshold brings a Golden Age, and climbing straight from a dark age to golden brings a Heroic Age. The thresholds rise every age, and further after each golden age. A Golden Age gives +1 content citizen in every city, +10% culture and protection from culture flips, plus the golden bonus of your dedication; a Heroic Age the same with three dedications. A Dark Age costs one content citizen in every city but the capital and makes defections likelier, but lets you pick a powerful Dark Age policy. Click the age next to the turn counter to see your score and choose dedications.'],
+      visitors: ['First contact', '(An optional rule, off unless ticked before the game.) Late in the game (from the Modern era, the Apollo Program, or the last quarter of the game) lights are seen in the sky, and next turn a ship from another world lands on open land well away from any city. Its crew come in one of three moods. Traders offer every nation a technology it lacks, for gold, every ' + R.ALIENS.every + ' turns, ' + R.ALIENS.rounds + ' times, then leave. Tribute-takers demand a quarter of each nation\u2019s gold (at least ' + R.ALIENS.tributeMin + '); a nation that refuses has ' + R.ALIENS.raiders + ' saucers dropped near its largest city. While they come in peace their ship is shielded. Invaders send out saucers every ' + R.ALIENS.spawnEvery + ' turns against the nearest cities, and every war between nations ends; none can begin until the ship falls. Saucers fly over mountains. The nation that brings the ship down learns ' + R.ALIENS.reward.techs + ' technologies from the wreck, gains ' + R.ALIENS.reward.gold + ' gold and ' + R.ALIENS.reward.culture + ' culture, and is admired by every nation.'],
+      skylines: ['Skylines', 'Cities grow up as well as out. From the Industrial era their buildings get taller the bigger they are; a city of 12 or more raises the landmark of its age (a ziggurat, a temple, a cathedral, a great dome, a clock tower among the mills, a skyscraper, a needle tower), a city of 22 is a metropolis with a second landmark or a cluster of towers, and Information-age cities build in glass with roof gardens and arcology domes. At night their windows light up.'],
+      mountains: ['Mountains and tunnels', 'Mountains cannot be crossed by armies, settlers or traders, and no road may climb them: only workers go up, to dig a mine. Every range that splits a landmass keeps at least one pass of hills, so no land is ever sealed off. From Explosives (the Industrial era), workers can bore a tunnel through a mountain: any unit can then cross that tile, and a road runs through it. This is a game option (Impassable mountains), on by default.'],
+      battlecard: ['The battle card', 'Select a unit and point at an enemy it could attack this turn: a card shows the chance to win (green for a likely win, amber for risky, red for a likely loss), both sides\u2019 strength, the health each would have afterwards, and every bonus and penalty in play. The odds also show above the target on the map. A ranged attack shows the damage it would do and its chance to destroy the target.'],
+      census: ['The census', 'As your nation enters each new era a census is taken: how many people you have and how that changed since the last census, your largest cities, how your people live (farming, mining and making things, trade, fishing, or as specialists), the faiths of your cities, and where you stand among the nations you know. Reports \u2192 Census keeps every one.'],
+      themes: ['Museum themes', 'Three great works or artifacts in one city from the same era, or by the same nation, make a themed collection: +' + R.THEME.cul + ' culture and +' + R.THEME.tour + ' tourism for each theme. The city screen shows your themes, or how close you are to one.'],
+      worldgames: ['The World Games', 'From ' + E.yearOf(R.GAMES.from) + ', every ' + R.GAMES.every + ' turns a nation hosts the World Games (a game option, on by default). The host pays gold and gains culture and tourism; if you are the best-placed host you are asked first. Medals bring culture, and the winner is admired abroad. Athletes do well with many people, seasoned soldiers, great people and contented cities. Reports \u2192 World Games has the medal table.'],
+      boosts: ['Tech boosts', 'Doing something related to a technology inspires your scholars: own a mine and Bronze Working costs 40% less; meet a city-state and Writing does; build a world wonder and Architecture does. There are over fifty boosts. Each is earned once, and the tech tree shows them: a grey \u26a1 is a boost you can still earn (hover it to see how), a gold \u26a1 one you have. Research costs a little more overall to make up for them.'],
+      pillage: ['Pillaging', 'In wartime a military unit standing on enemy land can pillage it: it wrecks one improvement (a mine or farm first, a road last) for gold, and heals 3 health. Ships can wreck fishing boats. The owner is aggrieved. A worker repairs a pillaged improvement in a third of the usual time.'],
+      maptrade: ['Trading maps', 'In Talks you can give your world map, ask for theirs, or both, alongside technologies, resources and gold. Each side sees how many tiles would be new to it. Leaders who distrust you will not hand over their map, and warlike leaders guard theirs more closely. Good friends among the other nations swap maps too.'],
       citydefence: ['City defences', 'City Walls double a city\u2019s defence against land attacks, and a walled city fires once a turn at the weakest enemy next to it. The defences grow with the ages: a Castle (Feudalism) fires harder; a Star Fort (Metallurgy) reaches two tiles and stops siege weapons from slipping past the walls; a Defence Grid (Rocketry) fires hardest and also guards against aircraft. Each needs the one before it. The city screen shows what the city can do.'],
       workboats: ['Work Boats and fishing boats', 'A Work Boat (Map Making) sails to a sea resource inside your borders and builds fishing boats there, and is used up doing it. Fish, crabs, turtles and salmon then give +1 food; whales and kelp +1 shield; pearls, coral and amber +2 trade. Sea resources count for your nation as soon as they are inside your borders, with or without boats.'],
       realworks: ['Real great works', 'A named Great Writer, Artist or Musician creates one of their real works: Homer The Iliad, Leonardo the Mona Lisa, Bach the Mass in B minor. Each work is made only once in a game; someone whose works are all made, or whose works are not known, creates a work with an invented title.'],
@@ -2298,13 +2362,14 @@
   function hideDigest() { var d = $('digest'); if (d) d.hidden = true; }
   function showDigest(o) {
     var d = $('digest'); if (!d) return;
-    var cities = [], h = '', n = 0;
+    var cities = [], places = [], h = '', n = 0;
     function sect(title, list, col, isCity) {
       if (!list.length) return;
       n += list.length;
       h += '<div class="dg-h" style="color:' + col + '">' + title + ' <span>' + list.length + '</span></div>';
       list.forEach(function (r) {
         if (isCity) { cities.push(r[0]); h += '<div class="dg-r" data-dgc="' + (cities.length - 1) + '"><b>' + esc(r[0].name) + '</b> ' + esc(r[1]) + '</div>'; }
+        else if (r && r.t) { places.push(r); h += '<div class="dg-r dg-t" data-dgp="' + (places.length - 1) + '" style="cursor:pointer" title="Show on the map">' + esc(r.t) + ' \u2192</div>'; }
         else h += '<div class="dg-r dg-t">' + (typeof r === 'string' && r.indexOf('<') >= 0 ? r : esc(r)) + '</div>';
       });
     }
@@ -2322,6 +2387,7 @@
     d.hidden = false; d.classList.toggle('alert', o.danger.length > 0);
     $('dgTog').onclick = function () { digestOpen = !digestOpen; d.querySelector('.dg-body').hidden = !digestOpen; this.innerHTML = this.innerHTML.replace(digestOpen ? '\u25b8' : '\u25be', digestOpen ? '\u25be' : '\u25b8'); };
     $('dgX').onclick = hideDigest;
+    d.querySelectorAll('[data-dgp]').forEach(function (r) { r.onclick = function () { var q = places[+r.dataset.dgp]; if (q) centerOn(q.x, q.y); }; });
     d.querySelectorAll('[data-dgc]').forEach(function (r) { r.onclick = function () { var c = cities[+r.dataset.dgc]; if (c && E.cityById(c.id)) { centerOn(c.x, c.y); if (c.civ === me) openCity(c); } }; });
   }
   /* a summary at the start of each turn of anything that needs attention */
@@ -2345,17 +2411,26 @@
       if ((e.type === 'built' || (e.type === 'wonder' && e.civ === me)) && e.civ === me && e.city && E.cityById(e.city)) done.push([E.cityById(e.city), e.text.replace(E.cityById(e.city).name + ' ', '')]);
       var tx = e.you || e.text; if (!tx || seenE[tx] || e.quiet) return; seenE[tx] = 1;
       var known = function (id) { return id == null || id === me || myCiv().met[id]; };
+      var item = e.x != null && vis && myCiv().explored && myCiv().explored[idx(e.x, e.y)] ? { t: tx, x: e.x, y: e.y } : tx;     // news with a place you know can take you there
       if (e.type === 'tech' && e.civ === me) sci.push(tx);
-      else if (/^(war|peace|alliance|pact|captured|razed|deal|denounce|vassal|coalition|congress)$/.test(e.type) && known(e.civ) && known(e.other) && (e.civ !== -1)) rivals.push(tx);
-      else if (/^(wonder|historic|wevent|battle|elim|religion|space|age)$/.test(e.type) && e.civ !== me && known(e.civ)) world.push(tx);
+      else if (/^(war|peace|alliance|pact|captured|razed|deal|denounce|vassal|coalition|congress|games)$/.test(e.type) && known(e.civ) && known(e.other) && (e.civ !== -1)) rivals.push(item);
+      else if (/^(wonder|historic|wevent|battle|elim|religion|space|age|games)$/.test(e.type) && e.civ !== me && known(e.civ)) world.push(item);
     });
     sizesBefore = null;
     var news = turnNews; turnNews = [];
+    var rep = lastReport = { turn: E.S.turn, danger: danger, rows: rows, done: done, grew: grew, sci: sci, rivals: rivals, world: world, news: news };
     var dmode = digestMode();
     if (dmode === 'off') return;
     if (!rows.length && !news.length && !done.length && !danger.length && !grew.length && !sci.length && !rivals.length && !world.length) { hideDigest(); return; }
-    if (dmode === 'panel') { showDigest({ danger: danger, rows: rows, done: done, grew: grew, sci: sci, rivals: rivals, world: world, news: news }); runModalQueue(); return; }
-    var all = [], h = '';
+    if (dmode === 'panel') { showDigest(rep); runModalQueue(); return; }
+    reportModal(rep);
+  }
+  /* the report as a window: at the start of a turn, or any time with Shift O */
+  var lastReport = null;
+  function reportModal(o) {
+    var danger = o.danger, rows = o.rows, done = o.done, grew = o.grew, sci = o.sci, rivals = o.rivals, world = o.world, news = o.news;
+    var all = [], h = '', places = [];
+    function newsRow(n) { if (typeof n === 'string') return '<div style="font-size:15px;margin:3px 0">' + esc(n) + '</div>'; places.push(n); return '<div class="trow" data-rp="' + (places.length - 1) + '" style="font-size:15px;margin:3px 0;cursor:pointer;padding:2px 4px;border-radius:6px" title="Show on the map">' + esc(n.t) + ' <span style="color:var(--mute)">\u2192</span></div>'; }
     function sect(title, list, col) {
       if (!list.length) return;
       h += '<div class="lbl">' + title + '</div>';
@@ -2366,12 +2441,13 @@
     sect('Finished', done, '#7ed36b');
     sect('Growth', grew, '#6fb0d8');
     if (sci.length) h += '<div class="lbl">Research</div>' + sci.map(function (n) { return '<div style="font-size:15px;margin:3px 0">' + esc(n) + '</div>'; }).join('');
-    if (rivals.length) h += '<div class="lbl">Rivals</div>' + rivals.slice(0, 12).map(function (n) { return '<div style="font-size:15px;margin:3px 0">' + esc(n) + '</div>'; }).join('');
-    if (world.length) h += '<div class="lbl">The world</div>' + world.slice(0, 10).map(function (n) { return '<div style="font-size:15px;margin:3px 0">' + esc(n) + '</div>'; }).join('');
+    if (rivals.length) h += '<div class="lbl">Rivals</div>' + rivals.slice(0, 12).map(newsRow).join('');
+    if (world.length) h += '<div class="lbl">The world</div>' + world.slice(0, 10).map(newsRow).join('');
     if (news.length) h += '<div class="lbl">Since your last turn</div>' + news.map(function (n) { return '<div style="font-size:15px;margin:3px 0">' + n + '</div>'; }).join('');
     if (rows.length) h += '<p style="font-size:13px;color:var(--mute);margin-top:8px">Tips: raise the Luxury rate in the top bar, build Temples, station troops (under Despotism or Monarchy), or tick “Keep order automatically” in the city.</p>';
     h += '<div class="go"><button class="btn primary" data-close>Continue</button></div>';
-    showModal('Report for ' + E.yearOf(E.S.turn), '<style>.trow:hover{background:#26302b}</style>' + h);
+    showModal('Report for ' + E.yearOf(o.turn), '<style>.trow:hover{background:#26302b}</style>' + h);
+    $('mbody').querySelectorAll('[data-rp]').forEach(function (b) { b.onclick = function () { var q = places[+b.dataset.rp]; closeModal(); centerOn(q.x, q.y); }; });
     $('mbody').querySelectorAll('[data-rc]').forEach(function (b) { b.onclick = function () { var c = all[+b.dataset.rc]; closeModal(); if (E.cityById(c.id)) { centerOn(c.x, c.y); openCity(c); } }; });
   }
 
@@ -2382,7 +2458,7 @@
       ['Workers', [['R', 'Road / railroad'], ['I', 'Farm'], ['M', 'Mine'], ['O', 'Clear forest'], ['J', 'Transform terrain'], ['Y', 'Fortress'], ['P', 'Clean pollution'], ['U', 'Work automatically']]],
       ['Map overlays', [['1', 'Tile yields'], ['2', 'Resources'], ['3', 'Borders (political map)'], ['4', 'Units at risk'], ['5', 'Good city sites'], ['6', 'Pollution and warming'], ['7', 'Religion'], ['8', 'Loyalty'], ['9', 'Happiness'], ['Shift T', 'Trade routes'], ['0 or Esc', 'Overlay off'], ['Shift G', 'Grid lines'], ['Shift V', 'Flat map view']]],
       ['Finding things', [['Shift W', 'The race to victory'], ['Ctrl F', 'Find a city'], ['Shift A', 'All your units'], ['Shift P', 'Put a pin on the tile under the mouse'], ['Shift M', 'Your pins and notes'], [', and .', 'Previous / next city on the city screen'], ['Hover an enemy', 'See how far it can move and strike']]],
-      ['Screens', [['T', 'Research'], ['V', 'Government'], ['Shift C', 'Cities'], ['Shift D', 'Nations'], ['Shift R', 'Reports'], ['Shift L', 'Chronicle log'], ['Shift N', 'Next city with nothing to build'], ['F1', 'Civilopedia'], ['?', 'This sheet'], ['Enter', 'End turn'], ['Arrows / + / −', 'Pan and zoom']]]
+      ['Screens', [['T', 'Research'], ['V', 'Government'], ['Shift C', 'Cities'], ['Shift D', 'Nations'], ['Shift R', 'Reports'], ['Shift L', 'Chronicle log'], ['Shift O', 'This turn\u2019s report again'], ['Shift N', 'Next city with nothing to build'], ['F1', 'Civilopedia'], ['?', 'This sheet'], ['Enter', 'End turn'], ['Arrows / + / −', 'Pan and zoom']]]
     ];
     K[0][1].push(['F2', 'Map cursor: arrows move it, Enter acts on the tile']);
     K[0][1].push(['F3', 'Strategic map (also: zoom far out)']);
@@ -2711,7 +2787,7 @@
         var p = pos[t.id], st = c.techs[t.id] ? 'k' : c.research === t.id ? 'c' : E.canResearch(c, t.id) ? 'a' : 'l';
         var un = E.unlocks(t.id, me);
         return '<button class="tn ' + st + (onPath[t.id] ? ' path' : '') + (sel === t.id ? ' sel' : '') + '" data-tn="' + t.id + '" style="left:' + p[0] + 'px;top:' + p[1] + 'px;width:' + NW + 'px;height:' + NH + 'px;border-left-color:' + ERA_COL[t.era] + '" title="' + esc(un.join(', ')) + '">' +
-          '<b>' + (R.TECH_BONUS[t.id] ? '<span style="color:#f0c860">\u2605</span> ' : '') + esc(t.name) + '</b><small>' + esc(un.length ? un.slice(0, 2).join(', ') + (un.length > 2 ? ' +' + (un.length - 2) : '') : R.TECH_BONUS[t.id] ? R.TECH_BONUS[t.id].desc : (R.TECH_DESC[t.id] || '')) + '</small></button>';
+          '<b>' + (R.TECH_BONUS[t.id] ? '<span style="color:#f0c860">\u2605</span> ' : '') + (!c.techs[t.id] && R.BOOSTS[t.id] ? '<span class="bst' + (E.boosted(c, t.id) ? ' on' : '') + '" title="' + (E.boosted(c, t.id) ? 'Boosted: ' + Math.round(R.BOOST.cut * 100) + '% cheaper' : 'Boost: ' + esc(R.BOOSTS[t.id])) + '">\u26a1</span> ' : '') + esc(t.name) + '</b><small>' + esc(un.length ? un.slice(0, 2).join(', ') + (un.length > 2 ? ' +' + (un.length - 2) : '') : R.TECH_BONUS[t.id] ? R.TECH_BONUS[t.id].desc : (R.TECH_DESC[t.id] || '')) + '</small></button>';
       }).join('');
       var cost = E.techCost(c), sci = econ().sci, info = '';
       if (sel) {
@@ -2719,6 +2795,7 @@
         info = '<b style="font-size:16px">' + esc(t0.name) + '</b> <span style="color:var(--mute)">' + esc(R.ERAS[t0.era]) + '</span>' +
           (c.techs[sel] ? ' · <span style="color:var(--food)">known</span>' : ' · ' + need + ' discover' + (need === 1 ? 'y' : 'ies') + ' away' + (sci > 0 ? ', about ' + Math.ceil(left / sci) + ' turns' : '')) +
           (t0.req.length ? ' · <span style="color:var(--mute)">needs ' + esc(t0.req.map(function (r) { return E.TECH[r].name; }).join(' + ')) + '</span>' : '') +
+          (!c.techs[sel] && R.BOOSTS[sel] ? '<div style="margin-top:4px;font-size:14px"><span class="bst' + (E.boosted(c, sel) ? ' on' : '') + '">\u26a1</span> ' + (E.boosted(c, sel) ? '<b>Boosted:</b> it will cost ' + Math.round(R.BOOST.cut * 100) + '% less (' + esc(R.BOOSTS[sel].replace(/\.$/, '').toLowerCase()) + ' \u2014 done).' : '<b>Boost:</b> ' + esc(R.BOOSTS[sel]) + ' Then it costs ' + Math.round(R.BOOST.cut * 100) + '% less.') + '</div>' : '') +
           techGivesHtml(sel, me) +
           (!c.techs[sel] ? '<div class="go" style="margin:6px 0 0"><button class="btn primary" id="tgGo">' + (c.goal === sel ? 'This is your goal' : 'Make this my research goal') + '</button>' + (c.goal ? '<button class="btn" id="tgClear">Clear goal</button>' : '') + '</div>' : '');
       } else info = '<span style="color:var(--mute)">Pick a technology to see the road to it. Setting a goal makes your scholars research toward it, one step after another.</span>';
@@ -2741,7 +2818,7 @@
   function openResearch(prompt) {
     var c = myCiv();
     function render() {
-      var cost = E.techCost(c), ec = econ(), opts = E.researchOptions(c);
+      var cost = E.techNeed(c), base = E.techCost(c), ec = econ(), opts = E.researchOptions(c);
       var h = '';
       if (c.research) h += '<div class="row"><span>Researching <b class="y-s">' + esc(E.TECH[c.research].name) + '</b></span><span class="num">' + c.beakers + '/' + cost + '</span></div><div class="bar" style="margin:6px 0 4px"><i style="width:' + Math.min(100, c.beakers / cost * 100) + '%;background:var(--sci)"></i></div>';
       else h += '<p style="margin:0 0 4px;font-size:16px">' + (opts.length ? 'Your scholars await direction. Pick the next discovery.' : 'Your scholars have learned everything there is to know.') + '</p>';
@@ -2749,8 +2826,8 @@
       if (opts.length) {
         h += '<div class="lbl">Available now</div><div class="opts">';
         opts.forEach(function (id) {
-          var t = E.TECH[id], un = E.unlocks(id, me), tl = ec.sci > 0 ? Math.max(1, Math.ceil((cost - c.beakers) / ec.sci)) + 't' : '';
-          h += '<button class="opt' + (c.research === id ? ' on' : '') + '" data-tech="' + id + '"><span>' + esc(t.name) + '<small>' + esc(R.ERAS[t.era]) + (un.length ? ' · ' + esc(un.join(', ')) : '') + (R.TECH_BONUS[id] ? ' · \u2605 ' + esc(R.TECH_BONUS[id].desc) : '') + (!un.length && !R.TECH_BONUS[id] && R.TECH_NOTES[id] ? ' · ' + esc(R.TECH_NOTES[id]) : '') + '</small></span><span class="num">' + tl + '</span></button>';
+          var t = E.TECH[id], un = E.unlocks(id, me), need = E.boosted(c, id) ? Math.round(base * (1 - R.BOOST.cut)) : base, tl = ec.sci > 0 ? Math.max(1, Math.ceil((need - c.beakers) / ec.sci)) + 't' : '';
+          h += '<button class="opt' + (c.research === id ? ' on' : '') + '" data-tech="' + id + '"><span>' + esc(t.name) + '<small>' + esc(R.ERAS[t.era]) + (un.length ? ' · ' + esc(un.join(', ')) : '') + (R.TECH_BONUS[id] ? ' · \u2605 ' + esc(R.TECH_BONUS[id].desc) : '') + (R.BOOSTS[id] ? (E.boosted(c, id) ? ' · <b class="bst on">\u26a1 boosted</b>' : ' · \u26a1 boost: ' + esc(R.BOOSTS[id].replace(/\.$/, '').toLowerCase())) : '') + (!un.length && !R.TECH_BONUS[id] && R.TECH_NOTES[id] ? ' · ' + esc(R.TECH_NOTES[id]) : '') + '</small></span><span class="num">' + tl + '</span></button>';
         });
         h += '</div>';
       }
@@ -3245,7 +3322,7 @@
   }
   function dealText(d) {
     var p = [];
-    if (d.tech) p.push(E.TECH[d.tech].name); if (d.res) p.push(R.SPECIALS[d.res].name); if (d.gold) p.push(d.gold + ' gold'); if (d.gpt) p.push(d.gpt + ' gold a turn');
+    if (d.tech) p.push(E.TECH[d.tech].name); if (d.res) p.push(R.SPECIALS[d.res].name); if (d.gold) p.push(d.gold + ' gold'); if (d.gpt) p.push(d.gpt + ' gold a turn'); if (d.map) p.push('a world map');
     return p.length ? p.join(', ') : 'nothing';
   }
   /* ---------- talking to another leader ---------- */
@@ -3271,6 +3348,7 @@
         h += '<div class="lbl">Exchange</div><div class="talk"><label>You give <select id="tGiveT">' + techOpts(mine) + '</select> <select id="tGiveR">' + resOpts(rMine) + '</select> <select id="tGiveG">' + goldOpts(c.gold) + '</select></label>' +
           '<label>You ask for <select id="tGetT">' + techOpts(theirs) + '</select> <select id="tGetR">' + resOpts(rTheirs) + '</select> <select id="tGetG">' + goldOpts(o.gold) + '</select></label>' +
           '<label>Gold every turn <select id="tGiveP">' + gptOpts('you pay') + '</select> <select id="tGetP">' + gptOpts('they pay') + '</select></label>' +
+          '<label>World maps <span style="white-space:nowrap"><input type="checkbox" id="tGiveM"> give yours <small style="color:var(--mute)">(' + E.mapGain(me, o.id) + ' tiles new to them)</small></span> <span style="white-space:nowrap"><input type="checkbox" id="tGetM"> get theirs <small style="color:var(--mute)">(' + E.mapGain(o.id, me) + ' tiles new to you)</small></span></label>' +
           '<div style="font-size:12.5px;color:var(--mute)">Resources are shared for ' + R.RES_TRADE_TURNS + ' turns; the giver keeps theirs. Gold every turn runs for ' + R.DEALS.turns + ' turns.</div>' +
           '<div class="go" style="margin-top:6px"><button class="btn primary" id="tProp">Propose exchange</button><button class="btn" id="tGift" title="Give what is in the first line and ask nothing back">Give as a gift</button><button class="btn" id="tBal" title="Fill in a deal this leader would accept, changing as little as possible">What would they accept?</button></div></div>';
         h += '<div class="lbl">Relations</div><div class="go" style="margin-top:0">' +
@@ -3311,18 +3389,20 @@
       if ($('tHistD')) $('tHistD').ontoggle = function () { histOpen = this.open; };
       var pc = $('tPortrait'); if (pc) { pc.width = 288; pc.height = 288; Render.liveLeader(pc, o.name, o.color, E.eraOf(o), E.atWar(me, o.id) ? 'war' : leaderMood(o), { talk: firstDraw ? 2000 : msg ? 1300 : 0 }); firstDraw = false; }
       function val(id) { var e = $(id); return e ? e.value : ''; }
+      function chk(id) { var e = $(id); return e && e.checked ? 1 : 0; }
       if ($('tProp')) $('tProp').onclick = function () {
-        var give = { tech: val('tGiveT'), res: val('tGiveR'), gold: +val('tGiveG') || 0, gpt: +val('tGiveP') || 0 }, get = { tech: val('tGetT'), res: val('tGetR'), gold: +val('tGetG') || 0, gpt: +val('tGetP') || 0 };
-        if (!give.tech && !give.gold && !give.res && !give.gpt && !get.tech && !get.gold && !get.res && !get.gpt) { msg = 'Choose something to give or ask for.'; render(); return; }
+        var give = { tech: val('tGiveT'), res: val('tGiveR'), gold: +val('tGiveG') || 0, gpt: +val('tGiveP') || 0, map: chk('tGiveM') }, get = { tech: val('tGetT'), res: val('tGetR'), gold: +val('tGetG') || 0, gpt: +val('tGetP') || 0, map: chk('tGetM') };
+        if (!give.tech && !give.gold && !give.res && !give.gpt && !give.map && !get.tech && !get.gold && !get.res && !get.gpt && !get.map) { msg = 'Choose something to give or ask for.'; render(); return; }
         if (E.embargoed(me, o.id) && (give.tech || give.res || get.tech || get.res)) { msg = 'The embargo forbids trading technologies or resources with them. Gold is still allowed.'; render(); return; }
         if (AI.considerTrade(o, me, give, get)) {
           if (give.tech) E.giveTech(me, o.id, give.tech); if (get.tech) E.giveTech(o.id, me, get.tech);
           if (give.res) E.giveRes(me, o.id, give.res); if (get.res) E.giveRes(o.id, me, get.res);
           E.giveGold(me, o.id, give.gold); E.giveGold(o.id, me, get.gold);
+          var mapN = 0; if (give.map) E.shareMap(me, o.id); if (get.map) { mapN = E.shareMap(o.id, me); dirty = miniDirty = true; }
           if (give.gpt) E.addDeal({ a: me, b: o.id, k: 'gpt', amt: give.gpt, until: E.S.turn + R.DEALS.turns });
           if (get.gpt) E.addDeal({ a: o.id, b: me, k: 'gpt', amt: get.gpt, until: E.S.turn + R.DEALS.turns });
           E.histAdd(me, o.id, 'Trade: you gave ' + dealText(give) + ' for ' + dealText(get) + '.', 'deal');
-          E.adjAtt(o.id, me, 5); msg = esc(o.leader) + ' agrees.' + (get.tech ? ' Your scholars learn ' + esc(E.TECH[get.tech].name) + '.' : '');
+          E.adjAtt(o.id, me, 5); msg = esc(o.leader) + ' agrees.' + (get.tech ? ' Your scholars learn ' + esc(E.TECH[get.tech].name) + '.' : '') + (get.map ? ' Their map shows you ' + mapN + ' new tiles.' : '');
           renderTop();
         } else {
           var co = AI.counterOffer(o, me, give, get);
@@ -3335,13 +3415,14 @@
         render();
         if ($('tCoAcc')) $('tCoAcc').onclick = function () { $('tProp').click(); };
       };
+      if (preset) { if ($('tGiveM')) $('tGiveM').checked = !!preset.give.map; if ($('tGetM')) $('tGetM').checked = !!preset.ask.map; }
       if (preset) { [['tGiveT', preset.give.tech], ['tGiveR', preset.give.res], ['tGiveG', preset.give.gold], ['tGiveP', preset.give.gpt], ['tGetT', preset.ask.tech], ['tGetR', preset.ask.res], ['tGetG', preset.ask.gold], ['tGetP', preset.ask.gpt]].forEach(function (q) { var el = $(q[0]); if (el && q[1] != null && q[1] !== '' && q[1] !== 0) el.value = String(q[1]); }); preset = null; }
       if ($('tBal')) $('tBal').onclick = function () {
-        var give = { tech: val('tGiveT'), res: val('tGiveR'), gold: +val('tGiveG') || 0, gpt: +val('tGiveP') || 0 }, get = { tech: val('tGetT'), res: val('tGetR'), gold: +val('tGetG') || 0, gpt: +val('tGetP') || 0 };
-        if (!give.tech && !give.res && !give.gold && !give.gpt && !get.tech && !get.res && !get.gold && !get.gpt) { msg = 'Choose something to offer or to ask for first, then press this to see what ' + esc(o.leader) + ' would want for it.'; render(); return; }
+        var give = { tech: val('tGiveT'), res: val('tGiveR'), gold: +val('tGiveG') || 0, gpt: +val('tGiveP') || 0, map: chk('tGiveM') }, get = { tech: val('tGetT'), res: val('tGetR'), gold: +val('tGetG') || 0, gpt: +val('tGetP') || 0, map: chk('tGetM') };
+        if (!give.tech && !give.res && !give.gold && !give.gpt && !give.map && !get.tech && !get.res && !get.gold && !get.gpt && !get.map) { msg = 'Choose something to offer or to ask for first, then press this to see what ' + esc(o.leader) + ' would want for it.'; render(); return; }
         var b = AI.balanceDeal(o, me, give, get);
         if (!b) { msg = esc(o.leader) + ' would not take any deal for that: ask for something smaller, or improve relations first.'; render(); return; }
-        if (!b.ask.tech && !b.ask.gold && !b.ask.res && !b.ask.gpt && !(get.tech || get.gold || get.res || get.gpt)) { msg = esc(o.leader) + ' would gladly accept that as a gift, but has nothing to give back for it.'; preset = b; render(); return; }
+        if (!b.ask.tech && !b.ask.gold && !b.ask.res && !b.ask.gpt && !b.ask.map && !(get.tech || get.gold || get.res || get.gpt || get.map)) { msg = esc(o.leader) + ' would gladly accept that as a gift, but has nothing to give back for it.'; preset = b; render(); return; }
         preset = b; msg = esc(o.leader) + ' would accept this. Press Propose exchange to make the deal.'; render();
       };
       if ($('tGift')) $('tGift').onclick = function () {
@@ -3792,8 +3873,8 @@
       o.how === 'defeat' ? 'Your last city has fallen and your people are scattered.' :
       o.how === 'culture' ? (o.win ? 'Your culture dominates every nation on Earth. The works and wonders of the ' + c.name + ' are the envy of every people.' : 'The culture of the ' + E.civ(o.leader).name + ' has become the world\u2019s own.') :
       o.how === 'diplomatic' ? (o.win ? 'The United Nations has elected you World Leader.' : 'The United Nations has elected the ' + E.civ(o.leader).name + ' World Leader.') :
-      o.how === 'religious' ? (o.win ? 'Every capital in the world now follows your faith. The ' + c.name + ' have won the world\u2019s heart.' : 'The faith of the ' + E.civ(o.leader).name + ' is now followed in every capital of the world.') :
-      o.how === 'economic' ? (o.win ? 'For fifteen years your merchants have earned a great share of all the world\u2019s gold. The world runs on the ' + c.name + '\u2019s money.' : 'The ' + E.civ(o.leader).name + ' have taken the world\u2019s purse: their merchants earn a great share of all its gold.') :
+      o.how === 'religious' ? (o.win ? 'Most cities of every nation now follow your faith. The ' + c.name + ' have won the world\u2019s heart.' : 'The faith of the ' + E.civ(o.leader).name + ' is now followed in most cities of every nation.') :
+      o.how === 'economic' ? (o.win ? 'For twenty years your merchants have earned half of all the world\u2019s gold. The world runs on the ' + c.name + '\u2019s money.' : 'The ' + E.civ(o.leader).name + ' have taken the world\u2019s purse: their merchants earn half of all its gold.') :
       o.how === 'space' ? (o.win ? 'Your spaceship has reached Alpha Centauri. The ' + c.name + ' carry humanity to the stars.' : 'The ' + E.civ(o.leader).name + ' spaceship reached Alpha Centauri first.') :
       (o.win ? 'You hold the highest score as the millennium closes.' : 'The ' + E.civ(o.leader).name + ' lead the world as the millennium closes.');
     if (wres) why += ' Weekly challenge ' + E.S.weekly.week + ': your best result this week is a score of ' + wres.score + (wres.won ? ' with a victory' : '') + '.';
@@ -3997,6 +4078,7 @@
 
   /* declaring war: say first what it will cost */
   function confirmWar(oid, then) {
+    if (E.alienTruce() && E.isNation(E.civ(oid))) { showModal('The world stands together', '<p style="font-size:16px;margin-top:0">While the Visitors\u2019 ship stands on Earth, no nation can make war on another. Bring the ship down first.</p><div class="go"><button class="btn primary" data-close>Understood</button></div>'); return; }
     var o = E.civ(oid), lines = E.warCost(me, oid);
     showModal('Declare war on the ' + o.name + '?', '<p style="font-size:16px;margin-top:0">Before you decide, this is what war will bring:</p><ul style="font-size:15px;line-height:1.55;margin:0 0 6px;padding-left:20px">' + lines.map(function (l) { return '<li>' + esc(l) + '</li>'; }).join('') + '</ul>' +
       '<div class="go"><button class="btn primary" id="cwYes" style="background:#8a2f22;border-color:#c0503c">Declare war</button><button class="btn" data-close>Not now</button></div>');
@@ -4254,6 +4336,7 @@
       c.color = on ? CB_PAL[n++ % CB_PAL.length] : c.color0;
     });
     Render.setBorderPatterns(prefGet('bpattern', 'off') === 'on');
+    Render.setCbSafe(on); document.body.classList.toggle('cbsafe', on);      // yields and overlay scales too
     dirty = miniDirty = true;
   }
   function applyUiSize() {
@@ -4265,7 +4348,7 @@
   function a11yHtml() {
     return '<div class="lbl">Accessibility</div>' +
       '<label style="display:flex;gap:8px;align-items:center;font-size:14.5px;margin:0 0 10px"><input type="checkbox" id="mCalm"' + (calmOn() ? ' checked' : '') + '> Calmer effects: no lightning flashes, fireworks or flickering fire' + (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches ? ' (on, as your system asks for less motion)' : '') + '</label>' +
-      '<label style="display:flex;gap:8px;align-items:center;font-size:14.5px;margin:0 0 10px"><input type="checkbox" id="mCb"' + (prefGet('cbsafe', 'off') === 'on' ? ' checked' : '') + '> Colour-blind-friendly nation colours</label>' +
+      '<label style="display:flex;gap:8px;align-items:center;font-size:14.5px;margin:0 0 10px"><input type="checkbox" id="mCb"' + (prefGet('cbsafe', 'off') === 'on' ? ' checked' : '') + '> Colour-blind-friendly colours (nations, yields, and the loyalty and mood overlays)</label>' +
       '<label style="display:flex;gap:8px;align-items:center;font-size:14.5px;margin:0 0 10px"><input type="checkbox" id="mBp"' + (prefGet('bpattern', 'off') === 'on' ? ' checked' : '') + '> Patterned borders (each nation\u2019s border line has its own dashes)</label>' +
       '<div class="row" style="font-size:14.5px;margin:0 0 10px;justify-content:flex-start;gap:8px">Text and interface size <select id="mUi">' + [['0.9', 'Small'], ['1', 'Normal'], ['1.15', 'Large'], ['1.3', 'Larger']].map(function (o) { return '<option value="' + o[0] + '"' + (prefGet('uisize', '1') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></div>';
   }
@@ -4339,7 +4422,7 @@
     Research: 'Choose what your scholars study next. The turns shown depend on your science, which comes from trade (set the science rate in the top bar). The Tech tree shows every discovery and what it leads to.',
     'Tech tree': 'Every technology and what it unlocks. Click one to research towards it: the steps on the way are chosen for you.',
     Nations: 'Every nation you have met: how they feel about you and why, your treaties, and their strength. Talk to a leader to trade, make alliances or ask for peace.',
-    Talks: 'Offer and ask for technology, resources and gold. "What would they accept?" finds a deal they will take. Leaders remember how you treat them: the history at the bottom shows what happened between you.',
+    Talks: 'Offer and ask for technology, resources, gold and world maps. "What would they accept?" finds a deal they will take. Leaders remember how you treat them: the history at the bottom shows what happened between you.',
     'Government and policies': 'Your government sets how far you can push science, how happy your people are at war and how much each city can grow. Policy cards in the slots give extra bonuses; you can rearrange them every few turns.',
     Religion: 'Faith comes from temples and holy places. With enough you can adopt a pantheon, and a Great Prophet can found a religion that spreads from city to city and brings you faith and culture.',
     Reports: 'How you compare with the world. The Victory tab shows how close every nation is to winning and what you still need.',
@@ -4686,7 +4769,7 @@
     if (w.length) p.push('In peace ' + w.join('; ') + '.');
 
     // 5. the end
-    var endTxt = o.win ? (o.how === 'space' ? 'In the end it was the ' + esc(c.name) + ' who reached the stars first.' : o.how === 'culture' ? 'In the end their culture outshone every other.' : o.how === 'diplomatic' ? 'In the end the nations of the world chose them to lead.' : o.how === 'religious' ? 'In the end their faith was sung in every capital of the world.' : o.how === 'economic' ? 'In the end the whole world traded in their coin.' : o.how === 'conquest' ? 'In the end every rival bowed before them.' : 'When the age closed, they stood first among the nations.')
+    var endTxt = o.win ? (o.how === 'space' ? 'In the end it was the ' + esc(c.name) + ' who reached the stars first.' : o.how === 'culture' ? 'In the end their culture outshone every other.' : o.how === 'diplomatic' ? 'In the end the nations of the world chose them to lead.' : o.how === 'religious' ? 'In the end their faith was sung in the cities of every nation.' : o.how === 'economic' ? 'In the end the whole world traded in their coin.' : o.how === 'conquest' ? 'In the end every rival bowed before them.' : 'When the age closed, they stood first among the nations.')
       : o.how === 'defeat' ? 'In the end their last city fell, and the ' + esc(c.name) + ' passed into memory.' : 'When the age closed, the ' + esc(E.civ(o.leader != null ? o.leader : me).name) + ' were the greatest power in the world' + (last ? ', and the ' + esc(c.name) + ' stood ' + ordinal(last.r) + ' of ' + last.n : '') + '.';
     p.push(endTxt);
 
@@ -4958,7 +5041,7 @@
     var S = E.S, c0 = myCiv(), ns = S.civs.filter(function (o) { return E.isNation(o) && o.alive && (o.id === me || c0.met[o.id]); });
     showModal('The web of nations', '<div style="display:flex;gap:14px;flex-wrap:wrap;align-items:flex-start"><canvas id="dwCv" width="620" height="520" style="max-width:100%;border-radius:12px;background:rgba(0,0,0,.25);cursor:pointer"></canvas>' +
       '<div style="font-size:14px;line-height:1.9;min-width:180px"><div class="lbl">Key</div>' +
-      '<div><span class="dwk" style="background:#e0543e"></span>At war</div><div><span class="dwk" style="background:#ffd34d"></span>Allied</div><div><span class="dwk" style="background:#6aa8ff"></span>Defensive pact</div><div><span class="dwk dash" style="border-color:#7ed36b"></span>Trade route or gold deal</div><div><span class="dwk" style="background:#b070e0"></span>Master and vassal</div>' +
+      '<div><span class="dwk" style="background:' + Render.cbc('bad', '#e0543e') + '"></span>At war</div><div><span class="dwk" style="background:' + Render.cbc('trade', '#ffd34d') + '"></span>Allied</div><div><span class="dwk" style="background:' + Render.cbc('good', '#6aa8ff') + '"></span>Defensive pact</div><div><span class="dwk dash" style="border-color:' + Render.cbc('food', '#7ed36b') + '"></span>Trade route or gold deal</div><div><span class="dwk" style="background:' + Render.cbc('lux', '#b070e0') + '"></span>Master and vassal</div>' +
       '<p style="color:var(--mute);font-size:13px;max-width:200px">Circle size is score. Hover over a nation to see only its ties; click to talk.</p><div id="dwInfo" style="font-size:14px"></div></div></div>');
     var cv = $('dwCv'), x = cv.getContext('2d'), W = cv.width, H = cv.height, n = ns.length, pos = {}, hover = null;
     var maxS = Math.max.apply(null, ns.map(function (o) { return E.score(o.id); }).concat([1]));
@@ -4977,7 +5060,7 @@
       }
       return out;
     }
-    var T0 = ties(), COL = { war: '#e0543e', ally: '#ffd34d', pact: '#6aa8ff', trade: '#7ed36b', vassal: '#b070e0' };
+    var T0 = ties(), COL = { war: Render.cbc('bad', '#e0543e'), ally: Render.cbc('trade', '#ffd34d'), pact: Render.cbc('good', '#6aa8ff'), trade: Render.cbc('food', '#7ed36b'), vassal: Render.cbc('lux', '#b070e0') };
     function draw() {
       x.clearRect(0, 0, W, H);
       T0.forEach(function (t) {
@@ -5767,11 +5850,19 @@
   function showPathChooser(c) {
     if (!c || c.civ !== me || E.pathOf(c) || !E.pathsOn()) return runModalQueue();
     var K = R.CITYPATH.kinds;
-    var h = '<p style="font-size:16px;margin-top:0">' + esc(c.name) + ' has grown to size ' + c.size + '. What will it be known for? The choice is for good.</p><div class="pathgrid">' +
-      Object.keys(K).map(function (k) { var no = E.canChoosePath(c, k); return '<button class="btn pathbtn" data-path="' + k + '"' + (no ? ' disabled title="' + esc(no) + '"' : '') + '><b>' + esc(K[k].name) + '</b><small>' + esc(K[k].desc) + '</small></button>'; }).join('') +
+    var Y = E.pathYields(c), YK = [['sci', 'Science', '#7fc3ff'], ['p', 'Production', '#e0a35a'], ['cul', 'Culture', '#d79be8'], ['gold', 'Gold', '#f2cf5a'], ['faith', 'Faith', '#f4f0dc']];
+    var h = '<p style="font-size:16px;margin-top:0">' + esc(c.name) + ' has grown to size ' + c.size + '. What will it be known for? The choice is for good.</p>' +
+      '<div class="pathnow"><span class="pl">' + esc(c.name) + ' now, per turn</span>' + YK.map(function (q) { return '<span class="pv" style="color:' + q[2] + '"><b>' + Y[q[0]] + '</b> ' + q[1].toLowerCase() + '</span>'; }).join('') + '</div><div class="pathgrid">' +
+      Object.keys(K).map(function (k) { var no = E.canChoosePath(c, k); return '<button class="btn pathbtn" data-path="' + k + '"' + (no ? ' disabled title="' + esc(no) + '"' : '') + '><b>' + esc(K[k].name) + '</b><small>' + esc(K[k].desc) + '</small>' + pathGain(c, k, YK) + '</button>'; }).join('') +
       '</div><div class="go"><button class="btn" data-close>Decide later (in the city screen)</button></div>';
     showModal('The path of ' + c.name, h);
     $('mbody').querySelectorAll('[data-path]').forEach(function (b) { b.onclick = function () { var r = E.choosePath(c, b.dataset.path); if (r.err) { toast(r.err, 'alert'); return; } closeModal(); flushEvents(); renderPanel(); if (window.Sound) Sound.play('great'); }; });
+  }
+  /* what a path would add to this city now, e.g. "Here: +4 science, +2 culture" */
+  function pathGain(c, k, YK) {
+    var d = E.pathPreview(c, k).diff, parts = YK.filter(function (q) { return d[q[0]]; }).map(function (q) { return '<span style="color:' + q[2] + '">' + (d[q[0]] > 0 ? '+' : '') + d[q[0]] + ' ' + q[1].toLowerCase() + '</span>'; });
+    var K = R.CITYPATH.kinds[k], none = (K.sm || K.gm || K.pm) ? 'Here: less than 1 more a turn at today\u2019s output' : (K.def || K.mil) ? 'Here: its gains are in defence and building units, not yields' : 'Here: no change to yields now';
+    return '<span class="pathgain"' + (parts.length ? '' : ' style="color:var(--mute);font-weight:400"') + '>' + (parts.length ? 'Here: ' + parts.join(', ') : none) + '</span>';
   }
   /* ---------- peace conferences ---------- */
   function showConference() {
@@ -5843,12 +5934,12 @@
     var V = E.S.vic || {}, out = '';
     if (V.religion !== false) {
       var rows = E.S.civs.filter(function (c) { return c.alive && E.isNation(c) && (c.id === me || myCiv().met[c.id]); }).map(function (c) { return E.religionProgress(c.id) && { c: c, p: E.religionProgress(c.id) }; }).filter(Boolean);
-      out += '<div class="lbl">Religious victory</div><p style="color:var(--mute);margin:2px 0 6px">Won when every other nation\u2019s capital and 60% of the world\u2019s cities follow your religion (not before 40% of the game has passed).</p>' +
-        (rows.length ? rows.map(function (r) { return '<div>' + esc(r.c.name) + ' (' + esc(r.p.name) + '): ' + r.p.have + ' of ' + r.p.of + ' capitals, ' + Math.round(r.p.share * 100) + '% of the world\u2019s cities</div>'; }).join('') : '<div style="color:var(--mute)">No nation has founded a religion yet.</div>');
+      out += '<div class="lbl">Religious victory</div><p style="color:var(--mute);margin:2px 0 6px">Won when your religion is followed in most of the cities of every other nation (not before half the game has passed).</p>' +
+        (rows.length ? rows.map(function (r) { return '<div>' + esc(r.c.name) + ' (' + esc(r.p.name) + '): ' + r.p.have + ' of ' + r.p.of + ' nations, ' + Math.round(r.p.share * 100) + '% of the world\u2019s cities</div>'; }).join('') : '<div style="color:var(--mute)">No nation has founded a religion yet.</div>');
     }
     if (V.economy !== false) {
       var sh = E.economyShares().filter(function (q) { return q.cid === me || myCiv().met[q.cid]; }).sort(function (a, b) { return b.share - a.share; }).slice(0, 5);
-      out += '<div class="lbl" style="margin-top:10px">Economic victory</div><p style="color:var(--mute);margin:2px 0 6px">From the Industrial era, earn 40% of all the world\u2019s gold income for 15 turns in a row.</p>' +
+      out += '<div class="lbl" style="margin-top:10px">Economic victory</div><p style="color:var(--mute);margin:2px 0 6px">From the Industrial era, earn half of all the world\u2019s gold income for 20 turns in a row.</p>' +
         sh.map(function (q) { return '<div>' + esc(E.civ(q.cid).name) + ': ' + Math.round(q.share * 100) + '% of the world\u2019s gold' + (q.streak ? ', ' + q.streak + ' turns in a row' : '') + '</div>'; }).join('');
     }
     return out;
@@ -5887,6 +5978,93 @@
   }
   /* a district's drawn icon, inline in text */
   function dIconHtml(k, px) { px = px || 18; var u = window.Render && Render.districtIconUrl ? Render.districtIconUrl(k) : ''; return u ? '<img class="dicon" src="' + u + '" width="' + px + '" height="' + px + '" alt="" style="vertical-align:-4px">' : '<span style="color:' + R.DISTRICTS[k].color + '">' + R.DISTRICTS[k].glyph + '</span>'; }
+  /* ---------- the census ---------- */
+  function censusHtml(s, prev) {
+    function fmt(n) { return n >= 1e6 ? (n / 1e6).toFixed(n >= 1e7 ? 0 : 1) + ' million' : Math.round(n / 1000).toLocaleString() + ' thousand'; }
+    function chg(a, b) { if (b == null || !b) return ''; var d = a - b, pc = Math.round(d / b * 100); return ' <span style="color:' + (d >= 0 ? 'var(--food)' : 'var(--acc)') + '">(' + (d >= 0 ? '+' : '') + pc + '% since the last census)</span>'; }
+    var w = s.work, tot = w.farmers + w.makers + w.traders + w.fishers + w.specialists || 1;
+    var jobs = [['farmers', 'work the fields', '#9fd468'], ['makers', 'work in mines, forests and workshops', '#e0a35a'], ['traders', 'live by trade', '#e6c35c'], ['fishers', 'fish the waters', '#7fb8e0'], ['specialists', 'are scholars, artists and merchants in the cities', '#c6a6f0']].filter(function (j) { return w[j[0]]; });
+    var faiths = Object.keys(s.faiths).sort(function (a, b) { return s.faiths[b] - s.faiths[a]; });
+    function ord(n) { return n + (n % 10 === 1 && n % 100 !== 11 ? 'st' : n % 10 === 2 && n % 100 !== 12 ? 'nd' : n % 10 === 3 && n % 100 !== 13 ? 'rd' : 'th'); }
+    return '<div class="census"><div class="cbig"><b>' + fmt(s.people) + '</b> people' + chg(s.people, prev && prev.people) + '</div>' +
+      '<div>' + s.cities + ' cit' + (s.cities === 1 ? 'y' : 'ies') + (prev ? ' (' + (s.cities - prev.cities >= 0 ? '+' : '') + (s.cities - prev.cities) + ')' : '') + ' · ' + s.techs + ' technologies known</div>' +
+      (s.biggest.length ? '<div class="lbl">The largest cities</div>' + s.biggest.map(function (b) { return '<div>' + esc(b[0]) + ', ' + fmt(b[1] * 50000) + '</div>'; }).join('') : '') +
+      '<div class="lbl">How the people live</div><div class="cbar">' + jobs.map(function (j) { return '<i style="width:' + (w[j[0]] / tot * 100) + '%;background:' + j[2] + '" title="' + j[0] + '"></i>'; }).join('') + '</div>' +
+      jobs.map(function (j) { return '<div><span class="cdot" style="background:' + j[2] + '"></span>' + Math.round(w[j[0]] / tot * 100) + '% ' + j[1] + '</div>'; }).join('') +
+      '<div class="lbl">Faith</div>' + faiths.map(function (f) { return '<div>' + esc(f === 'no faith' ? 'No faith' : f) + ': ' + s.faiths[f] + ' cit' + (s.faiths[f] === 1 ? 'y' : 'ies') + '</div>'; }).join('') +
+      (s.rank.of > 1 ? '<div class="lbl">Among the ' + s.rank.of + ' nations you know</div><div>' + ord(s.rank.people) + ' in people · ' + ord(s.rank.cities) + ' in cities · ' + ord(s.rank.techs) + ' in learning</div>' : '') + '</div>';
+  }
+  function showCensus() {
+    var cv = myCiv(), L = cv.census || []; if (!L.length) return runModalQueue();
+    var s = L[L.length - 1], prev = L.length > 1 ? L[L.length - 2] : null;
+    showModal('The census of the ' + R.ERAS[s.era] + ' era', '<p style="margin-top:0;color:var(--mute)">Taken in ' + E.yearOf(s.t) + ', as your people enter a new age.</p>' + censusHtml(s, prev) + '<div class="go"><button class="btn primary" data-close>Continue</button></div>');
+  }
+  /* Reports → Census: every census taken so far */
+  function censusTab() {
+    var L = myCiv().census || [];
+    if (!L.length) return '<p style="color:var(--mute)">A census is taken as your nation enters each new era.</p>';
+    return '<p style="color:var(--mute);margin-top:0">A census is taken as your nation enters each new era.</p>' + L.slice().reverse().map(function (s, i, arr) {
+      var prev = L[L.indexOf(s) - 1];
+      return '<details' + (i === 0 ? ' open' : '') + '><summary style="cursor:pointer;font-weight:700;font-size:16px;margin:8px 0">' + esc(R.ERAS[s.era]) + ' era \u00b7 ' + E.yearOf(s.t) + '</summary>' + censusHtml(s, prev) + '</details>';
+    }).join('');
+  }
+
+  /* ---------- the World Games ---------- */
+  function showGamesHost(p) {
+    var cv = myCiv(), cost = E.gamesCost(cv), G = R.GAMES, n = (E.S.games || []).length + 1;
+    showModal('The World Games', '<p style="font-size:16px;margin-top:0">The nations of the world would gather in your capital for the games. Will you host them?</p>' +
+      '<p>Hosting costs <b>' + cost + ' gold</b> (you have ' + cv.gold + '). Your capital gains <b>+' + G.hostCul + ' culture</b> and <b>+' + G.hostTour + ' tourism</b> for ' + G.tourTurns + ' turns, and your athletes get a small home advantage. Medals bring culture: ' + G.medals.join(', ') + ' for gold, silver and bronze, and the winner is admired abroad.</p>' +
+      '<div class="go"><button class="btn primary" id="gmYes"' + (cv.gold < cost ? ' disabled' : '') + '>Host the games</button><button class="btn" id="gmNo">Let another nation host</button></div>');
+    $('gmYes').onclick = function () { E.gamesAnswer(me, true); closeModal(); flushEvents(); renderTop(); };
+    $('gmNo').onclick = function () { E.gamesAnswer(me, false); closeModal(); flushEvents(); };
+  }
+  function gamesTab() {
+    var G = E.S.games || [], h = '<p style="color:var(--mute);margin-top:0">Every ' + R.GAMES.every + ' turns from ' + E.yearOf(R.GAMES.from) + ', a nation hosts the World Games. A nation\u2019s athletes do well with many people, seasoned soldiers, great people and contented cities.' + (E.S.gamesNext ? ' The next games: ' + E.yearOf(E.S.gamesNext) + '.' : '') + '</p>';
+    if (!G.length) return h + '<p>No games have been held yet.</p>';
+    var mt = E.medalTable();
+    h += '<div class="lbl">Medal table</div><table><thead><tr><th>Nation</th><th class="r">\ud83e\udd47</th><th class="r">\ud83e\udd48</th><th class="r">\ud83e\udd49</th></tr></thead><tbody>' +
+      mt.map(function (r) { var o = E.civ(r.cid); return '<tr><td><span class="cdot" style="background:' + o.color + '"></span>' + esc(o.name) + '</td><td class="r num">' + r.m[0] + '</td><td class="r num">' + r.m[1] + '</td><td class="r num">' + r.m[2] + '</td></tr>'; }).join('') + '</tbody></table>';
+    h += '<div class="lbl">The games</div>' + G.slice().reverse().map(function (g) { return '<div style="margin:3px 0">' + E.yearOf(g.t) + ': ' + esc(g.name.charAt(0).toUpperCase() + g.name.slice(1)) + ' \u2014 ' + g.medals.map(function (cid, i) { return ['\ud83e\udd47', '\ud83e\udd48', '\ud83e\udd49'][i] + ' ' + esc(E.civ(cid).name); }).join(' ') + '</div>'; }).join('');
+    return h;
+  }
+
+  /* ---------- first contact ---------- */
+  function alienEvent(e) {
+    var A = E.S.aliens || {};
+    if (e.k === 'warn') { toast('\u2728 ' + e.text, 'alert', e); turnNews.push('<b style="color:#9fe0ff">' + esc(e.text) + '</b>'); return; }
+    if (e.k === 'land') {
+      var how = { trade: 'They will offer your nation their knowledge for gold every few turns, then leave. Their ship is shielded while they come in peace.',
+        tribute: 'Every few turns they will demand gold. Refuse, and saucers will descend on your largest city. Their ship is shielded while they come in peace.',
+        invade: 'Every war between nations has ended, and none can begin while the ship stands. Its saucers will go for the nearest cities. The nation that brings the ship down learns from the wreck (' + R.ALIENS.reward.techs + ' technologies, ' + R.ALIENS.reward.gold + ' gold, ' + R.ALIENS.reward.culture + ' culture) and earns the gratitude of the world.' }[e.mood];
+      modalQueue.push(function () {
+        showModal('First contact', '<p style="font-size:17px;margin-top:0">' + esc(e.text) + '</p><p style="font-size:15px;color:var(--mute)">' + esc(how) + '</p><div class="go"><button class="btn primary" id="alGo">Show me the ship</button><button class="btn" data-close>Close</button></div>');
+        $('alGo').onclick = function () { closeModal(); centerOn(e.x, e.y); };
+      });
+      turnNews.push('<b style="color:#9fe0ff">' + esc(e.text) + '</b>');
+      return;
+    }
+    if (e.k === 'fell') {
+      var mine = e.civ === me;
+      modalQueue.push(function () { showModal(mine ? 'The ship has fallen!' : 'The Visitors are beaten', '<p style="font-size:17px;margin-top:0">' + esc(e.text) + '</p>' + (mine ? '<p style="font-size:15px">+' + R.ALIENS.reward.gold + ' gold and +' + R.ALIENS.reward.culture + ' culture, and every nation thinks better of you.</p>' : '') + '<p style="color:var(--mute)">The truce between nations is over.</p><div class="go"><button class="btn primary" data-close>Close</button></div>'); });
+      turnNews.push('<b>' + esc(e.text) + '</b>'); return;
+    }
+    if (e.k === 'raid' && e.civ === me) { toast(e.text, 'alert', e); turnNews.push('<b style="color:#ff8a70">' + esc(e.text) + '</b>'); return; }
+    if ((e.k === 'bought' || e.k === 'paid') && e.civ === me) { toast(e.text, e.k === 'bought' ? 'good' : '', e); return; }
+    if (e.k === 'leave') { toast(e.text, '', e); turnNews.push(esc(e.text)); return; }
+    if (e.civ !== me && myCiv().met[e.civ]) turnNews.push(esc(e.text));
+  }
+  function showAlienOffer(p) {
+    var cv = myCiv();
+    if (p.k === 'trade') {
+      showModal('The Visitors offer knowledge', '<p style="font-size:16px;margin-top:0">The Visitors offer the secrets of <b>' + esc(R.TECHS.filter(function (t) { return t.id === p.tech; })[0].name) + '</b> for <b>' + p.price + ' gold</b>. You have ' + cv.gold + '.</p>' +
+        '<div class="go"><button class="btn primary" id="alYes"' + (cv.gold < p.price ? ' disabled' : '') + '>Buy it</button><button class="btn" id="alNo">No, thank you</button></div>');
+    } else {
+      showModal('The Visitors demand tribute', '<p style="font-size:16px;margin-top:0">The Visitors demand <b>' + p.amount + ' gold</b> (you have ' + cv.gold + '). Refuse, and their saucers will descend on your largest city.</p>' +
+        '<div class="go"><button class="btn primary" id="alYes"' + (cv.gold < p.amount ? ' disabled' : '') + '>Pay them</button><button class="btn" id="alNo" style="background:#8a2f22;border-color:#c0503c">Refuse</button></div>');
+    }
+    $('alYes').onclick = function () { E.alienAnswer(me, true); closeModal(); flushEvents(); renderTop(); };
+    $('alNo').onclick = function () { E.alienAnswer(me, false); closeModal(); flushEvents(); renderTop(); };
+  }
   /* ---------- start screen ---------- */
   var MAP_ORDER = ['continents', 'pangaea', 'smallcont', 'archipelago', 'terra', 'inland', 'highlands', 'lakes', 'serpent', 'shattered', 'mirror', 'hemispheres', 'iceage', 'islandcont', 'fractal', 'earth', 'random'];
   var MAP_NAME = { continents: 'Continents', pangaea: 'One landmass', smallcont: 'Small continents', archipelago: 'Archipelago', terra: 'Old & New World', inland: 'Inland sea', highlands: 'Highlands', fractal: 'Fractal', lakes: 'Lakeland', serpent: 'Serpent', shattered: 'Shattered lands', mirror: 'Mirrored', hemispheres: 'Hemispheres', iceage: 'Ice age', islandcont: 'Islands and a continent', earth: 'Earth', random: 'Random' };
@@ -5943,9 +6121,9 @@
     advSeg('aStart', ['close', 'normal', 'far', 'isolated'], 'startDist', ['Close', 'Normal', 'Far', 'Isolated']);
     advSeg('aGap', ['auto', 5, 7, 10, 14, 18, 24], 'gap', ['Auto', '5', '7', '10', '14', '18', '24 tiles']);
     advSeg('aShape', ['globe', 'flat'], 'shape', ['Globe (wraps east\u2013west)', 'Flat']);
-    $('aVic').innerHTML = [['space', 'Space race'], ['culture', 'Culture'], ['diplo', 'United Nations'], ['score', 'Score at the end of time'], ['religion', 'Religion (every capital and 60% of cities follow your faith)'], ['economy', 'Economy (40% of the world\u2019s gold for 15 turns)']].map(function (q) { return '<label><input type="checkbox" data-vic="' + q[0] + '"' + (adv[q[0]] ? ' checked' : '') + '> ' + q[1] + '</label>'; }).join('');
+    $('aVic').innerHTML = [['space', 'Space race'], ['culture', 'Culture'], ['diplo', 'United Nations'], ['score', 'Score at the end of time'], ['religion', 'Religion (most cities of every nation follow your faith)'], ['economy', 'Economy (half the world\u2019s gold for 20 turns)']].map(function (q) { return '<label><input type="checkbox" data-vic="' + q[0] + '"' + (adv[q[0]] ? ' checked' : '') + '> ' + q[1] + '</label>'; }).join('');
     $('aVic').querySelectorAll('[data-vic]').forEach(function (cb) { cb.onchange = function () { adv[cb.dataset.vic] = cb.checked; }; });
-    $('aRules').innerHTML = [['spy', 'Espionage missions', 'Station spies in rival cities for long missions'], ['succession', 'Leader succession', 'Leaders die and heirs take over'], ['borders', 'Closed borders', 'Units cannot enter the land of a nation at peace without an open-borders agreement'], ['supply', 'Supply lines', 'Troops deep in enemy land, far from your cities, lose health and cannot heal'], ['weather', 'Weather that matters', 'Storms at sea damage ships in open water; blizzards slow land units. You are warned a turn ahead.'], ['pirates', 'Pirates', 'Pirate coves send out ships that rob sea trade routes and raid the shore; take a cove for a rich reward'], ['paths', 'City paths', 'At size 10 each city chooses what it will be known for: a university town, port, holy city, fortress, market or industrial town'], ['fords', 'Rivers crossed at fords and bridges', 'A land unit that steps onto a river with no ford, road or bridge needs all its moves for it; rivers become real borders'], ['partisans', 'Partisans', 'When a city falls in war, fighters rise around it for its old owner'], ['settle', 'Barbarians settle down', 'An old barbarian camp far from any city may found a city and become a city-state']].map(function (q) { return '<label title="' + q[2] + '"><input type="checkbox" data-rule="' + q[0] + '"' + (adv[q[0]] !== false ? ' checked' : '') + '> ' + q[1] + '</label>'; }).join('');
+    $('aRules').innerHTML = [['spy', 'Espionage missions', 'Station spies in rival cities for long missions'], ['succession', 'Leader succession', 'Leaders die and heirs take over'], ['borders', 'Closed borders', 'Units cannot enter the land of a nation at peace without an open-borders agreement'], ['supply', 'Supply lines', 'Troops deep in enemy land, far from your cities, lose health and cannot heal'], ['weather', 'Weather that matters', 'Storms at sea damage ships in open water; blizzards slow land units. You are warned a turn ahead.'], ['pirates', 'Pirates', 'Pirate coves send out ships that rob sea trade routes and raid the shore; take a cove for a rich reward'], ['paths', 'City paths', 'At size 10 each city chooses what it will be known for: a university town, port, holy city, fortress, market or industrial town'], ['fords', 'Rivers crossed at fords and bridges', 'A land unit that steps onto a river with no ford, road or bridge needs all its moves for it; rivers become real borders'], ['partisans', 'Partisans', 'When a city falls in war, fighters rise around it for its old owner'], ['mountains', 'Impassable mountains', 'Only workers can climb mountains until a tunnel (Explosives) is dug through; every range keeps a pass'], ['games', 'World Games', 'Every 40 turns a nation hosts the games of the world, for culture, tourism and admiration'], ['settle', 'Barbarians settle down', 'An old barbarian camp far from any city may found a city and become a city-state'], ['aliens', 'First contact (off unless ticked)', 'Late in the game a ship from another world lands. Its crew may trade, demand tribute, or invade, uniting the world against them', 1]].map(function (q) { return '<label title="' + q[2] + '"><input type="checkbox" data-rule="' + q[0] + '"' + ((q[3] ? adv[q[0]] === true : adv[q[0]] !== false) ? ' checked' : '') + '> ' + q[1] + '</label>'; }).join('');
     $('aRules').querySelectorAll('[data-rule]').forEach(function (cb) { cb.onchange = function () { adv[cb.dataset.rule] = cb.checked; }; });
     var notes = [];
     if (adv.era) notes.push('Every nation starts with the earlier eras\u2019 technologies, ' + (adv.era + 1) + ' settlers, workers, defenders and gold, in ' + E.yearOf(Math.round([1, 70, 135, 195][adv.era] * adv.turns / 400) || 1) + '.');

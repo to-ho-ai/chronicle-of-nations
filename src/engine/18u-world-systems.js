@@ -5,12 +5,13 @@
     var ri = -1; S.rels.forEach(function (r, i) { if (r && r.founder === cid) ri = i; });
     if (ri < 0) return null;
     var others = S.civs.filter(function (o) { return o.alive && isNation(o) && o.id !== cid; }), have = 0, all = 0, fol = 0;
-    others.forEach(function (o) { var cap = citiesOf(o.id).filter(function (c) { return c.b.palace; })[0]; if (cap && cap.rel === ri) have++; });
+    others.forEach(function (o) { var cs = citiesOf(o.id), f = cs.filter(function (c) { return c.rel === ri; }).length; if (cs.length && f * 2 > cs.length) have++; });   // most of that nation's cities follow it
     S.cities.forEach(function (c) { if (isNation(civ(c.civ))) { all++; if (c.rel === ri) fol++; } });
     return { rel: ri, name: S.rels[ri].name, have: have, of: others.length, share: all ? fol / all : 0 };
   }
-  /* the faith must hold every other capital and at least RELWIN.share of the world's cities, and not before RELWIN.at of the game */
-  var RELWIN = { share: 0.6, at: 0.4 };
+  /* the faith must be followed in most of the cities of every other nation (as in Civilization VI), and not before RELWIN.at
+     of the game; `share` of the world's cities is a floor that the first rule nearly always meets anyway */
+  var RELWIN = { share: 0.55, at: 0.5 };
   function religionWinner() {
     if (S.turn < maxTurns() * RELWIN.at) return null;
     var w = null;
@@ -21,7 +22,7 @@
   /* ---------- economic victory ----------
      From the Industrial era, a nation that earns at least `share` of all the gold the world earns for `turns` turns in a row
      wins. S.econ[cid] counts the turns in a row. */
-  var ECON = { share: 0.4, turns: 15, era: 4 };
+  var ECON = { share: 0.5, turns: 20, era: 4 };      // half of all the world's gold, 20 turns in a row
   function goldIncome(cid) { var g = 0; citiesOf(cid).forEach(function (c) { g += Math.max(0, cityYield(c).gold); }); return g; }
   function economyShares() {
     var ns = S.civs.filter(function (o) { return o.alive && isNation(o); }), tot = 0, inc = {};

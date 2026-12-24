@@ -2,6 +2,10 @@
   /* ---------- aids drawn on the map: reach, ranges, the land a new city would claim, pins, pollution,
      overlays for religion, loyalty, mood, trade and pollution, grid lines and the flat map ---------- */
   var animSpeed = 1, gridOn = false, flatOn = false, borderPat = false;
+  /* colour-blind-safe colours (Okabe-Ito): yields and the good / middling / bad scales of the map overlays */
+  var cbSafe = false, CBC = { food: '#2ec4a0', prod: '#E69F00', trade: '#F0E442', good: '#56B4E9', mid: '#F0E442', bad: '#D55E00', lux: '#CC79A7', strat: '#E69F00' };
+  function cbc(k, normal) { return cbSafe ? CBC[k] : normal; }
+  function setCbSafe(on) { cbSafe = !!on; }
   var BORDER_PATS = [[], [12, 5], [3, 4], [12, 4, 3, 4], [7, 3, 2, 3, 2, 3], [18, 6], [2, 6], [9, 3, 9, 7], [5, 5], [14, 3, 3, 3, 3, 3]];
   /* the shortest way from canonical b to canonical a on a globe */
   function relD(dx, dy) { var S = Engine.S; if (S && S.topo === 'band') { var P = S.w, k = Math.round((dy - dx) / (2 * P)); dx += k * P; dy -= k * P; } return [dx, dy]; }
@@ -109,8 +113,8 @@
       if (cache0[c.id] !== undefined) return cache0[c.id];
       var v = null;
       if (m === 'religion') { var rel = c.rel != null && S.rels && S.rels[c.rel]; v = rel ? [rel.color || '#c8a0ff', 0.4] : null; }
-      else if (m === 'loyalty') { var L = c.loy == null ? 100 : c.loy; v = [L >= 75 ? '#6fcf6a' : L >= 40 ? '#e8c24a' : '#e0543e', L >= 75 ? 0.22 : 0.42]; }
-      else if (m === 'mood') { var h = E.happiness(c); v = [c.riot || h.disorder ? '#e0543e' : h.happy > h.unhappy ? '#ffd34d' : h.unhappy > h.happy ? '#e8a24a' : '#9ab8c8', c.riot || h.disorder ? 0.45 : 0.28]; }
+      else if (m === 'loyalty') { var L = c.loy == null ? 100 : c.loy; v = [L >= 75 ? cbc('good', '#6fcf6a') : L >= 40 ? cbc('mid', '#e8c24a') : cbc('bad', '#e0543e'), L >= 75 ? 0.22 : 0.42]; }
+      else if (m === 'mood') { var h = E.happiness(c); v = [c.riot || h.disorder ? cbc('bad', '#e0543e') : h.happy > h.unhappy ? cbc('good', '#ffd34d') : h.unhappy > h.happy ? cbc('mid', '#e8a24a') : '#9ab8c8', c.riot || h.disorder ? 0.45 : 0.28]; }
       return cache0[c.id] = v;
     }
     for (k = 0; k < list.length; k++) {

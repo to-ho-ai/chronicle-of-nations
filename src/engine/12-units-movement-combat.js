@@ -106,6 +106,7 @@
     if (U[u.type] && U[u.type].gp && !u.noMem && S.units.indexOf(u) >= 0) memorialFor(u);
     var live1 = uixLive(), i = S.units.indexOf(u); if (i >= 0) { S.units.splice(i, 1); if (live1) { uixDrop(u); UIX.id.delete(u.id); UIX.n = S.units.length; } } UV++; if (live1 && i >= 0) UIX.v = UV;
     if (isShip(u)) S.units = S.units.filter(function (c) { return c.on !== u.id; });   // cargo (and aircraft) go down with the ship
+    if (i >= 0 && U[u.type] && U[u.type].mother && S.aliens && !S.aliens.gone) alienFell(S.aliens.hit);
   }
   function unitById(id) { return unitIndex().id.get(id) || null; }
   /* cost in thirds of a move; roads (and cities) on both ends cost 1, railroads cost nothing */
@@ -169,7 +170,7 @@
     var here = unitIndex().at.get(idx(x, y)) || [];
     for (var i = 0; i < here.length; i++) {
       var v = here[i];
-      if (v.civ === att.civ || v.on) continue;
+      if (v.civ === att.civ || v.on || alienShielded(v)) continue;
       if (aloft(v) && !a2a) continue;
       if (a2a && !aloft(v) && !isAir(att)) continue;
       var s = defStrength(v, att) * v.hp;
@@ -188,7 +189,7 @@
   }
   function odds(u, x, y) {
     var d = defenderOf(x, y, u);
-    if (!d) return 1;
+    if (!d) return alienShieldAt(x, y) ? 0 : 1;
     if (!U[u.type].a) return 0;
     if (rangeOf(u) && canRanged(u, x, y)) return Math.max(0.8, rangedOdds(u, x, y).kill);
     return winProb(atkStrength(u, d, x, y), defStrength(d, u), u.hp, d.hp);
@@ -196,6 +197,7 @@
   function attack(u, x, y) {
     var d = defenderOf(x, y, u);
     if (!d) return { err: 'Nothing there to attack.' };
+    if (U[d.type].mother && S.aliens) S.aliens.hit = u.civ;
     var A = atkStrength(u, d, x, y), D = defStrength(d, u), p = A / (A + D), pw = winProb(A, D, u.hp, d.hp);
     var ah = u.hp, dh = d.hp, ah0 = u.hp, dh0 = d.hp;
     while (ah > 0 && dh > 0) { if (Math.random() < p) dh--; else ah--; }
@@ -215,7 +217,7 @@
     res.hpLeft = res.win ? ah : dh; res.aLoss = ah0 - Math.max(0, ah); res.dLoss = dh0 - Math.max(0, dh);
     if (res.win) csKill(u.civ, d.civ, x, y); else csKill(d.civ, u.civ, from[0], from[1]);
     var wk = res.win ? u.civ : d.civ, wf = fx(wk).warFaith; if (wf) civ(wk).faith = (civ(wk).faith || 0) + wf;
-    var an = civ(u.civ).name, dn = civ(d.civ).name;
+    var an = isAlien(u) ? 'The Visitors\u2019' : civ(u.civ).name, dn = isAlien(d) ? 'the Visitors\u2019' : civ(d.civ).name;
     emit({ type: 'combat', civ: u.civ, other: d.civ, win: res.win, x: x, y: y, fx: from[0], fy: from[1], aLoss: res.aLoss, dLoss: res.dLoss, aId: u.id,
       text: res.win ? an + ' ' + U[u.type].name + ' defeated ' + dn + ' ' + U[d.type].name + '.'
                     : an + ' ' + U[u.type].name + ' were defeated by ' + dn + ' ' + U[d.type].name + '.' });
@@ -224,6 +226,13 @@
     return res;
   }
   /* One step to an adjacent tile. Returns {moved}|{combat..}|{captured}|{needWar:civ}|{err} */
+  /* mountains cannot be crossed (a game option, on by default) unless a tunnel runs through them; workers may still climb
+     up to dig a mine or a tunnel */
+  function mountainShut(u, x, y) {
+    if (!opt('mountains') || isAir(u) || isShip(u)) return false;
+    var t = tile(x, y); if (t.t !== 'mountains' || t.tunnel || cityAt(x, y)) return false;
+    return U[u.type].kind !== 'worker' && !U[u.type].hover;
+  }
   function step(u, x, y) {
     if (!inb(x, y) || dist(u.x, u.y, x, y) !== 1) return { err: 'Too far.' };
     if (TP.band) { var cq = canon(x, y); x = cq[0]; y = cq[1]; if (isPole(x, y) && !isAir(u)) return { err: 'The polar ice cannot be crossed.' }; }
@@ -231,6 +240,7 @@
     var wat = isWater(x, y), here = unitsAt(x, y), city = cityAt(x, y), foe = -1;
     for (var i = 0; i < here.length; i++) if (here[i].civ !== u.civ) { foe = here[i].civ; break; }
     var hasEnemyUnits = here.some(function (v) { return v.civ !== u.civ && !v.on; });
+    if (hasEnemyUnits && here.some(alienShielded) && !here.some(function (v) { return v.civ !== u.civ && !v.on && !alienShielded(v); })) return { err: 'The Visitors\u2019 ship is shielded. It cannot be attacked while they come in peace.' };
     if (foe < 0 && city && city.civ !== u.civ) foe = city.civ;
     if (isAir(u)) {
       if (foe >= 0) {
@@ -286,6 +296,7 @@
       var cr = captureCity(city, u.civ);
       return { captured: name, moved: true, liberate: cr ? cr.liberate : undefined };
     }
+    if (mountainShut(u, x, y)) return { err: 'Mountains cannot be crossed. A tunnel (Explosives) would open a way through.' };
     if (tile(x, y).camp && !isBarb(u.civ) && !isMil(u)) return { err: 'Only military units can clear a barbarian camp.' };
     var shut = closedTo(u, x, y);
     if (shut >= 0 && closedTo(u, u.x, u.y) !== shut) return { err: 'The ' + civ(shut).name + ' keep their borders closed to your ' + U[u.type].name + '. Agree open borders with them in Talks (or declare war).', closed: shut };

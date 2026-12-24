@@ -57,7 +57,7 @@ function playOne(n) {
   var out = { seed: seed, map: map, errors: [], warnings: [], best: {} };
   var t0 = Date.now(), slow = 0, lastTech = 0, techCount = -1, cityHist = {};
   try {
-    Engine.newGame({ civ: 0, rivals: RIVALS, size: SIZE, mapType: map, allAI: true, difficulty: 'prince', adv: { barbs: 'normal', era: 0, turns: PACE } });
+    Engine.newGame({ civ: 0, rivals: RIVALS, size: SIZE, mapType: map, allAI: true, difficulty: 'prince', adv: { barbs: 'normal', era: 0, turns: PACE, aliens: !!process.env.ALIENS } });
     var S = Engine.S, limit = (S.maxTurns || PACE) + 3;
     while (!S.over && S.turn < limit) {
       var ts = Date.now();

@@ -17,7 +17,7 @@
     var c = document.createElement('canvas'); c.width = 64; c.height = 32; var x = c.getContext('2d'), r = lcg(97 + v * 131 + kind.length * 7);
     dia(x, 32, 16, 64, 32); x.save(); x.clip();
     var dots = function (n, cols, s0, s1) { for (var i = 0; i < n; i++) { x.fillStyle = cols[Math.floor(r() * cols.length)]; var px = r() * 64, py = r() * 32, s = s0 + r() * (s1 - s0); x.beginPath(); x.ellipse(px, py, s, s * 0.6, 0, 0, 7); x.fill(); } };
-    if (kind === 'snow') { x.fillStyle = 'rgba(244,248,252,.78)'; x.fillRect(0, 0, 64, 32); dots(26, ['rgba(255,255,255,.9)', 'rgba(205,220,235,.7)'], 1.5, 4.5); dots(10, ['rgba(150,170,190,.28)'], 2, 5); }
+    if (kind === 'snow') { x.fillStyle = 'rgba(244,248,252,.6)'; x.fillRect(0, 0, 64, 32); dots(26, ['rgba(255,255,255,.9)', 'rgba(205,220,235,.7)'], 1.5, 4.5); dots(10, ['rgba(150,170,190,.28)'], 2, 5); }
     else if (kind === 'frost') { dots(40, ['rgba(244,248,252,.75)', 'rgba(255,255,255,.6)'], 1, 3.2); }
     else if (kind === 'ice') { x.fillStyle = 'rgba(226,238,246,.82)'; x.fillRect(0, 0, 64, 32); x.strokeStyle = 'rgba(150,180,205,.55)'; x.lineWidth = 0.8; for (var k = 0; k < 6; k++) { x.beginPath(); x.moveTo(r() * 64, r() * 32); x.lineTo(r() * 64, r() * 32); x.stroke(); } dots(8, ['rgba(255,255,255,.8)'], 2, 5); }
     else if (kind === 'autumn') { dots(46, ['rgba(214,104,34,.75)', 'rgba(196,58,32,.7)', 'rgba(228,170,48,.75)', 'rgba(160,82,30,.6)'], 1.4, 3.6); }
@@ -39,11 +39,46 @@
       else if (s === 0) { if ((t.t === 'grass' || t.t === 'forest' || t.t === 'plains') && lat > 0.18 && lat < 0.6) { tex = 'blossom'; a = t.t === 'grass' ? 0.9 : 0.6; } else if (hi && lat > 0.4) { tex = 'snow'; a = 0.5; } }
       else if (s === 1) { if ((t.t === 'plains' || t.t === 'grass') && lat < 0.4 && !t.river) { tex = 'dry'; a = t.t === 'plains' ? 1 : 0.7; } }
       if (!tex || a <= 0) continue;
+      // a tile someone has worked (farm, mine, plantation, fort...) only gets a light frost, so what was built there stays clear
+      if ((tex === 'snow' || tex === 'frost') && (t.farm || t.mine || t.plant || t.fortress || t.airbase || t.polder || t.park || t.boats)) { tex = 'frost'; a = Math.min(a, 0.45); }
       var p = worldOf(x, y);
       ctx.globalAlpha = a * (vis && !vis[i] ? 0.6 : 1);
       ctx.drawImage(seasonTex(tex, v), p[0] - 32, p[1] - 16, 64, 32);
     }
     ctx.globalAlpha = 1;
+  }
+  /* the night sky: auroras as long wavy ribbons over the far north and south, and moonlight glinting on the sea
+     (drawn with 'lighter'). Ribbons follow every third row of tiles past 62 degrees, across the explored part. */
+  function drawNightSky(ctx, S, list, exp, now) {
+    var rows = {};
+    for (var k = 0; k < list.length; k++) {
+      var i = list[k], x = LX[k], y = LY[k], t = S.tiles[i];
+      if (exp && !exp[i]) continue;
+      var lat = Math.abs(Engine.latOf(x, y)), p = worldOf(x, y);
+      if (lat > 0.62 && ((y % 3) + 3) % 3 === 0) { var r0 = rows[y] = rows[y] || { y: y, x0: 1e9, x1: -1e9, py: 0, n: 0, lat: lat }; r0.x0 = Math.min(r0.x0, p[0]); r0.x1 = Math.max(r0.x1, p[0]); r0.py += p[1]; r0.n++; }
+      if (T[t.t].water && lat < 0.7) {                         // moonlight on the water: a few glints on some tiles
+        var r = lcg(i * 131 + 7); if (r() > 0.3) continue;
+        for (var g2 = 0; g2 < 3; g2++) {
+          var gx2 = p[0] - 20 + r() * 40, gy2 = p[1] - 8 + r() * 16, al = 0.25 + 0.25 * Math.sin(now / 650 + i + g2 * 2);
+          ctx.fillStyle = 'rgba(220,230,255,' + Math.max(0.05, al) + ')'; ctx.fillRect(gx2, gy2, 4 + r() * 4, 0.9);
+        }
+      }
+    }
+    for (var key in rows) {
+      var R0 = rows[key]; if (R0.n < 3) continue;
+      var base = R0.py / R0.n - 30, a = Math.min(1, (R0.lat - 0.62) * 4) * 0.34, ph = now / 3200 + R0.y * 0.9, step = 18;
+      var top = [], bot = [];
+      for (var xx = R0.x0 - 30; xx <= R0.x1 + 30; xx += step) {
+        var w = Math.sin(xx / 90 + ph) * 12 + Math.sin(xx / 37 - ph * 1.3) * 5, hgt = 34 + 14 * Math.sin(xx / 55 + ph * 0.8);
+        bot.push([xx, base + w]); top.push([xx, base + w - hgt]);
+      }
+      var g = ctx.createLinearGradient(0, base - 60, 0, base + 14);
+      g.addColorStop(0, 'rgba(160,100,230,0)'); g.addColorStop(0.45, 'rgba(150,110,235,' + (a * 0.55) + ')'); g.addColorStop(0.8, 'rgba(90,255,170,' + a + ')'); g.addColorStop(1, 'rgba(90,255,170,0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(bot[0][0], bot[0][1]);
+      for (var q = 1; q < bot.length; q++) ctx.lineTo(bot[q][0], bot[q][1]);
+      for (q = top.length - 1; q >= 0; q--) ctx.lineTo(top[q][0], top[q][1]);
+      ctx.closePath(); ctx.fill();
+    }
   }
   function isLakeish(S, x, y) {      // shallow water with land on most sides: lakes and narrow bays freeze first
     var land = 0; for (var d = 0; d < 8; d++) { var X = x + [1, -1, 0, 0, 1, 1, -1, -1][d], Y = y + [0, 0, 1, -1, 1, -1, 1, -1][d]; if (Engine.inb(X, Y) && !T[Engine.tile(X, Y).t].water) land++; }

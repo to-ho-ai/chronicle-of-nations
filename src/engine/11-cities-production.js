@@ -567,6 +567,20 @@
     if (civ(u.civ).gold < upgradeCost(u)) return 'Upgrading costs ' + upgradeCost(u) + ' gold.';
     return null;
   }
+  /* every unit of this type that could upgrade now (inside its own cities), with the total cost */
+  function upgradePlan(cid, type) {
+    var list = unitsOf(cid).filter(function (u) { if (u.type !== type) return false; var c = cityAt(u.x, u.y); return upgradeOf(u) && c && c.civ === cid && !(isShip(u) && (U[upgradeOf(u)].cap || 0) < cargoOf(u).length); });
+    var cost = 0; list.forEach(function (u) { cost += upgradeCost(u); });
+    return { units: list, cost: cost, to: list.length ? upgradeOf(list[0]) : null };
+  }
+  /* upgrade them all, as many as the treasury allows (cheapest first) */
+  function upgradeAll(cid, type) {
+    var pl = upgradePlan(cid, type); if (!pl.units.length) return { err: 'No unit of this type can upgrade right now: they must be inside your cities.' };
+    var n = 0, spent = 0;
+    pl.units.sort(function (a, b) { return upgradeCost(a) - upgradeCost(b); }).forEach(function (u) { var r = upgrade(u); if (r.ok) { n++; spent += r.cost; } });
+    if (!n) return { err: 'Not enough gold: upgrading them all costs ' + pl.cost + ' gold.' };
+    return { ok: true, n: n, of: pl.units.length, cost: spent, to: pl.to };
+  }
   function upgrade(u) {
     var e = canUpgrade(u); if (e) return { err: e };
     var cost = upgradeCost(u), to = upgradeOf(u), from = U[u.type].name;

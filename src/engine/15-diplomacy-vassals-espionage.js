@@ -15,6 +15,7 @@
     emit({ type: 'alliance', civ: a, other: b, text: 'The ' + civ(a).name + ' ended their alliance with the ' + civ(b).name + '.' });
   }
   function declareWar(a, b, join) {
+    if (alienTruce() && isNation(civ(a)) && isNation(civ(b))) return;          // the world stands together against the Visitors
     if (!join && civ(a) && isNation(civ(a)) && civ(b) && isNation(civ(b))) civ(a).lastDecl = S.turn;
     if (atWar(a, b)) return;
     S.warT = S.warT || {}; S.warT[Math.min(a, b) + ',' + Math.max(a, b)] = S.turn;
@@ -380,7 +381,7 @@
     delete S.digs[idx(u.x, u.y)];
     S.works = S.works || []; S.wkN = (S.wkN || 0) + 1;
     var w = { id: S.wkN, k: 'artifact', title: (d.x = u.x, d.y = u.y, DIG_TITLE[d.k](d)), by: 'Excavated by the ' + civ(u.civ).name, civ: u.civ, t: S.turn, c: room.id };
-    S.works.push(w);
+    w.era = eraOf(civ(u.civ)); S.works.push(w);
     if (own >= 0 && own !== u.civ && isNation(civ(own))) { adjAtt(own, u.civ, -8); grieve(own, u.civ, 5, 'dug up their history'); }
     u.digs = (u.digs == null ? U[u.type].digs : u.digs) - 1; u.mv = 0;
     moment(u.civ, 'work', 1, 'Excavated ' + w.title);
@@ -411,9 +412,18 @@
     if (c.civ !== u.civ) { cv.met[c.civ] = 1; civ(c.civ).met[u.civ] = 1; }
     return { ok: true, agent: a, text: 'Agent ' + a.name + ' is now ' + (c.civ === u.civ ? 'watching for enemy spies in ' : 'working undercover in ') + c.name + '.' };
   }
+  /* the reason mission m cannot be run in city c, or null */
+  function missionBar(m, c) {
+    var M = SPY.MISSIONS[m]; if (!M || !c) return 'No such mission.';
+    if (M.cs && !isCS(c.civ)) return 'Only in a city-state.';
+    if (M.nation && !isNation(civ(c.civ))) return 'Only in a nation\u2019s city.';
+    if (!M.cs && isCS(c.civ) && m !== 'intel') return 'Not in a city-state: try staging a coup.';
+    return null;
+  }
   function setMission(cid, aid, m) {
     var a = agentsOf(cid).filter(function (x) { return x.id === aid; })[0]; if (!a || !SPY.MISSIONS[m] && m !== 'counter') return false;
     var c = cityById(a.city); if (!c) return false;
+    if (m !== 'counter' && missionBar(m, c)) return false;
     if (m === 'counter' ? c.civ !== cid : c.civ === cid) return false;
     a.m = m; a.p = 0; return true;
   }
@@ -447,6 +457,9 @@
           if (a.m === 'steal') { var l = techsOnlyA(c.civ, cv.id); if (l.length) { var t = l[Math.floor(Math.random() * l.length)]; giveTech(c.civ, cv.id, t); text = 'stole the secret of ' + TECH[t].name + ' from ' + c.name; } else text = 'found nothing new to steal in ' + c.name; }
           else if (a.m === 'sabotage') { var lost = c.shields; c.shields = 0; text = 'sabotaged production in ' + c.name + ' (' + lost + ' shields lost)'; }
           else if (a.m === 'unrest') { c.loy = Math.max(0, (c.loy == null ? 100 : c.loy) - 25); if (Math.random() < 0.5) c.riot = Math.max(c.riot || 0, 1); text = 'stirred up unrest in ' + c.name; }
+          else if (a.m === 'assassin') { var gp = greatNear(c); if (gp) { text = 'assassinated ' + (gp.nick ? gp.nick + ', ' : '') + 'a ' + U[gp.type].name + ' of the ' + owner.name + ', near ' + c.name; removeUnit(gp); } else text = 'found no great person to strike near ' + c.name; }
+          else if (a.m === 'artheft') { text = stealWork(cv.id, c); }
+          else if (a.m === 'coup') { text = stageCoup(cv.id, owner); }
           else if (a.m === 'wonder') { if (B[c.build] && B[c.build].wonder) { c.shields = Math.floor(c.shields / 2); text = 'set back the ' + B[c.build].name + ' in ' + c.name; } else text = 'found no wonder being built in ' + c.name; }
           a.rank = Math.min(3, a.rank + 1); a.m = 'intel';
           emit({ type: 'spy', civ: cv.id, other: c.civ, ok: true, x: c.x, y: c.y, city: c.id, quiet: !cv.human, text: 'Agent ' + a.name + ' ' + text + '.' });
@@ -455,11 +468,37 @@
         }
         // failure: caught or escaped
         var caught = Math.random() < 0.6;
-        if (caught) { incident(c.civ, cv.id, SPY.caughtGrievance); emit({ type: 'spy', civ: cv.id, other: c.civ, ok: false, caught: true, x: c.x, y: c.y, city: c.id, quiet: !cv.human && !owner.human, text: 'Agent ' + a.name + ' of the ' + cv.name + ' was caught in ' + c.name + ' by the ' + owner.name + '.' }); return false; }
+        if (caught) { incident(c.civ, cv.id, SPY.caughtGrievance * (M.caught || 1)); emit({ type: 'spy', civ: cv.id, other: c.civ, ok: false, caught: true, x: c.x, y: c.y, city: c.id, quiet: !cv.human && !owner.human, text: 'Agent ' + a.name + ' of the ' + cv.name + ' was caught in ' + c.name + ' by the ' + owner.name + '.' }); return false; }
         emit({ type: 'spy', civ: cv.id, other: c.civ, ok: false, x: c.x, y: c.y, city: c.id, quiet: !cv.human, text: 'Agent ' + a.name + ' failed in ' + c.name + ' but escaped notice.' });
         a.m = 'intel'; return true;
       });
     });
+  }
+  /* the great person an assassin would strike: the owner's, within 4 tiles of the city */
+  function greatNear(c) {
+    var best = null, bd = 99;
+    S.units.forEach(function (u) { if (u.civ !== c.civ) return; var k = U[u.type].kind; if (k !== 'great' && !U[u.type].admiral) return; var d = dist(u.x, u.y, c.x, c.y); if (d <= 4 && d < bd) { bd = d; best = u; } });
+    return best;
+  }
+  /* carry a work from city c to a city of cid's with room for it */
+  function stealWork(cid, c) {
+    var ws = (S.works || []).filter(function (w) { return w.c === c.id; });
+    if (!ws.length) return 'found no great work to steal in ' + c.name;
+    var w = ws.sort(function (a, b) { return (b.real ? 1 : 0) - (a.real ? 1 : 0); })[0];
+    var home = citiesOf(cid).filter(function (k) { return workRoom(k, w.k); })[0];
+    if (!home) return 'could have stolen \u201c' + w.title + '\u201d from ' + c.name + ', but your cities have no room for it';
+    w.c = home.id; w.stolen = S.turn; w.from = c.civ;
+    return 'stole \u201c' + w.title + '\u201d from ' + c.name + ' and brought it to ' + home.name;
+  }
+  /* a coup in a city-state: you become its ally, and the old ally loses most of its influence */
+  function stageCoup(cid, cs) {
+    var old = cs.csAlly != null && cs.csAlly >= 0 ? cs.csAlly : -1;
+    if (old === cid) return 'found ' + cs.name + ' already loyal to you';
+    var top = 0; for (var k in cs.inf || {}) top = Math.max(top, cs.inf[k]);
+    if (old >= 0) addInf(cs, old, -Math.max(30, Math.round((cs.inf[old] || 0) * 0.6)));
+    addInf(cs, cid, Math.max(R.CS.ally + 10, top + 10) - ((cs.inf || {})[cid] || 0));
+    if (old >= 0) grieve(old, cid, 10, 'overthrew their friends in ' + cs.name, true);
+    return 'staged a coup in ' + cs.name + (old >= 0 ? ', overthrowing the friends of the ' + civ(old).name : '');
   }
   function rigVotes(cid) { if (!opt('spy')) return 0; return (civ(cid).agents || []).filter(function (a) { var c = cityById(a.city); return a.m === 'rig' && c && c.civ !== cid; }).length; }
   /* what an agent sees: a quick report on the city */

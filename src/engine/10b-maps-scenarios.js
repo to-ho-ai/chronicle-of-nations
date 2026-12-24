@@ -30,6 +30,7 @@
     Object.keys(m.nw || {}).forEach(function (i) { var p = flatXY(m, +i); if (R.NATURAL[m.nw[i]] && !tile(p[0], p[1]).nw) placeNW(m.nw[i], p[0], p[1]); });
     (m.camps || []).forEach(function (i) {
       var p = flatXY(m, i), t = tile(p[0], p[1]); if (!t || T[t.t].water || t.camp || cityAt(p[0], p[1])) return;
+      if (t.t === 'mountains' && opt('mountains')) t.t = 'hills';            // a camp on a mountain could never be reached
       t.camp = 1; t.cn = S.turn + 8; S.camps.push(idx(p[0], p[1]));
       var g = addUnit(S.barb, CAMP_DEF[0], p[0], p[1]); g.camp = 1; g.fort = 1;
     });

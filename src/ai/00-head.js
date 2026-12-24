@@ -268,6 +268,7 @@ var AI = (function () {
     var war = wars(cv).length > 0;
     var weights = opts.map(function (id) {
       var t = Engine.TECH[id], w = t.era === minEra ? 4 : 1;
+      if (Engine.boosted(cv, id)) w *= 1.6;                                // a boosted technology is a bargain
       var un = Object.keys(U).filter(function (k) { return U[k].tech === id; });
       if (war && un.length) w *= 2;
       if (!cv.human) {

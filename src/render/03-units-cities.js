@@ -191,9 +191,25 @@
     }
     x.fillStyle = color; circ(x, px - 3, ay - span * 0.4, 1.6); x.fill(); circ(x, px - 3, ay + span * 0.4, 1.6); x.fill();
   }
+  /* the Visitors' craft: a silver saucer with a glowing dome, or the great dark mothership with its ring of lights */
+  function visitorCraft(x, px, mother) {
+    var cy = mother ? 26 : 24, rw = mother ? 23 : 15, rh = mother ? 8 : 5;
+    x.fillStyle = 'rgba(120,230,255,.22)'; x.beginPath(); x.moveTo(px - rw * 0.35, cy + 2); x.lineTo(px + rw * 0.35, cy + 2); x.lineTo(px + rw * 0.7, 46); x.lineTo(px - rw * 0.7, 46); x.fill();   // the beam
+    x.fillStyle = 'rgba(0,0,0,.28)'; x.beginPath(); x.ellipse(px, 44, rw * 0.8, 3.5, 0, 0, 7); x.fill();
+    var g = x.createLinearGradient(0, cy - rh, 0, cy + rh);
+    g.addColorStop(0, mother ? '#6a7480' : '#e8eef4'); g.addColorStop(0.5, mother ? '#3a424c' : '#a9b6c2'); g.addColorStop(1, mother ? '#1e242a' : '#6a7682');
+    x.fillStyle = g; x.beginPath(); x.ellipse(px, cy, rw, rh, 0, 0, 7); x.fill();
+    x.strokeStyle = mother ? '#8a96a2' : '#ffffff'; x.lineWidth = 0.8; x.stroke();
+    x.fillStyle = mother ? 'rgba(120,255,170,.85)' : 'rgba(140,235,255,.9)';            // the dome
+    x.beginPath(); x.ellipse(px, cy - rh * 0.4, rw * 0.38, rh * (mother ? 1.3 : 1.6), 0, Math.PI, 0); x.fill();
+    x.fillStyle = 'rgba(255,255,255,.6)'; x.beginPath(); x.ellipse(px - rw * 0.12, cy - rh * 1.1, rw * 0.1, rh * 0.35, 0, 0, 7); x.fill();
+    var n = mother ? 10 : 6;
+    for (var i = 0; i < n; i++) { var a = i / n * Math.PI * 2; if (Math.sin(a) < -0.2) continue; x.fillStyle = i % 2 ? '#ffd54a' : '#7af0ff'; circ(x, px + Math.cos(a) * rw * 0.82, cy + Math.sin(a) * rh * 0.6 + 1, mother ? 1.4 : 1); x.fill(); }
+  }
   function unitSprite(type, color) {
     var key = 'u' + type + color; if (cache[key]) return cache[key];
     var o = mk(48, 48), c = o[0], x = o[1], ut = U[type], px = 24, py = 40;
+    if (ut.alien) { visitorCraft(x, px, ut.mother); cache[key] = c; return c; }
     if (ut.kind === 'ship') {
       x.fillStyle = 'rgba(255,255,255,.28)'; x.beginPath(); x.ellipse(px, py + 1, 19, 4, 0, 0, 7); x.fill();
       x.strokeStyle = color; x.lineWidth = 1.6; x.globalAlpha = 0.9; x.beginPath(); x.ellipse(px, py + 1, 19, 4, 0, 0, 7); x.stroke(); x.globalAlpha = 1;
@@ -265,12 +281,82 @@
     tropical: { wall: '#c89a68', roof: '#a8843e', rmul: 1.6, round: true },
     celtic: { wall: '#cbb68f', roof: '#5b4b3b', rmul: 1.3, beams: true }
   };
+  /* ---------- what a city has built, shown around it on the map ----------
+     Below the city: the star-shaped bastions of a Star Fort. Above it: a Castle keep, the dish of a Defence Grid,
+     and a pier with a moored ship for a Harbour (on the side facing the water). */
+  /* a wonder going up beside the city: a timber or steel frame that rises with the work done (f, 0 to 1), and a crane */
+  function drawScaffold(ctx, p, f, seed) {
+    var bx = p[0] + 16, by = p[1] + 6, w = 22, h = 8 + 26 * f, lv = Math.max(1, Math.round(h / 7));
+    ctx.save();
+    ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.beginPath(); ctx.ellipse(bx + w / 2, by + 1, w * 0.65, 4, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = 'rgba(214,196,160,.9)'; ctx.fillRect(bx + 2, by - h * 0.82, w - 4, h * 0.82);                        // the walls rising inside
+    ctx.strokeStyle = '#7a5a34'; ctx.lineWidth = 1.2;
+    for (var i = 0; i <= 3; i++) { var xx = bx + i * w / 3; ctx.beginPath(); ctx.moveTo(xx, by); ctx.lineTo(xx, by - h); ctx.stroke(); }   // poles
+    for (var j = 1; j <= lv; j++) { var yy = by - j * h / lv; ctx.beginPath(); ctx.moveTo(bx - 1, yy); ctx.lineTo(bx + w + 1, yy); ctx.stroke(); }   // planks
+    ctx.lineWidth = 0.7; ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(bx + w / 3, by - h / lv); ctx.moveTo(bx + w / 3, by); ctx.lineTo(bx + 2 * w / 3, by - h / lv); ctx.stroke();   // braces
+    // the crane: a mast and jib swinging slowly over the site
+    var mx = bx + w + 5, top = by - h - 14, sw = Math.sin((Date.now() / 3000) + seed) * 0.25;
+    ctx.strokeStyle = '#d8a83a'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(mx, by); ctx.lineTo(mx, top); ctx.stroke();
+    ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(mx + 5, top); ctx.lineTo(mx - 20 * Math.cos(sw), top + 20 * Math.sin(sw) * 0.3); ctx.stroke();
+    var hx = mx - 14 * Math.cos(sw), hy = top + 14 * Math.sin(sw) * 0.3;
+    ctx.strokeStyle = '#333'; ctx.lineWidth = 0.6; ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(hx, hy + 9); ctx.stroke();
+    ctx.fillStyle = '#9a8a6a'; ctx.fillRect(hx - 2, hy + 9, 4, 3);
+    ctx.restore();
+  }
+  function cityExtrasBelow(ctx, c, p, seen) {
+    if (!Engine.hasB(c, 'starfort')) return;
+    ctx.save(); ctx.globalAlpha = seen ? 0.95 : 0.55;
+    ctx.beginPath();
+    for (var i = 0; i < 10; i++) { var a = i / 10 * Math.PI * 2 - Math.PI / 2, r = i % 2 ? 24 : 34; ctx.lineTo(p[0] + Math.cos(a) * r, p[1] + 2 + Math.sin(a) * r * 0.5); }
+    ctx.closePath(); ctx.fillStyle = 'rgba(120,108,88,.55)'; ctx.fill(); ctx.strokeStyle = '#d8ccb0'; ctx.lineWidth = 1.4; ctx.stroke();
+    ctx.restore();
+  }
+  function cityExtrasAbove(ctx, c, p, seen, color) {
+    ctx.save(); if (!seen) ctx.globalAlpha = 0.6;
+    var WB = RULES.BUILDINGS[c.build];
+    if (WB && WB.wonder && c.shields > 0) drawScaffold(ctx, p, Math.min(1, c.shields / Math.max(1, Engine.itemCost(c.build, c.civ, c))), c.id);
+    if (Engine.hasB(c, 'castle') && !Engine.hasB(c, 'defencegrid')) {          // a stone keep with a banner, at the back left
+      ctx.save(); ctx.translate(p[0] - 19, p[1] - 6); ctx.scale(1.35, 1.35); var kx = 0, ky = 0;
+      ctx.fillStyle = '#9a9184'; ctx.fillRect(kx - 5, ky - 14, 10, 16); ctx.fillStyle = '#b4ab9c'; ctx.fillRect(kx - 5, ky - 14, 4, 16);
+      ctx.fillStyle = '#9a9184'; for (var b = 0; b < 3; b++) ctx.fillRect(kx - 6 + b * 4.5, ky - 17, 3, 3);
+      ctx.fillStyle = '#3a3026'; ctx.fillRect(kx - 1.2, ky - 4, 2.4, 6);
+      ctx.strokeStyle = '#3a3026'; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(kx, ky - 17); ctx.lineTo(kx, ky - 26); ctx.stroke();
+      ctx.fillStyle = color; ctx.beginPath(); ctx.moveTo(kx, ky - 26); ctx.lineTo(kx + 7, ky - 23.5); ctx.lineTo(kx, ky - 21); ctx.fill();
+      ctx.restore();
+    }
+    if (Engine.hasB(c, 'defencegrid')) {                                       // a radar dish on a mast, at the back right
+      var rx = p[0] + 21, ry = p[1] - 14;
+      ctx.strokeStyle = '#c8ccd2'; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(rx, ry + 8); ctx.lineTo(rx, ry - 4); ctx.stroke();
+      ctx.fillStyle = '#e6e9ee'; ctx.beginPath(); ctx.ellipse(rx, ry - 7, 7, 3.6, -0.5, Math.PI, 0); ctx.fill();
+      ctx.strokeStyle = '#7d848c'; ctx.lineWidth = 0.8; ctx.stroke();
+      ctx.fillStyle = '#ff5a40'; ctx.beginPath(); ctx.arc(rx, ry - 4.5, 1.2, 0, 7); ctx.fill();
+    }
+    if (Engine.hasB(c, 'harbour')) {                                          // a pier out to the nearest water, with a ship tied up
+      var d = null; [[1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]].some(function (q) { var X = c.x + q[0], Y = c.y + q[1]; if (Engine.inb(X, Y) && Engine.isWater(X, Y)) { d = q; return true; } return false; });
+      if (d) {
+        var w = worldOf(c.x + d[0], c.y + d[1]), ex = p[0] + (w[0] - p[0]) * 0.62, ey = p[1] + (w[1] - p[1]) * 0.62, sx = p[0] + (w[0] - p[0]) * 0.28, sy = p[1] + (w[1] - p[1]) * 0.28;
+        ctx.strokeStyle = '#6a4a2c'; ctx.lineWidth = 4.4; ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(ex, ey); ctx.stroke();
+        ctx.strokeStyle = '#b88a58'; ctx.lineWidth = 2.2; ctx.beginPath(); ctx.moveTo(sx, sy - 0.8); ctx.lineTo(ex, ey - 0.8); ctx.stroke();
+        ctx.save(); ctx.translate(ex + 9, ey + 2); ctx.scale(1.45, 1.45); var bx = 0, by = 0;
+        ctx.fillStyle = '#5a3a22'; ctx.beginPath(); ctx.moveTo(bx - 8, by - 2); ctx.lineTo(bx + 8, by - 2); ctx.lineTo(bx + 5.5, by + 2); ctx.lineTo(bx - 5.5, by + 2); ctx.fill();
+        ctx.strokeStyle = '#3a2a1a'; ctx.lineWidth = 0.9; ctx.beginPath(); ctx.moveTo(bx, by - 2); ctx.lineTo(bx, by - 13); ctx.stroke();
+        ctx.fillStyle = '#f0e8d4'; ctx.beginPath(); ctx.moveTo(bx + 0.6, by - 12.5); ctx.lineTo(bx + 6.5, by - 4); ctx.lineTo(bx + 0.6, by - 4); ctx.fill();
+        ctx.fillStyle = color; ctx.fillRect(bx - 0.4, by - 15.5, 4, 2.4);
+        ctx.restore();
+      }
+    }
+    ctx.restore();
+  }
+  /* A city grows up as well as out: 80x96 (centre 40,72). Six sizes (the last, at 22, a great metropolis); from the
+     industrial age buildings get taller the bigger the city; each era has its own landmark once a city reaches 12; and the
+     Information age builds in glass with roof gardens. The sprite carries .lights: its windows and doorways, lit at night. */
   function citySprite(size, era, walls, color, capital, style) {
-    var bucket = size >= 16 ? 4 : size >= 12 ? 3 : size >= 7 ? 2 : size >= 3 ? 1 : 0;
+    var bucket = size >= 22 ? 5 : size >= 16 ? 4 : size >= 12 ? 3 : size >= 7 ? 2 : size >= 3 ? 1 : 0;
     style = style || 'european';
     var key = 'c' + bucket + era + (walls ? 1 : 0) + color + (capital ? 1 : 0) + style;
     if (cache[key]) return cache[key];
-    var o = mk(80, 72), c = o[0], x = o[1], cx = 40, cy = 48, r = prng(hash(key));
+    var o = mk(80, 96), c = o[0], x = o[1], cx = 40, cy = 72, r = prng(hash(key)), lit = [];
+    function win(wx, wy, ww, wh) { lit.push([wx, wy, ww || 1.4, wh || 1.2]); }
     dia(x, cx, cy, 58, 29); x.fillStyle = era >= 4 ? '#8f8b84' : '#b59c74'; x.fill();
     x.strokeStyle = 'rgba(0,0,0,.18)'; x.lineWidth = 1; x.stroke();
     function wallRing(front) {
@@ -285,19 +371,21 @@
       if (front) { box(x, cx - hw, cy, 3, 9, '#9a917e', '#6f6759', 0); box(x, cx + hw, cy, 3, 9, '#9a917e', '#6f6759', 0); box(x, cx, cy + hh, 3.4, 10, '#9a917e', '#6f6759', 0); }
     }
     if (walls) wallRing(false);
-    var n = [3, 5, 8, 11, 11][bucket], slots = SLOTS.slice(0, n).sort(function (a, b) { return a[1] - b[1]; });
+    var n = [3, 5, 8, 11, 11, 11][bucket], slots = SLOTS.slice(0, n).sort(function (a, b) { return a[1] - b[1]; });
     var styles = [
       { wall: '#dcc59b', roof: '#b5553a', h: [4, 6], rh: [3, 5] },
       { wall: '#e2d6bd', roof: '#a9452f', h: [5, 7], rh: [3, 5] },
       { wall: '#cfc8b8', roof: '#5a5f6c', h: [6, 9], rh: [5, 8] },
       { wall: '#d8cdb4', roof: '#4a6170', h: [7, 10], rh: [5, 7] },
       { wall: '#a9573d', roof: '#5b5e63', h: [8, 12], rh: [3, 5] },
-      { wall: '#9fb2c3', roof: '#6c7b88', h: [12, 26], rh: [0, 0] }
+      { wall: '#9fb2c3', roof: '#6c7b88', h: [12, 26], rh: [0, 0] },
+      { wall: '#bcd9e2', roof: '#6f9c62', h: [14, 30], rh: [0, 0] }
     ];
-    var st = styles[Math.min(era, 5)], flagAt = null, CS = era < 4 ? CITY_STYLE[style] || {} : {};
+    var grow = era >= 5 ? 1 + 0.22 * Math.max(0, bucket - 1) : era === 4 ? 1 + 0.1 * bucket : 1;     // taller the bigger the city
+    var st = styles[Math.min(era, 6)], flagAt = null, CS = era < 4 ? CITY_STYLE[style] || {} : {};
     if (CS.wall) st = { wall: CS.wall, roof: CS.roof, h: st.h, rh: [st.rh[0] * (CS.rmul || 1), st.rh[1] * (CS.rmul || 1)] };
     slots.forEach(function (s, k) {
-      var hw = 5 + r() * 2.5, h = st.h[0] + r() * (st.h[1] - st.h[0]), rh = st.rh[0] + r() * (st.rh[1] - st.rh[0]);
+      var hw = 5 + r() * 2.5, h = (st.h[0] + r() * (st.h[1] - st.h[0])) * (k % 3 === 2 ? 1 : grow), rh = st.rh[0] + r() * (st.rh[1] - st.rh[0]);
       if (k === slots.length - 1 && era >= 5) h += 8;
       var top;
       if (capital && s[0] === 0 && s[1] === -10) {
@@ -313,7 +401,18 @@
         if (CS.flat && r() < 0.35) { x.fillStyle = r() < 0.5 ? CS.dome : '#d6b25e'; x.beginPath(); x.ellipse(cx + s[0], cy + s[1] - h - 0.5, hw * 0.55, hw * 0.55, 0, Math.PI, 0); x.fill(); }
         if (CS.eaves) { x.strokeStyle = st.roof; x.lineWidth = 1.1; line(x, cx + s[0] - hw - 2, cy + s[1] - h - 2, cx + s[0] - hw + 1, cy + s[1] - h); line(x, cx + s[0] + hw + 2, cy + s[1] - h - 2, cx + s[0] + hw - 1, cy + s[1] - h); }
         if (CS.beams) { x.strokeStyle = 'rgba(60,40,24,.55)'; x.lineWidth = 0.6; line(x, cx + s[0] - hw * 0.5, cy + s[1] - h + 1, cx + s[0] - hw * 0.5, cy + s[1] - 1); line(x, cx + s[0] + hw * 0.5, cy + s[1] - h + 1, cx + s[0] + hw * 0.5, cy + s[1] - 1); }
-        if (era >= 5) { x.fillStyle = 'rgba(240,248,255,.55)'; for (var w = 0; w < h - 3; w += 3) { x.fillRect(cx + s[0] - hw + 1.5, cy + s[1] - w - 3, 1.4, 1.2); x.fillRect(cx + s[0] + 1.6, cy + s[1] - w - 3 + 1, 1.4, 1.2); } }
+        if (era >= 5) {
+          x.fillStyle = 'rgba(240,248,255,.55)';
+          for (var w = 0; w < h - 3; w += 3) {
+            x.fillRect(cx + s[0] - hw + 1.5, cy + s[1] - w - 3, 1.4, 1.2); x.fillRect(cx + s[0] + 1.6, cy + s[1] - w - 3 + 1, 1.4, 1.2);
+            if (r() < 0.3) win(cx + s[0] - hw + 1.5, cy + s[1] - w - 3); if (r() < 0.3) win(cx + s[0] + 1.6, cy + s[1] - w - 2);
+          }
+          if (era >= 6) {                                   // roof gardens, and now and then a needle with a red light
+            x.fillStyle = '#7fb06a'; poly(x, [cx + s[0] - hw + 1.5, cy + s[1] - h, cx + s[0], cy + s[1] - hw / 2 - h + 1.2, cx + s[0] + hw - 1.5, cy + s[1] - h, cx + s[0], cy + s[1] + hw / 2 - h - 1.2]); x.fill();
+            if (k % 4 === 1) { x.strokeStyle = '#d8e4ea'; x.lineWidth = 0.8; line(x, cx + s[0], cy + s[1] - h, cx + s[0], cy + s[1] - h - 9); x.fillStyle = '#ff4a3a'; circ(x, cx + s[0], cy + s[1] - h - 9.5, 0.9); x.fill(); win(cx + s[0] - 0.9, cy + s[1] - h - 10.4, 1.8, 1.8); }
+          }
+        } else if (era === 4) { for (var w4 = 2; w4 < h - 2; w4 += 3.5) if (r() < 0.5) win(cx + s[0] - hw + 1.6 + r() * (hw - 3), cy + s[1] - w4 - 1); }
+        else if (r() < 0.55) win(cx + s[0] + hw * 0.35, cy + s[1] - 2.4, 1.3, 1.6);         // a lamp in a doorway
         if (era === 4 && k % 3 === 1) { x.fillStyle = '#5b5e63'; x.fillRect(cx + s[0] + 2, cy + s[1] - h - 8, 2, 7); }
       }
       if (!flagAt && k === Math.floor(slots.length / 2)) flagAt = [top[0], top[1]];
@@ -325,9 +424,12 @@
       else tw = box(x, cx + 4, cy - 4, 3.6, 17, era >= 4 ? '#b9a98d' : '#cfc6b3', '#4d5260', 7);
       flagAt = [tw[0], tw[1]];
     }
-    if (bucket >= 4) {    // a great city: a landmark tower or dome rises over the rest
-      if (era >= 5) { box(x, cx - 6, cy - 6, 4.5, 34, '#b8c8d8', null, 0); x.fillStyle = 'rgba(255,255,255,.55)'; for (var gw2 = 0; gw2 < 32; gw2 += 3) x.fillRect(cx - 10, cy - 8 - gw2, 3.5, 1); }
-      else { box(x, cx - 6, cy - 4, 6, 12, shade(st.wall, 0.08), null, 0); x.fillStyle = era >= 2 ? '#c9a14a' : st.roof; x.beginPath(); x.ellipse(cx - 6, cy - 16, 6, 6.5, 0, Math.PI, 0); x.fill(); }
+    if (bucket >= 3) landmark(x, cx - 7, cy - 5, era, bucket, st, win);    // a city of 12 or more: the landmark of its age
+    if (bucket >= 5 && era >= 6) {                                           // a metropolis of the information age: an arcology dome
+      x.fillStyle = 'rgba(180,225,240,.55)'; x.beginPath(); x.ellipse(cx + 14, cy + 3, 12, 11, 0, Math.PI, 0); x.fill();
+      x.strokeStyle = 'rgba(255,255,255,.7)'; x.lineWidth = 0.7; x.stroke();
+      for (var ar = 0; ar < 3; ar++) { x.beginPath(); x.ellipse(cx + 14, cy + 3, 12 - ar * 4, 11, 0, Math.PI, 0); x.stroke(); }
+      for (var aw = 0; aw < 6; aw++) win(cx + 6 + aw * 3, cy - 2 - (aw % 2) * 3);
     }
     if (walls) wallRing(true);
     if (flagAt) {
@@ -335,6 +437,83 @@
       x.fillStyle = color; poly(x, [flagAt[0], flagAt[1] - 9, flagAt[0] + 7, flagAt[1] - 7.4, flagAt[0], flagAt[1] - 5.6]); x.fill();
       x.strokeStyle = 'rgba(0,0,0,.35)'; x.lineWidth = 0.4; x.stroke();
     }
+    var lo = mk(80, 96), lx = lo[1];                       // the lit windows, drawn over the city at night
+    lx.fillStyle = era >= 5 ? '#fff3c4' : '#ffc977';
+    lit.forEach(function (q) { lx.fillRect(q[0], q[1], q[2], q[3]); });
+    c.lights = lo[0];
     cache[key] = c; return c;
+  }
+  /* With the Freeciv artwork the city picture itself is fixed, so the skyline rises behind it: the landmark of the age for a
+     city of 12 or more, a cluster of towers behind a big modern city (taller with every size step), and an arcology dome
+     behind an information-age metropolis. Like citySprite it carries .lights. Drawn just before the city. */
+  function skylineSprite(size, era) {
+    var bucket = size >= 22 ? 5 : size >= 16 ? 4 : size >= 12 ? 3 : 0;
+    if (!bucket) return null;
+    var key = 'sky' + bucket + era; if (cache[key]) return cache[key];
+    var o = mk(112, 132), c = o[0], x = o[1], cx = 40, cy = 66, lit = [], r = prng(hash(key));
+    x.translate(56, 100); x.scale(1.2, 1.2); x.translate(-cx, -cy);        // drawn larger, to stand up behind the Freeciv city
+    function win(wx, wy, ww, wh) { lit.push([wx, wy, ww || 1.4, wh || 1.2]); }
+    if (era >= 5 && bucket >= 4) {
+      var spots = [[6, -4], [-2, -2], [14, -1], [20, 1], [-10, 0]].slice(0, bucket === 5 ? 5 : 3);
+      spots.forEach(function (q, k) {
+        var h = (13 + r() * 9) * (bucket === 5 ? 1.3 : 1), wall = era >= 6 ? '#bcd9e2' : '#9fb2c3';
+        box(x, cx + q[0], cy + q[1], 3.6 + r() * 1.2, h, shade(wall, (r() - 0.5) * 0.12), era >= 6 ? '#7fb06a' : null, 0);
+        x.fillStyle = 'rgba(240,248,255,.5)';
+        for (var w = 2; w < h - 2; w += 3) { x.fillRect(cx + q[0] - 3, cy + q[1] - w, 1.3, 1); if (r() < 0.3) win(cx + q[0] - 3, cy + q[1] - w, 1.3, 1); if (r() < 0.25) win(cx + q[0] + 1.2, cy + q[1] - w + 0.6, 1.3, 1); }
+      });
+    }
+    if (era >= 6 && bucket >= 5) {
+      x.fillStyle = 'rgba(180,225,240,.6)'; x.beginPath(); x.ellipse(cx + 18, cy + 4, 11, 12, 0, Math.PI, 0); x.fill();
+      x.strokeStyle = 'rgba(255,255,255,.75)'; x.lineWidth = 0.7; for (var ar = 0; ar < 3; ar++) { x.beginPath(); x.ellipse(cx + 18, cy + 4, 11 - ar * 4, 12, 0, Math.PI, 0); x.stroke(); }
+      for (var aw = 0; aw < 5; aw++) win(cx + 11 + aw * 3, cy - 1 - (aw % 2) * 3);
+    }
+    landmark(x, cx - 13, cy - 3, era, bucket, { wall: era >= 4 ? '#cfc8b8' : '#e2d6bd' }, win);
+    var lo = mk(112, 132); lo[1].translate(56, 100); lo[1].scale(1.2, 1.2); lo[1].translate(-cx, -cy); lo[1].fillStyle = era >= 5 ? '#fff3c4' : '#ffc977'; lit.forEach(function (q) { lo[1].fillRect(q[0], q[1], q[2], q[3]); });
+    c.lights = lo[0];
+    cache[key] = c; return c;
+  }
+  /* the landmark of each age, standing over a city of 12 or more (two in a metropolis of 22) */
+  function landmark(x, px, py, era, bucket, st, win) {
+    var stone = '#d9ccb0';
+    if (era === 0) {                                           // a stepped ziggurat
+      box(x, px, py, 9, 6, '#c9a874', '#d8ba84', 0); box(x, px, py - 6, 7, 6, '#c9a874', '#d8ba84', 0); box(x, px, py - 12, 5, 6, '#c9a874', '#d8ba84', 0); var zt = box(x, px, py - 18, 3, 5, '#c9a874', '#b5553a', 0);
+      win(zt[0] - 0.6, zt[1] + 1, 1.2, 1.4);
+    } else if (era === 1) {                                    // a temple with columns
+      box(x, px, py, 9, 5, stone, stone, 0);
+      x.fillStyle = '#f2ead8'; for (var cI = 0; cI < 5; cI++) x.fillRect(px - 8 + cI * 4, py - 17, 1.6, 12);
+      x.fillStyle = '#e6dcc4'; x.fillRect(px - 10, py - 19, 20, 2.4);
+      x.fillStyle = '#b9583a'; poly(x, [px - 10.5, py - 19, px, py - 25, px + 10.5, py - 19]); x.fill();
+      win(px - 1, py - 10, 2, 4);
+    } else if (era === 2) {                                    // a cathedral and its spire
+      box(x, px, py, 6, 10, stone, '#5a5f6c', 6);
+      var sp = box(x, px + 5, py - 2, 2.4, 16, stone, '#4a4f5c', 12);
+      win(px - 3, py - 6, 1.4, 2.4); win(px + 4.4, py - 12, 1.2, 2);
+    } else if (era === 3) {                                    // a great dome on a drum
+      box(x, px, py, 7, 9, shade(st.wall, 0.08), null, 0); box(x, px, py - 9, 4.5, 4, '#e8e0cc', null, 0);
+      x.fillStyle = '#c9a14a'; x.beginPath(); x.ellipse(px, py - 15, 5.5, 6.5, 0, Math.PI, 0); x.fill();
+      x.strokeStyle = '#8a6a2a'; x.lineWidth = 0.8; line(x, px, py - 21.5, px, py - 25);
+      win(px - 4, py - 4, 1.4, 2); win(px + 2, py - 4, 1.4, 2);
+    } else if (era === 4) {                                    // a clock tower, and the chimneys of the mills
+      box(x, px, py, 3.5, 22, '#b4785a', '#4d5260', 6);
+      x.fillStyle = '#f4ecd4'; circ(x, px - 1.6, py - 17, 1.8); x.fill(); win(px - 2.8, py - 18.2, 2.4, 2.4);
+      x.fillStyle = '#6a5048'; x.fillRect(px + 10, py - 14, 2.4, 16); x.fillRect(px + 15, py - 10, 2.2, 12);
+      x.fillStyle = 'rgba(140,140,140,.5)'; circ(x, px + 10, py - 17, 2.4); x.fill(); circ(x, px + 7, py - 20, 3); x.fill();
+    } else if (era === 5) {                                    // a skyscraper with a lit crown
+      box(x, px, py, 4.5, 30 + (bucket - 3) * 5, '#b8c8d8', null, 0);
+      x.fillStyle = 'rgba(255,255,255,.55)'; for (var gw = 0; gw < 28 + (bucket - 3) * 5; gw += 3) { x.fillRect(px - 4, py - 2 - gw, 3.5, 1); if (gw % 6 === 0) win(px - 4, py - 2 - gw, 3.5, 1); }
+      x.strokeStyle = '#d8dee4'; x.lineWidth = 0.8; line(x, px, py - 30 - (bucket - 3) * 5, px, py - 37 - (bucket - 3) * 5);
+    } else {                                                   // a needle tower with an observation deck
+      var th = 32 + (bucket - 3) * 5;
+      x.fillStyle = '#e4ecf0'; poly(x, [px - 2.6, py, px - 1, py - th, px + 1, py - th, px + 2.6, py]); x.fill();
+      x.fillStyle = shade('#e4ecf0', -0.2); poly(x, [px, py, px + 1, py - th, px + 2.6, py]); x.fill();
+      x.fillStyle = '#9fc3d4'; x.beginPath(); x.ellipse(px, py - th * 0.72, 5.5, 2.4, 0, 0, 7); x.fill();
+      for (var dw = -4; dw <= 3; dw += 1.6) win(px + dw, py - th * 0.72 - 0.6, 1, 1);
+      x.strokeStyle = '#d8e4ea'; x.lineWidth = 0.7; line(x, px, py - th, px, py - th - 8);
+      x.fillStyle = '#ff4a3a'; circ(x, px, py - th - 8.5, 1); x.fill(); win(px - 1, py - th - 9.5, 2, 2);
+    }
+    if (bucket >= 5 && era < 6) {                              // a metropolis gets a second, lesser landmark of the same age
+      x.save(); x.translate(px + 26, py + 6); x.scale(0.7, 0.7); x.translate(-px, -py);
+      landmark(x, px, py, era, 3, st, function () {}); x.restore();
+    }
   }
 

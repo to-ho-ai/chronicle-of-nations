@@ -41,9 +41,10 @@
         if (rk) tip = 'At risk: an enemy in reach would win ' + Math.round(rk.p * 100) + '% of the time' + (tip ? ' \u00b7 ' + tip : '');
         var fbt = E.inb(t[0], t[1]) && E.famousAt(t[0], t[1]); if (fbt && myCiv().explored && myCiv().explored[idx(t[0], t[1])]) who = (who ? who + ' \u00b7 ' : '') + '\u2694 ' + fbt.name + ', ' + E.yearOf(fbt.t0) + ' (click to read)';
         tip = tip && who ? who + ' \u00b7 ' + tip : tip || who;
-        if (tip) showTip(tip, e.clientX, e.clientY); else hideTip();
+        if (battleAt) { $('tip').hidden = true; showBattle(e.clientX, e.clientY); } else { hideBattle(); if (tip) showTip(tip, e.clientX, e.clientY); else hideTip(); }
         renderTileInfo(t);
-      } else if (!$('tip').hidden) showTip($('tip').textContent, e.clientX, e.clientY);
+      } else if (battleAt && $('battle') && !$('battle').hidden) showBattle(e.clientX, e.clientY);
+      else if (!$('tip').hidden) showTip($('tip').textContent, e.clientX, e.clientY);
     }
   });
   function endPointer(e) {
@@ -161,6 +162,7 @@
     else if (/^[6-9]$/.test(k) && !e.ctrlKey && !e.metaKey) setOverlay(['pollution', 'religion', 'loyalty', 'mood'][+k - 6]);
     else if (k === 't' && e.shiftKey) setOverlay('routes');
     else if (k === '?' || (k === '/' && e.shiftKey)) { e.preventDefault(); openKeys(); }
+    else if (e.shiftKey && k === 'o') { if (lastReport) reportModal(lastReport); else toast('No report yet: it comes at the start of your next turn.', 'info'); }
     else if (e.shiftKey && k === 'f') act('heal');
     else if (e.shiftKey && k === 's') act('guard');
     else if (e.shiftKey && k === 'e') act('explore');

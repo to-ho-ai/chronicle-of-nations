@@ -43,30 +43,30 @@ test('great people are born with names, each used once', function () {
   ok(a && b && a !== b, 'two different names: ' + a + ', ' + b);
 });
 
-test('a religion wins when every other capital follows it', function () {
+test('a religion wins when most of the cities of every other nation follow it', function () {
   var s = settled({ rivals: 2 }), E = s.E, S = s.S;
-  S.turn = Math.ceil(S.maxTurns * 0.4);
+  S.turn = Math.ceil(S.maxTurns * 0.5);
   var ns = nations(S, E);
   ns.forEach(function (n) { cityFor(E, S, n.id); });
   S.rels = [{ name: 'Test Faith', founder: 0, fb: 'tithe', fl: 'feed' }];
   eq(E.religionWinner(), null, 'not yet');
   E.citiesOf(0)[0].rel = 0;
   ns.forEach(function (n) { if (n.id !== 0) E.citiesOf(n.id).forEach(function (c) { c.rel = 0; }); });
-  var p = E.religionProgress(0); eq(p.have, p.of, 'every capital');
+  var p = E.religionProgress(0); eq(p.have, p.of, 'every nation');
   var extra = []; nations(S, E).forEach(function (n) { if (n.id === 0) return; var q = L.findTile(E, function (x, y) { return L.emptyLand(E, x, y) && S.cities.every(function (c) { return E.dist(c.x, c.y, x, y) >= 3; }); }); if (q) { E.addUnit(n.id, 'settlers', q[0], q[1]); E.foundCity(E.unitsAt(q[0], q[1])[0]); extra.push(E.cityAt(q[0], q[1])); } });
   extra.forEach(function (c) { if (c) c.rel = null; });
-  if (E.religionProgress(0).share < 0.6) eq(E.religionWinner(), null, 'capitals alone are not enough');
+  eq(E.religionWinner(), null, 'half of a nation\u2019s cities is not most of them');
   extra.forEach(function (c) { if (c) c.rel = 0; });
-  E.S.turn = 2; eq(E.religionWinner(), null, 'not so early in the game'); E.S.turn = Math.ceil(S.maxTurns * 0.4);
+  E.S.turn = 2; eq(E.religionWinner(), null, 'not so early in the game'); E.S.turn = Math.ceil(S.maxTurns * 0.5);
   eq(E.religionWinner() && E.religionWinner().id, 0);
   S.vic.religion = false; E.checkOver(); ok(!S.over, 'switched off: no victory');
   S.vic.religion = true; E.checkOver(); ok(S.over && S.over.how === 'religious' && S.over.win, 'the religious victory');
 });
 
-test('an economy wins after holding 40% of the world\u2019s gold for 15 turns', function () {
+test('an economy wins after holding half the world\u2019s gold for 20 turns', function () {
   var s = settled({ rivals: 2 }), E = s.E, S = s.S;
-  S.econ = {}; S.econ[0] = 14; eq(E.economyWinner(), null);
-  S.econ[0] = 15; eq(E.economyWinner().id, 0);
+  S.econ = {}; S.econ[0] = 19; eq(E.economyWinner(), null);
+  S.econ[0] = 20; eq(E.economyWinner().id, 0);
   E.checkOver(); ok(S.over && S.over.how === 'economic', 'the economic victory');
 });
 

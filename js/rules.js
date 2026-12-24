@@ -292,7 +292,7 @@ var RULES = {
      follows a religion presses it on cities within `range` tiles (holy cities press harder, trade routes too); pressure
      fades by `decay` a turn, and a city converts when a religion's pressure passes `convert` and beats its current one. */
   RELIGION: {
-    pantheon: 25, prophet: 60, growth: 1.5, missionary: 45, missionaryEra: 15, range: 10, holyPress: 3, routePress: 2,
+    pantheon: 25, prophet: 60, growth: 1.5, missionary: 45, missionaryEra: 15, range: 10, holyPress: 3, routePress: 2, homePress: 4,
     festival: 200, festivalEra: 50, festivalTurns: 5, festivalEvery: 30,
     decay: 0.92, convert: 25, spreadMissionary: 90, spreadProphet: 170, holyFaith: 2, nwFaith: 1,
     maxFor: function (n) { return Math.max(2, Math.min(8, Math.floor(n / 2) + 1)); },
@@ -550,6 +550,7 @@ var RULES = {
                  desc: 'Movement along railroads is free. +1 shield on tiles that already make shields.' },
     farm:      { name: 'Farm', key: 'I', time: { hills: 10, _: 5 }, on: ['grass', 'plains', 'desert', 'tundra', 'hills'],
                  desc: '+1 food. Needs water next to it: ocean, a river, another farm or a city.' },
+    tunnel:    { name: 'Tunnel', tech: 'explosives', time: { mountains: 14 }, on: ['mountains'], desc: 'Bore through the mountain: any unit can then cross it, and a road runs through. Needs Explosives.' },
     mine:      { name: 'Mine', key: 'M', time: { hills: 10, mountains: 12, desert: 5, glacier: 10 }, on: ['hills', 'mountains', 'desert', 'glacier'],
                  desc: '+2 shields on hills, +1 on mountains, desert and glacier. Replaces a farm.' },
     clear:     { name: 'Clear land', key: 'O', time: { forest: 6, jungle: 8, swamp: 10 }, on: ['forest', 'jungle', 'swamp'],
@@ -738,6 +739,37 @@ var RULES = {
     "Carl Nielsen": ["The Inextinguishable"],
     "Nikolai Rimsky-Korsakov": ["Scheherazade", "Flight of the Bumblebee"]
   },
+  /* pillaging: a military unit in enemy land (at war) wrecks one improvement for gold and heals; ships can wreck fishing
+     boats. A worker rebuilds a pillaged improvement in a third of the usual time (`repair`). Gold rises with the era. */
+  PILLAGE: { order: ['mine', 'farm', 'fortress', 'airbase', 'rail', 'road'], gold: { mine: 15, farm: 12, fortress: 20, airbase: 25, rail: 10, road: 5, boats: 12 }, perEra: 0.5, heal: 3, repair: 3, grievance: 4 },
+  /* tech boosts: doing something related to a technology takes `cut` off its cost. Each boost is earned once; the condition
+     for each is checked at the end of every turn (the engine holds the tests, keyed like this list). */
+  BOOST: { cut: 0.4, costMul: 1.1 },      // research costs a little more overall, since boosts win much of it back
+  BOOSTS: {
+    bronze: 'Own a mine.', masonry: 'Found a city on or beside hills.', horse: 'Have Horses in your land.', pottery: 'Found a second city.',
+    mapmaking: 'Found a city on the coast.', writing: 'Meet a city-state.', ceremonial: 'Grow a city to size 3.', warriorcode: 'Have 3 military units.',
+    calendar: 'Build 3 farms.', wheel: 'Build 4 roads.', codeoflaws: 'Found a third city.',
+    currency: 'Own a luxury resource.', iron: 'Have Iron in your land.', math: 'Build 2 libraries.', seafaring: 'Have 2 cities on the coast.',
+    trade: 'Meet 3 other nations.', philosophy: 'Build 3 temples.', astronomy: 'Grow a city to size 6.', construction: 'Found a fourth city.',
+    engineering: 'Build City Walls in 2 cities.', drama: 'Make a great work.', literacy: 'Build 3 libraries.', monarchy: 'Have 6 military units.', republic: 'Found a fifth city.',
+    feudalism: 'Build 6 farms.', banking: 'Build 2 markets.', navigation: 'Have 3 ships.', university: 'Build 4 libraries.', theology: 'Found a religion.',
+    medicine: 'Grow a city to size 10.', architecture: 'Build a world wonder.', chivalry: 'Have 3 mounted units.', guilds: 'Own 3 different luxuries.',
+    gunpowder: 'Have Saltpeter in your land.', economics: 'Build 2 banks.', printingpress: 'Keep 3 great works in your cities.', theoryofgravity: 'Build 2 universities.',
+    humanism: 'Keep 5 great works in your cities.', acoustics: 'Build 2 amphitheatres.', democracy: 'Grow a city to size 12.',
+    railroad: 'Build 15 roads.', explosives: 'Build 10 mines.', electricity: 'Build a Harbour in 3 cities.', sanitation: 'Grow a city to size 16.', archaeology: 'Build a museum.',
+    industrialization: 'Build 3 workshops.', flight: 'Build 3 factories.', refrigeration: 'Build 20 farms.', radio: 'Keep 8 great works in your cities.',
+    computers: 'Build 3 research labs.', recycling: 'Build 5 factories.', ai: 'Build 6 research labs.', climateeng: 'Live through a climate crisis (the second stage of warming).'
+  },
+  /* museum themes: every three works in a city from the same era, or by the same nation, make a theme
+     (the larger of the two counts) worth extra culture and tourism */
+  THEME: { n: 3, cul: 2, tour: 2 },
+  /* the World Games: from turn `from`, every `every` turns a nation hosts the games of the world. Hosting costs gold (`cost`
+     plus `perEra` for each era) and brings culture and tourism (in the host city for `tourTurns`); medals bring culture,
+     and the winner is admired abroad */
+  ALIENS: { era: 5, late: 0.72, chance: 0.06, minDist: 4, moods: { trade: 1, tribute: 1, invade: 1 }, every: 10, rounds: 3, techGold: 260, techEra: 40,
+            tribute: 0.25, tributeMin: 60, raiders: 3, wave: 2, spawnEvery: 4, maxSaucers: 8, invadeStay: 80,
+            reward: { techs: 2, gold: 300, culture: 200, admire: 15 } },
+  GAMES: { from: 90, every: 40, cost: 120, perEra: 40, hostCul: 40, hostTour: 6, tourTurns: 20, medals: [60, 35, 20], admire: 6 },
   RES_TRADE_TURNS: 20,
   /* Strategic resources come in amounts: each connected source supports `perSource` units that need it, each import or
      city-state share `perImport`. Units already in the field are never lost, but no more can be built past the limit. */
@@ -788,7 +820,10 @@ var RULES = {
       sabotage: { name: 'Sabotage production', turns: 5, chance: 0.65, desc: 'Destroy the shields stored toward what the city is building.' },
       unrest:   { name: 'Foment unrest', turns: 6, chance: 0.6, desc: 'Stir up the people: the city loses loyalty and may riot.' },
       wonder:   { name: 'Sabotage a wonder', turns: 6, chance: 0.5, desc: 'Set back the wonder this city is building by half.' },
-      rig:      { name: 'Rig the Congress', turns: 0, chance: 1, desc: 'While stationed: one extra vote for you at every World Congress session.' }
+      rig:      { name: 'Rig the Congress', turns: 0, chance: 1, desc: 'While stationed: one extra vote for you at every World Congress session.' },
+      assassin: { name: 'Assassinate a great person', turns: 6, chance: 0.4, nation: 1, caught: 2, desc: 'Kill one of their great people (or a great general or admiral) within 4 tiles of the city before they are used. Getting caught is a grave insult.' },
+      artheft:  { name: 'Steal a great work', turns: 8, chance: 0.45, nation: 1, desc: 'Steal a great work or artifact from the city and bring it home to one of your cities with a free slot for it.' },
+      coup:     { name: 'Stage a coup', turns: 6, chance: 0.45, cs: 1, desc: 'City-states only: overthrow the pro-ally faction. You become the city-state\u2019s ally and its old ally loses most of its influence.' }
     }
   },
   /* Deals over time (Talks): gold every turn, and research agreements. A cancelled deal angers the other side. */
@@ -1406,6 +1441,8 @@ var RULES = {
     /* Great People are born, never built */
     gscientist: { name: 'Great Scientist', tech: 'nobuild', cost: 0, a: 0, d: 1, m: 1, kind: 'great', art: 'emissary', gp: 'science' },
     gprophet:   { name: 'Great Prophet',   tech: 'nobuild', cost: 0, a: 0, d: 1, m: 1, kind: 'great', art: 'leader', gp: 'faith' },
+    saucer:     { name: 'Saucer',          tech: 'nobuild', cost: 0, a: 14, d: 10, m: 4, kind: 'tank', art: 'saucer', alien: 1, hover: 1 },
+    mothership: { name: 'Mothership',      tech: 'nobuild', cost: 0, a: 0, d: 16, m: 0, kind: 'tank', art: 'mothership', alien: 1, mother: 1, hover: 1 },
     missionary: { name: 'Missionary',      tech: 'nobuild', cost: 0, a: 0, d: 1, m: 2, kind: 'missionary', art: 'migrants' },
     gartist:    { name: 'Great Artist',    tech: 'nobuild', cost: 0, a: 0, d: 1, m: 1, kind: 'great', art: 'operative', gp: 'culture', work: 'art' },
     gwriter:    { name: 'Great Writer',    tech: 'nobuild', cost: 0, a: 0, d: 1, m: 1, kind: 'great', art: 'emissary', gp: 'culture', work: 'writing' },

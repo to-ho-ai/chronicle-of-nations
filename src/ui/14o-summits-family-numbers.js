@@ -34,12 +34,12 @@
     var V = E.S.vic || {}, out = '';
     if (V.religion !== false) {
       var rows = E.S.civs.filter(function (c) { return c.alive && E.isNation(c) && (c.id === me || myCiv().met[c.id]); }).map(function (c) { return E.religionProgress(c.id) && { c: c, p: E.religionProgress(c.id) }; }).filter(Boolean);
-      out += '<div class="lbl">Religious victory</div><p style="color:var(--mute);margin:2px 0 6px">Won when every other nation\u2019s capital and 60% of the world\u2019s cities follow your religion (not before 40% of the game has passed).</p>' +
-        (rows.length ? rows.map(function (r) { return '<div>' + esc(r.c.name) + ' (' + esc(r.p.name) + '): ' + r.p.have + ' of ' + r.p.of + ' capitals, ' + Math.round(r.p.share * 100) + '% of the world\u2019s cities</div>'; }).join('') : '<div style="color:var(--mute)">No nation has founded a religion yet.</div>');
+      out += '<div class="lbl">Religious victory</div><p style="color:var(--mute);margin:2px 0 6px">Won when your religion is followed in most of the cities of every other nation (not before half the game has passed).</p>' +
+        (rows.length ? rows.map(function (r) { return '<div>' + esc(r.c.name) + ' (' + esc(r.p.name) + '): ' + r.p.have + ' of ' + r.p.of + ' nations, ' + Math.round(r.p.share * 100) + '% of the world\u2019s cities</div>'; }).join('') : '<div style="color:var(--mute)">No nation has founded a religion yet.</div>');
     }
     if (V.economy !== false) {
       var sh = E.economyShares().filter(function (q) { return q.cid === me || myCiv().met[q.cid]; }).sort(function (a, b) { return b.share - a.share; }).slice(0, 5);
-      out += '<div class="lbl" style="margin-top:10px">Economic victory</div><p style="color:var(--mute);margin:2px 0 6px">From the Industrial era, earn 40% of all the world\u2019s gold income for 15 turns in a row.</p>' +
+      out += '<div class="lbl" style="margin-top:10px">Economic victory</div><p style="color:var(--mute);margin:2px 0 6px">From the Industrial era, earn half of all the world\u2019s gold income for 20 turns in a row.</p>' +
         sh.map(function (q) { return '<div>' + esc(E.civ(q.cid).name) + ': ' + Math.round(q.share * 100) + '% of the world\u2019s gold' + (q.streak ? ', ' + q.streak + ' turns in a row' : '') + '</div>'; }).join('');
     }
     return out;

@@ -179,8 +179,8 @@
       o.how === 'defeat' ? 'Your last city has fallen and your people are scattered.' :
       o.how === 'culture' ? (o.win ? 'Your culture dominates every nation on Earth. The works and wonders of the ' + c.name + ' are the envy of every people.' : 'The culture of the ' + E.civ(o.leader).name + ' has become the world\u2019s own.') :
       o.how === 'diplomatic' ? (o.win ? 'The United Nations has elected you World Leader.' : 'The United Nations has elected the ' + E.civ(o.leader).name + ' World Leader.') :
-      o.how === 'religious' ? (o.win ? 'Every capital in the world now follows your faith. The ' + c.name + ' have won the world\u2019s heart.' : 'The faith of the ' + E.civ(o.leader).name + ' is now followed in every capital of the world.') :
-      o.how === 'economic' ? (o.win ? 'For fifteen years your merchants have earned a great share of all the world\u2019s gold. The world runs on the ' + c.name + '\u2019s money.' : 'The ' + E.civ(o.leader).name + ' have taken the world\u2019s purse: their merchants earn a great share of all its gold.') :
+      o.how === 'religious' ? (o.win ? 'Most cities of every nation now follow your faith. The ' + c.name + ' have won the world\u2019s heart.' : 'The faith of the ' + E.civ(o.leader).name + ' is now followed in most cities of every nation.') :
+      o.how === 'economic' ? (o.win ? 'For twenty years your merchants have earned half of all the world\u2019s gold. The world runs on the ' + c.name + '\u2019s money.' : 'The ' + E.civ(o.leader).name + ' have taken the world\u2019s purse: their merchants earn half of all its gold.') :
       o.how === 'space' ? (o.win ? 'Your spaceship has reached Alpha Centauri. The ' + c.name + ' carry humanity to the stars.' : 'The ' + E.civ(o.leader).name + ' spaceship reached Alpha Centauri first.') :
       (o.win ? 'You hold the highest score as the millennium closes.' : 'The ' + E.civ(o.leader).name + ' lead the world as the millennium closes.');
     if (wres) why += ' Weekly challenge ' + E.S.weekly.week + ': your best result this week is a score of ' + wres.score + (wres.won ? ' with a victory' : '') + '.';

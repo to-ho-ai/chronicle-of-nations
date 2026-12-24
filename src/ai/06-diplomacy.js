@@ -48,8 +48,10 @@
     if (Engine.embargoed(cv.id, other) && (offer.tech || offer.res || ask.tech || ask.res)) return false;
     var a = Engine.att(cv.id, other);
     if ((ask.tech || ask.res) && a < -30) return false;
-    var gain = (offer.tech ? Engine.techValue(offer.tech) : 0) + (offer.gold || 0) + (offer.res ? resValue(offer.res, cv.id) : 0) + (offer.gpt || 0) * R.DEALS.turns * 0.8;
-    var cost = (ask.tech ? Engine.techValue(ask.tech) : 0) + (ask.gold || 0) + (ask.res ? resValue(ask.res, other) * 0.5 : 0) + (ask.gpt || 0) * R.DEALS.turns;
+    if (ask.map && a < -10) return false;                                                // no maps for those they distrust
+    var gain = (offer.tech ? Engine.techValue(offer.tech) : 0) + (offer.gold || 0) + (offer.res ? resValue(offer.res, cv.id) : 0) + (offer.gpt || 0) * R.DEALS.turns * 0.8 + (offer.map ? Engine.mapValue(other, cv.id) : 0);
+    var cost = (ask.tech ? Engine.techValue(ask.tech) : 0) + (ask.gold || 0) + (ask.res ? resValue(ask.res, other) * 0.5 : 0) + (ask.gpt || 0) * R.DEALS.turns +
+      (ask.map ? Engine.mapValue(cv.id, other) * (1 + (cv.aggr || 0.5) * 0.6) + 10 : 0);      // a warlike leader guards its map more closely
     if (ask.gpt && cv.lastNet != null && cv.lastNet < ask.gpt) return false;          // cannot afford it every turn
     if (!cost) return true;
     var need = a >= 40 ? 0.75 : a >= 10 ? 0.9 : a >= -20 ? 1.0 : 1.35;
@@ -58,7 +60,7 @@
   /* "What would they accept?": fill in a deal this leader would take, changing as little as possible.
      If you only ask, it finds what you could add from your side; if you only give, what they would give back. */
   function balanceDeal(cv, other, give, ask) {
-    var me = Engine.civ(other), empty = function (d) { return !d.tech && !d.res && !d.gold && !d.gpt; };
+    var me = Engine.civ(other), empty = function (d) { return !d.tech && !d.res && !d.gold && !d.gpt && !d.map; };
     if (Engine.atWar(cv.id, other)) return null;
     function merge(a, b) { var o = {}; for (var k in a) o[k] = a[k]; for (k in b) if (b[k] && !o[k]) o[k] = b[k]; return o; }
     var golds = [25, 50, 100, 200, 400], emb = Engine.embargoed(cv.id, other);
@@ -67,6 +69,7 @@
       // what would they give back for this?
       var theirs = emb ? [] : Engine.techsOnlyA(cv.id, other).sort(function (a, b) { return Engine.techValue(b) - Engine.techValue(a); });
       for (var i = 0; i < theirs.length; i++) if (considerTrade(cv, other, give, { tech: theirs[i] })) return { give: give, ask: { tech: theirs[i] } };
+      if (!give.map && Engine.mapGain(cv.id, other) >= 8 && considerTrade(cv, other, give, { map: 1 })) return { give: give, ask: { map: 1 } };
       for (i = golds.length - 1; i >= 0; i--) if (golds[i] <= cv.gold && considerTrade(cv, other, give, { gold: golds[i] })) return { give: give, ask: { gold: golds[i] } };
       return { give: give, ask: {} };
     }
@@ -77,7 +80,8 @@
     if (!give.tech && !emb) Engine.techsOnlyA(other, cv.id).forEach(function (t) { adds.push({ tech: t }); });
     if (!give.res && !emb) Engine.resOnlyA(other, cv.id).forEach(function (r) { adds.push({ res: r }); });
     if (!give.gpt && !ask.gpt) R.DEALS.gpt.forEach(function (g) { adds.push({ gpt: g }); });
-    function worth(d) { return (d.gold || 0) + (d.tech ? Engine.techValue(d.tech) : 0) + (d.res ? resValue(d.res, cv.id) : 0) + (d.gpt || 0) * R.DEALS.turns * 0.8; }
+    if (!give.map && !ask.map && Engine.mapGain(other, cv.id) >= 8) adds.push({ map: 1 });
+    function worth(d) { return (d.gold || 0) + (d.tech ? Engine.techValue(d.tech) : 0) + (d.res ? resValue(d.res, cv.id) : 0) + (d.gpt || 0) * R.DEALS.turns * 0.8 + (d.map ? Engine.mapValue(other, cv.id) : 0); }
     adds.sort(function (a, b) { return worth(a) - worth(b); });
     for (i = 0; i < adds.length; i++) { var g1 = merge(give, adds[i]); if (considerTrade(cv, other, g1, ask)) return { give: g1, ask: ask }; }
     for (i = 0; i < adds.length; i++) for (var j = i + 1; j < adds.length; j++) {
@@ -90,7 +94,7 @@
      (as balanceDeal does) or by asking them for less. null if there is none. */
   function counterOffer(cv, other, give, ask) {
     var b = balanceDeal(cv, other, give, ask);
-    if (b && (b.ask.tech || b.ask.res || b.ask.gold || b.ask.gpt || !(ask.tech || ask.res || ask.gold || ask.gpt))) return { give: b.give, ask: b.ask, how: 'more' };
+    if (b && (b.ask.tech || b.ask.res || b.ask.gold || b.ask.gpt || b.ask.map || !(ask.tech || ask.res || ask.gold || ask.gpt || ask.map))) return { give: b.give, ask: b.ask, how: 'more' };
     if (Engine.atWar(cv.id, other)) return null;
     function copy(d) { var o = {}; for (var k in d) o[k] = d[k]; return o; }
     var tries = [];
@@ -98,7 +102,7 @@
     if (ask.gpt) R.DEALS.gpt.filter(function (g) { return g < ask.gpt; }).reverse().forEach(function (g) { var a = copy(ask); a.gpt = g; tries.push(a); });
     if (ask.tech) Engine.techsOnlyA(cv.id, other).filter(function (t) { return Engine.techValue(t) < Engine.techValue(ask.tech); })
       .sort(function (a, b) { return Engine.techValue(b) - Engine.techValue(a); }).forEach(function (t) { var a = copy(ask); a.tech = t; tries.push(a); });
-    var parts = ['tech', 'res', 'gold', 'gpt'].filter(function (k) { return ask[k]; });
+    var parts = ['tech', 'res', 'gold', 'gpt', 'map'].filter(function (k) { return ask[k]; });
     if (parts.length > 1) parts.forEach(function (k) { var a = copy(ask); delete a[k]; tries.push(a); });
     for (var i = 0; i < tries.length; i++) if (considerTrade(cv, other, give, tries[i])) return { give: give, ask: tries[i], how: 'less' };
     return null;
@@ -175,6 +179,7 @@
         } else if (cv.id < o.id && !Engine.embargoed(cv.id, o.id)) {
           if (Engine.opt('borders') && !Engine.bordersOpen(cv.id, o.id) && a >= 0 && Engine.att(o.id, cv.id) >= 0 && Math.random() < 0.08) Engine.signOB(cv.id, o.id);
           if (a >= 20 && Engine.att(o.id, cv.id) >= 20 && Math.random() < 0.03) { var sw2 = pickSwap(cv.id, o.id); if (sw2) { Engine.giveTech(cv.id, o.id, sw2.give); Engine.giveTech(o.id, cv.id, sw2.get); } }
+          if (a >= 30 && Engine.att(o.id, cv.id) >= 30 && Math.random() < 0.02 && Engine.mapGain(cv.id, o.id) >= 10 && Engine.mapGain(o.id, cv.id) >= 10) { Engine.shareMap(cv.id, o.id); Engine.shareMap(o.id, cv.id); }   // good friends swap maps
           if (a >= 0 && Engine.att(o.id, cv.id) >= 0 && Math.random() < 0.12) { var rs = pickResSwap(cv.id, o.id); if (rs) { Engine.giveRes(cv.id, o.id, rs.give); Engine.giveRes(o.id, cv.id, rs.get); } }
           if (shared && a >= 15 && Engine.att(o.id, cv.id) >= 15 && !Engine.allied(cv.id, o.id) && Math.random() < 0.04) Engine.makeAlliance(cv.id, o.id);
           else if (a >= 20 && Engine.att(o.id, cv.id) >= 20 && Math.random() < 0.04 && considerPact(cv, o.id) && considerPact(o, cv.id)) Engine.signPact(cv.id, o.id);

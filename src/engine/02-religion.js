@@ -173,6 +173,9 @@
       }
       (a.routes || []).forEach(function (id) { if (cmap[id]) push(id, a.rel, RL.routePress); });
     });
+    // a nation that founded a religion holds to it: every one of its cities feels a steady pull back to its own faith
+    var homeRel = {}; S.rels.forEach(function (r) { if (r && civ(r.founder) && civ(r.founder).alive) homeRel[r.founder] = r.id; });
+    S.cities.forEach(function (c) { if (homeRel[c.civ] != null) push(c.id, homeRel[c.civ], RL.homePress || 0); });
     S.rels.forEach(function (r) { r.n = 0; r.nf = 0; });
     S.cities.forEach(function (c) {
       c.fp = c.fp || {};

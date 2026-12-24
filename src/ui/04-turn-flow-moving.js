@@ -56,6 +56,8 @@
         var o = E.civ(p.from);
         if (!o || (!o.alive && p.kind !== 'conference')) return;
         if (p.kind === 'conference') { modalQueue.push(showConference); return; }
+        if (p.kind === 'gameshost') { modalQueue.push(function () { showGamesHost(p); }); return; }
+        if (p.kind === 'aliens') { modalQueue.push(function () { showAlienOffer(p); }); return; }
         if (p.kind === 'summit') { modalQueue.push(function () { showSummit(o, p); }); return; }
         if (p.kind && p.kind !== 'peace') { modalQueue.push(function () { proposal(o, p); }); return; }
         if (!E.atWar(me, p.from)) return;
@@ -296,19 +298,22 @@
       }
     })();
   }
+  var battleAt = null;                     // the attack the battle card shows: { x, y, pv }
   function preview(x, y) {
-    pathPrev = null; pathAttack = false;
+    pathPrev = null; pathAttack = false; battleAt = null;
     if (!sel || !E.inb(x, y) || (sel.x === x && sel.y === y) || !myCiv().explored[idx(x, y)]) { hideTip(); return null; }
     var enemy = E.enemyOn(me, x, y), c = E.cityAt(x, y), foeCity = c && c.civ !== me;
     var tip = '';
     if (multi.length > 1) { pathPrev = E.findPath(sel, x, y, 3000); dirty = true; return 'Send ' + multi.length + ' selected units here'; }
-    if (E.rangeOf(sel) && vis && vis[idx(x, y)] && E.canRanged(sel, x, y)) { pathPrev = [[x, y]]; pathAttack = true; dirty = true; return oddsText(sel, x, y); }
+    if (E.rangeOf(sel) && vis && vis[idx(x, y)] && E.canRanged(sel, x, y)) { pathPrev = [[x, y]]; pathAttack = true; dirty = true; var rpv = E.combatPreview(sel, x, y); if (rpv) { battleAt = { x: x, y: y, pv: rpv }; return ''; } return oddsText(sel, x, y); }
     if (E.dist(sel.x, sel.y, x, y) === 1) pathPrev = [[x, y]];
     else pathPrev = E.findPath(sel, x, y, 3000);
     if (!pathPrev) { var shut = E.closedTo(sel, x, y); return shut >= 0 ? 'Borders closed: the ' + E.civ(shut).name + ' have not agreed open borders' : 'No route'; }
     if ((enemy || foeCity) && pathPrev.length) {
       pathAttack = true;
-      if (enemy && U[sel.type].a) tip = pathPrev.length === 1 ? oddsText(sel, x, y) : 'Attack: ' + Math.round(E.odds(sel, x, y) * 100) + '% chance to win';
+      var mpv = enemy && U[sel.type].a && pathPrev.length === 1 ? E.combatPreview(sel, x, y) : null;
+      if (mpv) { battleAt = { x: x, y: y, pv: mpv }; dirty = true; return ''; }
+      if (enemy && U[sel.type].a) tip = pathPrev.length === 1 ? oddsText(sel, x, y) : 'Attack: ' + Math.round(E.odds(sel, x, y) * 100) + '% chance to win (from where it stands now)';
       else if (foeCity && U[sel.type].a) tip = (E.civ(c.civ).cs ? 'Capture the city-state of ' : 'Capture ') + c.name;
       else tip = 'Cannot attack';
       if (pathPrev.length > 1) tip += ' · ' + pathTurns(pathPrev) + ' turns away';
@@ -328,6 +333,30 @@
     if (pv.mods.length) t += ' \u00b7 ' + pv.mods.map(function (m) { return m[0] + (m[1] ? ' ' + m[1] : ''); }).join(', ');
     return t;
   }
+  /* the battle card: what an attack would bring, big enough to read at a glance */
+  function battleVerdict(p) { return p >= 0.7 ? ['Likely win', Render.cbc('good', '#6fcf6a')] : p >= 0.4 ? ['Risky', Render.cbc('mid', '#e8c24a')] : ['Likely loss', Render.cbc('bad', '#e0543e')]; }
+  function showBattle(mx, my) {
+    var b = $('battle'); if (!b) { b = document.createElement('div'); b.id = 'battle'; document.body.appendChild(b); }
+    if (!battleAt || !sel) { b.hidden = true; return; }
+    var pv = battleAt.pv, f1 = function (v) { return (Math.round(v * 10) / 10).toFixed(1); }, foe = E.civ(pv.defCiv);
+    var p = pv.ranged ? pv.kill : pv.win, vd = battleVerdict(pv.ranged ? Math.max(pv.kill, Math.min(1, pv.dmg / Math.max(1, pv.dHp))) : p);
+    var big = pv.ranged ? f1(pv.dmg) + ' <small>damage</small>' : Math.round(p * 100) + '%';
+    var sub = pv.ranged ? Math.round(pv.kill * 100) + '% to destroy it · no damage back' : vd[0];
+    var aAfter = Math.max(0, pv.aHp - (pv.taken || 0)), dAfter = Math.max(0, pv.dHp - pv.dmg);
+    function hp(now, after, col) { return '<div class="bhp"><i style="width:' + after * 10 + '%;background:' + col + '"></i><i class="lost" style="width:' + (now - after) * 10 + '%"></i></div><div class="bhpt">' + now + ' → ~' + f1(after) + ' health</div>'; }
+    var mods = pv.mods.map(function (m) { var good = m[2] > 0; return '<div class="bmod" style="color:' + (good ? Render.cbc('good', '#8fe07a') : Render.cbc('bad', '#ff8a70')) + '">' + (good ? '▲ ' : '▼ ') + esc(m[0]) + (m[1] ? ' <b>' + esc(m[1]) + '</b>' : '') + '</div>'; }).join('');
+    b.innerHTML = '<div class="bh">⚔ ' + (pv.ranged ? 'Ranged attack' : 'Attack') + ': <b>' + esc(pv.att) + '</b> vs <b>' + esc(pv.def) + '</b> <span>(' + esc(foe.barb ? (/^(Saucer|Mothership)$/.test(pv.def) ? 'the Visitors' : 'barbarians') : 'the ' + foe.name) + ')</span></div>' +
+      '<div class="bv" style="color:' + vd[1] + '">' + big + '<span>' + esc(sub) + '</span></div>' +
+      (pv.ranged ? '' : '<div class="bbar"><i style="width:' + Math.round(p * 100) + '%;background:' + vd[1] + '"></i></div>') +
+      '<div class="bsides"><div><div class="bl">Your ' + esc(pv.att) + '</div><div class="bs">Strength <b>' + f1(pv.A) + '</b></div>' + hp(pv.aHp, aAfter, '#7fb8e0') + '</div>' +
+      '<div><div class="bl">Their ' + esc(pv.def) + '</div><div class="bs">Strength <b>' + f1(pv.D) + '</b></div>' + hp(pv.dHp, dAfter, '#e09a7a') + '</div></div>' +
+      (mods ? '<div class="bmods">' + mods + '</div>' : '') + '<div class="bfoot">Click to attack</div>';
+    b.hidden = false;
+    var w = b.offsetWidth, h = b.offsetHeight;
+    b.style.left = Math.max(8, Math.min(mx + 22, innerWidth - w - 8)) + 'px';
+    b.style.top = Math.max(8, Math.min(my + 22, innerHeight - h - 8)) + 'px';
+  }
+  function hideBattle() { var b = $('battle'); if (b) b.hidden = true; }
   /* the turn (1 = this turn) on which the unit reaches each step of a path */
   function pathTurnList(p) {
     var full = E.fullMv(sel), mv = sel.mv, turns = 1, px = sel.x, py = sel.y, sea = E.isShip(sel), out = [];
@@ -348,8 +377,9 @@
     if (c && c.civ !== me && o.cs) return R.CS.TYPES[o.cs.type].name + ' city-state of ' + c.name + relT + ', size ' + c.size + ' (' + rel + ')' + (us.length ? ' \u00b7 ' + us.length + ' unit' + (us.length > 1 ? 's' : '') : '');
     if (c && c.civ !== me) return (o.barb ? '' : who + ' city of ') + c.name + relT + ', size ' + c.size + ' (' + rel + ')' + (us.length ? ' \u00b7 ' + us.length + ' unit' + (us.length > 1 ? 's' : '') : '');
     var u = us[0];
+    if (E.isAlien(u)) { var sh = us.some(E.alienShielded); return 'The Visitors\u2019 ' + U[u.type].name + (us.length > 1 ? ' and ' + (us.length - 1) + ' more' : '') + ' (' + (sh ? 'shielded: they come in peace' : 'hostile') + ')'; }
     if (o.barb && E.campAt(x, y)) return 'Barbarian camp guarded by ' + U[u.type].name + (us.length > 1 ? ' and ' + (us.length - 1) + ' more' : '');
     return (o.barb ? 'Barbarian ' : o.name + ': ') + U[u.type].name + (us.length > 1 ? ' and ' + (us.length - 1) + ' more' : '') + ' (' + rel + ')';
   }
-  function hideTip() { $('tip').hidden = true; }
+  function hideTip() { $('tip').hidden = true; hideBattle(); }
 

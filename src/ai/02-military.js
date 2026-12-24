@@ -2,12 +2,27 @@
   function garrisonNeed(c) { var cv = Engine.civ(c.civ); return (wars(cv).length ? 2 : 1) + (c.size >= 8 ? 1 : 0); }
   function garrisonAt(c) { return Engine.unitsAt(c.x, c.y).filter(function (u) { return u.civ === c.civ && landMil(u) && u.g === c.id; }); }
 
+  function huntShip(u, comp) {
+    var sh = Engine.unitById(S().aliens.ship), ut = U[u.type];
+    if (!sh || u.id % 2 || ut.a < 3 || u.hp < 6 || compOf(sh.x, sh.y) !== comp || Engine.dist(u.x, u.y, sh.x, sh.y) > 24) return false;
+    if (Engine.dist(u.x, u.y, sh.x, sh.y) === 1) {
+      var o = Engine.odds(u, sh.x, sh.y);
+      if (o >= 0.25 || sh.hp <= 5 || Math.random() < 0.35) Engine.step(u, sh.x, sh.y); else u.fort = 1;
+      return true;
+    }
+    u.path = Engine.findPath(u, sh.x, sh.y, 4000);
+    if (!u.path || u.path.length < 2) return false;
+    u.path = u.path.slice(0, -1); Engine.followPath(u);
+    if (Engine.unitById(u.id) && u.mv > 0) tryAdjacentAttack(u, 0.5);
+    return true;
+  }
   function tryAdjacentAttack(u, minOdds) {
     var best = null, bo = minOdds, ship = Engine.isShip(u);
     Engine.DIR8.forEach(function (d) {
       var x = u.x + d[0], y = u.y + d[1];
       if (!Engine.inb(x, y) || (!ship && Engine.isWater(x, y))) return;
       var foe = Engine.unitsAt(x, y).filter(function (v) { return v.civ !== u.civ && !v.on; });
+      if (foe.length && foe.every(Engine.alienShielded)) return;
       var c = Engine.cityAt(x, y);
       if (ship && !foe.length) return;
       if (!foe.length && !(c && c.civ !== u.civ)) return;
@@ -42,6 +57,7 @@
     if (u.on) { disembark(u); return; }
     if (u.wp && armyTurn(u, cv)) return;
     if (Engine.rangeOf(u) && tryRangedShot(u)) return;
+    if (Engine.pillageTarget(u) && (u.hp <= 6 || Math.random() < 0.3 * (0.5 + (cv.aggr || 0.5)))) Engine.pillage(u);   // wreck the enemy's land: gold, and a little healing
     var comp = compOf(u.x, u.y);
     // garrison duty
     if (u.g) {
@@ -61,6 +77,7 @@
       if (again) { u.fort = 1; return; }
       u.g = needy[0].id; return milTurn(u, cv, true);
     }
+    if (Engine.alienTruce() && huntShip(u, comp)) return;       // the world against the Visitors: half the army goes for their ship
     var foes = wars(cv);
     if (barbNear(cv, 6)) foes.push(s.barb);
     if (foes.length) {

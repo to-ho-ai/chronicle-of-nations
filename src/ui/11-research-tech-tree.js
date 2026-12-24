@@ -53,7 +53,7 @@
         var p = pos[t.id], st = c.techs[t.id] ? 'k' : c.research === t.id ? 'c' : E.canResearch(c, t.id) ? 'a' : 'l';
         var un = E.unlocks(t.id, me);
         return '<button class="tn ' + st + (onPath[t.id] ? ' path' : '') + (sel === t.id ? ' sel' : '') + '" data-tn="' + t.id + '" style="left:' + p[0] + 'px;top:' + p[1] + 'px;width:' + NW + 'px;height:' + NH + 'px;border-left-color:' + ERA_COL[t.era] + '" title="' + esc(un.join(', ')) + '">' +
-          '<b>' + (R.TECH_BONUS[t.id] ? '<span style="color:#f0c860">\u2605</span> ' : '') + esc(t.name) + '</b><small>' + esc(un.length ? un.slice(0, 2).join(', ') + (un.length > 2 ? ' +' + (un.length - 2) : '') : R.TECH_BONUS[t.id] ? R.TECH_BONUS[t.id].desc : (R.TECH_DESC[t.id] || '')) + '</small></button>';
+          '<b>' + (R.TECH_BONUS[t.id] ? '<span style="color:#f0c860">\u2605</span> ' : '') + (!c.techs[t.id] && R.BOOSTS[t.id] ? '<span class="bst' + (E.boosted(c, t.id) ? ' on' : '') + '" title="' + (E.boosted(c, t.id) ? 'Boosted: ' + Math.round(R.BOOST.cut * 100) + '% cheaper' : 'Boost: ' + esc(R.BOOSTS[t.id])) + '">\u26a1</span> ' : '') + esc(t.name) + '</b><small>' + esc(un.length ? un.slice(0, 2).join(', ') + (un.length > 2 ? ' +' + (un.length - 2) : '') : R.TECH_BONUS[t.id] ? R.TECH_BONUS[t.id].desc : (R.TECH_DESC[t.id] || '')) + '</small></button>';
       }).join('');
       var cost = E.techCost(c), sci = econ().sci, info = '';
       if (sel) {
@@ -61,6 +61,7 @@
         info = '<b style="font-size:16px">' + esc(t0.name) + '</b> <span style="color:var(--mute)">' + esc(R.ERAS[t0.era]) + '</span>' +
           (c.techs[sel] ? ' · <span style="color:var(--food)">known</span>' : ' · ' + need + ' discover' + (need === 1 ? 'y' : 'ies') + ' away' + (sci > 0 ? ', about ' + Math.ceil(left / sci) + ' turns' : '')) +
           (t0.req.length ? ' · <span style="color:var(--mute)">needs ' + esc(t0.req.map(function (r) { return E.TECH[r].name; }).join(' + ')) + '</span>' : '') +
+          (!c.techs[sel] && R.BOOSTS[sel] ? '<div style="margin-top:4px;font-size:14px"><span class="bst' + (E.boosted(c, sel) ? ' on' : '') + '">\u26a1</span> ' + (E.boosted(c, sel) ? '<b>Boosted:</b> it will cost ' + Math.round(R.BOOST.cut * 100) + '% less (' + esc(R.BOOSTS[sel].replace(/\.$/, '').toLowerCase()) + ' \u2014 done).' : '<b>Boost:</b> ' + esc(R.BOOSTS[sel]) + ' Then it costs ' + Math.round(R.BOOST.cut * 100) + '% less.') + '</div>' : '') +
           techGivesHtml(sel, me) +
           (!c.techs[sel] ? '<div class="go" style="margin:6px 0 0"><button class="btn primary" id="tgGo">' + (c.goal === sel ? 'This is your goal' : 'Make this my research goal') + '</button>' + (c.goal ? '<button class="btn" id="tgClear">Clear goal</button>' : '') + '</div>' : '');
       } else info = '<span style="color:var(--mute)">Pick a technology to see the road to it. Setting a goal makes your scholars research toward it, one step after another.</span>';
@@ -83,7 +84,7 @@
   function openResearch(prompt) {
     var c = myCiv();
     function render() {
-      var cost = E.techCost(c), ec = econ(), opts = E.researchOptions(c);
+      var cost = E.techNeed(c), base = E.techCost(c), ec = econ(), opts = E.researchOptions(c);
       var h = '';
       if (c.research) h += '<div class="row"><span>Researching <b class="y-s">' + esc(E.TECH[c.research].name) + '</b></span><span class="num">' + c.beakers + '/' + cost + '</span></div><div class="bar" style="margin:6px 0 4px"><i style="width:' + Math.min(100, c.beakers / cost * 100) + '%;background:var(--sci)"></i></div>';
       else h += '<p style="margin:0 0 4px;font-size:16px">' + (opts.length ? 'Your scholars await direction. Pick the next discovery.' : 'Your scholars have learned everything there is to know.') + '</p>';
@@ -91,8 +92,8 @@
       if (opts.length) {
         h += '<div class="lbl">Available now</div><div class="opts">';
         opts.forEach(function (id) {
-          var t = E.TECH[id], un = E.unlocks(id, me), tl = ec.sci > 0 ? Math.max(1, Math.ceil((cost - c.beakers) / ec.sci)) + 't' : '';
-          h += '<button class="opt' + (c.research === id ? ' on' : '') + '" data-tech="' + id + '"><span>' + esc(t.name) + '<small>' + esc(R.ERAS[t.era]) + (un.length ? ' · ' + esc(un.join(', ')) : '') + (R.TECH_BONUS[id] ? ' · \u2605 ' + esc(R.TECH_BONUS[id].desc) : '') + (!un.length && !R.TECH_BONUS[id] && R.TECH_NOTES[id] ? ' · ' + esc(R.TECH_NOTES[id]) : '') + '</small></span><span class="num">' + tl + '</span></button>';
+          var t = E.TECH[id], un = E.unlocks(id, me), need = E.boosted(c, id) ? Math.round(base * (1 - R.BOOST.cut)) : base, tl = ec.sci > 0 ? Math.max(1, Math.ceil((need - c.beakers) / ec.sci)) + 't' : '';
+          h += '<button class="opt' + (c.research === id ? ' on' : '') + '" data-tech="' + id + '"><span>' + esc(t.name) + '<small>' + esc(R.ERAS[t.era]) + (un.length ? ' · ' + esc(un.join(', ')) : '') + (R.TECH_BONUS[id] ? ' · \u2605 ' + esc(R.TECH_BONUS[id].desc) : '') + (R.BOOSTS[id] ? (E.boosted(c, id) ? ' · <b class="bst on">\u26a1 boosted</b>' : ' · \u26a1 boost: ' + esc(R.BOOSTS[id].replace(/\.$/, '').toLowerCase())) : '') + (!un.length && !R.TECH_BONUS[id] && R.TECH_NOTES[id] ? ' · ' + esc(R.TECH_NOTES[id]) : '') + '</small></span><span class="num">' + tl + '</span></button>';
         });
         h += '</div>';
       }

@@ -31,13 +31,14 @@
   function hideDigest() { var d = $('digest'); if (d) d.hidden = true; }
   function showDigest(o) {
     var d = $('digest'); if (!d) return;
-    var cities = [], h = '', n = 0;
+    var cities = [], places = [], h = '', n = 0;
     function sect(title, list, col, isCity) {
       if (!list.length) return;
       n += list.length;
       h += '<div class="dg-h" style="color:' + col + '">' + title + ' <span>' + list.length + '</span></div>';
       list.forEach(function (r) {
         if (isCity) { cities.push(r[0]); h += '<div class="dg-r" data-dgc="' + (cities.length - 1) + '"><b>' + esc(r[0].name) + '</b> ' + esc(r[1]) + '</div>'; }
+        else if (r && r.t) { places.push(r); h += '<div class="dg-r dg-t" data-dgp="' + (places.length - 1) + '" style="cursor:pointer" title="Show on the map">' + esc(r.t) + ' \u2192</div>'; }
         else h += '<div class="dg-r dg-t">' + (typeof r === 'string' && r.indexOf('<') >= 0 ? r : esc(r)) + '</div>';
       });
     }
@@ -55,6 +56,7 @@
     d.hidden = false; d.classList.toggle('alert', o.danger.length > 0);
     $('dgTog').onclick = function () { digestOpen = !digestOpen; d.querySelector('.dg-body').hidden = !digestOpen; this.innerHTML = this.innerHTML.replace(digestOpen ? '\u25b8' : '\u25be', digestOpen ? '\u25be' : '\u25b8'); };
     $('dgX').onclick = hideDigest;
+    d.querySelectorAll('[data-dgp]').forEach(function (r) { r.onclick = function () { var q = places[+r.dataset.dgp]; if (q) centerOn(q.x, q.y); }; });
     d.querySelectorAll('[data-dgc]').forEach(function (r) { r.onclick = function () { var c = cities[+r.dataset.dgc]; if (c && E.cityById(c.id)) { centerOn(c.x, c.y); if (c.civ === me) openCity(c); } }; });
   }
   /* a summary at the start of each turn of anything that needs attention */
@@ -78,17 +80,26 @@
       if ((e.type === 'built' || (e.type === 'wonder' && e.civ === me)) && e.civ === me && e.city && E.cityById(e.city)) done.push([E.cityById(e.city), e.text.replace(E.cityById(e.city).name + ' ', '')]);
       var tx = e.you || e.text; if (!tx || seenE[tx] || e.quiet) return; seenE[tx] = 1;
       var known = function (id) { return id == null || id === me || myCiv().met[id]; };
+      var item = e.x != null && vis && myCiv().explored && myCiv().explored[idx(e.x, e.y)] ? { t: tx, x: e.x, y: e.y } : tx;     // news with a place you know can take you there
       if (e.type === 'tech' && e.civ === me) sci.push(tx);
-      else if (/^(war|peace|alliance|pact|captured|razed|deal|denounce|vassal|coalition|congress)$/.test(e.type) && known(e.civ) && known(e.other) && (e.civ !== -1)) rivals.push(tx);
-      else if (/^(wonder|historic|wevent|battle|elim|religion|space|age)$/.test(e.type) && e.civ !== me && known(e.civ)) world.push(tx);
+      else if (/^(war|peace|alliance|pact|captured|razed|deal|denounce|vassal|coalition|congress|games)$/.test(e.type) && known(e.civ) && known(e.other) && (e.civ !== -1)) rivals.push(item);
+      else if (/^(wonder|historic|wevent|battle|elim|religion|space|age|games)$/.test(e.type) && e.civ !== me && known(e.civ)) world.push(item);
     });
     sizesBefore = null;
     var news = turnNews; turnNews = [];
+    var rep = lastReport = { turn: E.S.turn, danger: danger, rows: rows, done: done, grew: grew, sci: sci, rivals: rivals, world: world, news: news };
     var dmode = digestMode();
     if (dmode === 'off') return;
     if (!rows.length && !news.length && !done.length && !danger.length && !grew.length && !sci.length && !rivals.length && !world.length) { hideDigest(); return; }
-    if (dmode === 'panel') { showDigest({ danger: danger, rows: rows, done: done, grew: grew, sci: sci, rivals: rivals, world: world, news: news }); runModalQueue(); return; }
-    var all = [], h = '';
+    if (dmode === 'panel') { showDigest(rep); runModalQueue(); return; }
+    reportModal(rep);
+  }
+  /* the report as a window: at the start of a turn, or any time with Shift O */
+  var lastReport = null;
+  function reportModal(o) {
+    var danger = o.danger, rows = o.rows, done = o.done, grew = o.grew, sci = o.sci, rivals = o.rivals, world = o.world, news = o.news;
+    var all = [], h = '', places = [];
+    function newsRow(n) { if (typeof n === 'string') return '<div style="font-size:15px;margin:3px 0">' + esc(n) + '</div>'; places.push(n); return '<div class="trow" data-rp="' + (places.length - 1) + '" style="font-size:15px;margin:3px 0;cursor:pointer;padding:2px 4px;border-radius:6px" title="Show on the map">' + esc(n.t) + ' <span style="color:var(--mute)">\u2192</span></div>'; }
     function sect(title, list, col) {
       if (!list.length) return;
       h += '<div class="lbl">' + title + '</div>';
@@ -99,12 +110,13 @@
     sect('Finished', done, '#7ed36b');
     sect('Growth', grew, '#6fb0d8');
     if (sci.length) h += '<div class="lbl">Research</div>' + sci.map(function (n) { return '<div style="font-size:15px;margin:3px 0">' + esc(n) + '</div>'; }).join('');
-    if (rivals.length) h += '<div class="lbl">Rivals</div>' + rivals.slice(0, 12).map(function (n) { return '<div style="font-size:15px;margin:3px 0">' + esc(n) + '</div>'; }).join('');
-    if (world.length) h += '<div class="lbl">The world</div>' + world.slice(0, 10).map(function (n) { return '<div style="font-size:15px;margin:3px 0">' + esc(n) + '</div>'; }).join('');
+    if (rivals.length) h += '<div class="lbl">Rivals</div>' + rivals.slice(0, 12).map(newsRow).join('');
+    if (world.length) h += '<div class="lbl">The world</div>' + world.slice(0, 10).map(newsRow).join('');
     if (news.length) h += '<div class="lbl">Since your last turn</div>' + news.map(function (n) { return '<div style="font-size:15px;margin:3px 0">' + n + '</div>'; }).join('');
     if (rows.length) h += '<p style="font-size:13px;color:var(--mute);margin-top:8px">Tips: raise the Luxury rate in the top bar, build Temples, station troops (under Despotism or Monarchy), or tick “Keep order automatically” in the city.</p>';
     h += '<div class="go"><button class="btn primary" data-close>Continue</button></div>';
-    showModal('Report for ' + E.yearOf(E.S.turn), '<style>.trow:hover{background:#26302b}</style>' + h);
+    showModal('Report for ' + E.yearOf(o.turn), '<style>.trow:hover{background:#26302b}</style>' + h);
+    $('mbody').querySelectorAll('[data-rp]').forEach(function (b) { b.onclick = function () { var q = places[+b.dataset.rp]; closeModal(); centerOn(q.x, q.y); }; });
     $('mbody').querySelectorAll('[data-rc]').forEach(function (b) { b.onclick = function () { var c = all[+b.dataset.rc]; closeModal(); if (E.cityById(c.id)) { centerOn(c.x, c.y); openCity(c); } }; });
   }
 
@@ -115,7 +127,7 @@
       ['Workers', [['R', 'Road / railroad'], ['I', 'Farm'], ['M', 'Mine'], ['O', 'Clear forest'], ['J', 'Transform terrain'], ['Y', 'Fortress'], ['P', 'Clean pollution'], ['U', 'Work automatically']]],
       ['Map overlays', [['1', 'Tile yields'], ['2', 'Resources'], ['3', 'Borders (political map)'], ['4', 'Units at risk'], ['5', 'Good city sites'], ['6', 'Pollution and warming'], ['7', 'Religion'], ['8', 'Loyalty'], ['9', 'Happiness'], ['Shift T', 'Trade routes'], ['0 or Esc', 'Overlay off'], ['Shift G', 'Grid lines'], ['Shift V', 'Flat map view']]],
       ['Finding things', [['Shift W', 'The race to victory'], ['Ctrl F', 'Find a city'], ['Shift A', 'All your units'], ['Shift P', 'Put a pin on the tile under the mouse'], ['Shift M', 'Your pins and notes'], [', and .', 'Previous / next city on the city screen'], ['Hover an enemy', 'See how far it can move and strike']]],
-      ['Screens', [['T', 'Research'], ['V', 'Government'], ['Shift C', 'Cities'], ['Shift D', 'Nations'], ['Shift R', 'Reports'], ['Shift L', 'Chronicle log'], ['Shift N', 'Next city with nothing to build'], ['F1', 'Civilopedia'], ['?', 'This sheet'], ['Enter', 'End turn'], ['Arrows / + / −', 'Pan and zoom']]]
+      ['Screens', [['T', 'Research'], ['V', 'Government'], ['Shift C', 'Cities'], ['Shift D', 'Nations'], ['Shift R', 'Reports'], ['Shift L', 'Chronicle log'], ['Shift O', 'This turn\u2019s report again'], ['Shift N', 'Next city with nothing to build'], ['F1', 'Civilopedia'], ['?', 'This sheet'], ['Enter', 'End turn'], ['Arrows / + / −', 'Pan and zoom']]]
     ];
     K[0][1].push(['F2', 'Map cursor: arrows move it, Enter acts on the tile']);
     K[0][1].push(['F3', 'Strategic map (also: zoom far out)']);
