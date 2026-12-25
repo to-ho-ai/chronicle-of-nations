@@ -57,9 +57,10 @@
           }).join('') + '</div>' : '');
       } else {
         var sb = E.surrenderBlock(me, o.id);
-        var myTerms = E.peaceTerms(me, o.id);
+        var myTerms = E.peaceTerms(me, o.id), wp = E.warPoints(me, o.id), tl = E.tallyOf(me, o.id);
+        h += '<p style="font-size:14px;margin:6px 0 0"><b>War score: ' + (wp > 0 ? '+' : '') + wp + '</b> <span style="color:var(--mute)">(battles won ' + (tl.w[me] || 0) + '\u2013' + (tl.w[o.id] || 0) + ', cities taken ' + (tl.c[me] || 0) + '\u2013' + (tl.c[o.id] || 0) + '). With ' + RULES.TERMS.min + ' or more you can set terms.</span></p>';
         h += '<p style="font-size:13.5px;color:var(--mute);margin:6px 0 0">War weariness: yours ' + Math.round(E.weary(me, o.id)) + ', theirs ' + Math.round(E.weary(o.id, me)) + '. ' + (myTerms ? 'You are winning: you can demand ' + esc(E.termText(myTerms).replace(/^giving up /, '')) + '.' : E.peaceTerms(o.id, me) ? 'They are winning and will want terms.' : 'Neither side is clearly winning.') + '</p>';
-        h += '<div class="go">' + (myTerms ? '<button class="btn primary" id="tTerms">Demand peace on your terms</button>' : '') + '<button class="btn' + (myTerms ? '' : ' primary') + '" id="tPeace">Propose peace</button><button class="btn" id="tSurr"' + (sb ? ' disabled title="' + esc(sb) + '"' : ' title="They become your vassal: tribute every turn, and they fight your wars"') + '>Demand surrender</button></div>' +
+        h += '<div class="go">' + (myTerms ? '<button class="btn primary" id="tTerms">Set your terms of peace</button>' : '') + '<button class="btn' + (myTerms ? '' : ' primary') + '" id="tPeace">Propose peace</button><button class="btn" id="tSurr"' + (sb ? ' disabled title="' + esc(sb) + '"' : ' title="They become your vassal: tribute every turn, and they fight your wars"') + '>Demand surrender</button></div>' +
           (sb ? '<p style="font-size:13px;color:var(--mute);margin:6px 0 0">Surrender: ' + esc(sb) + '</p>' : '');
       }
       h += '<details style="margin-top:12px"' + (histOpen ? ' open' : '') + ' id="tHistD"><summary style="cursor:pointer;font-weight:700">History between you</summary>' + historyHtml(o) + '</details>';
@@ -149,12 +150,12 @@
       };
       if ($('tRelease')) $('tRelease').onclick = function () { E.freeVassal(o.id, 'released'); flushEvents(); msg = 'The ' + esc(o.name) + ' are free.'; render(); };
       if ($('tIndep')) $('tIndep').onclick = function () { E.freeVassal(me, 'revolt'); flushEvents(); msg = E.atWar(me, o.id) ? 'You are free, but the ' + esc(o.name) + ' march to bring you back!' : 'You are free of the ' + esc(o.name) + '.'; render(); renderTop(); };
-      if ($('tTerms')) $('tTerms').onclick = function () {
-        var t = E.peaceTerms(me, o.id); if (!t) { msg = 'You are not winning clearly enough to set terms.'; render(); return; }
+      if ($('tTerms')) $('tTerms').onclick = function () { termPicker(o, function (t) {
+        if (!t) return;
         if (AI.considerTerms(o, me, t)) { E.acceptTerms(me, o.id, t); flushEvents(); msg = esc(o.leader) + ' accepts your terms: ' + esc(E.termText(t)) + '. The war is over.'; }
         else { msg = esc(o.leader) + ' refuses: \u201cWe are not beaten yet.\u201d'; E.adjAtt(o.id, me, -2); }
         renderTop(); render();
-      };
+      }); };
       if ($('tPeace')) $('tPeace').onclick = function () {
         var their = E.peaceTerms(o.id, me);
         if (their) { msg = esc(o.leader) + ' will make peace only on terms: you give ' + esc(E.termText(their).replace(/^giving up /, '')) + '. <button class="btn" id="tTakeTerms">Accept their terms</button>'; render(); $('tTakeTerms').onclick = function () { E.acceptTerms(o.id, me, their); flushEvents(); msg = 'Peace is made, on their terms.'; renderTop(); render(); }; return; }
@@ -370,3 +371,22 @@
     if ($('polReset')) $('polReset').onclick = function () { polDraft = null; renderPolicies(); };
   }
 
+
+  /* choose the terms of peace, spending war points; done(terms) or done(null) */
+  function termPicker(o, done) {
+    var pts = E.warPoints(me, o.id), opts = E.termOptions(me, o.id), pick = {};
+    var box = document.createElement('div'); box.className = 'termpick';
+    function cost() { var c = 0; opts.forEach(function (p, i) { if (pick[i]) c += p.cost; }); return c; }
+    function draw() {
+      var c = cost();
+      box.innerHTML = '<div class="lbl" style="margin-top:10px">Your terms (' + c + ' of ' + pts + ' war points)</div>' + opts.map(function (p, i) {
+        var dis = !pick[i] && (c + p.cost > pts || (p.k === 'cede' && opts.some(function (q, j) { return pick[j] && q.k === 'cede'; })));
+        return '<label class="row" style="justify-content:flex-start;gap:8px;font-size:14px;opacity:' + (dis ? 0.5 : 1) + '"><input type="checkbox" data-tp="' + i + '"' + (pick[i] ? ' checked' : '') + (dis ? ' disabled' : '') + '> ' + esc(p.text) + ' <span style="color:var(--mute)">(' + p.cost + ')</span></label>';
+      }).join('') + '<p style="font-size:13px;color:var(--mute);margin:4px 0">Terms within your war score are likely to be accepted; asking for more needs an exhausted enemy.</p><div class="go"><button class="btn primary" id="tpGo"' + (c ? '' : ' disabled') + '>Offer peace on these terms</button><button class="btn" id="tpNo">Cancel</button></div>';
+      box.querySelectorAll('[data-tp]').forEach(function (b) { b.onchange = function () { pick[+b.dataset.tp] = b.checked; draw(); }; });
+      box.querySelector('#tpGo').onclick = function () { var sel = opts.filter(function (p, i) { return pick[i]; }); box.remove(); done(E.buildTerms(me, o.id, sel)); };
+      box.querySelector('#tpNo').onclick = function () { box.remove(); done(null); };
+    }
+    draw();
+    var go = $('mbody').querySelector('#tTerms'); (go && go.parentNode ? go.parentNode.parentNode : $('mbody')).insertBefore(box, go ? go.parentNode.nextSibling : null);
+  }

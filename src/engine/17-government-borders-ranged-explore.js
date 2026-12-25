@@ -167,6 +167,7 @@
     if (!canRanged(u, x, y)) return { err: 'Nothing in range to shoot at.' };
     var o = rangedOdds(u, x, y), d = o.d, dh0 = d.hp, hits = 0;
     if (U[d.type].mother && S.aliens) S.aliens.hit = u.civ;
+    if (U[d.type].still && S.twist) S.twist.hit = u.civ;
     for (var i = 0; i < R.RANGED.rounds && d.hp - hits > 0; i++) if (Math.random() < o.p) hits++;
     d.hp -= hits;
     u.mv = Math.max(0, u.mv - 3); u.fort = 0; u.moved = 1; u.job = null; u.sentry = 0;

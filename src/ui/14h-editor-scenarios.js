@@ -12,19 +12,22 @@
 
   /* ---------- scenarios ---------- */
   function openScenarios() {
-    var h = '<p style="margin-top:0;font-size:15px">Set starts on the map of the real world, each with its own goals and a time limit. Meet every goal before time runs out to win.</p><div class="scgrid">' +
-      R.SCENARIOS.map(function (sc, i) {
+    function card(sc, i) {
         return '<div class="sccard"><b style="font-size:17px">' + esc(sc.name) + '</b><div style="color:var(--mute);font-size:13px">' + esc(R.ERAS[Math.min(R.ERAS.length - 1, sc.techEra != null ? sc.techEra : sc.era)]) + ' era \u00b7 ' + sc.turns + ' turns \u00b7 ' + sc.civs.length + ' nations</div>' +
           '<p style="margin:6px 0">' + esc(sc.blurb) + '</p><div class="lbl" style="margin-top:4px">Goals</div><ul style="margin:2px 0 8px;padding-left:18px">' + sc.goals.map(function (g) { return '<li>' + esc(g.text) + '</li>'; }).join('') + '</ul>' +
           '<div class="row" style="gap:8px;justify-content:flex-start;flex-wrap:wrap"><label>Lead <select data-scciv="' + i + '">' + sc.you.map(function (n) { return '<option>' + esc(n) + '</option>'; }).join('') + '</select></label>' +
           '<button class="btn primary" data-scgo="' + i + '">Begin</button></div></div>';
-      }).join('') + '</div><p style="color:var(--mute);font-size:13px">The difficulty is the one chosen on the start screen (' + esc(R.DIFFICULTY[opt.difficulty] ? R.DIFFICULTY[opt.difficulty].name || opt.difficulty : opt.difficulty) + ').</p>';
+    }
+    var h = '<p style="margin-top:0;font-size:15px">Set starts, each with its own goals and a time limit. Meet every goal before time runs out to win.</p><div class="lbl">History</div><div class="scgrid">' +
+      R.SCENARIOS.map(function (sc, i) { return sc.strange ? '' : card(sc, i); }).join('') + '</div><div class="lbl" style="margin-top:14px">Strange worlds</div><p style="margin:2px 0 8px;color:var(--mute)">Worlds with a twist: falling stars, walking dead, angry gods and rogue machines.</p><div class="scgrid">' +
+      R.SCENARIOS.map(function (sc, i) { return sc.strange ? card(sc, i) : ''; }).join('') + '</div><p style="color:var(--mute);font-size:13px">The difficulty is the one chosen on the start screen (' + esc(R.DIFFICULTY[opt.difficulty] ? R.DIFFICULTY[opt.difficulty].name || opt.difficulty : opt.difficulty) + ').</p>';
     showModal('Scenarios', h);
     $('mbody').querySelectorAll('[data-scgo]').forEach(function (b) { b.onclick = function () {
       var sc = R.SCENARIOS[+b.dataset.scgo], who = $('mbody').querySelector('[data-scciv="' + b.dataset.scgo + '"]').value;
       closeModal();
-      startPrepared({ civ: civIndex(who), rivals: sc.civs.length - 1, size: sc.size, difficulty: opt.difficulty, mapType: 'earth', civs: sc.civs, scenario: sc, adv: { era: sc.era, cs: 4 } },
+      startPrepared({ civ: civIndex(who), rivals: sc.civs.length - 1, size: sc.size, difficulty: opt.difficulty, mapType: sc.map || 'earth', civs: sc.civs, scenario: sc, adv: { era: sc.era, cs: sc.twist === 'mars' ? 0 : 4 } },
         sc.name + ': ' + sc.goals.map(function (g) { return g.text.toLowerCase(); }).join(', ') + ', within ' + sc.turns + ' turns. Press Goals at the top to see how you are doing.');
+      if (E.S.twist && E.S.twist.pick) choosePatronModal();
     }; });
   }
   /* the goals of the scenario or the standing in the daily challenge */
@@ -35,7 +38,8 @@
       showModal(st.name, '<p style="margin-top:0;font-size:15px">' + st.left + ' turn' + (st.left === 1 ? '' : 's') + ' left (until ' + E.yearOf(st.until) + ').</p>' + st.goals.map(function (g) {
         var pct = Math.min(100, Math.round(g.have / g.n * 100));
         return '<div style="margin:8px 0"><div class="row"><span>' + (g.done ? '<b style="color:var(--food)">\u2713</b> ' : '') + esc(g.text) + '</span><span class="num">' + (g.k === 'keepcap' || g.k === 'wonder' || g.k === 'tech' || g.k === 'score' ? (g.done ? 'yes' : 'not yet') : g.have + ' / ' + g.n) + '</span></div><div class="pbar"><i style="width:' + pct + '%;background:' + (g.done ? 'var(--food)' : 'var(--gold)') + '"></i></div></div>';
-      }).join('') + '<div class="go"><button class="btn primary" data-close>Back to the game</button></div>');
+      }).join('') + twistGoalsHtml() + '<div class="go"><button class="btn primary" data-close>Back to the game</button></div>');
+      bindTwistGoals();
       return;
     }
     if (S.daily) {

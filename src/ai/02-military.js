@@ -3,7 +3,7 @@
   function garrisonAt(c) { return Engine.unitsAt(c.x, c.y).filter(function (u) { return u.civ === c.civ && landMil(u) && u.g === c.id; }); }
 
   function huntShip(u, comp) {
-    var sh = Engine.unitById(S().aliens.ship), ut = U[u.type];
+    var s0 = S(), sh = s0.aliens && s0.aliens.ship != null && !s0.aliens.gone ? Engine.unitById(s0.aliens.ship) : (s0.twist && s0.twist.core ? Engine.unitById(s0.twist.core) : null), ut = U[u.type];
     if (!sh || u.id % 2 || ut.a < 3 || u.hp < 6 || compOf(sh.x, sh.y) !== comp || Engine.dist(u.x, u.y, sh.x, sh.y) > 24) return false;
     if (Engine.dist(u.x, u.y, sh.x, sh.y) === 1) {
       var o = Engine.odds(u, sh.x, sh.y);
@@ -77,7 +77,7 @@
       if (again) { u.fort = 1; return; }
       u.g = needy[0].id; return milTurn(u, cv, true);
     }
-    if (Engine.alienTruce() && huntShip(u, comp)) return;       // the world against the Visitors: half the army goes for their ship
+    if (Engine.worldTruce() && huntShip(u, comp)) return;       // the world against the Visitors: half the army goes for their ship
     var foes = wars(cv);
     if (barbNear(cv, 6)) foes.push(s.barb);
     if (foes.length) {

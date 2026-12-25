@@ -18,7 +18,7 @@
     }
     return Math.max(0, e - (e >= 2 ? 1 : 0));
   }
-  function barbType(x, y) { var l = BARB_UNITS[barbEra(x, y)]; return l[Math.floor(Math.random() * l.length)]; }
+  function barbType(x, y) { if (S.twist && S.twist.beasts) return S.twist.beasts[Math.floor(Math.random() * S.twist.beasts.length)]; var l = BARB_UNITS[barbEra(x, y)]; return l[Math.floor(Math.random() * l.length)]; }
   /* Tribal villages: a weighted draw. Rewards grow with the era; on easier levels the draw leans kinder. */
   function enterVillage(u) {
     var t = tile(u.x, u.y), cv = civ(u.civ), text, era = eraOf(cv), es = 1 + era * 0.5;

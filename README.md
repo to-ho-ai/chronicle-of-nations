@@ -163,6 +163,23 @@ The game is designed for PC (mouse and keyboard). Press **F1** in game for the C
 - **The world in numbers:** at the end of a game, a page of records: the largest city ever, the richest treasury, the bloodiest war, the longest alliance, the greatest builders and more.
 - **Practice battles:** in the Challenges window, short 20-turn battles to learn how fighting works: take a walled city, hold a river line with its fords, or storm a fortified beach.
 - **Names on the map:** the first nation to settle a continent names it in its own tradition (Hesperia, Jambudvipa, Sheba, Hy-Brasil...), and the first to settle a sea's shore often renames it after itself. Zoomed far out, the map reads like an atlas: continents and seas.
+- **Peace terms of your choosing:** a war score from battles and cities won, spent on terms: a city, reparations, gold a turn, a border zone or an end to the enemy's alliances.
+- **Occupation and puppets:** conquered cities are occupied until they settle, or can be run as puppet states and annexed later.
+- **Trade fairs, victory parades, Botanic Gardens and Obelisks:**
+  - Fairs bring gold from every foreign trade route.
+  - Triumphs after great victories raise monuments on the map.
+  - Botanic Gardens reward cities that work many kinds of resource.
+  - Obelisks grow in standing as they age.
+- **Strange worlds:** nine scenarios with a twist:
+  - The Falling Star: an asteroid the world must turn aside.
+  - The Dead Walk: the dead rise from barrows.
+  - The Age of Myth: patron gods and monsters.
+  - The Last Invention: an artificial mind that can break free.
+  - The Long Winter: an ice age comes and goes.
+  - Empires of Glass: empires shatter when their capital falls.
+  - The Sleeping Giant: a supervolcano erupts.
+  - The War of the Worlds: an alien invasion.
+  - The Red Planet: colonise and terraform Mars.
 - **More of everything:** slingers, horse archers, longbowmen, men-at-arms, siege towers, mortars, anti-air guns, rocket artillery, biplanes, jet bombers, hover tanks, laser artillery and drone swarms; medics, military engineers, supply wagons and observation balloons; four more governments (Chiefdom, Theocracy, Merchant Republic, Autocracy) and 15 more policies (40 in all); more pantheons and beliefs; and solar farms, quantum labs, seed vaults and arcologies.
 - **Resources:** 21 luxuries (Ivory, Incense, Dyes, Cotton, Tea, Coffee, Sugar, Cocoa, Marble, Silver, Jade, Tobacco and Amber join the originals), each with its own monopoly bonus; more food and production resources (Rice, Maize, Cattle, Sheep, Deer, Stone, Copper, Bananas); and Rubber, which Mechanized Infantry need. Each is drawn in code. Luxuries make citizens content with diminishing returns after the first four, so happiness stays in balance.
 - **The sea:** fish, whales, crabs, kelp and offshore oil everywhere; turtles, pearls and coral in warm waters; salmon and amber in cold ones. A Work Boat builds fishing boats on a sea resource for extra food, shields or trade.

@@ -9,6 +9,7 @@
     if (t.flood && t.flood > S.turn) f += t.t === 'desert' ? 2 : 1;
     if (t.mine) p += t.t === 'hills' ? 2 : 1;
     if (t.ash) f += 1;
+    if (t.blight > S.turn) f = Math.max(0, f - 2);                 // buried in volcanic ash
     var ty0 = c ? fx(c.civ) : null;
     if (ty0) { if (t.mine && ty0.mineP) p += ty0.mineP; if (t.river && t.road && ty0.riverRoadT) tr += ty0.riverRoadT; }
     if (c && c.x === x && c.y === y && (t.t === 'jungle' || t.t === 'swamp' || t.t === 'glacier')) f += 1;
@@ -85,6 +86,7 @@
     var f0 = fx(c.civ);
     t += routeTrade(c);
     f += bSum(c, 'food');
+    if (hasB(c, 'botanic')) f += botanicKinds(c);                                                     // a Botanic Garden: food and science per kind of resource worked
     var farmP = bSum(c, 'farmP'); if (farmP) for (var fk = 0; fk < c.worked.length; fk++) if (S.tiles[c.worked[fk]].farm) p += farmP;   // windmills
     if (tile(c.x, c.y).river) p += bSum(c, 'riverP');                                                                                    // watermills
     if (!cv.cs && !cv.barb) { var cb = csBonus(c.civ); f += c.b.palace ? cb.food : cb.foodAll; }   // maritime city-states
@@ -103,6 +105,7 @@
     var gf = gvrFx(c), dy = c.d ? districtYield(c) : null;
     if (gf) { f += gf.food || 0; p += gf.prod || 0; if (gf.routeT) t += gf.routeT * (c.routes || []).length; }
     if (dy) p += dy.prod;
+    f += twistFood(c);
     f = Math.floor(f * (1 + bSum(c, 'foodPct') + (gf ? gf.foodPct || 0 : 0)));
     if (hasWonder(c.civ, 'eiffel')) t += 2;
     if (c.path === 'port') t += CPATH.kinds.port.trade;
@@ -115,6 +118,7 @@
     if (c.path === 'port' && U[c.build] && U[c.build].kind === 'ship') pm += CPATH.kinds.port.ships;
     if (c.path === 'fortress' && U[c.build] && U[c.build].a > 0) pm += CPATH.kinds.fortress.mil;
     if (gf) { pm += gf.prodPct || 0; if (B[c.build] && B[c.build].wonder) pm += gf.wonderPct || 0; }
+    var oc = occCut(c); if (oc) pm -= oc;                                             // an occupied city yields less
     var prod = Math.floor(p * pm);
     var gv = govOf(cv), sciPct = Math.min(cv.sci, gv.rate), luxPct = Math.min(cv.lux || 0, gv.rate, 100 - sciPct);
     if (cv.gov === 'anarchy') { sciPct = 0; luxPct = 100; }
@@ -125,7 +129,10 @@
     if (gf) sm += gf.sciPct || 0;
     var gm = 1 + bSum(c, 'gm') + (f0.goldMul || 0) + (f0.capitalGold && c.b.palace ? f0.capitalGold : 0) + (fc === 'trade' ? 0.15 : 0) + (gf ? gf.goldPct || 0 : 0);
     var lm = 1 + bSum(c, 'lm') + (f0.luxMul || 0);
+    if (oc) { sm -= oc; gm -= oc; }
+    if (c.puppet) sm -= OC.puppetCut;
     sci = Math.floor(sci * sm); gold = Math.floor(gold * gm); lux = Math.floor(lux * lm);
+    if (hasB(c, 'botanic')) sci += botanicKinds(c);
     if (relB(c, 'zakat')) gold += 2;
     if (relB(c, 'almshouses')) gold += 1;
     if (gf && gf.goldPop) gold += Math.floor(c.size * gf.goldPop);
@@ -145,7 +152,7 @@
     var cv = civ(c.civ), H = R.HAPPY;
     var base = (cv.human ? D().you : D().content) + (fx(c.civ).content || 0) - (c.b.palace ? 0 : fx(c.civ).darkContent || 0) + parkContent(c);
     var gv = govOf(cv), cs = citiesOf(c.civ);
-    var pen = gv.noSprawl ? 0 : Math.floor(Math.max(0, cs.length - H.empireFree - (fx(c.civ).empireFree || 0)) / H.empireStep);
+    var pen = gv.noSprawl ? 0 : Math.floor(Math.max(0, cs.filter(function (k) { return !k.puppet; }).length - H.empireFree - (fx(c.civ).empireFree || 0)) / H.empireStep);
     var cbase = Math.max(0, base - pen), workers = c.worked.length, ent = c.size - workers;
     var content = Math.min(workers, cbase), unhappy = workers - content, happy = 0, weary = 0;
     if (gv.weary) {
@@ -172,6 +179,7 @@
     if (hasWonder(c.civ, 'cancer')) calm += 1;
     var lx = luxContent(nLux(c.civ)); calm += lx;
     if (c.fest > S.turn) calm += 2;            // festival
+    if (c.triumph > S.turn) calm += TR.calm;   // a victory parade
     if (relB(c, 'ascetic')) calm += 1;
     calm += gvrF(c, 'content');
     if (S.nws && S.nws.length) calm += nwCityPow(c, 'content') + nwNear(c, 'content');
@@ -179,6 +187,7 @@
     if (c.focus === 'faith') calm += 1;
     var bc = Math.min(unhappy, calm); unhappy -= bc; content += bc;
     if (c.strain > S.turn && content > 0) { content--; unhappy++; }   // newcomers settling in
+    if (c.occ && content > 0) { content--; unhappy++; }                // under occupation
     if (c.b.shakespeare) { content += unhappy; bc += unhappy; unhappy = 0; }
     var troops = 0;
     var here = unitIndex().at.get(idx(c.x, c.y));
@@ -197,6 +206,7 @@
     while (lo < hi) { var mid = (lo + hi) >> 1; c.ent = mid; assign(c); if (happiness(c).disorder) lo = mid + 1; else hi = mid; }
     c.ent = lo; assign(c);
   }
+  function botanicKinds(c) { var k = {}; (c.worked || []).forEach(function (i) { var sp = S.tiles[i].sp; if (sp) k[sp] = 1; }); return Object.keys(k).length; }
   function routeValue(a, b) {
     var v = Math.max(1, Math.round((dist(a.x, a.y, b.x, b.y) + 8) * (a.size + b.size) / 48));
     if (a.civ !== b.civ) v = Math.round(v * 1.5);
@@ -332,10 +342,14 @@
       c.stolen = {};
       if (ov.cs) c.csOf = old;     // remembered, so the city can be set free one day
       c.taken = S.turn;
+      tallyWin(newCiv, old, true); occupy(c, newCiv);
+      if (wasCap && isNation(ov) && isNation(nv)) triumph(newCiv, 'the fall of ' + c.name);
+      if (!nv.human && isNation(nv)) { var hc = citiesOf(newCiv).filter(function (k) { return k.b.palace; })[0]; if (hc && dist(hc.x, hc.y, c.x, c.y) > 12) { c.puppet = 1; delete c.occ; } }
       c.queue = []; c.rally = null;
       c.shields = 0; c.food = 0; reindex(); assign(c); c.build = AI.chooseBuild(c);
       emit({ type: 'captured', civ: newCiv, other: old, capital: wasCap ? 1 : 0, city: c.id, text: Nm(nv) + ' captured ' + c.name + (loot ? ' and seized ' + loot + ' gold' : '') + '.', x: c.x, y: c.y });
       emergencyCapture(c, newCiv, old, wasCap, wasHoly);
+      twistCaptured(c, newCiv, old, wasCap);
     }
     // conquering a city-state outrages all the others
     if (ov.cs && isNation(nv)) {
@@ -395,6 +409,7 @@
       return true;
     }
     var b = B[id]; if (!b) return false;
+    if ((b.scenProj || b.scen) && !twistCanBuild(c, id)) return false;         // a strange world's own projects
     if (!knows(cv, b.tech)) return false;
     if (c.b[id]) return false;
     if (b.civ ? !uniqMine(c.civ, id) : ownB(c.civ, id) !== id) return false;
@@ -479,7 +494,7 @@
       if (cv.human && c.rally && (c.rally[0] !== c.x || c.rally[1] !== c.y) && ut.kind !== 'ship' && ut.kind !== 'air') { u.path = findPath(u, c.rally[0], c.rally[1]); }
       if (ut.kind === 'settler') { c.size--; assign(c); }
       emit({ type: 'built', civ: c.civ, text: c.name + ' completed ' + ut.name + '.', x: c.x, y: c.y, city: c.id, unit: u.id, quiet: true });
-      if (!cv.human) c.build = AI.chooseBuild(c);
+      if (!cv.human || c.puppet) c.build = AI.chooseBuild(c);
       else {
         if (c.repeat) { c.queue = c.queue || []; c.queue.push(c.build); }
         if (!nextInQueue(c, false)) { c.pick = 1; c.lastBuilt = ut.name; }
@@ -490,7 +505,8 @@
       if (b.space) {
         cv.ship = cv.ship || { s: 0, c: 0, m: 0 }; cv.ship[b.space]++; c.spaceN = (c.spaceN || 0) + 1;
         emit({ type: 'space', civ: c.civ, text: c.name + ' finished a ' + b.name + ' for the ' + cv.name + ' spaceship (' + cv.ship.s + ' structurals, ' + cv.ship.c + ' components, ' + cv.ship.m + ' modules).', x: c.x, y: c.y, city: c.id, quiet: !cv.human });
-      } else { c.b[c.build] = 1; if (b.national && b.fx) fxChanged(); if (b.orbit) orbitBuilt(c, c.build); }
+      } else if (b.scenProj) { scenProjBuilt(c, c.build); }
+      else { c.b[c.build] = 1; if (b.national && b.fx) fxChanged(); if (b.orbit) orbitBuilt(c, c.build); if (c.build === 'obelisk') c.obeliskT = S.turn; }
       if (b.district) {
         var dp = c.dplan && districtSiteOK(c, b.district, c.dplan[0], c.dplan[1]) ? c.dplan : bestDistrictSite(c, b.district);
         if (dp) placeDistrict(c, b.district, dp[0], dp[1]); else delete c.b[c.build];
@@ -502,7 +518,8 @@
         wonderLostElsewhere(c, c.build);
         wonderBuilt(c, c.build);
       } else if (!b.space) emit({ type: 'built', civ: c.civ, text: c.name + ' completed ' + b.name + '.', x: c.x, y: c.y, city: c.id });
-      if (!cv.human || !nextInQueue(c, true)) { c.build = AI.chooseBuild(c); if (cv.human) { c.pick = 1; c.lastBuilt = b.name; } }
+      if (c.puppet) c.build = AI.chooseBuild(c);
+      else if (!cv.human || !nextInQueue(c, true)) { c.build = AI.chooseBuild(c); if (cv.human) { c.pick = 1; c.lastBuilt = b.name; } }
       if (cv.human) emit({ type: 'info', civ: c.civ, text: c.name + ' is now building ' + itemName(c.build) + '.', x: c.x, y: c.y, city: c.id, quiet: true });
     }
     c.shields = Math.min(c.shields, 40);

@@ -51,7 +51,7 @@
     Object.keys(A.ask).forEach(function (k) { if (S.turn - A.ask[k].t >= 2) alienAnswer(+k, false); });   // no answer is a no
     if (A.mood === 'invade') {
       if (S.turn - A.t >= AL.invadeStay) { alienLeave('The Visitors\u2019 ship has risen into the sky and gone, leaving scorched land behind it.'); return; }
-      if ((S.turn - A.t) % AL.spawnEvery === 0) saucersAt(A.x, A.y, AL.wave, null);
+      if ((S.turn - A.t) % AL.spawnEvery === 0) saucersAt(A.x, A.y, A.wave || AL.wave, null);
       return;
     }
     if (S.turn < A.next) return;
@@ -75,7 +75,7 @@
     emit({ type: 'aliens', k: 'land', mood: A.mood, x: A.x, y: A.y, text: 'A great ship from another world has landed in ' + where + '. ' + why });
     if (A.mood === 'invade') {
       S.civs.forEach(function (a) { S.civs.forEach(function (b) { if (a.id < b.id && a.alive && b.alive && isNation(a) && isNation(b) && atWar(a.id, b.id)) makePeace(a.id, b.id); }); });
-      saucersAt(A.x, A.y, AL.wave, null);
+      saucersAt(A.x, A.y, A.wave || AL.wave, null);
     }
   }
   function saucerCount() { var n = 0; S.units.forEach(function (u) { if (isAlien(u) && !U[u.type].mother) n++; }); return n; }
@@ -86,7 +86,7 @@
       for (var dy = -d; dy <= d && made < n; dy++) for (var dx = -d; dx <= d && made < n; dx++) {
         if (Math.max(Math.abs(dx), Math.abs(dy)) !== d) continue;
         var X = x + dx, Y = y + dy;
-        if (!alienFree(X, Y) || tile(X, Y).c !== tile(x, y).c || saucerCount() >= AL.maxSaucers) continue;
+        if (!alienFree(X, Y) || tile(X, Y).c !== tile(x, y).c || saucerCount() >= (S.aliens.max || AL.maxSaucers)) continue;
         var s = addUnit(S.barb, 'saucer', X, Y); if (prey != null) s.prey = prey; if (cityId != null) s.raid = cityId; made++;
       }
     }

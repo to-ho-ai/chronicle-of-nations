@@ -98,6 +98,10 @@ var AI = (function () {
     var settlersOut = s.units.filter(function (u) { return u.civ === c.civ && U[u.type].kind === 'settler'; }).length +
       cs.filter(function (k) { return k !== c && k.build === 'settlers'; }).length;
     var threatened = enemyNear(c, 3);
+    var tw = s.twist;                                       // a strange world's own projects
+    if (tw && here.length && tw.k === 'asteroid' && !tw.done && Engine.canBuild(c, 'pdefence') && Math.random() < 0.1 + (cv.aggr < 0.5 ? 0.1 : 0) + (Engine.dist(c.x, c.y, tw.hit[0], tw.hit[1]) < 12 ? 0.3 : 0)) return 'pdefence';
+    if (tw && here.length && tw.k === 'machine' && Engine.canBuild(c, 'superai') && c.size >= 8 && fl(cv, 'science') >= 5 && !s.cities.some(function (k) { return k.civ === c.civ && k !== c && k.build === 'superai'; })) return 'superai';
+    if (tw && here.length && tw.k === 'mars' && Engine.canBuild(c, 'terraformer')) return 'terraformer';
     if (here.length < 1 || (threatened && here.length < 2) || (war && here.length < 2 && c.size >= 4)) return bestUnit(c, 'def');
     // how many cities a rival aims for: its expansion flavour, the map size and the difficulty level
     var bigMap = s.w * s.h > 4000;
