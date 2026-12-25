@@ -116,7 +116,7 @@
         else if (u.roadTo) h += '<button class="btn primary" data-act="stoproad">Stop the road to ' + esc((E.cityById(u.roadTo) || {}).name || '?') + '</button>';
         else {
           var tl0 = E.tile(u.x, u.y), jobs = [tl0.road && E.knows(myCiv(), 'railroad') ? 'rail' : 'road', 'farm', 'mine'];
-          ['clean', 'clear', 'transform', 'polder', 'plant', 'park', 'fortress', 'airbase'].forEach(function (k) { if (!E.canImprove(u, k)) jobs.push(k); });
+          ['clean', 'clear', 'transform', 'polder', 'plant', 'park', 'tunnel', 'resort', 'fortress', 'airbase'].forEach(function (k) { if (!E.canImprove(u, k)) jobs.push(k); });
           jobs.forEach(function (k) { var I = R.IMPROVE[k], why = E.canImprove(u, k); h += '<button class="btn' + (u.job === k ? ' primary' : '') + '" data-act="' + k + '"' + (why ? ' disabled title="' + esc(why) + '"' : ' title="' + esc(E.tile(u.x, u.y).ruin === k ? 'Repair the pillaged ' + I.name.toLowerCase() + ': a third of the usual time.' : I.desc) + '"') + '>' + (E.tile(u.x, u.y).ruin === k ? 'Repair ' + I.name.toLowerCase() : I.name) + (I.key ? '<kbd>' + I.key + '</kbd>' : '') + '</button>'; });
           h += '<button class="btn" data-act="auto" title="Let the worker improve your land on its own">Auto<kbd>U</kbd></button>';
           h += '<button class="btn" data-act="autogentle" title="Work on its own, but never fell forests or change land you improved yourself">Auto (leave my work)</button>';
@@ -192,7 +192,7 @@
       ' · <span class="y-f">' + y.f + ' food</span> <span class="y-p">' + y.p + ' shields</span> <span class="y-t">' + y.t + ' trade</span>';
     if (tt.water && tl.deep) s += ' · deep ocean';
     if (!tt.water) s += ' · move ' + tt.move + (tt.def > 1 ? ', defence +' + Math.round((tt.def - 1) * 100) + '%' : '');
-    var imp = ['rail', 'farm', 'mine', 'fortress', 'airbase'].filter(function (k) { return tl[k]; }).map(function (k) { return R.IMPROVE[k].name; });
+    var imp = ['rail', 'farm', 'mine', 'tunnel', 'resort', 'fortress', 'airbase'].filter(function (k) { return tl[k]; }).map(function (k) { return R.IMPROVE[k].name; });
     if (tl.road && !tl.rail) imp.unshift('Road');
     if (tl.ruin && R.IMPROVE[tl.ruin]) imp.push('Pillaged ' + R.IMPROVE[tl.ruin].name.toLowerCase() + ' (a worker can repair it quickly)');
     if (tl.river) imp.unshift('River (+1 trade, +25% defence)');

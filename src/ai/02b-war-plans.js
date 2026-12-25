@@ -40,6 +40,7 @@
   function mayDeclare(cv, oid) {
     var s = S(), o = s.civs[oid];
     if (!o || !o.alive || Engine.allied(cv.id, oid)) return false;
+    if (Engine.napWith(cv.id, oid) && fl(cv, 'war') < 8) return false;
     if (cv.peaceAt && cv.peaceAt[oid] && s.turn - cv.peaceAt[oid] < 20) return false;
     if (Engine.masterOf(cv.id) != null || o.master === cv.id) return false;
     if (Engine.ceasefireBlocks(cv.id, oid) && Math.random() < 0.9) return false;
@@ -275,6 +276,7 @@
   /* build one or two missiles as a deterrent once they can */
   function nukeBuild(c, cv) {
     if (!Engine.canBuild(c, 'nuke') || Math.random() > 0.04) return null;
+    if (Engine.nukeBanned() && (fl(cv, 'war') < 7 || Math.random() > 0.3)) return null;     // only the reckless build in breach of the treaty
     var have = Engine.nukesOf(cv.id), queued = Engine.citiesOf(cv.id).filter(function (k) { return k.build === 'nuke'; }).length;
     var want = 1 + (wars(cv).length ? 1 : 0) + (fl(cv, 'war') >= 7 ? 1 : 0);
     return have + queued < want ? 'nuke' : null;

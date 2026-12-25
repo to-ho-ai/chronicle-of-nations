@@ -270,7 +270,7 @@
     ctx.globalAlpha = 1;
     if (gridOn || flatOn) drawGrid(ctx, list);
     // seasons: snow and sea ice in winter, blossom in spring, dry grass in summer, red and gold woods in autumn
-    if (seasonsOn && !flatOn) drawSeasons(ctx, S, list, vis);
+    if ((seasonsOn || PHOTO.sea != null) && !flatOn) drawSeasons(ctx, S, list, vis);
     drawWater(ctx, S, list, vis, fc, z, now);
     if (!flatOn) drawFloods(ctx, S, list, exp, now);
     // canals dug by the Panama Canal: a channel of water across the land
@@ -494,11 +494,19 @@
       if (t.nw && !c) { var nws = nwSprite(t.nw); ctx.drawImage(seen ? nws : dim(nws), p[0] - 32, p[1] - 44, 64, 56); labels.push({ nw: t.nw, at: [p[0], p[1] + 10] }); }
       if (!fc && t.mine && !c) { var ms = mineSprite(); ctx.drawImage(seen ? ms : dim(ms), p[0] - 26, p[1] - 22, 32, 32); }
       if (t.pol && !c) drawPollution(ctx, p, seen, now, x, y);
+      if (t.resort && !c) { var rss = resortSprite(t.t === 'mountains'); ctx.drawImage(seen ? rss : dim(rss), p[0] - 16, p[1] - 14, 32, 24); }
       if (t.tunnel && !c) { var tns = tunnelSprite(); ctx.drawImage(seen ? tns : dim(tns), p[0] - 18, p[1] - 10, 36, 20); }
       if (t.crater && !c) { var crs = craterSprite(); ctx.drawImage(seen ? crs : dim(crs), p[0] - 18, p[1] - 8, 36, 20); }
       if (t.blight > S.turn && !T[t.t].water) { ctx.fillStyle = seen ? 'rgba(80,78,76,.45)' : 'rgba(60,58,56,.35)'; ctx.beginPath(); ctx.moveTo(p[0], p[1] - 16); ctx.lineTo(p[0] + 32, p[1]); ctx.lineTo(p[0], p[1] + 16); ctx.lineTo(p[0] - 32, p[1]); ctx.fill(); }
       if (t.caldera && !c) { var cls = calderaSprite(); ctx.drawImage(seen ? cls : dim(cls), p[0] - 20, p[1] - 14, 40, 24); }
       if (t.barrow && !c) { var brs = barrowSprite(); ctx.drawImage(seen ? brs : dim(brs), p[0] - 16, p[1] - 16, 32, 24); }
+      if (t.peak && !c) {                    // the highest peak: a gleam of snow, and a flag once someone has climbed it
+        ctx.fillStyle = seen ? 'rgba(255,255,255,.85)' : 'rgba(220,220,220,.5)'; ctx.beginPath(); ctx.moveTo(p[0], p[1] - 30); ctx.lineTo(p[0] + 6, p[1] - 22); ctx.lineTo(p[0] - 6, p[1] - 22); ctx.fill();
+      }
+      if (t.flag != null && S.civs[t.flag]) {   // a flag planted by the first to get here
+        ctx.strokeStyle = '#3a3026'; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(p[0] + 4, p[1] - 4); ctx.lineTo(p[0] + 4, p[1] - (t.peak ? 40 : 24)); ctx.stroke();
+        ctx.fillStyle = S.civs[t.flag].color; ctx.fillRect(p[0] + 4, p[1] - (t.peak ? 40 : 24), 10, 6);
+      }
       if (t.monu && !c) { var mns = monumentSprite(t.monu.era); ctx.drawImage(seen ? mns : dim(mns), p[0] - 18, p[1] - 32, 36, 40); }
       if (t.ruin && !c && !T[t.t].water) { var rns = ruinSprite(); ctx.drawImage(seen ? rns : dim(rns), p[0] - 6, p[1] - 22, 28, 24); }
       if (t.boats && !c) { var bts = boatsSprite(); ctx.drawImage(seen ? bts : dim(bts), p[0] - 26, p[1] - 14, 28, 20); }
@@ -571,12 +579,11 @@
     if (!flatOn) { drawWeather(ctx, S, exp, wx0, wx1, wy0, wy1, now); drawWildlife(ctx, S, list, vis, now, z); } else WX.live = false;
     drawScars(ctx, S, exp, vis, now, wx0, wx1, wy0, wy1);
     if (!flatOn) drawTraffic(ctx, S, exp, vis, now, z, wx0, wx1, wy0, wy1);
-    drawRegionNames(ctx, S, exp, z, wx0, wx1, wy0, wy1);
-    drawBattleNames(ctx, S, exp, z, wx0, wx1, wy0, wy1);
+    if (!PHOTO.hide) { drawEmpireNames(ctx, S, exp, z, wx0, wx1, wy0, wy1); drawRegionNames(ctx, S, exp, z, wx0, wx1, wy0, wy1); drawBattleNames(ctx, S, exp, z, wx0, wx1, wy0, wy1); }
     drawEditorMarks(ctx, S);
     if (!flatOn) drawCelebrations(ctx, S, exp, vis, now, z, wx0, wx1, wy0, wy1);
     // a gentle day and night: most turns are day; dusk, night and dawn come round every eight turns
-    var dn = dayNight && st.showBuild ? S.turn % 8 : 0;
+    var dn = PHOTO.dn != null ? PHOTO.dn : dayNight && st.showBuild ? S.turn % 8 : 0;
     if (dn >= 5) {
       ctx.fillStyle = dn === 5 ? 'rgba(255,128,48,.09)' : dn === 6 ? 'rgba(16,26,70,.26)' : 'rgba(255,196,150,.07)';
       ctx.fillRect(wx0 - 20, wy0 - 20, wx1 - wx0 + 40, wy1 - wy0 + 40);
@@ -631,6 +638,7 @@
     }
     ctx.textBaseline = 'middle';
     labels.forEach(function (L) {
+      if (PHOTO.hide) return;
       if (L.nw) {
         if (z < 0.8) return;
         ctx.font = 'italic 700 8px "Alegreya Sans", system-ui, sans-serif'; ctx.textAlign = 'center';

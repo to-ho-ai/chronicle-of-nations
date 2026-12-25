@@ -163,6 +163,17 @@ The game is designed for PC (mouse and keyboard). Press **F1** in game for the C
 - **The world in numbers:** at the end of a game, a page of records: the largest city ever, the richest treasury, the bloodiest war, the longest alliance, the greatest builders and more.
 - **Practice battles:** in the Challenges window, short 20-turn battles to learn how fighting works: take a walled city, hold a river line with its fords, or storm a fortified beach.
 - **Names on the map:** the first nation to settle a continent names it in its own tradition (Hesperia, Jambudvipa, Sheba, Hy-Brasil...), and the first to settle a sea's shore often renames it after itself. Zoomed far out, the map reads like an atlas: continents and seas.
+- **Photo mode** (Menu): hide the interface, choose the light and the season, and save a picture.
+- **Historic city names:** Byzantium becomes Constantinople and then Istanbul, Edo becomes Tokyo, and others.
+- **Non-aggression pacts:** a 30-turn promise not to attack; breaking it costs the trust of the world.
+- **Secret missiles:** missiles built while the Non-Proliferation treaty holds can be found out by spies, and the builder is condemned.
+- **Resorts:** beach and ski resorts give trade and tourism.
+- **Leader epithets:** rulers earn a title for their reign: the Great, the Cruel, the Builder, the Wise, the Bold or the Peaceful.
+- **Names of nations on the map:** the Kingdom of England becomes the Commonwealth of England when the government changes.
+- **Moving the capital:** build a New Palace elsewhere.
+- **Lending great works** to other nations' museums for a fee, and **sister cities** abroad.
+- **Time capsules,** opened 100 turns later with a look back at the world, and a **Moon base** after the Moon landing.
+- **Great firsts:** be the first nation to sail around the world, reach either pole, climb the highest peak or fly, for culture, fame and a flag on the map.
 - **Peace terms of your choosing:** a war score from battles and cities won, spent on terms: a city, reparations, gold a turn, a border zone or an end to the enemy's alliances.
 - **Occupation and puppets:** conquered cities are occupied until they settle, or can be run as puppet states and annexed later.
 - **Trade fairs, victory parades, Botanic Gardens and Obelisks:**

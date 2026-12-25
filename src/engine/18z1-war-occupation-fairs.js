@@ -50,6 +50,7 @@
   function combatAfter(u, d, won, x, y) {
     var w = won ? u : d, l = won ? d : u;
     tallyWin(w.civ, l.civ, false);
+    reignAdd(w.civ, 'b');
     if (typeof twistCombat === 'function') twistCombat(u, d, won, x, y);
   }
 

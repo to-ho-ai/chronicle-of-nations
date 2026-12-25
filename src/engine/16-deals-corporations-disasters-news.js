@@ -191,7 +191,8 @@
       var names = SC.NAMES[cv.name] || [], old = cv.leader;
       cv.dyn = (cv.dyn || 0) + 1;
       var nx = names[(cv.dyn - 1) % Math.max(1, names.length)] || (R.CIVS[cv.ci].leader + ' ' + ['II', 'III', 'IV', 'V', 'VI'][(cv.dyn - 1) % 5]);
-      cv.rulers = cv.rulers || []; cv.rulers.push({ n: old, from: cv.reignAt != null ? cv.reignAt : 1, to: S.turn });
+      cv.rulers = cv.rulers || []; cv.rulers.push({ n: old, ep: cv.ep || null, from: cv.reignAt != null ? cv.reignAt : 1, to: S.turn });
+      if (cv.ep) old = old + ' ' + cv.ep; cv.ep = null; cv.rs = {};
       cv.leader = nx; cv.reignEnd = S.turn + reignLen(); cv.reignAt = S.turn;
       if (cv.human) pendFor({ from: cv.id, kind: 'heir', old: old }, cv.id);
       else {

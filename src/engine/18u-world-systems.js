@@ -117,7 +117,7 @@
   /* ---------- the rulers of each nation (for the family tree) ---------- */
   function rulersOf(cv) {
     var list = (cv.rulers || []).slice();
-    list.push({ n: cv.leader, from: cv.reignAt != null ? cv.reignAt : (list.length ? list[list.length - 1].to : 1), to: null });
+    list.push({ n: cv.leader, ep: cv.ep || null, from: cv.reignAt != null ? cv.reignAt : (list.length ? list[list.length - 1].to : 1), to: null });
     return list;
   }
 

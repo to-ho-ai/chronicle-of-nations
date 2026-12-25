@@ -22,6 +22,7 @@
       if (link) opt('tunnel', 1.7);
     }
     if (t.t === 'forest' && need && !t.sp) opt('clear', 1.0);
+    if (!t.resort && !t.sp && !need && Engine.resortSpot(x, y)) opt('resort', t.t === 'mountains' ? 1.9 : 1.4);
     return best ? [best, bv] : null;
   }
   function workerTurn(u) {

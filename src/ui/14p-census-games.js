@@ -89,6 +89,15 @@
   /* ---------- occupation, puppets and fairs in the city screen ---------- */
   function cityStatusHtml(c) {
     var h = '';
+    var tw = c.twin != null ? E.cityById(c.twin) : null;
+    if (tw) h += '<div class="row" style="font-size:13.5px;margin:4px 0"><span>Sister city: <b>' + esc(tw.name) + '</b> of the ' + esc(E.civ(tw.civ).name) + ' (+' + R.TWIN.cul + ' culture, +' + R.TWIN.trade + ' gold)</span></div>';
+    else if (c.civ === me) {
+      var cand = E.S.cities.filter(function (k) { return k.civ !== me && !E.twinBlock(c, k) && E.isNation(E.civ(k.civ)); }).sort(function (a, b) { return b.size - a.size; }).slice(0, 8);
+      if (cand.length) h += '<div class="row" style="font-size:13.5px;margin:4px 0"><span>No sister city yet: twinning with a foreign city brings culture, gold and goodwill.</span><button class="btn" id="cTwinPick" style="min-height:28px">Choose a sister city</button></div>' +
+        '<div id="cTwinList" hidden>' + cand.map(function (k) { return '<div class="row" style="font-size:13.5px"><span>' + esc(k.name) + ' (' + esc(E.civ(k.civ).name) + ', size ' + k.size + ')</span><button class="btn" data-twin="' + k.id + '" style="min-height:26px;padding:1px 10px">Twin</button></div>'; }).join('') + '</div>';
+    }
+    var cap = (E.S.capsules || []).filter(function (k) { return k.city === c.id && !k.open; })[0];
+    if (cap) h += '<div style="font-size:13.5px;color:var(--mute);margin:2px 0">A time capsule lies buried here, to be opened in ' + (cap.at - E.S.turn) + ' turns.</div>';
     if (c.occ) h += '<div class="picknote" style="border-color:#c0503c">Occupied: ' + c.occ + ' more turns to settle (' + Math.round(R.OCCUPY.cut * c.occ / R.OCCUPY.turns * 100) + '% less production, gold and science, and one unhappy citizen). A garrison and a Courthouse each settle it a turn faster.</div>';
     if (c.puppet) h += '<div class="picknote">A puppet state: it chooses its own builds and makes ' + Math.round(R.OCCUPY.puppetCut * 100) + '% less science and culture, but suffers no occupation and does not count towards empire size. <button class="btn" id="cAnnex" style="min-height:28px;padding:2px 10px">Annex it</button></div>';
     if (E.hasB(c, 'marketplace')) {
@@ -140,4 +149,86 @@
   function bindTwistGoals() {
     if ($('twCall')) $('twCall').onclick = function () { var r = E.callGod(me); flushEvents(); renderTop(); closeModal(); if (r.err) toast(r.err, 'alert'); };
     if ($('twOff')) $('twOff').onclick = function () { E.switchOff(me); flushEvents(); renderTop(); closeModal(); };
+  }
+
+  /* ---------- great firsts ---------- */
+  function firstEvent(e) {
+    var D = R.FIRSTS.feats[e.k];
+    if (e.civ === me) {
+      modalQueue.push(function () {
+        showModal(D.name + '!', '<p style="font-size:17px;margin-top:0">' + esc(e.text) + '</p><p style="font-size:15px">The world will remember it: +' + e.cul + ' culture, fame in this age, and every nation you know thinks better of you.</p><div class="go"><button class="btn primary" id="fsGo">Show me</button><button class="btn" data-close>Close</button></div>');
+        $('fsGo').onclick = function () { closeModal(); centerOn(e.x, e.y); };
+      });
+    } else toast(e.text, '', e);
+    turnNews.push('<b>' + esc(e.text) + '</b>');
+  }
+  function firstsTab() {
+    var F = E.S.firsts; if (!F) return '<p>No great firsts in this game.</p>';
+    return '<p style="margin-top:0">Feats only one nation can be first to. The first earns culture, fame and the admiration of the world.</p><table><tbody>' +
+      Object.keys(R.FIRSTS.feats).map(function (k) {
+        var D = R.FIRSTS.feats[k], g = F.got[k];
+        if (k === 'peak' && !F.peak) return '';
+        var who = !g ? '<span style="color:var(--mute)">Not yet. ' + esc(D.hint) + '</span>' : g.pre ? '<span style="color:var(--mute)">Done before this game began.</span>' :
+          '<b>' + esc(E.civ(g.civ).name) + '</b>, ' + esc(E.yearOf(g.t)) + (g.unit ? ' (' + esc(g.unit) + ')' : '');
+        var go = (k === 'peak' && F.peak && E.S.civs[me].explored && E.S.civs[me].explored[E.idx(F.peak[0], F.peak[1])]) ? ' <button class="btn" data-fgo="' + F.peak[0] + ',' + F.peak[1] + '" style="min-height:26px;padding:1px 8px">Show</button>' : (g && g.x != null && !g.pre ? ' <button class="btn" data-fgo="' + g.x + ',' + g.y + '" style="min-height:26px;padding:1px 8px">Show</button>' : '');
+        return '<tr><td><b>' + esc(D.name) + '</b></td><td>' + who + go + '</td></tr>';
+      }).join('') + '</tbody></table>';
+  }
+
+  /* ---------- photo mode: no interface, a chosen light and season, and a picture to keep ---------- */
+  function photoMode() {
+    if ($('photobar')) return;
+    select(null);
+    document.body.classList.add('photo');
+    var bar = document.createElement('div'); bar.id = 'photobar';
+    var light = [['', 'As it is'], ['0', 'Day'], ['5', 'Dusk'], ['6', 'Night'], ['7', 'Dawn']], sea = [['', 'As it is'], ['0', 'Spring'], ['1', 'Summer'], ['2', 'Autumn'], ['3', 'Winter']];
+    function sel(id, opts) { return '<select id="' + id + '">' + opts.map(function (o) { return '<option value="' + o[0] + '">' + o[1] + '</option>'; }).join('') + '</select>'; }
+    bar.innerHTML = '<b>Photo mode</b><label>Light ' + sel('phLight', light) + '</label><label>Season ' + sel('phSea', sea) + '</label><label><input type="checkbox" id="phNames"> Names</label>' +
+      '<button class="btn primary" id="phSave">Save picture</button><button class="btn" id="phExit">Done (Esc)</button>';
+    document.body.appendChild(bar);
+    Render.photo({ hide: true });
+    function apply() {
+      var l = $('phLight').value, s = $('phSea').value;
+      Render.photo({ dn: l === '' ? null : +l, sea: s === '' ? null : +s, hide: !$('phNames').checked }); dirty = true;
+    }
+    $('phLight').onchange = apply; $('phSea').onchange = apply; $('phNames').onchange = apply;
+    $('phSave').onclick = function () {
+      try {
+        var a = document.createElement('a'), cv = myCiv();
+        a.download = 'Chronicle ' + (cv ? cv.name + ' ' : '') + String(E.yearOf(E.S.turn)).replace(/[^A-Za-z0-9 ]/g, '') + '.png';
+        a.href = $('map').toDataURL('image/png'); document.body.appendChild(a); a.click(); a.remove();
+      } catch (e) { toast('The picture could not be saved here.', 'alert'); }
+    };
+    function exit() {
+      Render.photo({ dn: null, sea: null, hide: false }); bar.remove(); document.body.classList.remove('photo'); dirty = true;
+      document.removeEventListener('keydown', esc0, true);
+    }
+    function esc0(ev) { if (ev.key === 'Escape') { ev.stopPropagation(); ev.preventDefault(); exit(); } }
+    document.addEventListener('keydown', esc0, true);
+    $('phExit').onclick = exit;
+    dirty = true;
+  }
+
+  /* ---------- reigns, realms, loans and time capsules ---------- */
+  function loanTalkHtml(o) {
+    var mine = E.loanable(me), abroad = (E.S.works || []).filter(function (w) { return w.loan && w.loan.by === me && E.cityById(w.c) && E.cityById(w.c).civ === o.id; });
+    if (!mine.length && !abroad.length) return '';
+    var h = '<div class="lbl">Great works on loan</div>';
+    abroad.forEach(function (w) { h += '<div style="font-size:14px">\u201c' + esc(w.title) + '\u201d is on loan to them for ' + (w.loan.until - E.S.turn) + ' more turns.</div>'; });
+    if (mine.length && !E.atWar(me, o.id)) h += '<div style="font-size:13.5px;color:var(--mute);margin:2px 0 4px">Lend one of your works to their museums for ' + R.LOAN.turns + ' turns: they pay a fee, it brings them culture and tourism while it is away, and both of you think better of each other.</div>' +
+      mine.slice(0, 6).map(function (w) { var bl = E.loanBlock(me, w.id, o.id); return '<div class="row" style="font-size:13.5px"><span>\u201c' + esc(w.title) + '\u201d (' + esc(w.k) + ')</span><button class="btn" data-lend="' + w.id + '" style="min-height:26px;padding:1px 10px"' + (bl ? ' disabled title="' + esc(bl) + '"' : '') + '>Lend for ' + E.loanFee(w) + ' gold</button></div>'; }).join('');
+    return h;
+  }
+  function capsuleEvent(e) {
+    if (e.civ !== me) { turnNews.push(esc(e.text)); return; }
+    var s0 = e.snap;
+    modalQueue.push(function () {
+      showModal('A time capsule is opened', '<p style="font-size:16px;margin-top:0">' + esc(e.text) + '</p>' +
+        '<div class="picknote" style="font-size:15px;line-height:1.6">In ' + esc(s0.year) + ', ' + esc(s0.leader) + ' led the ' + esc(s0.nation) + ', who knew ' + s0.techs + ' technologies. ' + esc(s0.city) + ' had ' + s0.size + ' citizens. ' +
+        'There were ' + s0.nations + ' nations in the world; the greatest was the ' + esc(s0.top) + ', and the largest city ' + esc(s0.big) + '. ' +
+        (s0.wars.length ? 'At war: ' + esc(s0.wars.join('; ')) + '.' : 'The world was at peace.') + '</div>' +
+        '<p>' + (e.same ? 'Its makers would be glad to see it opened by their own people.' : 'It was buried by the ' + esc(s0.nation) + ', who no longer hold the city.') + ' +' + e.cul + ' culture.</p><div class="go"><button class="btn primary" id="capOk">Close</button></div>');
+      $('capOk').onclick = closeModal;
+    });
+    turnNews.push('<b>' + esc(e.text) + '</b>');
   }

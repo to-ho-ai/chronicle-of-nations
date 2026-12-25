@@ -14,7 +14,7 @@
     var list = E.rulersOf(cv);
     return '<div class="lbl">Rulers of the ' + esc(cv.name) + '</div><div class="ftree">' + list.map(function (r, i) {
       var now = r.to == null;
-      return '<div class="frow' + (now ? ' now' : '') + '"><span class="fdot"></span><b>' + esc(r.n) + '</b> <span style="color:var(--mute)">' + E.yearOf(r.from) + ' \u2013 ' + (now ? 'today' : E.yearOf(r.to)) + (i === 0 ? ' \u00b7 founder' : '') + '</span></div>';
+      return '<div class="frow' + (now ? ' now' : '') + '"><span class="fdot"></span><b>' + esc(r.n + (r.ep ? ' ' + r.ep : '')) + '</b> <span style="color:var(--mute)">' + E.yearOf(r.from) + ' \u2013 ' + (now ? 'today' : E.yearOf(r.to)) + (i === 0 ? ' \u00b7 founder' : '') + '</span></div>';
     }).join('') + '</div>';
   }
 

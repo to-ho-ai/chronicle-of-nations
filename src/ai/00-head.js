@@ -210,6 +210,7 @@ var AI = (function () {
     order.push('library', 'market');
     if (y.rawP >= 4) order.push('forge');
     if (Engine.tile(c.x, c.y).river) order.push('watermill');
+    if (c.size >= 8 && fl(cv, 'culture') >= 5 && (c.id * 7 + Engine.S.turn) % 9 === 0) order.push('capsule');
     if (c.worked && c.worked.filter(function (i) { return s.tiles[i].farm; }).length >= 3) order.push('windmill');
     if ((c.routes || []).length >= 2) order.push('caravanserai');
     if (c.size >= 10) order.push('hospital');
@@ -227,6 +228,7 @@ var AI = (function () {
     if (y.rawP >= 6) order.push('factory', 'powerplant', 'railstation');
     order.push('stockexchange', 'researchlab', 'datacentre');
     order.push('quantumlab', 'seedvault');
+    if (Engine.S.moon && cs.filter(function (k) { return k.build === 'spaceship' || (k.build && B[k.build] && B[k.build].space); }).length === 0 && prodOrder(c.civ)[1] === c) order.push('moonbase');
     if (y.rawP >= 6 || Engine.pollutionChance(c, y) > 0) order.push('solarfarm');
     if (c.size >= 12 || c.ent >= 2) order.push('arcology');
     // archaeology: a museum in a big city, then archaeologists while there are sites to dig

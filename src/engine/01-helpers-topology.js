@@ -96,6 +96,7 @@
     if (live) uixDrop(u);
     u.x = x; u.y = y; UV++;
     if (S.twist && S.tiles[idx(x, y)].barrow) barrowClear(u);
+    if (S.firsts && S.firsts.open) firstsMove(u, x, y);
     if (live) { uixPut(u); UIX.v = UV; }
   }
   function unitsAt(x, y) { var l = unitIndex().at.get(idx(x, y)); return l ? l.slice() : []; }
