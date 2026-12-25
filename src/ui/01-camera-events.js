@@ -234,6 +234,10 @@
   function worldEvent(e) {
     if (e.type === 'aliens') { alienEvent(e); return true; }
     if (e.type === 'twist') { twistEvent(e); return true; }
+    if (e.type === 'first') { firstEvent(e); return true; }
+    if (e.type === 'capsule') { capsuleEvent(e); return true; }
+    if (e.type === 'epithet') { if (e.civ === me) toast('\u{1F451} ' + e.text, 'good'); turnNews.push(esc(e.text)); return true; }
+    if (e.type === 'breach') { toast(e.text, e.civ === me ? 'alert' : '', e); turnNews.push('<b>' + esc(e.text) + '</b>'); return true; }
     if (e.type === 'captured' && e.civ === me && e.city != null) captureChoice(e);
     if (e.type === 'fair' && e.civ === me) { toast(e.text, 'good', e); return true; }
     if (e.type === 'triumph' && e.civ === me) { toast('\u{1F3C6} ' + e.text, 'good', e); turnNews.push('<b>' + esc(e.text) + '</b>'); return true; }

@@ -571,6 +571,24 @@ var Render = (function () {
     }
     cache[key] = c; return c;
   }
+  /* a resort: parasols on the sand, or a chalet and a ski lift on the snow (32x24) */
+  function resortSprite(ski) {
+    var key = 'resort' + (ski ? 1 : 0); if (cache[key]) return cache[key];
+    var o = mk(32, 24), c = o[0], x = o[1];
+    if (ski) {
+      x.fillStyle = '#7a5a3a'; x.fillRect(6, 13, 10, 7); x.fillStyle = '#c0392b'; x.beginPath(); x.moveTo(4, 14); x.lineTo(11, 8); x.lineTo(18, 14); x.fill();
+      x.fillStyle = '#ffe9a8'; x.fillRect(8.5, 15, 2, 2); x.fillRect(12.5, 15, 2, 2);
+      x.strokeStyle = '#3a3a3a'; x.lineWidth = 0.7; x.beginPath(); x.moveTo(18, 20); x.lineTo(30, 4); x.stroke();
+      [[21, 16], [25, 11], [28, 7]].forEach(function (q) { x.fillStyle = '#d23a2a'; x.fillRect(q[0] - 1, q[1], 2.4, 2.4); });
+    } else {
+      x.fillStyle = 'rgba(240,220,160,.7)'; x.beginPath(); x.ellipse(16, 18, 13, 4, 0, 0, 7); x.fill();
+      [[8, '#e74c3c'], [16, '#f1c40f'], [24, '#2e86c1']].forEach(function (q) {
+        x.strokeStyle = '#6a5a4a'; x.lineWidth = 0.8; x.beginPath(); x.moveTo(q[0], 18); x.lineTo(q[0], 9); x.stroke();
+        x.fillStyle = q[1]; x.beginPath(); x.moveTo(q[0] - 5, 10); x.quadraticCurveTo(q[0], 4, q[0] + 5, 10); x.fill();
+      });
+    }
+    cache[key] = c; return c;
+  }
   /* an open barrow mound with a dark doorway and a sickly glow (32x24) */
   function barrowSprite() {
     var key = 'barrow'; if (cache[key]) return cache[key];
@@ -1890,6 +1908,7 @@ var Render = (function () {
      watch. Each is a sea storm (dark cloud, heavy rain, lightning), rain, snow, a desert sandstorm, or morning
      fog along coasts and rivers. The rain and snow fall continuously; nothing is drawn where you have never been. */
   var weatherOn = true, WX = { live: false };
+  var PHOTO = { dn: null, sea: null, hide: false };        // photo mode: a chosen time of day and season, and no labels
   function seasonOf(turn) { return Math.floor(turn / 2) % 4; }    // 0 spring, 1 summer, 2 autumn, 3 winter (north)
   function hemiSeason(sea, lat0) { return lat0 < 0 ? sea : (sea + 2) % 4; }    // the south has the opposite season
   function lcg(seed) { return function () { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }; }
@@ -1910,7 +1929,7 @@ var Render = (function () {
     cache[key] = c; return c;
   }
   function drawSeasons(ctx, S, list, vis) {
-    var sea = seasonOf(S.turn);
+    var sea = PHOTO.sea != null ? PHOTO.sea : seasonOf(S.turn);
     for (var k = 0; k < list.length; k++) {
       var i = list[k], x = LX[k], y = LY[k], t = S.tiles[i], lat0 = Engine.latOf(x, y), lat = Math.abs(lat0), s = hemiSeason(sea, lat0);
       var water = T[t.t].water, hi = t.t === 'mountains' || t.t === 'hills', tex = null, a = 1, v = i % 3;
@@ -2316,6 +2335,42 @@ var Render = (function () {
     ctx.restore();
   }
 
+  /* ---------- the names of realms, written large across each nation's land ---------- */
+  var realmOn = true, realmCache = null;
+  function drawEmpireNames(ctx, S, exp, z, wx0, wx1, wy0, wy1) {
+    if (!realmOn || z > 0.95 || !Engine.realmName) return;
+    if (!realmCache || realmCache.t !== S.turn || realmCache.n !== S.cities.length) {
+      var list = [], cOf = {};
+      S.cities.forEach(function (c) { cOf[c.id] = c.civ; });
+      S.civs.forEach(function (cv) {
+        if (!cv.alive || !Engine.isNation(cv)) return;
+        var cap = S.cities.filter(function (c) { return c.civ === cv.id && c.b.palace; })[0] || S.cities.filter(function (c) { return c.civ === cv.id; })[0];
+        if (!cap) return;
+        var p0 = worldOf(cap.x, cap.y), sx = 0, sy = 0, n = 0, ids = [];
+        for (var i = 0; i < S.tiles.length; i++) {
+          var ow = S.tiles[i].own; if (ow == null || ow < 0 || cOf[ow] !== cv.id) continue;
+          var x = Engine.xOf(i), y = Engine.yOf(i); if (Engine.dist(x, y, cap.x, cap.y) > 14) continue;
+          var p = worldOf(x, y); if (Math.abs(p[0] - p0[0]) > 1400 || Math.abs(p[1] - p0[1]) > 900) continue;
+          sx += p[0]; sy += p[1]; n++; ids.push(i);
+        }
+        if (n >= 12) list.push({ civ: cv.id, x: sx / n, y: sy / n, n: n, ids: ids, name: Engine.realmName(cv.id), col: cv.color });
+      });
+      realmCache = { t: S.turn, n: S.cities.length, list: list };
+    }
+    var px = 1 / z;
+    ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    realmCache.list.forEach(function (r) {
+      if (r.x < wx0 - 400 || r.x > wx1 + 400 || r.y < wy0 - 100 || r.y > wy1 + 100) return;
+      if (exp) { var seen = 0; for (var k = 0; k < r.ids.length; k++) if (exp[r.ids[k]]) seen++; if (seen < r.ids.length * 0.4) return; }
+      var fs = Math.min(30, 13 + Math.sqrt(r.n) * 1.3) * px;
+      ctx.font = '600 ' + fs + 'px Georgia, "Times New Roman", serif';
+      var txt = r.name.toUpperCase().split('').join('\u2009');
+      ctx.lineWidth = 3 * px; ctx.strokeStyle = 'rgba(10,14,20,.45)'; ctx.globalAlpha = 0.7; ctx.strokeText(txt, r.x, r.y);
+      ctx.fillStyle = r.col; ctx.globalAlpha = 0.62; ctx.fillText(txt, r.x, r.y); ctx.globalAlpha = 1;
+    });
+    ctx.restore();
+  }
+
   /* ---------- smoke and scars ---------- */
   function drawScars(ctx, S, exp, vis, now, wx0, wx1, wy0, wy1) {
     if (!wildOn || !S.scars || !S.scars.length) return;
@@ -2617,7 +2672,7 @@ var Render = (function () {
     ctx.globalAlpha = 1;
     if (gridOn || flatOn) drawGrid(ctx, list);
     // seasons: snow and sea ice in winter, blossom in spring, dry grass in summer, red and gold woods in autumn
-    if (seasonsOn && !flatOn) drawSeasons(ctx, S, list, vis);
+    if ((seasonsOn || PHOTO.sea != null) && !flatOn) drawSeasons(ctx, S, list, vis);
     drawWater(ctx, S, list, vis, fc, z, now);
     if (!flatOn) drawFloods(ctx, S, list, exp, now);
     // canals dug by the Panama Canal: a channel of water across the land
@@ -2841,11 +2896,19 @@ var Render = (function () {
       if (t.nw && !c) { var nws = nwSprite(t.nw); ctx.drawImage(seen ? nws : dim(nws), p[0] - 32, p[1] - 44, 64, 56); labels.push({ nw: t.nw, at: [p[0], p[1] + 10] }); }
       if (!fc && t.mine && !c) { var ms = mineSprite(); ctx.drawImage(seen ? ms : dim(ms), p[0] - 26, p[1] - 22, 32, 32); }
       if (t.pol && !c) drawPollution(ctx, p, seen, now, x, y);
+      if (t.resort && !c) { var rss = resortSprite(t.t === 'mountains'); ctx.drawImage(seen ? rss : dim(rss), p[0] - 16, p[1] - 14, 32, 24); }
       if (t.tunnel && !c) { var tns = tunnelSprite(); ctx.drawImage(seen ? tns : dim(tns), p[0] - 18, p[1] - 10, 36, 20); }
       if (t.crater && !c) { var crs = craterSprite(); ctx.drawImage(seen ? crs : dim(crs), p[0] - 18, p[1] - 8, 36, 20); }
       if (t.blight > S.turn && !T[t.t].water) { ctx.fillStyle = seen ? 'rgba(80,78,76,.45)' : 'rgba(60,58,56,.35)'; ctx.beginPath(); ctx.moveTo(p[0], p[1] - 16); ctx.lineTo(p[0] + 32, p[1]); ctx.lineTo(p[0], p[1] + 16); ctx.lineTo(p[0] - 32, p[1]); ctx.fill(); }
       if (t.caldera && !c) { var cls = calderaSprite(); ctx.drawImage(seen ? cls : dim(cls), p[0] - 20, p[1] - 14, 40, 24); }
       if (t.barrow && !c) { var brs = barrowSprite(); ctx.drawImage(seen ? brs : dim(brs), p[0] - 16, p[1] - 16, 32, 24); }
+      if (t.peak && !c) {                    // the highest peak: a gleam of snow, and a flag once someone has climbed it
+        ctx.fillStyle = seen ? 'rgba(255,255,255,.85)' : 'rgba(220,220,220,.5)'; ctx.beginPath(); ctx.moveTo(p[0], p[1] - 30); ctx.lineTo(p[0] + 6, p[1] - 22); ctx.lineTo(p[0] - 6, p[1] - 22); ctx.fill();
+      }
+      if (t.flag != null && S.civs[t.flag]) {   // a flag planted by the first to get here
+        ctx.strokeStyle = '#3a3026'; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(p[0] + 4, p[1] - 4); ctx.lineTo(p[0] + 4, p[1] - (t.peak ? 40 : 24)); ctx.stroke();
+        ctx.fillStyle = S.civs[t.flag].color; ctx.fillRect(p[0] + 4, p[1] - (t.peak ? 40 : 24), 10, 6);
+      }
       if (t.monu && !c) { var mns = monumentSprite(t.monu.era); ctx.drawImage(seen ? mns : dim(mns), p[0] - 18, p[1] - 32, 36, 40); }
       if (t.ruin && !c && !T[t.t].water) { var rns = ruinSprite(); ctx.drawImage(seen ? rns : dim(rns), p[0] - 6, p[1] - 22, 28, 24); }
       if (t.boats && !c) { var bts = boatsSprite(); ctx.drawImage(seen ? bts : dim(bts), p[0] - 26, p[1] - 14, 28, 20); }
@@ -2918,12 +2981,11 @@ var Render = (function () {
     if (!flatOn) { drawWeather(ctx, S, exp, wx0, wx1, wy0, wy1, now); drawWildlife(ctx, S, list, vis, now, z); } else WX.live = false;
     drawScars(ctx, S, exp, vis, now, wx0, wx1, wy0, wy1);
     if (!flatOn) drawTraffic(ctx, S, exp, vis, now, z, wx0, wx1, wy0, wy1);
-    drawRegionNames(ctx, S, exp, z, wx0, wx1, wy0, wy1);
-    drawBattleNames(ctx, S, exp, z, wx0, wx1, wy0, wy1);
+    if (!PHOTO.hide) { drawEmpireNames(ctx, S, exp, z, wx0, wx1, wy0, wy1); drawRegionNames(ctx, S, exp, z, wx0, wx1, wy0, wy1); drawBattleNames(ctx, S, exp, z, wx0, wx1, wy0, wy1); }
     drawEditorMarks(ctx, S);
     if (!flatOn) drawCelebrations(ctx, S, exp, vis, now, z, wx0, wx1, wy0, wy1);
     // a gentle day and night: most turns are day; dusk, night and dawn come round every eight turns
-    var dn = dayNight && st.showBuild ? S.turn % 8 : 0;
+    var dn = PHOTO.dn != null ? PHOTO.dn : dayNight && st.showBuild ? S.turn % 8 : 0;
     if (dn >= 5) {
       ctx.fillStyle = dn === 5 ? 'rgba(255,128,48,.09)' : dn === 6 ? 'rgba(16,26,70,.26)' : 'rgba(255,196,150,.07)';
       ctx.fillRect(wx0 - 20, wy0 - 20, wx1 - wx0 + 40, wy1 - wy0 + 40);
@@ -2978,6 +3040,7 @@ var Render = (function () {
     }
     ctx.textBaseline = 'middle';
     labels.forEach(function (L) {
+      if (PHOTO.hide) return;
       if (L.nw) {
         if (z < 0.8) return;
         ctx.font = 'italic 700 8px "Alegreya Sans", system-ui, sans-serif'; ctx.textAlign = 'center';
@@ -3538,7 +3601,7 @@ var Render = (function () {
     x.drawImage(unitSprite(type, color), 0, 0, canvas.width, canvas.height);
   }
 
-  var api = { leaderLooks: leaderLooks, addLook: addLook, hats: HATS, setCalm: setCalm, calm: function () { return calmFx; }, strat: STRAT, stratZ: STRAT_Z, strategicOn: strategicOn, waitSince: 0, loadArt: loadArt, art: FC, setArt: function (on) { FC.on = !!on; }, draw: draw, pick: pick, worldOf: worldOf, worldRaw: worldRaw, animate: animate, boom: boom, glory: glory, clash: clash, seasonOf: seasonOf, setSeasons: function (on) { seasonsOn = !!on; }, skyline: skyline, audience: audience, floatText: floatText, busy: busy, districtSprite: districtSprite, animPath: animPath, liveLeader: liveLeader, nukeFx: nukeFx, leaderSpeak: leaderSpeak, setSpeed: function (m) { animSpeed = m; }, setGrid: function (on) { gridOn = !!on; }, setFlat: function (on) { flatOn = !!on; }, setBorderPatterns: function (on) { borderPat = !!on; }, setGroundCache: function (on) { GC.on = !!on; GC.blocks.clear(); }, groundStats: function () { return { blocks: GC.blocks.size, built: GC.built, on: GC.on }; }, BORDER_PATS: BORDER_PATS, isFlat: function () { return flatOn; }, isGrid: function () { return gridOn; }, parchmentURL: function () { return cache.parchURL || (cache.parchURL = parchment().toDataURL('image/png')); }, setDayNight: function (on) { dayNight = !!on; }, ambient: function () { return waterAnim || WX.live; }, weatherLive: function () { return WX.live; }, fronts: function () { return Engine.S ? frontsOf(Engine.S) : []; }, setWeather: function (on) { weatherOn = !!on; }, setWildlife: function (on) { wildOn = !!on; }, setWaterAnim: function (on) { waterAnim = !!on; },
+  var api = { photo: function (o) { if (o) { if ('dn' in o) PHOTO.dn = o.dn; if ('sea' in o) PHOTO.sea = o.sea; if ('hide' in o) PHOTO.hide = !!o.hide; } return PHOTO; }, leaderLooks: leaderLooks, addLook: addLook, hats: HATS, setCalm: setCalm, calm: function () { return calmFx; }, strat: STRAT, stratZ: STRAT_Z, strategicOn: strategicOn, waitSince: 0, loadArt: loadArt, art: FC, setArt: function (on) { FC.on = !!on; }, draw: draw, pick: pick, worldOf: worldOf, worldRaw: worldRaw, animate: animate, boom: boom, glory: glory, clash: clash, seasonOf: seasonOf, setSeasons: function (on) { seasonsOn = !!on; }, skyline: skyline, audience: audience, floatText: floatText, busy: busy, districtSprite: districtSprite, animPath: animPath, liveLeader: liveLeader, nukeFx: nukeFx, leaderSpeak: leaderSpeak, setSpeed: function (m) { animSpeed = m; }, setGrid: function (on) { gridOn = !!on; }, setRealms: function (on) { realmOn = !!on; }, isRealms: function () { return realmOn; }, setFlat: function (on) { flatOn = !!on; }, setBorderPatterns: function (on) { borderPat = !!on; }, setGroundCache: function (on) { GC.on = !!on; GC.blocks.clear(); }, groundStats: function () { return { blocks: GC.blocks.size, built: GC.built, on: GC.on }; }, BORDER_PATS: BORDER_PATS, isFlat: function () { return flatOn; }, isGrid: function () { return gridOn; }, parchmentURL: function () { return cache.parchURL || (cache.parchURL = parchment().toDataURL('image/png')); }, setDayNight: function (on) { dayNight = !!on; }, ambient: function () { return waterAnim || WX.live; }, weatherLive: function () { return WX.live; }, fronts: function () { return Engine.S ? frontsOf(Engine.S) : []; }, setWeather: function (on) { weatherOn = !!on; }, setWildlife: function (on) { wildOn = !!on; }, setWaterAnim: function (on) { waterAnim = !!on; },
     drawMini: drawMini, miniToWorld: miniToWorld, paintUnit: paintUnit, portrait: portrait, csEmblem: csEmblem, relGlyph: relGlyph, campSprite: campSprite, nwSprite: nwSprite, specialSprite: specialSprite, setCbSafe: setCbSafe, cbc: cbc, districtIcon: districtIcon, districtIconUrl: districtIconUrl, lum: lum, unitSprite: unitSprite, citySprite: citySprite };
   return api;
 })();

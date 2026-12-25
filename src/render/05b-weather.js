@@ -7,6 +7,7 @@
      watch. Each is a sea storm (dark cloud, heavy rain, lightning), rain, snow, a desert sandstorm, or morning
      fog along coasts and rivers. The rain and snow fall continuously; nothing is drawn where you have never been. */
   var weatherOn = true, WX = { live: false };
+  var PHOTO = { dn: null, sea: null, hide: false };        // photo mode: a chosen time of day and season, and no labels
   function seasonOf(turn) { return Math.floor(turn / 2) % 4; }    // 0 spring, 1 summer, 2 autumn, 3 winter (north)
   function hemiSeason(sea, lat0) { return lat0 < 0 ? sea : (sea + 2) % 4; }    // the south has the opposite season
   function lcg(seed) { return function () { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }; }
@@ -27,7 +28,7 @@
     cache[key] = c; return c;
   }
   function drawSeasons(ctx, S, list, vis) {
-    var sea = seasonOf(S.turn);
+    var sea = PHOTO.sea != null ? PHOTO.sea : seasonOf(S.turn);
     for (var k = 0; k < list.length; k++) {
       var i = list[k], x = LX[k], y = LY[k], t = S.tiles[i], lat0 = Engine.latOf(x, y), lat = Math.abs(lat0), s = hemiSeason(sea, lat0);
       var water = T[t.t].water, hi = t.t === 'mountains' || t.t === 'hills', tex = null, a = 1, v = i % 3;
@@ -429,6 +430,42 @@
       var txt = water || rg.k === 'mountains' || rg.k === 'continent' ? rg.n.toUpperCase().split('').join('\u2009') : rg.n;
       ctx.lineWidth = 3 * px; ctx.strokeStyle = 'rgba(10,14,20,.55)'; ctx.strokeText(txt, p[0], p[1]);
       ctx.fillStyle = REG_COL[rg.k] || '#eee'; ctx.globalAlpha = rg.k === 'continent' ? 0.45 : 0.85; ctx.fillText(txt, p[0], p[1]); ctx.globalAlpha = 1;
+    });
+    ctx.restore();
+  }
+
+  /* ---------- the names of realms, written large across each nation's land ---------- */
+  var realmOn = true, realmCache = null;
+  function drawEmpireNames(ctx, S, exp, z, wx0, wx1, wy0, wy1) {
+    if (!realmOn || z > 0.95 || !Engine.realmName) return;
+    if (!realmCache || realmCache.t !== S.turn || realmCache.n !== S.cities.length) {
+      var list = [], cOf = {};
+      S.cities.forEach(function (c) { cOf[c.id] = c.civ; });
+      S.civs.forEach(function (cv) {
+        if (!cv.alive || !Engine.isNation(cv)) return;
+        var cap = S.cities.filter(function (c) { return c.civ === cv.id && c.b.palace; })[0] || S.cities.filter(function (c) { return c.civ === cv.id; })[0];
+        if (!cap) return;
+        var p0 = worldOf(cap.x, cap.y), sx = 0, sy = 0, n = 0, ids = [];
+        for (var i = 0; i < S.tiles.length; i++) {
+          var ow = S.tiles[i].own; if (ow == null || ow < 0 || cOf[ow] !== cv.id) continue;
+          var x = Engine.xOf(i), y = Engine.yOf(i); if (Engine.dist(x, y, cap.x, cap.y) > 14) continue;
+          var p = worldOf(x, y); if (Math.abs(p[0] - p0[0]) > 1400 || Math.abs(p[1] - p0[1]) > 900) continue;
+          sx += p[0]; sy += p[1]; n++; ids.push(i);
+        }
+        if (n >= 12) list.push({ civ: cv.id, x: sx / n, y: sy / n, n: n, ids: ids, name: Engine.realmName(cv.id), col: cv.color });
+      });
+      realmCache = { t: S.turn, n: S.cities.length, list: list };
+    }
+    var px = 1 / z;
+    ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    realmCache.list.forEach(function (r) {
+      if (r.x < wx0 - 400 || r.x > wx1 + 400 || r.y < wy0 - 100 || r.y > wy1 + 100) return;
+      if (exp) { var seen = 0; for (var k = 0; k < r.ids.length; k++) if (exp[r.ids[k]]) seen++; if (seen < r.ids.length * 0.4) return; }
+      var fs = Math.min(30, 13 + Math.sqrt(r.n) * 1.3) * px;
+      ctx.font = '600 ' + fs + 'px Georgia, "Times New Roman", serif';
+      var txt = r.name.toUpperCase().split('').join('\u2009');
+      ctx.lineWidth = 3 * px; ctx.strokeStyle = 'rgba(10,14,20,.45)'; ctx.globalAlpha = 0.7; ctx.strokeText(txt, r.x, r.y);
+      ctx.fillStyle = r.col; ctx.globalAlpha = 0.62; ctx.fillText(txt, r.x, r.y); ctx.globalAlpha = 1;
     });
     ctx.restore();
   }

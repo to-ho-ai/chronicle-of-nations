@@ -263,7 +263,7 @@
 
   /* animation speed, flat map and grid, from the Menu (kept in this browser) */
   function applySpeed() { var sp = prefGet('speed', 'normal'); Render.setSpeed(sp === 'instant' ? 0 : sp === 'fast' ? 0.5 : 1); }
-  applySpeed(); Render.setFlat(prefGet('flat', 'off') === 'on'); Render.setGrid(prefGet('grid', 'off') === 'on');
+  applySpeed(); Render.setFlat(prefGet('flat', 'off') === 'on'); Render.setGrid(prefGet('grid', 'off') === 'on'); Render.setRealms(prefGet('realms', 'on') === 'on');
 
   /* ---------- watching a past game from the Hall of Fame ---------- */
   document.addEventListener('click', function (e) {

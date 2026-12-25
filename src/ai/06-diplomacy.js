@@ -119,6 +119,12 @@
     var a = Engine.att(cv.id, other);
     return a >= 10 - (fl(cv, 'trade') || 5) * 2 + (cv.aggr || 0.5) * 10;
   }
+  /* a non-aggression pact: yes, unless we hate them, are planning a war on them, or they have wronged us */
+  function considerNap(cv, other) {
+    if (Engine.napBlock(cv.id, other)) return false;
+    if (Engine.att(cv.id, other) < -5 || (cv.wp && cv.wp.t === other) || Engine.justified(cv.id, other)) return false;
+    return fl(cv, 'war') < 8 || Engine.militaryPower(other) > Engine.militaryPower(cv.id);
+  }
   function considerAlliance(cv, other) {
     if (Engine.atWar(cv.id, other) || Engine.allied(cv.id, other)) return false;
     var a = Engine.att(cv.id, other);
@@ -178,6 +184,7 @@
           else if (shared && a >= 12 && !Engine.allied(cv.id, o.id) && Math.random() < 0.05 && ask(cv, 'alliance', 30)) s.pending.push({ from: cv.id, to: o.id, kind: 'alliance', vs: sharedEnemy(cv.id, o.id) });
           else if (Engine.opt('borders') && !Engine.bordersOpen(cv.id, o.id) && a >= 15 && Math.random() < 0.03 && ask(cv, 'borders', 30)) s.pending.push({ from: cv.id, to: o.id, kind: 'borders' });
           else if (a >= 25 && Math.random() < 0.03 && considerPact(cv, o.id) && ask(cv, 'pact', 40)) s.pending.push({ from: cv.id, to: o.id, kind: 'pact' });
+          else if (a >= 0 && Math.random() < 0.015 && considerNap(cv, o.id) && ask(cv, 'nap', 40)) s.pending.push({ from: cv.id, to: o.id, kind: 'nap' });
         } else if (cv.id < o.id && !Engine.embargoed(cv.id, o.id)) {
           if (Engine.opt('borders') && !Engine.bordersOpen(cv.id, o.id) && a >= 0 && Engine.att(o.id, cv.id) >= 0 && Math.random() < 0.08) Engine.signOB(cv.id, o.id);
           if (a >= 20 && Engine.att(o.id, cv.id) >= 20 && Math.random() < 0.03) { var sw2 = pickSwap(cv.id, o.id); if (sw2) { Engine.giveTech(cv.id, o.id, sw2.give); Engine.giveTech(o.id, cv.id, sw2.get); } }
@@ -185,6 +192,16 @@
           if (a >= 0 && Engine.att(o.id, cv.id) >= 0 && Math.random() < 0.12) { var rs = pickResSwap(cv.id, o.id); if (rs) { Engine.giveRes(cv.id, o.id, rs.give); Engine.giveRes(o.id, cv.id, rs.get); } }
           if (shared && a >= 15 && Engine.att(o.id, cv.id) >= 15 && !Engine.allied(cv.id, o.id) && Math.random() < 0.04) Engine.makeAlliance(cv.id, o.id);
           else if (a >= 20 && Engine.att(o.id, cv.id) >= 20 && Math.random() < 0.04 && considerPact(cv, o.id) && considerPact(o, cv.id)) Engine.signPact(cv.id, o.id);
+          else if (a >= 0 && Engine.att(o.id, cv.id) >= 0 && Math.random() < 0.02 && considerNap(cv, o.id) && considerNap(o, cv.id)) Engine.signNap(cv.id, o.id);
+          if (a >= 10 && Engine.att(o.id, cv.id) >= 10 && Math.random() < 0.015) {                // sister cities
+            var ta = Engine.citiesOf(cv.id).filter(function (c) { return c.twin == null; }).sort(function (p, q) { return q.size - p.size; })[0];
+            var tb = Engine.citiesOf(o.id).filter(function (c) { return c.twin == null; }).sort(function (p, q) { return q.size - p.size; })[0];
+            if (ta && tb) Engine.twinCities(ta.id, tb.id);
+          }
+          if (a >= 5 && Math.random() < 0.02) {                                                  // lend a great work
+            var lw = Engine.loanable(cv.id)[0];
+            if (lw && !Engine.loanBlock(cv.id, lw.id, o.id) && o.gold >= Engine.loanFee(lw) + 60) Engine.lendWork(cv.id, lw.id, o.id);
+          }
         }
       }
       if (cv.war[o.id]) {
@@ -221,6 +238,7 @@
       if (cv.peaceAt && cv.peaceAt[o.id] && s.turn - cv.peaceAt[o.id] < 20) return;
       if (cv.lastDecl && s.turn - cv.lastDecl < R.WARPEACE.cooldown) return;          // one new war at a time, with a rest between
       if (Engine.allied(cv.id, o.id)) return;
+      if (Engine.napWith(cv.id, o.id) && Math.random() > 0.05 * (1 + cv.aggr)) return;   // a pact holds most leaders back
       if (Engine.masterOf(cv.id) != null || o.master === cv.id || Engine.masterOf(o.id) === Engine.masterOf(cv.id) && o.master != null) return;   // vassals start no wars; nobody attacks their own vassals
       if (o.human && s.turn < 45) return;
       if (myWars.length && ratio < 2) return;

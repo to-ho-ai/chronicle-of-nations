@@ -78,6 +78,7 @@
   /* what declaring war on b would cost a */
   function warCost(a, b) {
     var lines = [], B = civ(b), just = justified(a, b) || isCS(b) || isBarb(b);
+    if (napWith(a, b)) lines.push('This breaks your non-aggression pact with them: every nation that knows you will think less of you (\u2212' + R.NAP.betray + '), and the ' + B.name + ' far less.');
     if (isNation(B)) {
       lines.push(just ? 'You have reason enough (grievances or a Congress condemnation): their opinion of you falls, but other nations will not hold it against you.'
                       : 'An unprovoked war: the ' + B.name + ' will think much worse of you (\u221260) and hold a grievance, and every nation that hears of it will remember you started it.');

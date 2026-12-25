@@ -134,7 +134,7 @@
     if (!cv.research) cv.research = cv.human ? null : AI.chooseTech(cv);
     if (cv.research && cv.beakers >= techNeed(cv)) {
       cv.beakers -= techNeed(cv);
-      var t = cv.research, era0 = eraOf(cv); cv.techs[t] = S.turn; cv.research = null; fxChanged();
+      var t = cv.research, era0 = eraOf(cv); cv.techs[t] = S.turn; cv.research = null; fxChanged(); reignAdd(cv.id, 't');
       if (eraOf(cv) > era0) { cv.eraAt = cv.eraAt || {}; cv.eraAt[eraOf(cv)] = S.turn; }
       if (eraOf(cv) > era0 && cv.human) emit({ type: 'era', civ: cv.id, quiet: true, text: 'The ' + cv.name + ' entered the ' + R.ERAS[eraOf(cv)] + ' era with ' + TECH[t].name + '.' });
       emit({ type: 'tech', civ: cv.id, tech: t, text: (cv.human ? 'Your scholars' : 'The ' + cv.name) + ' discovered ' + TECH[t].name + '.', quiet: !cv.human });
@@ -170,6 +170,7 @@
     v += gvrF(c, 'cul') + (c.d ? districtYield(c).cul : 0);
     if (S.works && S.works.length) { worksIn(c).forEach(function (w) { v += WK[w.k].cul; }); v += themesIn(c).length * R.THEME.cul; }
     if (F.heritage) { v += nwCulture(c); for (var wk in c.b) if (B[wk] && B[wk].wonder) v += B[wk].cult || 0; }
+    if (c.twin != null && cityById(c.twin)) v += TWN.cul;
     if (c.obeliskT != null && hasB(c, 'obelisk')) v += Math.min(6, 1 + Math.floor((S.turn - c.obeliskT) / 20));    // an obelisk grows in standing as it ages
     if (civ(c.civ).golden > 0) v = Math.round(v * 1.5);
     if (c.puppet) v = Math.round(v * (1 - OC.puppetCut));
@@ -338,6 +339,7 @@
     if (k === 'rail' && !t.road) return 'Build a road here first.';
     if (k === 'polder') return polderTarget(cid, x, y) ? null : 'There is no shallow sea next to this tile to drain (it must not belong to another nation).';
     if (k === 'plant') return null;
+    if (k === 'resort' && !resortSpot(x, y)) return t.t === 'mountains' ? 'A ski resort needs a snowy mountain (far from the equator, or next to tundra or ice).' : 'A beach resort must be next to the sea.';
     if (k === 'park') {
       if (ow !== cid) return 'A park must be on your own land.';
       if (t.farm || t.mine || t.road || t.rail || t.fortress || t.airbase || t.pol || t.polder || t.citadel || t.dk) return 'Only unspoiled land can become a park: nothing may be built on it.';
@@ -374,7 +376,7 @@
           if (pt) { var nt = tile(pt[0], pt[1]); nt.t = 'grass'; nt.farm = 1; nt.polder = 1; nt.river = 0; nt.sp = null; delete nt.deep; nt.c = t.c; fixTile(nt);
             if (civ(u.civ).human) emit({ type: 'improve', civ: u.civ, x: pt[0], y: pt[1], text: 'A polder: the sea has been drained into new farmland.' }); }
         }
-        else { t[k] = 1; if (k === 'farm') t.mine = 0; if (k === 'mine') t.farm = 0; }
+        else { t[k] = 1; if (k === 'farm') t.mine = 0; if (k === 'mine') t.farm = 0; if (k === 'resort') { t.farm = 0; t.mine = 0; } if ((k === 'farm' || k === 'mine') && t.resort) t.resort = 0; }
         if (civ(u.civ).human && !u.auto && k !== 'clean') t.hand = u.civ;     // remembered, so gentle automation leaves it alone
         resChanged();
         t.jp = null;
@@ -451,6 +453,6 @@
     congressTick();
     wonderRace();
     monoTick(); vassalTick(); migrationTick();
-    spyTick(); dealTick(); corpTick(); cataTick(); civilWarTick(); independenceTick(); regionTick(); livingWorldTick(); weatherTick(); pirateTick(); scenarioTick(); dailyTick(); worldEventTick(); nickTick(); letterTick(); pathTick(); conferenceTick(); economyTick(); settleTick(); summitTick(); recTick(); cityStrikeTick(); boostTick(); censusTick(); gamesTick(); alienTick(); occTick(); twistTick(); harvestTick(); generalTick(); dmzTick(); successionTick(); newsTick(); obTick(); canonAll();
+    spyTick(); dealTick(); corpTick(); cataTick(); civilWarTick(); independenceTick(); regionTick(); livingWorldTick(); weatherTick(); pirateTick(); scenarioTick(); dailyTick(); worldEventTick(); nickTick(); letterTick(); pathTick(); conferenceTick(); economyTick(); settleTick(); summitTick(); recTick(); cityStrikeTick(); boostTick(); censusTick(); gamesTick(); alienTick(); occTick(); twistTick(); armsTick(); cityNameTick(); loanTick(); capsuleTick(); epithetTick(); harvestTick(); generalTick(); dmzTick(); successionTick(); newsTick(); obTick(); canonAll();
     checkOver();
   }

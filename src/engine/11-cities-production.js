@@ -6,6 +6,7 @@
     if (t.road && (t.t === 'grass' || t.t === 'plains' || t.t === 'desert')) tr += 1;
     if (t.river) tr += 1;
     if (t.farm) f += 1;
+    if (t.resort) tr += 1 + (knows(civ(c ? c.civ : cid) || {}, 'flight') ? 1 : 0);
     if (t.flood && t.flood > S.turn) f += t.t === 'desert' ? 2 : 1;
     if (t.mine) p += t.t === 'hills' ? 2 : 1;
     if (t.ash) f += 1;
@@ -133,6 +134,7 @@
     if (c.puppet) sm -= OC.puppetCut;
     sci = Math.floor(sci * sm); gold = Math.floor(gold * gm); lux = Math.floor(lux * lm);
     if (hasB(c, 'botanic')) sci += botanicKinds(c);
+    if (c.twin != null && cityById(c.twin)) gold += TWN.trade;                     // a sister city abroad
     if (relB(c, 'zakat')) gold += 2;
     if (relB(c, 'almshouses')) gold += 1;
     if (gf && gf.goldPop) gold += Math.floor(c.size * gf.goldPop);
@@ -332,7 +334,7 @@
       grieve(old, newCiv, gp, (c.size <= 0 ? 'destroyed ' : 'captured ') + c.name);
     }
     if (c.size <= 0) {
-      emit({ type: 'razed', civ: newCiv, other: old, text: c.name + ' was destroyed by the ' + nv.name + '.', x: c.x, y: c.y });
+      emit({ type: 'razed', civ: newCiv, other: old, text: c.name + ' was destroyed by the ' + nv.name + '.', x: c.x, y: c.y }); reignAdd(newCiv, 'r');
       destroyCity(c);
     } else {
       c.civ = newCiv; delete c.b.palace; delete c.b.barracks; c.takenFrom = old; c.takenT = S.turn;
@@ -342,7 +344,7 @@
       c.stolen = {};
       if (ov.cs) c.csOf = old;     // remembered, so the city can be set free one day
       c.taken = S.turn;
-      tallyWin(newCiv, old, true); occupy(c, newCiv);
+      tallyWin(newCiv, old, true); occupy(c, newCiv); reignAdd(newCiv, 'c');
       if (wasCap && isNation(ov) && isNation(nv)) triumph(newCiv, 'the fall of ' + c.name);
       if (!nv.human && isNation(nv)) { var hc = citiesOf(newCiv).filter(function (k) { return k.b.palace; })[0]; if (hc && dist(hc.x, hc.y, c.x, c.y) > 12) { c.puppet = 1; delete c.occ; } }
       c.queue = []; c.rally = null;
@@ -388,7 +390,8 @@
     } else if ((id === 'walls' || B[id].replaces === 'walls') && f.cheapWalls) c /= 2;
     else if ((id === 'harbour' || B[id].replaces === 'harbour') && f.cheapHarbour) c /= 2;
     else if ((id === 'forge' || B[id].replaces === 'forge') && f.cheapForge) c /= 2;
-    if (B[id] && !B[id].wonder && !B[id].space && f.bldCost) c *= f.bldCost;              // Communism: cheaper buildings
+    if (B[id] && !B[id].wonder && !B[id].space && f.bldCost) c *= f.bldCost;
+    if (B[id] && B[id].movePalace) c += 25 * citiesOf(cid).length;          // a bigger realm, a bigger move              // Communism: cheaper buildings
     if (B[id] && B[id].wonder && !S.civs[cid].human && D().wonderCost) c *= D().wonderCost;     // easier levels: wonders cost rivals more
     if (B[id] && B[id].wonder && R.WONDER_SCALE) c *= 1 + R.WONDER_SCALE * Math.max(0, wonderCount(cid) - R.WONDER_FREE);   // each wonder held beyond a few makes the next dearer
     return Math.round(c);
@@ -405,11 +408,13 @@
       if (u.res && !resFree(c.civ, u.res)) return false;
       if (u.kind === 'ship' && !coastal(c)) return false;
       if (u.reqWonder && S.wonders[u.reqWonder] == null) return false;
-      if (u.kind === 'missile' && nukeBanned()) return false;
       return true;
     }
     var b = B[id]; if (!b) return false;
     if ((b.scenProj || b.scen) && !twistCanBuild(c, id)) return false;         // a strange world's own projects
+    if (b.movePalace && (c.b.palace || citiesOf(c.civ).length < 2 || citiesOf(c.civ).some(function (k) { return k !== c && k.build === id; }))) return false;
+    if (b.capsule && c.capsule) return false;
+    if (b.needMoon && !citiesOf(c.civ).some(function (k) { return k.b.moonland; })) return false;
     if (!knows(cv, b.tech)) return false;
     if (c.b[id]) return false;
     if (b.civ ? !uniqMine(c.civ, id) : ownB(c.civ, id) !== id) return false;
@@ -479,6 +484,7 @@
       c.shields -= cost;
       var u = addUnit(c.civ, c.build, c.x, c.y);
       u.home = c.id;
+      if (ut.kind === 'missile' && nukeBanned()) { u.breach = 1; if (civ(c.civ).human) emit({ type: 'info', civ: c.civ, x: c.x, y: c.y, city: c.id, text: 'A missile was built in ' + c.name + ' in breach of the Non-Proliferation treaty. If foreign spies find out, the world will condemn you.' }); }
       if (ut.a > 0) {
         var cat = ut.kind === 'ship' ? 'sea' : ut.kind === 'air' ? 'air' : 'land';
         if (bList(c).some(function (k) { return B[k].vet === cat || B[k].vet === 'all'; })) u.vet = 1;
@@ -506,13 +512,15 @@
         cv.ship = cv.ship || { s: 0, c: 0, m: 0 }; cv.ship[b.space]++; c.spaceN = (c.spaceN || 0) + 1;
         emit({ type: 'space', civ: c.civ, text: c.name + ' finished a ' + b.name + ' for the ' + cv.name + ' spaceship (' + cv.ship.s + ' structurals, ' + cv.ship.c + ' components, ' + cv.ship.m + ' modules).', x: c.x, y: c.y, city: c.id, quiet: !cv.human });
       } else if (b.scenProj) { scenProjBuilt(c, c.build); }
-      else { c.b[c.build] = 1; if (b.national && b.fx) fxChanged(); if (b.orbit) orbitBuilt(c, c.build); if (c.build === 'obelisk') c.obeliskT = S.turn; }
+      else if (b.movePalace) movePalace(c);
+      else if (b.capsule) buryCapsule(c);
+      else { c.b[c.build] = 1; if (b.national && b.fx) fxChanged(); if (b.orbit) orbitBuilt(c, c.build); if (c.build === 'obelisk') c.obeliskT = S.turn; if (b.needMoon) moonBaseBuilt(c); }
       if (b.district) {
         var dp = c.dplan && districtSiteOK(c, b.district, c.dplan[0], c.dplan[1]) ? c.dplan : bestDistrictSite(c, b.district);
         if (dp) placeDistrict(c, b.district, dp[0], dp[1]); else delete c.b[c.build];
       }
       if (b.wonder) {
-        S.wonders[c.build] = c.id; (S.wonderBy = S.wonderBy || {})[c.build] = c.civ; fxChanged();
+        S.wonders[c.build] = c.id; (S.wonderBy = S.wonderBy || {})[c.build] = c.civ; fxChanged(); reignAdd(c.civ, 'w');
         S.wonderT = S.wonderT || {}; S.wonderT[c.build] = { t: S.turn, civ: c.civ, city: c.name };
         emit({ type: 'wonder', civ: c.civ, w: c.build, text: 'The ' + cv.name + ' completed the ' + b.name + ' in ' + c.name + '.', x: c.x, y: c.y, city: c.id });
         wonderLostElsewhere(c, c.build);

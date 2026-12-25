@@ -251,6 +251,24 @@
     }
     cache[key] = c; return c;
   }
+  /* a resort: parasols on the sand, or a chalet and a ski lift on the snow (32x24) */
+  function resortSprite(ski) {
+    var key = 'resort' + (ski ? 1 : 0); if (cache[key]) return cache[key];
+    var o = mk(32, 24), c = o[0], x = o[1];
+    if (ski) {
+      x.fillStyle = '#7a5a3a'; x.fillRect(6, 13, 10, 7); x.fillStyle = '#c0392b'; x.beginPath(); x.moveTo(4, 14); x.lineTo(11, 8); x.lineTo(18, 14); x.fill();
+      x.fillStyle = '#ffe9a8'; x.fillRect(8.5, 15, 2, 2); x.fillRect(12.5, 15, 2, 2);
+      x.strokeStyle = '#3a3a3a'; x.lineWidth = 0.7; x.beginPath(); x.moveTo(18, 20); x.lineTo(30, 4); x.stroke();
+      [[21, 16], [25, 11], [28, 7]].forEach(function (q) { x.fillStyle = '#d23a2a'; x.fillRect(q[0] - 1, q[1], 2.4, 2.4); });
+    } else {
+      x.fillStyle = 'rgba(240,220,160,.7)'; x.beginPath(); x.ellipse(16, 18, 13, 4, 0, 0, 7); x.fill();
+      [[8, '#e74c3c'], [16, '#f1c40f'], [24, '#2e86c1']].forEach(function (q) {
+        x.strokeStyle = '#6a5a4a'; x.lineWidth = 0.8; x.beginPath(); x.moveTo(q[0], 18); x.lineTo(q[0], 9); x.stroke();
+        x.fillStyle = q[1]; x.beginPath(); x.moveTo(q[0] - 5, 10); x.quadraticCurveTo(q[0], 4, q[0] + 5, 10); x.fill();
+      });
+    }
+    cache[key] = c; return c;
+  }
   /* an open barrow mound with a dark doorway and a sickly glow (32x24) */
   function barrowSprite() {
     var key = 'barrow'; if (cache[key]) return cache[key];

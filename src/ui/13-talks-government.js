@@ -15,7 +15,7 @@
       var c = myCiv(), war = E.atWar(me, o.id), ally = E.allied(me, o.id);
       var mine = E.techsOnlyA(me, o.id), theirs = E.techsOnlyA(o.id, me);
       var rMine = E.resOnlyA(me, o.id), rTheirs = E.resOnlyA(o.id, me);
-      var h = '<div class="talkhead"><canvas id="tPortrait" width="96" height="96"></canvas><div><div class="row" style="font-size:16px"><span>' + esc(o.leader) + ' of the ' + esc(o.name) + ' \u00b7 ' + esc(E.govOf(o).name) + '</span><span>' + mood2(E.att(o.id, me)) + '</span></div>' +
+      var h = '<div class="talkhead"><canvas id="tPortrait" width="96" height="96"></canvas><div><div class="row" style="font-size:16px"><span>' + esc(E.leaderTitle(o)) + ' of the ' + esc(E.realmName(o.id)) + ' \u00b7 ' + esc(E.govOf(o).name) + '</span><span>' + mood2(E.att(o.id, me)) + '</span></div>' +
         '<p class="greet">\u201c' + esc(greeting(o)) + '\u201d</p></div></div>';
       var vas = o.master === me, mymaster = c.master === o.id;
       h += '<p style="color:var(--mute);margin:4px 0 0;font-size:14px">' + (war ? 'You are at war.' : vas ? 'They are your vassal: they pay you ' + E.tributeOf(o.id) + ' gold a turn and fight your wars.' : mymaster ? 'You are their vassal: you pay them ' + E.tributeOf(me) + ' gold a turn and fight their wars.' : ally ? 'You are allies: each will be asked to join the other\u2019s wars.' : 'You are at peace.') + (E.masterOf(o.id) != null && !vas ? ' They are vassals of the ' + esc(E.civ(o.master).name) + '.' : '') + ' They have ' + o.gold + ' gold and know ' + theirs.length + ' technolog' + (theirs.length === 1 ? 'y' : 'ies') + ' you lack.' + (E.nukesOf(o.id) || E.nukesOf(me) ? ' <b style="color:#ffb070">\u2622 Nuclear missiles: they have ' + E.nukesOf(o.id) + ', you have ' + E.nukesOf(me) + '.</b>' + (E.nukesOf(me) && !E.nukesOf(o.id) ? ' They are much less willing to cross you.' : '') : '') + '</p>';
@@ -42,6 +42,9 @@
           var pact = E.pactsOf(me).filter(function (p) { return p.a === o.id || p.b === o.id; })[0], ally0 = E.allied(me, o.id);
           h += '<div class="lbl">Defensive pact</div><div class="row" style="font-size:14.5px;align-items:center;margin-top:0"><span>' + (pact ? 'Pact in force: ' + (pact.until - E.S.turn) + ' turns left. If either of you is attacked, the other comes to their defence.' : ally0 ? 'Your alliance already covers defence.' : 'A pact for ' + R.PACT.turns + ' turns: each side defends the other if attacked, and nothing more.') + '</span>' +
             (pact ? '<button class="btn" id="tPactX" style="min-height:32px" title="Ending it early will anger them">End the pact</button>' : ally0 ? '' : '<button class="btn" id="tPact" style="min-height:32px">Propose a defensive pact</button>') + '</div>';
+          var nap = E.napWith(me, o.id);
+          h += loanTalkHtml(o);
+          if (!E.atWar(me, o.id)) h += '<div class="lbl">Non-aggression pact</div><div class="row" style="font-size:14.5px;align-items:center;margin-top:0"><span>' + (nap ? 'In force for ' + (myCiv().nap[o.id] - E.S.turn) + ' more turns. Declaring war would break it, and every nation would think less of you.' : 'A promise for ' + R.NAP.turns + ' turns that neither of you will attack the other. Breaking it costs you the trust of the world.') + '</span>' + (nap || ally0 ? '' : '<button class="btn" id="tNap" style="min-height:32px">Propose a non-aggression pact</button>') + '</div>';
           var dzA = E.dmzOf(me, o.id), dzB = E.dmzOf(o.id, me);
           if (dzA) h += '<p style="font-size:14px;margin:6px 0 0">\u{1F6E1} Demilitarized border: the ' + esc(o.name) + ' must keep their armies ' + R.DMZ.range + '+ tiles from your cities for ' + (dzA.until - E.S.turn) + ' more turns' + (E.dmzIntruders(dzA).length >= R.DMZ.units ? ' \u2014 <b style="color:#ff9f80">their troops are inside the zone now</b>' : '') + '.</p>';
           if (dzB) h += '<p style="font-size:14px;margin:6px 0 0">\u{1F6E1} Demilitarized border: you must keep your armies ' + R.DMZ.range + '+ tiles from their cities for ' + (dzB.until - E.S.turn) + ' more turns' + (E.dmzIntruders(dzB).length >= R.DMZ.units ? ' \u2014 <b style="color:#ff9f80">your troops are inside the zone now</b>' : '') + '.</p>';
@@ -117,6 +120,17 @@
       if ($('tPact')) $('tPact').onclick = function () {
         if (AI.considerPact(o, me)) { E.signPact(me, o.id); flushEvents(); msg = esc(o.leader) + ' agrees: for ' + R.PACT.turns + ' turns, an attack on one of you is an attack on both.'; }
         else msg = esc(o.leader) + ' sees no need for a pact' + (E.att(o.id, me) < 12 ? ' with you, yet.' : ': they fear no one enough to promise you their army.');
+        render();
+      };
+      $('mbody').querySelectorAll('[data-lend]').forEach(function (b) { b.onclick = function () {
+        var wid = +b.dataset.lend, w = (E.S.works || []).filter(function (x) { return x.id === wid; })[0];
+        var ok = w && (o.human || E.att(o.id, me) >= -5) && o.gold >= E.loanFee(w) + 40;
+        if (!ok) { msg = esc(o.leader) + ' declines: \u201cWe cannot spare the gold for it now.\u201d'; render(); return; }
+        var r = E.lendWork(me, wid, o.id); flushEvents(); msg = r.err ? esc(r.err) : esc(o.leader) + ' gladly takes it, and pays ' + r.fee + ' gold.'; renderTop(); render();
+      }; });
+      if ($('tNap')) $('tNap').onclick = function () {
+        if (AI.considerNap(o, me)) { E.signNap(me, o.id); flushEvents(); msg = esc(o.leader) + ' agrees: for ' + R.NAP.turns + ' turns, neither of you will attack the other.'; }
+        else msg = esc(o.leader) + ' will make no such promise' + (E.att(o.id, me) < -5 ? ' to you.' : ', not now.');
         render();
       };
       if ($('tPactX')) $('tPactX').onclick = function () { E.endPact(me, o.id, false); E.adjAtt(o.id, me, -10); msg = 'The pact is over. ' + esc(o.leader) + ' is not pleased.'; render(); };
@@ -270,6 +284,11 @@
       h = '<p class="greet" style="font-size:17px;margin-top:0">\u201cThere are those who would swallow us both. Let us promise each other this much: if one is attacked, the other will come.\u201d</p><p style="font-size:14.5px;color:var(--mute)">A defensive pact for ' + R.PACT.turns + ' turns. Nothing more is asked.</p>' +
         '<div class="go"><button class="btn primary" id="pYes">Sign the pact</button><button class="btn" id="pNo">Decline</button></div>';
       act0 = function (yes) { if (yes) E.signPact(me, o.id); else E.adjAtt(o.id, me, -2); };
+    } else if (p.kind === 'nap') {
+      if (E.napBlock(me, o.id)) return runModalQueue();
+      h = '<p class="greet" style="font-size:17px;margin-top:0">\u201cWe have no quarrel with you. Let us promise not to raise our swords against each other.\u201d</p><p style="font-size:14.5px;color:var(--mute)">A non-aggression pact for ' + R.NAP.turns + ' turns. Declaring war on them while it holds would break it, and every nation would think less of you.</p>' +
+        '<div class="go"><button class="btn primary" id="pYes">Sign the pact</button><button class="btn" id="pNo">Decline</button></div>';
+      act0 = function (yes) { if (yes) E.signNap(me, o.id); else E.adjAtt(o.id, me, -2); };
     } else if (p.kind === 'pactcall') {
       var ag = E.civ(p.vs); if (!ag || !ag.alive || E.atWar(me, p.vs) || !E.hasPact(me, o.id)) return runModalQueue();
       h = '<p class="greet" style="font-size:17px;margin-top:0">\u201cThe ' + esc(ag.name) + ' have attacked us. You gave your word. Will you keep it?\u201d</p><p style="font-size:14.5px;color:var(--mute)">Honouring the pact means war with the ' + esc(ag.name) + '. Refusing breaks the pact, and the ' + esc(o.name) + ' will not forget.</p>' +

@@ -189,6 +189,12 @@
       $('mbody').querySelectorAll('[data-focus]').forEach(function (b) { b.onclick = function () { var r = E.setFocus(c, b.dataset.focus); if (r.err) toast(r.err, 'alert'); render(); }; });
       if ($('cCorp')) $('cCorp').onclick = function () { var r = E.foundCorp(c, $('cCorpR').value); if (r.err) toast(r.err, 'alert'); else { toast('The ' + r.corp.name + ' is founded. It will open branches in nearby cities.', 'good'); flushEvents(); } renderTop(); render(); };
       if ($('cRelief')) $('cRelief').onclick = function () { var r = E.famineRelief(c); if (r.err) toast(r.err, 'alert'); else { if (window.Sound) Sound.play('coin'); toast('Grain is on its way to ' + c.name + '.', 'good'); renderTop(); } render(); };
+      $('mbody').querySelectorAll('[data-twin]').forEach(function (b) { b.onclick = function () {
+        var oc = E.cityById(+b.dataset.twin), oo = oc && E.civ(oc.civ);
+        if (!oo.human && E.att(oo.id, me) < 0) { toast('The ' + oo.name + ' are not friendly enough to twin their cities with yours.', 'alert'); return; }
+        var r = E.twinCities(c.id, oc.id); flushEvents(); if (r && r.err) toast(r.err, 'alert'); render();
+      }; });
+      if ($('cTwinPick')) $('cTwinPick').onclick = function () { $('cTwinList').hidden = !$('cTwinList').hidden; };
       if ($('cAnnex')) $('cAnnex').onclick = function () { E.annex(me, c.id); flushEvents(); renderTop(); render(); };
       if ($('cFair')) $('cFair').onclick = function () { var r = E.holdFair(me, c.id); flushEvents(); if (r.err) toast(r.err, 'alert'); renderTop(); render(); };
       if ($('cbuy')) $('cbuy').onclick = function () { if (E.buy(c)) { if (window.Sound) Sound.play('coin'); renderTop(); render(); } };
