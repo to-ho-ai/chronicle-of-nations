@@ -95,6 +95,8 @@
       if (S.famous.some(function (f) { return f.name === b.name && S.turn - f.t1 < 40; })) b.name = 'Second ' + b.name;
       S.famous.push(b);
       emit({ type: 'battle', civ: e.civ, other: e.other, x: b.x, y: b.y, text: 'The ' + b.name + ' will be remembered: ' + civ(e.civ).name + ' against ' + civ(e.other).name + '.' });
+      var sd = Object.keys(b.sides).map(Number).sort(function (p, q) { return b.sides[p] - b.sides[q]; });
+      if (sd.length > 1 && b.sides[sd[0]] < b.sides[sd[1]]) triumph(sd[0], 'the ' + b.name.replace(/^Second /, 'Second '));
     }
   }
   function famousAt(x, y) { return (S.famous || []).filter(function (f) { return f.x === x && f.y === y; })[0] || null; }

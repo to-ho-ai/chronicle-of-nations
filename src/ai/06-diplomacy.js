@@ -12,9 +12,11 @@
   /* the losing side weighs the winner's terms: it takes them when tired of the war or clearly beaten */
   function considerTerms(cv, winner, t) {
     if (!t) return false;
-    var tired = Engine.weary(cv.id, winner), sc = Engine.warScore(winner, cv.id);
-    var cost = (t.cede ? 25 : 0) + (t.gpt || 0) * 1.5 + (t.dmz ? 4 : 0);
-    return sc >= 1.6 && (tired + (sc - 1) * 20 > cost + 10 || Math.random() < 0.15);
+    var tired = Engine.weary(cv.id, winner), pts = Engine.warPoints(winner, cv.id), cost = t._cost || 0;
+    if (pts < RULES.TERMS.min) return false;
+    // terms within the winner's war score are fair; asking more needs a very tired loser
+    if (Engine.warScore(winner, cv.id) < 1.3) return false;              // not beaten in the field: fight on
+    return cost <= pts ? (tired + pts > 40 || Math.random() < 0.15) : (tired > 50 + (cost - pts) && Math.random() < 0.4);
   }
   /* a defensive pact appeals when both fear the same stronger neighbour, or one is already at war */
   function considerPact(cv, other) {
@@ -207,7 +209,9 @@
           if (o.human) { if (asking) { cv.lastAsk = s.turn; s.pending.push({ from: cv.id, to: o.id, kind: 'peaceterms', terms: terms }); } }
           else if (considerTerms(o, cv.id, terms)) Engine.acceptTerms(cv.id, o.id, terms);
         } else if (owe) {
-          if (o.human && asking) { cv.lastAsk = s.turn; s.pending.push({ from: cv.id, to: o.id, kind: 'peaceoffer', terms: owe }); }
+          if (o.human) { if (asking) { cv.lastAsk = s.turn; s.pending.push({ from: cv.id, to: o.id, kind: 'peaceoffer', terms: owe }); } }
+          else if (considerTerms(cv, o.id, owe)) Engine.acceptTerms(o.id, cv.id, owe);          // the loser takes the winner's terms
+          else if (len > 20 && Math.random() < 0.3) Engine.makePeace(cv.id, o.id);             // or a long war just peters out
         } else if (len > (o.human ? 10 : 14)) {
           if (o.human) { if (asking) { cv.lastAsk = s.turn; s.pending.push({ from: cv.id, to: o.id, kind: 'peace' }); } }
           else if (Math.random() < 0.5) Engine.makePeace(cv.id, o.id);

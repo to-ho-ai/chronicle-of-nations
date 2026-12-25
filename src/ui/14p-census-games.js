@@ -85,3 +85,59 @@
     $('alYes').onclick = function () { E.alienAnswer(me, true); closeModal(); flushEvents(); renderTop(); };
     $('alNo').onclick = function () { E.alienAnswer(me, false); closeModal(); flushEvents(); renderTop(); };
   }
+
+  /* ---------- occupation, puppets and fairs in the city screen ---------- */
+  function cityStatusHtml(c) {
+    var h = '';
+    if (c.occ) h += '<div class="picknote" style="border-color:#c0503c">Occupied: ' + c.occ + ' more turns to settle (' + Math.round(R.OCCUPY.cut * c.occ / R.OCCUPY.turns * 100) + '% less production, gold and science, and one unhappy citizen). A garrison and a Courthouse each settle it a turn faster.</div>';
+    if (c.puppet) h += '<div class="picknote">A puppet state: it chooses its own builds and makes ' + Math.round(R.OCCUPY.puppetCut * 100) + '% less science and culture, but suffers no occupation and does not count towards empire size. <button class="btn" id="cAnnex" style="min-height:28px;padding:2px 10px">Annex it</button></div>';
+    if (E.hasB(c, 'marketplace')) {
+      var bl = E.fairBlock(me, c), fr = E.foreignRoutes(me);
+      h += '<div class="row" style="font-size:13.5px;margin:4px 0"><span>Trade fair: ' + fr.n + ' foreign route' + (fr.n === 1 ? '' : 's') + ' would bring ' + fr.n * R.FAIR.perRoute + ' gold for ' + R.FAIR.cost + '</span><button class="btn" id="cFair" style="min-height:30px"' + (bl ? ' disabled title="' + esc(bl) + '"' : '') + '>Hold a fair</button></div>';
+    }
+    return h;
+  }
+  /* after taking a city: keep it (occupied) or make it a puppet */
+  function captureChoice(e) {
+    var c = E.cityById(e.city); if (!c || c.civ !== me) return;
+    modalQueue.push(function () {
+      if (!E.cityById(c.id) || c.civ !== me) return;
+      showModal('You hold ' + c.name, '<p style="font-size:16px;margin-top:0">How will you rule ' + esc(c.name) + '?</p>' +
+        '<p><b>Annex it:</b> it is yours to run, but it is occupied for ' + R.OCCUPY.turns + ' turns: less production, gold and science, and one unhappy citizen until it settles.</p>' +
+        '<p><b>Make it a puppet:</b> no occupation and no strain on your empire, but it builds what it likes and makes ' + Math.round(R.OCCUPY.puppetCut * 100) + '% less science and culture. You can annex it later.</p>' +
+        '<div class="go"><button class="btn primary" id="capAnnex">Annex it</button><button class="btn" id="capPuppet">Make it a puppet</button></div>');
+      $('capAnnex').onclick = function () { closeModal(); };
+      $('capPuppet').onclick = function () { E.makePuppet(me, c.id); closeModal(); flushEvents(); renderTop(); };
+    });
+  }
+  /* ---------- the strange worlds ---------- */
+  function twistEvent(e) {
+    if (e.big) {
+      modalQueue.push(function () {
+        showModal(E.S.scen ? E.S.scen.name : 'News', '<p style="font-size:17px;margin-top:0">' + esc(e.text) + '</p><div class="go">' + (e.x != null ? '<button class="btn primary" id="twGo">Show me</button>' : '') + '<button class="btn' + (e.x != null ? '' : ' primary') + '" data-close>Close</button></div>');
+        if ($('twGo')) $('twGo').onclick = function () { closeModal(); centerOn(e.x, e.y); };
+      });
+    } else toast(e.text, e.civ === me ? 'good' : '', e.x != null ? e : null);
+    turnNews.push('<b style="color:#c9b6ff">' + esc(e.text) + '</b>');
+  }
+  /* the patron god of the Age of Myth: choosing one, and calling on it */
+  function choosePatronModal() {
+    var G = E.GODS;
+    showModal('Choose your patron god', '<p style="font-size:15px;margin-top:0">Your people will pray to one god above all. Each answers in its own way, for a price in faith that rises every time.</p><div class="scgrid">' +
+      Object.keys(G).map(function (k) { return '<div class="sccard"><b style="font-size:17px">' + esc(G[k].name) + '</b><div style="color:var(--mute);font-size:13px">' + esc(G[k].power) + '</div><p style="margin:6px 0">' + esc(G[k].desc) + '</p><button class="btn primary" data-god="' + k + '">Pray to ' + esc(G[k].name) + '</button></div>'; }).join('') + '</div>');
+    $('mbody').querySelectorAll('[data-god]').forEach(function (b) { b.onclick = function () { E.choosePatron(me, b.dataset.god); closeModal(); toast('The ' + myCiv().name + ' pray to ' + G[b.dataset.god].name + '.', 'good'); }; });
+  }
+  function twistGoalsHtml() {
+    var S = E.S, tw = S.twist; if (!tw) return '';
+    if (tw.k === 'myth' && E.godOf(me)) {
+      var G = E.GODS[E.godOf(me)], bl = E.favourBlock(me);
+      return '<div class="lbl" style="margin-top:12px">Your patron: ' + esc(G.name) + '</div><div class="row"><span>' + esc(G.power) + ': ' + esc(G.desc) + ' (' + E.favourPrice(me) + ' faith)</span><button class="btn primary" id="twCall"' + (bl ? ' disabled title="' + esc(bl) + '"' : '') + '>Call on ' + esc(G.name) + '</button></div>' + (bl ? '<div style="font-size:13px;color:var(--mute)">' + esc(bl) + '</div>' : '');
+    }
+    if (tw.k === 'machine' && tw.owner === me && !tw.off && !tw.core) return '<div class="lbl" style="margin-top:12px">Your artificial mind</div><div class="row"><span>+' + Math.round(R.TWIST.machine.sci * 100) + '% science, ' + R.TWIST.machine.upkeep + ' gold a turn to keep it aligned. The chance it breaks free this turn: ' + (tw.risk * 100).toFixed(1) + '%.</span><button class="btn" id="twOff">Switch it off for good</button></div>';
+    if (tw.k === 'asteroid' && !tw.done) { var t = 0; for (var k in tw.pool) t += tw.pool[k]; return '<div style="margin-top:10px;font-size:14px">The asteroid strikes near ' + esc(tw.place) + ' in ' + Math.max(0, tw.at - S.turn) + ' turns. The world has given ' + t + ' of ' + tw.need + ' shields; you have given ' + (tw.pool[me] || 0) + '. Build Planetary Defence in your cities.</div>'; }
+    return '';
+  }
+  function bindTwistGoals() {
+    if ($('twCall')) $('twCall').onclick = function () { var r = E.callGod(me); flushEvents(); renderTop(); closeModal(); if (r.err) toast(r.err, 'alert'); };
+    if ($('twOff')) $('twOff').onclick = function () { E.switchOff(me); flushEvents(); renderTop(); closeModal(); };
+  }

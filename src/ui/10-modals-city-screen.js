@@ -60,6 +60,7 @@
       var h = (note ? '<div class="picknote">' + esc(note) + ' <span>Pick from \u201cChange production\u201d; shift-click adds to the queue instead.</span></div>' : '') + '<canvas id="cSky" width="1792" height="400" style="width:100%;height:auto;aspect-ratio:896/200;border-radius:12px;display:block;margin:0 0 10px" title="' + esc(c.name) + ': its houses, buildings and wonders"></canvas><div class="grid2"><div><canvas id="cityview" width="896" height="560"></canvas>';
       h += '<div class="lbl">Buildings</div><div class="tags">' + (Object.keys(c.b).length ? Object.keys(c.b).map(function (k) { return k === 'palace' ? '<span class="tag w">Palace (capital)</span>' : '<span class="tag' + (B[k].wonder ? ' w' : '') + '">' + esc(B[k].name) + '</span>'; }).join('') : '<span style="color:var(--mute);font-size:14px">None yet</span>') + '</div>';
       h += '<div class="lbl">Defences</div><div style="font-size:13.5px;margin-bottom:4px">' + strikeLine(c) + '</div>';
+      h += cityStatusHtml(c);
       h += '<div class="lbl">Units in the city</div><div class="tags">' + (units.length ? units.map(function (u) { return '<button class="chip" data-sel="' + u.id + '">' + esc(U[u.type].name) + (u.fort ? ' · fortified' : '') + '</button>'; }).join('') : '<span style="color:#ff8a70;font-size:14px">No defenders</span>') + '</div></div>';
       h += '<div>';
       h += '<div class="row"><span>Population</span><b class="num">' + c.size + ' <span style="color:var(--mute);font-weight:500">/ ' + E.sizeCap(c) + ' max</span></b></div>';
@@ -188,6 +189,8 @@
       $('mbody').querySelectorAll('[data-focus]').forEach(function (b) { b.onclick = function () { var r = E.setFocus(c, b.dataset.focus); if (r.err) toast(r.err, 'alert'); render(); }; });
       if ($('cCorp')) $('cCorp').onclick = function () { var r = E.foundCorp(c, $('cCorpR').value); if (r.err) toast(r.err, 'alert'); else { toast('The ' + r.corp.name + ' is founded. It will open branches in nearby cities.', 'good'); flushEvents(); } renderTop(); render(); };
       if ($('cRelief')) $('cRelief').onclick = function () { var r = E.famineRelief(c); if (r.err) toast(r.err, 'alert'); else { if (window.Sound) Sound.play('coin'); toast('Grain is on its way to ' + c.name + '.', 'good'); renderTop(); } render(); };
+      if ($('cAnnex')) $('cAnnex').onclick = function () { E.annex(me, c.id); flushEvents(); renderTop(); render(); };
+      if ($('cFair')) $('cFair').onclick = function () { var r = E.holdFair(me, c.id); flushEvents(); if (r.err) toast(r.err, 'alert'); renderTop(); render(); };
       if ($('cbuy')) $('cbuy').onclick = function () { if (E.buy(c)) { if (window.Sound) Sound.play('coin'); renderTop(); render(); } };
       if ($('cMiss')) $('cMiss').onclick = function () { var mr = E.buyMissionary(c); if (mr.err) toast(mr.err, 'alert'); else toast('A missionary sets out from ' + c.name + '.', 'good'); renderTop(); render(); dirty = true; };
       if ($('cGov')) $('cGov').onclick = function () { closeModal(); openGovernors(c); };

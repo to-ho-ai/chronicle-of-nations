@@ -465,6 +465,9 @@
       ctx.restore();
     }
     if (st.hover && E.inb(st.hover[0], st.hover[1])) { p = worldOf(st.hover[0], st.hover[1]); ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 1.2; dia(ctx, p[0], p[1], 60, 30); ctx.stroke(); }
+    if (S.twist && S.twist.k === 'mars') {           // the red planet: a rust wash over the ground
+      ctx.save(); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.globalCompositeOperation = 'multiply'; ctx.fillStyle = 'rgb(255,170,128)'; ctx.fillRect(0, 0, W, H); ctx.restore();
+    }
     // pass 2: things that stand up, back to front
     var sel = st.sel, unitsByTile = {}, SUB = !flatOn ? suburbMap(S) : {};
     S.units.forEach(function (u) { var j = Engine.idx(u.x, u.y); (unitsByTile[j] = unitsByTile[j] || []).push(u); });
@@ -492,6 +495,11 @@
       if (!fc && t.mine && !c) { var ms = mineSprite(); ctx.drawImage(seen ? ms : dim(ms), p[0] - 26, p[1] - 22, 32, 32); }
       if (t.pol && !c) drawPollution(ctx, p, seen, now, x, y);
       if (t.tunnel && !c) { var tns = tunnelSprite(); ctx.drawImage(seen ? tns : dim(tns), p[0] - 18, p[1] - 10, 36, 20); }
+      if (t.crater && !c) { var crs = craterSprite(); ctx.drawImage(seen ? crs : dim(crs), p[0] - 18, p[1] - 8, 36, 20); }
+      if (t.blight > S.turn && !T[t.t].water) { ctx.fillStyle = seen ? 'rgba(80,78,76,.45)' : 'rgba(60,58,56,.35)'; ctx.beginPath(); ctx.moveTo(p[0], p[1] - 16); ctx.lineTo(p[0] + 32, p[1]); ctx.lineTo(p[0], p[1] + 16); ctx.lineTo(p[0] - 32, p[1]); ctx.fill(); }
+      if (t.caldera && !c) { var cls = calderaSprite(); ctx.drawImage(seen ? cls : dim(cls), p[0] - 20, p[1] - 14, 40, 24); }
+      if (t.barrow && !c) { var brs = barrowSprite(); ctx.drawImage(seen ? brs : dim(brs), p[0] - 16, p[1] - 16, 32, 24); }
+      if (t.monu && !c) { var mns = monumentSprite(t.monu.era); ctx.drawImage(seen ? mns : dim(mns), p[0] - 18, p[1] - 32, 36, 40); }
       if (t.ruin && !c && !T[t.t].water) { var rns = ruinSprite(); ctx.drawImage(seen ? rns : dim(rns), p[0] - 6, p[1] - 22, 28, 24); }
       if (t.boats && !c) { var bts = boatsSprite(); ctx.drawImage(seen ? bts : dim(bts), p[0] - 26, p[1] - 14, 28, 20); }
       var svh = spv(t);
@@ -552,7 +560,7 @@
           ctx.globalAlpha = 0.55; ctx.strokeStyle = S.civs[top.civ].color; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.ellipse(up[0], up[1] + 4, 12, 4.4, 0, 0, 7); ctx.stroke(); ctx.globalAlpha = 1;
           fcUnit(ctx, top, upb);
           if (!c && t.fortress) fcBases(ctx, t, p, seen, true);
-        } else { var uk = U[top.type].mother ? 1.6 : 1; ctx.drawImage(unitSprite(top.type, S.civs[top.civ].color), upb[0] - 24 * uk, upb[1] - 40 * uk + 4, 48 * uk, 48 * uk); }
+        } else { var uk = U[top.type].mother ? 1.6 : U[top.type].still ? 1.4 : 1; ctx.drawImage(unitSprite(top.type, S.civs[top.civ].color), upb[0] - 24 * uk, upb[1] - 40 * uk + 4, 48 * uk, 48 * uk); }
         unitBadges(ctx, top, up);
         if (top.fort && !fc) { ctx.fillStyle = '#9b9283'; for (var b = 0; b < 4; b++) { ctx.beginPath(); ctx.ellipse(up[0] - 10 + b * 6.5, up[1] + 9 - Math.abs(b - 1.5) * 0.8, 3.6, 2, 0, 0, 7); ctx.fill(); } }
         var wkr = us.filter(function (u) { return u.job; })[0];

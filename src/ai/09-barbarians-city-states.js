@@ -25,7 +25,7 @@
     var s = S();
     Engine.unitsOf(cv.id).slice().forEach(function (u) {
       if (!Engine.unitById(u.id)) return;
-      if (Engine.isAlien(u)) { alienTurn(u); return; }
+      if (Engine.isAlien(u) || U[u.type].hunter) { alienTurn(u); return; }
       if (u.camp) { campGuard(u); return; }
       if (u.mv > 0 && Engine.pillageTarget(u) && Math.random() < 0.5) Engine.pillage(u);   // barbarians burn what they can
       if (u.pirate) { pirateTurn(u); return; }
@@ -75,7 +75,7 @@
   /* the Visitors: the ship stays where it landed; saucers go for their prey's cities (raiders) or the nearest city on the
      landmass (invaders), striking at what they can beat on the way */
   function alienTurn(u) {
-    if (U[u.type].mother) return;          // the ship never moves (and never digs in)
+    if (U[u.type].mother || U[u.type].still) return;          // the ship (or the Machine Core) never moves
     if (tryAdjacentAttack(u, 0.45) && (!Engine.unitById(u.id) || u.mv <= 0)) return;
     if (!Engine.unitById(u.id)) return;
     var s = S(), comp = compOf(u.x, u.y), tgt = u.raid && Engine.cityById(u.raid);

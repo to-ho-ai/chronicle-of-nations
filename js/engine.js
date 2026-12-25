@@ -118,6 +118,7 @@ var Engine = (function () {
     var live = uixLive();
     if (live) uixDrop(u);
     u.x = x; u.y = y; UV++;
+    if (S.twist && S.tiles[idx(x, y)].barrow) barrowClear(u);
     if (live) { uixPut(u); UIX.v = UV; }
   }
   function unitsAt(x, y) { var l = unitIndex().at.get(idx(x, y)); return l ? l.slice() : []; }
@@ -181,6 +182,7 @@ var Engine = (function () {
     else if (R.LEADER_TRAITS[cv.name] && !cv.cust) fxMerge(o, R.LEADER_TRAITS[cv.name].fx);     // or the usual leader's
     var gvx = R.GOVS[cv.gov]; if (gvx && gvx.fx) fxMerge(o, gvx.fx);               // the government's own character
     if (cv.rpact && cv.rpact.until > S.turn) fxMerge(o, { sciMul: 0.1 });            // a research pact from a summit
+    if (S.twist && S.twist.k === 'machine' && S.twist.owner === cid && !S.twist.off && !S.twist.core) fxMerge(o, { sciMul: R.TWIST.machine.sci });   // the artificial mind
     for (var ci2 = 0; ci2 < S.cities.length; ci2++) { var cc = S.cities[ci2]; if (cc.civ !== cid) continue; for (var nb in cc.b) { var nbb = B[nb]; if (nbb && nbb.national && nbb.fx) fxMerge(o, nbb.fx); } }      // national projects with a nation-wide effect
     fxCache[cid] = { S: S, g: S.fxGen || 0, v: o };
     return o;
@@ -2533,7 +2535,7 @@ var Engine = (function () {
   function scenarioSetup(sc) {
     var me0 = S.civs.filter(function (c) { return c.human; })[0];
     if (sc.techEra != null) S.civs.forEach(function (cv) { if (isNation(cv)) R.TECHS.forEach(function (t) { if (t.era <= sc.techEra) cv.techs[t.id] = 1; }); });
-    if (sc.year != null) { var tt = S.turn; while (tt < maxTurns() - 20 && parseInt(String(yearOf(tt)).replace(/[^0-9-]/g, ''), 10) * (/BC/.test(yearOf(tt)) ? -1 : 1) < sc.year) tt++; S.turn = tt; }
+    if (sc.year != null) { var tt = S.turn; while (tt < maxTurns() - Math.max(20, sc.turns + 1) && parseInt(String(yearOf(tt)).replace(/[^0-9-]/g, ''), 10) * (/BC/.test(yearOf(tt)) ? -1 : 1) < sc.year) tt++; S.turn = tt; }
     if (sc.cities) S.civs.forEach(function (cv) { if (isNation(cv)) seedCities(cv, sc.cities, sc.citySize || 6); });
     if (sc.gold) S.civs.forEach(function (cv) { if (isNation(cv)) cv.gold += sc.gold; });
     S.civs.forEach(function (cv) { if (isNation(cv) && !cv.human) cv.research = AI.chooseTech(cv); });
@@ -2542,6 +2544,8 @@ var Engine = (function () {
     S.vic = Object.assign({ space: false, culture: false, diplo: false, score: false }, sc.vic || {});
     var rival = me0 && sc.you ? sc.you.filter(function (n0) { return n0 !== me0.name; })[0] : null;
     S.scen = { id: sc.id, name: sc.name, goals: sc.goals.map(function (g) { var w = g.w === 'rival' ? rival : g.w; return { k: g.k, n: g.n, w: w, text: g.w === 'rival' && rival ? g.text.replace('the other superpower', 'the ' + rival) : g.text }; }), until: Math.min(maxTurns() - 1, S.turn + sc.turns), caps: S.cities.filter(function (c) { return c.b.palace; }).map(function (c) { return c.id; }) };
+    S.scen.start = S.turn;
+    if (sc.twist) twistSetup(sc);
     fxChanged();
   }
   /* found n cities for a nation around its start, grown to `size`, with buildings and troops of its age */
@@ -2584,6 +2588,7 @@ var Engine = (function () {
   }
   function goalProgress(g, cv) {
     var mine = citiesOf(cv.id), cap = mine.filter(function (c) { return c.b.palace; })[0];
+    var tg = twistGoal(g, cv); if (tg != null) return tg;
     switch (g.k) {
       case 'cities': return mine.length;
       case 'wonder': return S.wonders[g.w] != null && cityById(S.wonders[g.w]) && cityById(S.wonders[g.w]).civ === cv.id ? 1 : 0;
@@ -2611,14 +2616,17 @@ var Engine = (function () {
     if (!S.scen || S.over) return;
     var me0 = S.civs.filter(function (c) { return c.human; })[0]; if (!me0) return;
     var st = scenarioStatus(me0.id), timed = S.turn >= S.scen.until;
-    var need = st.goals.filter(function (g) { return g.k !== 'score' && g.k !== 'keepcap' && g.k !== 'nowar' && g.k !== 'space' && g.k !== 'survive'; }), allDone = need.length ? need.every(function (g) { return g.done; }) : false;
+    var need = st.goals.filter(function (g) { return g.k !== 'score' && g.k !== 'keepcap' && g.k !== 'nowar' && g.k !== 'space' && g.k !== 'survive' && g.k !== 'nomachine'; }), allDone = need.length ? need.every(function (g) { return g.done; }) : false;
+    var endOnly = st.goals.filter(function (g) { return g.k === 'nomachine'; }).every(function (g) { return g.done; });
+    if (st.goals.some(function (g) { return g.k === 'survive'; })) allDone = false;      // a survival scenario is won only at the end
     var keep = st.goals.filter(function (g) { return g.k === 'keepcap'; }).every(function (g) { return g.done; });
     if (st.goals.some(function (g) { return g.k === 'nowar' && !g.done; })) { S.over = { win: false, how: 'scenario', leader: me0.id, why: 'war' }; emit({ type: 'over', civ: me0.id, text: 'War between the superpowers: the scenario is lost.' }); return; }
     if (!keep) { S.over = { win: false, how: 'scenario', leader: me0.id, why: 'lostcap' }; emit({ type: 'over', civ: me0.id, text: 'Your capital has fallen. The scenario is lost.' }); return; }
     if (allDone) { S.over = { win: true, how: 'scenario', leader: me0.id }; emit({ type: 'over', civ: me0.id, text: 'Every goal of ' + S.scen.name + ' is met!' }); return; }
     if (timed) {
       var sc = st.goals.filter(function (g) { return g.k === 'score'; })[0], surv = st.goals.some(function (g) { return g.k === 'survive'; });
-      var win = surv ? keep && (!need.length || allDone) : !!(sc && sc.done && (!need.length || allDone));
+      var needDone = need.every(function (g) { return g.done; });
+      var win = (surv ? keep && needDone : !!(sc && sc.done && needDone)) && endOnly;
       S.over = { win: win, how: 'scenario', leader: me0.id, why: 'time' };
       emit({ type: 'over', civ: me0.id, text: win ? (surv ? 'You held out to the end. The enemy withdraws.' : 'Time is up, and you lead the world.') : 'Time is up before every goal was met.' });
     }
@@ -2662,6 +2670,7 @@ var Engine = (function () {
     if (t.flood && t.flood > S.turn) f += t.t === 'desert' ? 2 : 1;
     if (t.mine) p += t.t === 'hills' ? 2 : 1;
     if (t.ash) f += 1;
+    if (t.blight > S.turn) f = Math.max(0, f - 2);                 // buried in volcanic ash
     var ty0 = c ? fx(c.civ) : null;
     if (ty0) { if (t.mine && ty0.mineP) p += ty0.mineP; if (t.river && t.road && ty0.riverRoadT) tr += ty0.riverRoadT; }
     if (c && c.x === x && c.y === y && (t.t === 'jungle' || t.t === 'swamp' || t.t === 'glacier')) f += 1;
@@ -2738,6 +2747,7 @@ var Engine = (function () {
     var f0 = fx(c.civ);
     t += routeTrade(c);
     f += bSum(c, 'food');
+    if (hasB(c, 'botanic')) f += botanicKinds(c);                                                     // a Botanic Garden: food and science per kind of resource worked
     var farmP = bSum(c, 'farmP'); if (farmP) for (var fk = 0; fk < c.worked.length; fk++) if (S.tiles[c.worked[fk]].farm) p += farmP;   // windmills
     if (tile(c.x, c.y).river) p += bSum(c, 'riverP');                                                                                    // watermills
     if (!cv.cs && !cv.barb) { var cb = csBonus(c.civ); f += c.b.palace ? cb.food : cb.foodAll; }   // maritime city-states
@@ -2756,6 +2766,7 @@ var Engine = (function () {
     var gf = gvrFx(c), dy = c.d ? districtYield(c) : null;
     if (gf) { f += gf.food || 0; p += gf.prod || 0; if (gf.routeT) t += gf.routeT * (c.routes || []).length; }
     if (dy) p += dy.prod;
+    f += twistFood(c);
     f = Math.floor(f * (1 + bSum(c, 'foodPct') + (gf ? gf.foodPct || 0 : 0)));
     if (hasWonder(c.civ, 'eiffel')) t += 2;
     if (c.path === 'port') t += CPATH.kinds.port.trade;
@@ -2768,6 +2779,7 @@ var Engine = (function () {
     if (c.path === 'port' && U[c.build] && U[c.build].kind === 'ship') pm += CPATH.kinds.port.ships;
     if (c.path === 'fortress' && U[c.build] && U[c.build].a > 0) pm += CPATH.kinds.fortress.mil;
     if (gf) { pm += gf.prodPct || 0; if (B[c.build] && B[c.build].wonder) pm += gf.wonderPct || 0; }
+    var oc = occCut(c); if (oc) pm -= oc;                                             // an occupied city yields less
     var prod = Math.floor(p * pm);
     var gv = govOf(cv), sciPct = Math.min(cv.sci, gv.rate), luxPct = Math.min(cv.lux || 0, gv.rate, 100 - sciPct);
     if (cv.gov === 'anarchy') { sciPct = 0; luxPct = 100; }
@@ -2778,7 +2790,10 @@ var Engine = (function () {
     if (gf) sm += gf.sciPct || 0;
     var gm = 1 + bSum(c, 'gm') + (f0.goldMul || 0) + (f0.capitalGold && c.b.palace ? f0.capitalGold : 0) + (fc === 'trade' ? 0.15 : 0) + (gf ? gf.goldPct || 0 : 0);
     var lm = 1 + bSum(c, 'lm') + (f0.luxMul || 0);
+    if (oc) { sm -= oc; gm -= oc; }
+    if (c.puppet) sm -= OC.puppetCut;
     sci = Math.floor(sci * sm); gold = Math.floor(gold * gm); lux = Math.floor(lux * lm);
+    if (hasB(c, 'botanic')) sci += botanicKinds(c);
     if (relB(c, 'zakat')) gold += 2;
     if (relB(c, 'almshouses')) gold += 1;
     if (gf && gf.goldPop) gold += Math.floor(c.size * gf.goldPop);
@@ -2798,7 +2813,7 @@ var Engine = (function () {
     var cv = civ(c.civ), H = R.HAPPY;
     var base = (cv.human ? D().you : D().content) + (fx(c.civ).content || 0) - (c.b.palace ? 0 : fx(c.civ).darkContent || 0) + parkContent(c);
     var gv = govOf(cv), cs = citiesOf(c.civ);
-    var pen = gv.noSprawl ? 0 : Math.floor(Math.max(0, cs.length - H.empireFree - (fx(c.civ).empireFree || 0)) / H.empireStep);
+    var pen = gv.noSprawl ? 0 : Math.floor(Math.max(0, cs.filter(function (k) { return !k.puppet; }).length - H.empireFree - (fx(c.civ).empireFree || 0)) / H.empireStep);
     var cbase = Math.max(0, base - pen), workers = c.worked.length, ent = c.size - workers;
     var content = Math.min(workers, cbase), unhappy = workers - content, happy = 0, weary = 0;
     if (gv.weary) {
@@ -2825,6 +2840,7 @@ var Engine = (function () {
     if (hasWonder(c.civ, 'cancer')) calm += 1;
     var lx = luxContent(nLux(c.civ)); calm += lx;
     if (c.fest > S.turn) calm += 2;            // festival
+    if (c.triumph > S.turn) calm += TR.calm;   // a victory parade
     if (relB(c, 'ascetic')) calm += 1;
     calm += gvrF(c, 'content');
     if (S.nws && S.nws.length) calm += nwCityPow(c, 'content') + nwNear(c, 'content');
@@ -2832,6 +2848,7 @@ var Engine = (function () {
     if (c.focus === 'faith') calm += 1;
     var bc = Math.min(unhappy, calm); unhappy -= bc; content += bc;
     if (c.strain > S.turn && content > 0) { content--; unhappy++; }   // newcomers settling in
+    if (c.occ && content > 0) { content--; unhappy++; }                // under occupation
     if (c.b.shakespeare) { content += unhappy; bc += unhappy; unhappy = 0; }
     var troops = 0;
     var here = unitIndex().at.get(idx(c.x, c.y));
@@ -2850,6 +2867,7 @@ var Engine = (function () {
     while (lo < hi) { var mid = (lo + hi) >> 1; c.ent = mid; assign(c); if (happiness(c).disorder) lo = mid + 1; else hi = mid; }
     c.ent = lo; assign(c);
   }
+  function botanicKinds(c) { var k = {}; (c.worked || []).forEach(function (i) { var sp = S.tiles[i].sp; if (sp) k[sp] = 1; }); return Object.keys(k).length; }
   function routeValue(a, b) {
     var v = Math.max(1, Math.round((dist(a.x, a.y, b.x, b.y) + 8) * (a.size + b.size) / 48));
     if (a.civ !== b.civ) v = Math.round(v * 1.5);
@@ -2985,10 +3003,14 @@ var Engine = (function () {
       c.stolen = {};
       if (ov.cs) c.csOf = old;     // remembered, so the city can be set free one day
       c.taken = S.turn;
+      tallyWin(newCiv, old, true); occupy(c, newCiv);
+      if (wasCap && isNation(ov) && isNation(nv)) triumph(newCiv, 'the fall of ' + c.name);
+      if (!nv.human && isNation(nv)) { var hc = citiesOf(newCiv).filter(function (k) { return k.b.palace; })[0]; if (hc && dist(hc.x, hc.y, c.x, c.y) > 12) { c.puppet = 1; delete c.occ; } }
       c.queue = []; c.rally = null;
       c.shields = 0; c.food = 0; reindex(); assign(c); c.build = AI.chooseBuild(c);
       emit({ type: 'captured', civ: newCiv, other: old, capital: wasCap ? 1 : 0, city: c.id, text: Nm(nv) + ' captured ' + c.name + (loot ? ' and seized ' + loot + ' gold' : '') + '.', x: c.x, y: c.y });
       emergencyCapture(c, newCiv, old, wasCap, wasHoly);
+      twistCaptured(c, newCiv, old, wasCap);
     }
     // conquering a city-state outrages all the others
     if (ov.cs && isNation(nv)) {
@@ -3048,6 +3070,7 @@ var Engine = (function () {
       return true;
     }
     var b = B[id]; if (!b) return false;
+    if ((b.scenProj || b.scen) && !twistCanBuild(c, id)) return false;         // a strange world's own projects
     if (!knows(cv, b.tech)) return false;
     if (c.b[id]) return false;
     if (b.civ ? !uniqMine(c.civ, id) : ownB(c.civ, id) !== id) return false;
@@ -3132,7 +3155,7 @@ var Engine = (function () {
       if (cv.human && c.rally && (c.rally[0] !== c.x || c.rally[1] !== c.y) && ut.kind !== 'ship' && ut.kind !== 'air') { u.path = findPath(u, c.rally[0], c.rally[1]); }
       if (ut.kind === 'settler') { c.size--; assign(c); }
       emit({ type: 'built', civ: c.civ, text: c.name + ' completed ' + ut.name + '.', x: c.x, y: c.y, city: c.id, unit: u.id, quiet: true });
-      if (!cv.human) c.build = AI.chooseBuild(c);
+      if (!cv.human || c.puppet) c.build = AI.chooseBuild(c);
       else {
         if (c.repeat) { c.queue = c.queue || []; c.queue.push(c.build); }
         if (!nextInQueue(c, false)) { c.pick = 1; c.lastBuilt = ut.name; }
@@ -3143,7 +3166,8 @@ var Engine = (function () {
       if (b.space) {
         cv.ship = cv.ship || { s: 0, c: 0, m: 0 }; cv.ship[b.space]++; c.spaceN = (c.spaceN || 0) + 1;
         emit({ type: 'space', civ: c.civ, text: c.name + ' finished a ' + b.name + ' for the ' + cv.name + ' spaceship (' + cv.ship.s + ' structurals, ' + cv.ship.c + ' components, ' + cv.ship.m + ' modules).', x: c.x, y: c.y, city: c.id, quiet: !cv.human });
-      } else { c.b[c.build] = 1; if (b.national && b.fx) fxChanged(); if (b.orbit) orbitBuilt(c, c.build); }
+      } else if (b.scenProj) { scenProjBuilt(c, c.build); }
+      else { c.b[c.build] = 1; if (b.national && b.fx) fxChanged(); if (b.orbit) orbitBuilt(c, c.build); if (c.build === 'obelisk') c.obeliskT = S.turn; }
       if (b.district) {
         var dp = c.dplan && districtSiteOK(c, b.district, c.dplan[0], c.dplan[1]) ? c.dplan : bestDistrictSite(c, b.district);
         if (dp) placeDistrict(c, b.district, dp[0], dp[1]); else delete c.b[c.build];
@@ -3155,7 +3179,8 @@ var Engine = (function () {
         wonderLostElsewhere(c, c.build);
         wonderBuilt(c, c.build);
       } else if (!b.space) emit({ type: 'built', civ: c.civ, text: c.name + ' completed ' + b.name + '.', x: c.x, y: c.y, city: c.id });
-      if (!cv.human || !nextInQueue(c, true)) { c.build = AI.chooseBuild(c); if (cv.human) { c.pick = 1; c.lastBuilt = b.name; } }
+      if (c.puppet) c.build = AI.chooseBuild(c);
+      else if (!cv.human || !nextInQueue(c, true)) { c.build = AI.chooseBuild(c); if (cv.human) { c.pick = 1; c.lastBuilt = b.name; } }
       if (cv.human) emit({ type: 'info', civ: c.civ, text: c.name + ' is now building ' + itemName(c.build) + '.', x: c.x, y: c.y, city: c.id, quiet: true });
     }
     c.shields = Math.min(c.shields, 40);
@@ -3372,6 +3397,7 @@ var Engine = (function () {
     var live1 = uixLive(), i = S.units.indexOf(u); if (i >= 0) { S.units.splice(i, 1); if (live1) { uixDrop(u); UIX.id.delete(u.id); UIX.n = S.units.length; } } UV++; if (live1 && i >= 0) UIX.v = UV;
     if (isShip(u)) S.units = S.units.filter(function (c) { return c.on !== u.id; });   // cargo (and aircraft) go down with the ship
     if (i >= 0 && U[u.type] && U[u.type].mother && S.aliens && !S.aliens.gone) alienFell(S.aliens.hit);
+    if (i >= 0 && U[u.type] && U[u.type].still && S.twist && S.twist.core === u.id) machineFell(S.twist.hit);
   }
   function unitById(id) { return unitIndex().id.get(id) || null; }
   /* cost in thirds of a move; roads (and cities) on both ends cost 1, railroads cost nothing */
@@ -3398,6 +3424,7 @@ var Engine = (function () {
     m += promoMod(u, foe, x, y, true);
     if (foe) m += emBonus(u.civ, foe.civ);
     if (ut.kind !== 'ship' && ut.kind !== 'air') m += f.attackMul || 0;
+    if (civ(u.civ).fury > S.turn) m += 0.5;                     // the fury of Ares
     if (ut.mounted) m += f.mountedAtk || 0;
     if (ut.gun) m += f.gunAtk || 0;
     if (ut.bow) m += f.bowAtk || 0;
@@ -3463,6 +3490,7 @@ var Engine = (function () {
     var d = defenderOf(x, y, u);
     if (!d) return { err: 'Nothing there to attack.' };
     if (U[d.type].mother && S.aliens) S.aliens.hit = u.civ;
+    if (U[d.type].still && S.twist) S.twist.hit = u.civ;
     var A = atkStrength(u, d, x, y), D = defStrength(d, u), p = A / (A + D), pw = winProb(A, D, u.hp, d.hp);
     var ah = u.hp, dh = d.hp, ah0 = u.hp, dh0 = d.hp;
     while (ah > 0 && dh > 0) { if (Math.random() < p) dh--; else ah--; }
@@ -3480,9 +3508,11 @@ var Engine = (function () {
       if (gainXp(d, R.XP.defend, u.civ)) res.dPromoted = true;
     }
     res.hpLeft = res.win ? ah : dh; res.aLoss = ah0 - Math.max(0, ah); res.dLoss = dh0 - Math.max(0, dh);
+    combatAfter(u, d, res.win, x, y);
     if (res.win) csKill(u.civ, d.civ, x, y); else csKill(d.civ, u.civ, from[0], from[1]);
     var wk = res.win ? u.civ : d.civ, wf = fx(wk).warFaith; if (wf) civ(wk).faith = (civ(wk).faith || 0) + wf;
-    var an = isAlien(u) ? 'The Visitors\u2019' : civ(u.civ).name, dn = isAlien(d) ? 'the Visitors\u2019' : civ(d.civ).name;
+    function own(v, cap) { return isAlien(v) ? (cap ? 'The' : 'the') + ' Visitors\u2019' : (U[v.type].undead || U[v.type].beast || U[v.type].machine) ? (cap ? 'The' : 'the') : civ(v.civ).name; }
+    var an = own(u, true), dn = own(d, false);
     emit({ type: 'combat', civ: u.civ, other: d.civ, win: res.win, x: x, y: y, fx: from[0], fy: from[1], aLoss: res.aLoss, dLoss: res.dLoss, aId: u.id,
       text: res.win ? an + ' ' + U[u.type].name + ' defeated ' + dn + ' ' + U[d.type].name + '.'
                     : an + ' ' + U[u.type].name + ' were defeated by ' + dn + ' ' + U[d.type].name + '.' });
@@ -3601,7 +3631,7 @@ var Engine = (function () {
     }
     return Math.max(0, e - (e >= 2 ? 1 : 0));
   }
-  function barbType(x, y) { var l = BARB_UNITS[barbEra(x, y)]; return l[Math.floor(Math.random() * l.length)]; }
+  function barbType(x, y) { if (S.twist && S.twist.beasts) return S.twist.beasts[Math.floor(Math.random() * S.twist.beasts.length)]; var l = BARB_UNITS[barbEra(x, y)]; return l[Math.floor(Math.random() * l.length)]; }
   /* Tribal villages: a weighted draw. Rewards grow with the era; on easier levels the draw leans kinder. */
   function enterVillage(u) {
     var t = tile(u.x, u.y), cv = civ(u.civ), text, era = eraOf(cv), es = 1 + era * 0.5;
@@ -4466,7 +4496,7 @@ var Engine = (function () {
     emit({ type: 'alliance', civ: a, other: b, text: 'The ' + civ(a).name + ' ended their alliance with the ' + civ(b).name + '.' });
   }
   function declareWar(a, b, join) {
-    if (alienTruce() && isNation(civ(a)) && isNation(civ(b))) return;          // the world stands together against the Visitors
+    if (worldTruce() && isNation(civ(a)) && isNation(civ(b))) return;          // the world stands together against the Visitors
     if (!join && civ(a) && isNation(civ(a)) && civ(b) && isNation(civ(b))) civ(a).lastDecl = S.turn;
     if (atWar(a, b)) return;
     S.warT = S.warT || {}; S.warT[Math.min(a, b) + ',' + Math.max(a, b)] = S.turn;
@@ -5354,6 +5384,7 @@ var Engine = (function () {
     if (!canRanged(u, x, y)) return { err: 'Nothing in range to shoot at.' };
     var o = rangedOdds(u, x, y), d = o.d, dh0 = d.hp, hits = 0;
     if (U[d.type].mother && S.aliens) S.aliens.hit = u.civ;
+    if (U[d.type].still && S.twist) S.twist.hit = u.civ;
     for (var i = 0; i < R.RANGED.rounds && d.hp - hits > 0; i++) if (Math.random() < o.p) hits++;
     d.hp -= hits;
     u.mv = Math.max(0, u.mv - 3); u.fort = 0; u.moved = 1; u.job = null; u.sentry = 0;
@@ -5658,7 +5689,9 @@ var Engine = (function () {
     v += gvrF(c, 'cul') + (c.d ? districtYield(c).cul : 0);
     if (S.works && S.works.length) { worksIn(c).forEach(function (w) { v += WK[w.k].cul; }); v += themesIn(c).length * R.THEME.cul; }
     if (F.heritage) { v += nwCulture(c); for (var wk in c.b) if (B[wk] && B[wk].wonder) v += B[wk].cult || 0; }
+    if (c.obeliskT != null && hasB(c, 'obelisk')) v += Math.min(6, 1 + Math.floor((S.turn - c.obeliskT) / 20));    // an obelisk grows in standing as it ages
     if (civ(c.civ).golden > 0) v = Math.round(v * 1.5);
+    if (c.puppet) v = Math.round(v * (1 - OC.puppetCut));
     if (F.cultureMul) v = Math.max(0, Math.round(v * (1 + F.cultureMul)));
     return v;
   }
@@ -5937,7 +5970,7 @@ var Engine = (function () {
     congressTick();
     wonderRace();
     monoTick(); vassalTick(); migrationTick();
-    spyTick(); dealTick(); corpTick(); cataTick(); civilWarTick(); independenceTick(); regionTick(); livingWorldTick(); weatherTick(); pirateTick(); scenarioTick(); dailyTick(); worldEventTick(); nickTick(); letterTick(); pathTick(); conferenceTick(); economyTick(); settleTick(); summitTick(); recTick(); cityStrikeTick(); boostTick(); censusTick(); gamesTick(); alienTick(); harvestTick(); generalTick(); dmzTick(); successionTick(); newsTick(); obTick(); canonAll();
+    spyTick(); dealTick(); corpTick(); cataTick(); civilWarTick(); independenceTick(); regionTick(); livingWorldTick(); weatherTick(); pirateTick(); scenarioTick(); dailyTick(); worldEventTick(); nickTick(); letterTick(); pathTick(); conferenceTick(); economyTick(); settleTick(); summitTick(); recTick(); cityStrikeTick(); boostTick(); censusTick(); gamesTick(); alienTick(); occTick(); twistTick(); harvestTick(); generalTick(); dmzTick(); successionTick(); newsTick(); obTick(); canonAll();
     checkOver();
   }
 
@@ -6283,34 +6316,39 @@ var Engine = (function () {
     var p = militaryPower(a) / Math.max(1, militaryPower(b));
     return p * (1 + weary(b, a) / 60) / (1 + weary(a, b) / 60);
   }
-  /* the terms the winner a asks of loser b for peace, or null if a is not clearly winning */
+  /* the terms the winner a asks of loser b, spending its war points greedily (a city first, then reparations, a border
+     zone, an end to alliances with a's enemies, then gold a turn), or null if a has too few points */
   function peaceTerms(a, b) {
     if (!atWar(a, b)) return null;
-    var sc = warScore(a, b); if (sc < WP.winBy) return null;
-    var lc = citiesOf(b).filter(function (c) { return !c.b.palace; }), best = null, bd = 1e9;
-    lc.forEach(function (c) {
-      var d = 99; citiesOf(a).forEach(function (k) { d = Math.min(d, dist(k.x, k.y, c.x, c.y)); });
-      // the nearest city to the winner, ideally one they already surround
-      if (d < bd && d <= WP.cedeRange) { bd = d; best = c; }
-    });
-    var gpt = Math.max(2, Math.min(WP.gptMax, Math.round(citiesOf(b).length * 1.5)));
-    // neighbours with cities close together: the loser also keeps its armies away from the winner's cities
-    var near = citiesOf(b).some(function (c) { return citiesOf(a).some(function (k) { return dist(k.x, k.y, c.x, c.y) <= 10; }); });
-    if (best && sc >= WP.cedeBy && citiesOf(b).length >= 3) return { cede: best.id, cityName: best.name, gpt: 0, dmz: near };
-    return { cede: null, gpt: gpt, dmz: near };
+    var pts = warPoints(a, b); if (pts < R.TERMS.min) return null;
+    var opts = termOptions(a, b), picks = [], left = pts;
+    function take(p) { if (p && p.cost <= left) { picks.push(p); left -= p.cost; return true; } return false; }
+    if (citiesOf(b).length >= 3) take(opts.filter(function (o) { return o.k === 'cede'; }).sort(function (x, y) { return x.cost - y.cost; })[0]);
+    var rep = opts.filter(function (o) { return o.k === 'rep'; })[0];
+    if (rep && left >= R.TERMS.rep100) { var amt = Math.min(rep.amt, Math.floor(civ(b).gold * 0.3 / 50) * 50, Math.floor(left / R.TERMS.rep100) * 100); if (amt >= 50) take({ k: 'rep', amt: amt, cost: Math.ceil(amt / 100 * R.TERMS.rep100), text: amt + ' gold in reparations' }); }
+    take(opts.filter(function (o) { return o.k === 'dmz'; })[0]);
+    opts.filter(function (o) { return o.k === 'ally' && atWar(a, o.id); }).forEach(take);
+    var g = opts.filter(function (o) { return o.k === 'gpt'; })[0];
+    if (g && left >= R.TERMS.gpt * 2) { var n = Math.min(g.amt, Math.floor(left / R.TERMS.gpt)); take({ k: 'gpt', amt: n, cost: n * R.TERMS.gpt, text: n + ' gold a turn' }); }
+    if (!picks.length) return null;
+    var t = buildTerms(a, b, picks); t.pts = pts; return t;
   }
   /* peace with terms: b gives a the city and/or pays gold every turn */
   function acceptTerms(a, b, t) {
     if (!atWar(a, b)) return { err: 'They are not at war.' };
     if (t && t.cede) { var c = cityById(t.cede); if (c && c.civ === b && !c.b.palace) flipCity(c, a); }
+    if (t && t.rep) { var paid = Math.min(t.rep, Math.max(0, civ(b).gold)); civ(b).gold -= paid; civ(a).gold += paid; }
+    if (t && t.ally) t.ally.forEach(function (x) { if (allied(b, x)) breakAlliance(b, x); });
     makePeace(a, b);
     if (t && t.gpt) addDeal({ a: b, b: a, k: 'gpt', amt: t.gpt, until: S.turn + WP.gptTurns, forced: 1 });
     if (t && t.dmz) addDmz(a, b);
-    if (t && (t.cede || t.gpt || t.dmz)) emit({ type: 'peaceterms', civ: a, other: b, text: Nm(civ(b)) + ' accepted peace on the terms of ' + nm(civ(a)) + ': ' + termText(t) + '.' });
+    if (t && (t.cede || t.gpt || t.dmz || t.rep || (t.ally && t.ally.length))) emit({ type: 'peaceterms', civ: a, other: b, text: Nm(civ(b)) + ' accepted peace on the terms of ' + nm(civ(a)) + ': ' + termText(t) + '.' });
     return { ok: 1 };
   }
   function termText(t) {
-    var p = []; if (t.cede) { var c = cityById(t.cede); p.push('giving up ' + (c ? c.name : 'a city')); } if (t.gpt) p.push(t.gpt + ' gold a turn for ' + WP.gptTurns + ' turns'); if (t.dmz) p.push('keeping armies ' + R.DMZ.range + '+ tiles from the winner\u2019s cities for ' + R.DMZ.turns + ' turns');
+    var p = []; if (t.cede) { var c = cityById(t.cede); p.push('giving up ' + (c ? c.name : 'a city')); }
+    if (t.rep) p.push(t.rep + ' gold in reparations');
+    if (t.ally) t.ally.forEach(function (x) { p.push('ending their alliance with the ' + civ(x).name); }); if (t.gpt) p.push(t.gpt + ' gold a turn for ' + WP.gptTurns + ' turns'); if (t.dmz) p.push('keeping armies ' + R.DMZ.range + '+ tiles from the winner\u2019s cities for ' + R.DMZ.turns + ' turns');
     return p.join(' and ') || 'no terms';
   }
 
@@ -7064,6 +7102,8 @@ var Engine = (function () {
       if (S.famous.some(function (f) { return f.name === b.name && S.turn - f.t1 < 40; })) b.name = 'Second ' + b.name;
       S.famous.push(b);
       emit({ type: 'battle', civ: e.civ, other: e.other, x: b.x, y: b.y, text: 'The ' + b.name + ' will be remembered: ' + civ(e.civ).name + ' against ' + civ(e.other).name + '.' });
+      var sd = Object.keys(b.sides).map(Number).sort(function (p, q) { return b.sides[p] - b.sides[q]; });
+      if (sd.length > 1 && b.sides[sd[0]] < b.sides[sd[1]]) triumph(sd[0], 'the ' + b.name.replace(/^Second /, 'Second '));
     }
   }
   function famousAt(x, y) { return (S.famous || []).filter(function (f) { return f.x === x && f.y === y; })[0] || null; }
@@ -8464,7 +8504,7 @@ var Engine = (function () {
     Object.keys(A.ask).forEach(function (k) { if (S.turn - A.ask[k].t >= 2) alienAnswer(+k, false); });   // no answer is a no
     if (A.mood === 'invade') {
       if (S.turn - A.t >= AL.invadeStay) { alienLeave('The Visitors\u2019 ship has risen into the sky and gone, leaving scorched land behind it.'); return; }
-      if ((S.turn - A.t) % AL.spawnEvery === 0) saucersAt(A.x, A.y, AL.wave, null);
+      if ((S.turn - A.t) % AL.spawnEvery === 0) saucersAt(A.x, A.y, A.wave || AL.wave, null);
       return;
     }
     if (S.turn < A.next) return;
@@ -8488,7 +8528,7 @@ var Engine = (function () {
     emit({ type: 'aliens', k: 'land', mood: A.mood, x: A.x, y: A.y, text: 'A great ship from another world has landed in ' + where + '. ' + why });
     if (A.mood === 'invade') {
       S.civs.forEach(function (a) { S.civs.forEach(function (b) { if (a.id < b.id && a.alive && b.alive && isNation(a) && isNation(b) && atWar(a.id, b.id)) makePeace(a.id, b.id); }); });
-      saucersAt(A.x, A.y, AL.wave, null);
+      saucersAt(A.x, A.y, A.wave || AL.wave, null);
     }
   }
   function saucerCount() { var n = 0; S.units.forEach(function (u) { if (isAlien(u) && !U[u.type].mother) n++; }); return n; }
@@ -8499,7 +8539,7 @@ var Engine = (function () {
       for (var dy = -d; dy <= d && made < n; dy++) for (var dx = -d; dx <= d && made < n; dx++) {
         if (Math.max(Math.abs(dx), Math.abs(dy)) !== d) continue;
         var X = x + dx, Y = y + dy;
-        if (!alienFree(X, Y) || tile(X, Y).c !== tile(x, y).c || saucerCount() >= AL.maxSaucers) continue;
+        if (!alienFree(X, Y) || tile(X, Y).c !== tile(x, y).c || saucerCount() >= (S.aliens.max || AL.maxSaucers)) continue;
         var s = addUnit(S.barb, 'saucer', X, Y); if (prey != null) s.prey = prey; if (cityId != null) s.raid = cityId; made++;
       }
     }
@@ -8563,6 +8603,560 @@ var Engine = (function () {
     }
     emit({ type: 'aliens', k: 'fell', civ: cv && isNation(cv) ? by : null, x: A.x, y: A.y, got: got,
       text: cv && isNation(cv) ? 'The ' + cv.name + ' brought down the Visitors\u2019 ship! Their scholars are learning from the wreck' + (got.length ? ' (' + got.join(', ') + ')' : '') + ', and the world is grateful.' : 'The Visitors\u2019 ship has fallen, and their saucers have fled.' });
+  }
+  /* ---------- the war tally and peace terms of your choosing ----------
+     S.tally['a,b'] = { since, w: { cid: battles won }, c: { cid: cities taken } } for the war that began at `since`.
+     warPoints(a, b), -100..100, is a's war score over b: battles and cities won, the balance of armies and weariness.
+     The winner spends points on terms (R.TERMS): a city near its border, reparations in gold, gold every turn, a border
+     zone with no armies, or an end to the loser's alliances. */
+  var TM = R.TERMS;
+  function tallyOf(a, b) {
+    S.tally = S.tally || {};
+    var k = a < b ? a + ',' + b : b + ',' + a, st = Math.max(civ(a).war[b] || 0, civ(b).war[a] || 0), t = S.tally[k];
+    if (!t || t.since !== st) t = S.tally[k] = { since: st, w: {}, c: {} };
+    return t;
+  }
+  function tallyWin(win, lose, city) {
+    if (!civ(win) || !civ(lose) || !isNation(civ(win)) || !isNation(civ(lose)) || !atWar(win, lose)) return;
+    var t = tallyOf(win, lose); if (city) t.c[win] = (t.c[win] || 0) + 1; else t.w[win] = (t.w[win] || 0) + 1;
+  }
+  function warPoints(a, b) {
+    if (!atWar(a, b)) return 0;
+    var t = tallyOf(a, b), bw = (t.w[a] || 0) - (t.w[b] || 0), cw = (t.c[a] || 0) - (t.c[b] || 0);
+    var pr = Math.log(Math.max(0.25, Math.min(4, militaryPower(a) / Math.max(1, militaryPower(b))))) / Math.LN2;
+    return Math.max(-100, Math.min(100, Math.round(bw * TM.battle + cw * TM.city + pr * TM.power + (weary(b, a) - weary(a, b)) / 4)));
+  }
+  /* what a could ask of b, each with its price in war points */
+  function termOptions(a, b) {
+    var out = [], L = civ(b);
+    citiesOf(b).forEach(function (c) {
+      if (c.b.palace) return;
+      var d = 99; citiesOf(a).forEach(function (k) { d = Math.min(d, dist(k.x, k.y, c.x, c.y)); });
+      if (d <= R.WARPEACE.cedeRange) out.push({ k: 'cede', id: c.id, cost: TM.cede + c.size * 2, text: 'the city of ' + c.name + ' (size ' + c.size + ')' });
+    });
+    var rep = Math.min(Math.floor(L.gold / 50) * 50, TM.repMax); if (rep >= 50) out.push({ k: 'rep', amt: rep, cost: Math.ceil(rep / 100 * TM.rep100), text: rep + ' gold in reparations' });
+    var gpt = Math.max(2, Math.min(R.WARPEACE.gptMax, Math.round(citiesOf(b).length * 1.5))); out.push({ k: 'gpt', amt: gpt, cost: gpt * TM.gpt, text: gpt + ' gold a turn for ' + R.WARPEACE.gptTurns + ' turns' });
+    if (citiesOf(b).some(function (c) { return citiesOf(a).some(function (k) { return dist(k.x, k.y, c.x, c.y) <= 10; }); })) out.push({ k: 'dmz', cost: TM.dmz, text: 'no armies within ' + R.DMZ.range + ' tiles of your cities' });
+    S.civs.forEach(function (o) { if (o.alive && o.id !== a && allied(b, o.id)) out.push({ k: 'ally', id: o.id, cost: TM.ally, text: 'an end to their alliance with the ' + o.name }); });
+    return out;
+  }
+  function termsCost(t) { return (t._cost != null) ? t._cost : 0; }
+  /* turn a list of chosen options into terms */
+  function buildTerms(a, b, picks) {
+    var t = { cede: null, gpt: 0, dmz: false, rep: 0, ally: [], _cost: 0 };
+    picks.forEach(function (p) {
+      t._cost += p.cost;
+      if (p.k === 'cede') { t.cede = p.id; t.cityName = (cityById(p.id) || {}).name; }
+      else if (p.k === 'rep') t.rep = p.amt; else if (p.k === 'gpt') t.gpt = p.amt; else if (p.k === 'dmz') t.dmz = true; else if (p.k === 'ally') t.ally.push(p.id);
+    });
+    return t;
+  }
+
+  /* after every melee fight: the war tally, and whatever the scenario does with battles */
+  function combatAfter(u, d, won, x, y) {
+    var w = won ? u : d, l = won ? d : u;
+    tallyWin(w.civ, l.civ, false);
+    if (typeof twistCombat === 'function') twistCombat(u, d, won, x, y);
+  }
+
+  /* ---------- occupation and puppets ----------
+     A conquered city is occupied (c.occ turns): it yields less, and one citizen is unhappy, until it settles. A garrison
+     and a courthouse each settle it a turn faster. The conqueror may instead make it a puppet (c.puppet): no occupation,
+     it picks its own builds and makes a quarter less science and culture, and it does not count towards empire size.
+     A puppet can be annexed at any time; it is then occupied for half the usual time. */
+  var OC = R.OCCUPY;
+  function occupy(c, by) { if (!isNation(civ(by))) return; c.occ = OC.turns; delete c.puppet; }
+  function occCut(c) { return c.occ ? OC.cut * c.occ / OC.turns : 0; }
+  function occTick() {
+    S.cities.forEach(function (c) {
+      if (!c.occ) return;
+      var dec = 1 + (unitsAt(c.x, c.y).some(function (u) { return u.civ === c.civ && isMil(u) && !u.on; }) ? 1 : 0) + (hasB(c, 'courthouse') ? 1 : 0);
+      c.occ = Math.max(0, c.occ - dec);
+      if (!c.occ) { delete c.occ; emit({ type: 'info', civ: c.civ, x: c.x, y: c.y, city: c.id, quiet: !civ(c.civ).human, text: c.name + ' has settled under your rule: the occupation is over.' }); }
+    });
+  }
+  function makePuppet(cid, cityId) {
+    var c = cityById(cityId); if (!c || c.civ !== cid) return { err: 'Not your city.' };
+    c.puppet = 1; delete c.occ; c.queue = []; c.build = AI.chooseBuild(c); fxChanged();
+    emit({ type: 'info', civ: cid, x: c.x, y: c.y, city: c.id, text: c.name + ' is now a puppet state: it chooses its own builds.' });
+    return { ok: 1 };
+  }
+  function annex(cid, cityId) {
+    var c = cityById(cityId); if (!c || c.civ !== cid || !c.puppet) return { err: 'Not a puppet.' };
+    delete c.puppet; c.occ = Math.ceil(OC.turns / 2); fxChanged();
+    emit({ type: 'info', civ: cid, x: c.x, y: c.y, city: c.id, text: c.name + ' is annexed. It will take ' + c.occ + ' turns to settle.' });
+    return { ok: 1 };
+  }
+
+  /* ---------- trade fairs ----------
+     Once every R.FAIR.every turns, a nation may hold a fair in a city with a marketplace: it pays the cost, and every
+     trade route between it and another nation brings gold; the host city gains culture and the guests think better of it. */
+  var FR = R.FAIR;
+  function foreignRoutes(cid) {
+    var n = 0, guests = {};
+    S.cities.forEach(function (c) {
+      (c.routes || []).forEach(function (id) {
+        var o = cityById(id); if (!o) return;
+        if (c.civ === cid && o.civ !== cid && isNation(civ(o.civ))) { n++; guests[o.civ] = 1; }
+        else if (o.civ === cid && c.civ !== cid && isNation(civ(c.civ))) { n++; guests[c.civ] = 1; }
+      });
+    });
+    return { n: n, guests: Object.keys(guests).map(Number) };
+  }
+  function fairBlock(cid, c) {
+    var cv = civ(cid);
+    if (!c || c.civ !== cid) return 'Not your city.';
+    if (!hasB(c, 'marketplace')) return 'A fair needs a Marketplace.';
+    var wait = FR.every - (S.turn - (cv.fairAt == null ? -999 : cv.fairAt)); if (wait > 0) return 'Your last fair was too recent: ' + wait + ' more turns.';
+    if (foreignRoutes(cid).n < FR.minRoutes) return 'No trade routes with other nations: no one would come.';
+    if (cv.gold < FR.cost) return 'A fair costs ' + FR.cost + ' gold.';
+    return null;
+  }
+  function holdFair(cid, cityId) {
+    var c = cityById(cityId), bl = fairBlock(cid, c); if (bl) return { err: bl };
+    var cv = civ(cid), fr = foreignRoutes(cid), gain = fr.n * FR.perRoute, cul = FR.culture * (1 + eraOf(cv));
+    cv.gold += gain - FR.cost; cv.fairAt = S.turn;
+    c.cul = (c.cul || 0) + cul; cv.culture = (cv.culture || 0) + cul;
+    fr.guests.forEach(function (g) { adjAtt(g, cid, FR.att); });
+    emit({ type: 'fair', civ: cid, x: c.x, y: c.y, city: c.id, text: 'The great fair of ' + c.name + ': merchants of ' + fr.guests.length + ' nation' + (fr.guests.length === 1 ? '' : 's') + ' came, bringing ' + gain + ' gold, and the city gained ' + cul + ' culture.' });
+    return { ok: 1, gain: gain, cul: cul, guests: fr.guests.length };
+  }
+
+  /* ---------- victory parades ----------
+     Winning a famous battle, or taking an enemy capital, brings a triumph in the capital: two more content citizens for
+     R.TRIUMPH.turns turns, culture, and a monument raised beside the city (tile.monu = { by, n, t, era }). */
+  var TR = R.TRIUMPH;
+  function triumph(cid, why) {
+    var cv = civ(cid); if (!cv || !isNation(cv)) return;
+    var cap = citiesOf(cid).filter(function (c) { return c.b.palace; })[0]; if (!cap) return;
+    cap.triumph = S.turn + TR.turns;
+    var cul = TR.culture * (1 + eraOf(cv)); cap.cul = (cap.cul || 0) + cul; cv.culture = (cv.culture || 0) + cul;
+    var era = eraOf(cv), kind = era >= 4 ? 'Victory Column' : 'Triumphal Arch', spot = null;
+    for (var r = 1; r <= 2 && !spot; r++) for (var dy = -r; dy <= r && !spot; dy++) for (var dx = -r; dx <= r && !spot; dx++) {
+      var X = cap.x + dx, Y = cap.y + dy; if (!inb(X, Y) || (dx === 0 && dy === 0)) continue;
+      var t = tile(X, Y); if (!isWater(X, Y) && !t.monu && !cityAt(X, Y) && t.t !== 'mountains' && t.owner === cid) spot = [X, Y];
+    }
+    var name = kind + ' of ' + why;
+    if (spot) tile(spot[0], spot[1]).monu = { by: cid, n: name, t: S.turn, era: era };
+    emit({ type: 'triumph', civ: cid, x: cap.x, y: cap.y, city: cap.id, text: 'A triumph in ' + cap.name + ' for ' + why + '! ' + (spot ? 'The ' + name + ' rises beside the city.' : '') });
+  }
+  /* ---------- the strange worlds: scenario twists ----------
+     A scenario with a `twist` keeps its state in S.twist = { k, ... }, set up by twistSetup and moved on every turn by
+     twistTick. Shared pieces:
+       a world truce: while S.twist.truce, no nation may make war on another (see declareWar)
+       hunters: units on the barbarians' side (U[..].hunter) that go for the nearest city on their landmass
+       scenario projects: B[..].scenProj, built in a city like a building but handled by scenProjBuilt
+     The twists: asteroid, undead, myth, machine, ice, shatter, volcano, invasion, mars. */
+  var TW = R.TWIST;
+  function twistOn(k) { return !!(S.twist && S.twist.k === k); }
+  function worldTruce() { return alienTruce() || !!(S.twist && S.twist.truce); }
+  function endAllWars() {
+    S.civs.forEach(function (a) { S.civs.forEach(function (b) { if (a.id < b.id && a.alive && b.alive && isNation(a) && isNation(b) && atWar(a.id, b.id)) makePeace(a.id, b.id); }); });
+  }
+  function twNations() { return S.civs.filter(function (o) { return o.alive && isNation(o); }); }
+  function twEmit(text, x, y, big) { emit({ type: 'twist', big: big ? 1 : 0, x: x, y: y, text: text }); }
+  /* a free land tile whose nearest city is between lo and hi tiles away */
+  function twSpot(lo, hi, test) {
+    var cand = [];
+    for (var i = 0; i < S.tiles.length; i++) {
+      var x = xOf(i), y = yOf(i); if (!alienFree(x, y) || S.tiles[i].t === 'mountains' || S.tiles[i].barrow) continue;
+      if (test && !test(x, y)) continue;
+      var nd = 99; for (var k = 0; k < S.cities.length; k++) { var d = dist(x, y, S.cities[k].x, S.cities[k].y); if (d < nd) nd = d; }
+      if (nd >= lo && nd <= hi) cand.push([x, y]);
+    }
+    return cand.length ? cand[Math.floor(Math.random() * cand.length)] : null;
+  }
+  function hunterAt(type, x, y) {
+    for (var r = 0; r <= 2; r++) for (var dy = -r; dy <= r; dy++) for (var dx = -r; dx <= r; dx++) {
+      var X = x + dx, Y = y + dy; if (Math.max(Math.abs(dx), Math.abs(dy)) !== r || !alienFree(X, Y)) continue;
+      return addUnit(S.barb, type, X, Y);
+    }
+    return null;
+  }
+  function countType(types) { var n = 0; S.units.forEach(function (u) { if (types.indexOf(u.type) >= 0) n++; }); return n; }
+  function twLat(x, y) { return Math.abs(latOf(x, y)); }
+
+  function twistSetup(sc) {
+    var tw = S.twist = { k: sc.twist };
+    var me0 = S.civs.filter(function (c) { return c.human; })[0];
+    function goal(k) { return S.scen.goals.filter(function (g) { return g.k === k; })[0]; }
+    switch (sc.twist) {
+      case 'asteroid': {
+        var A = TW.asteroid, ns = twNations(), tgt = ns[Math.floor(Math.random() * ns.length)], cs = citiesOf(tgt.id), c0 = cs[Math.floor(Math.random() * cs.length)];
+        tw.at = S.turn + A.warn; tw.need = A.perNation * ns.length; tw.pool = {};
+        tw.hit = c0 ? [c0.x, c0.y] : [Math.floor(S.w / 2), Math.floor(S.h / 2)];
+        tw.place = placeName(tw.hit[0], tw.hit[1]);
+        goal('asteroid').n = tw.need;
+        twEmit('Astronomers have found an asteroid on course for Earth. In ' + A.warn + ' turns it will strike near ' + tw.place + ', unless the nations of the world turn it aside with ' + tw.need + ' shields of Planetary Defence.', tw.hit[0], tw.hit[1], true);
+        break;
+      }
+      case 'undead': {
+        tw.truce = 1; tw.kills = {}; tw.barrows = 0; endAllWars();
+        for (var b = 0; b < TW.undead.barrows; b++) addBarrow();
+        tw.beasts = ['zombie'];
+        twEmit('The barrows have opened, and the dead walk. Every war between the kingdoms is over: no one fights the living while the dead are abroad.', null, null, true);
+        break;
+      }
+      case 'myth': {
+        tw.god = {}; tw.used = {}; tw.price = {}; tw.beasts = ['minotaur', 'cyclops'];
+        var gods = Object.keys(GODS);
+        twNations().forEach(function (cv, i) { tw.god[cv.id] = gods[i % gods.length]; tw.price[cv.id] = TW.myth.cost; });
+        if (me0) tw.pick = 1;           // the player chooses a patron in the first turn
+        break;
+      }
+      case 'machine': { tw.risk = 0; break; }
+      case 'ice': { tw.line = 1; S.tiles.forEach(function (t) { t.orig = t.t; }); break; }
+      case 'shatter': {                                   // old rivalries: every empire starts at war with its nearest neighbour
+        twNations().forEach(function (cv) {
+          var cap = citiesOf(cv.id).filter(function (k) { return k.b.palace; })[0]; if (!cap) return;
+          var near = null, nd = 1e9;
+          twNations().forEach(function (o) { if (o === cv) return; var oc = citiesOf(o.id).filter(function (k) { return k.b.palace; })[0]; if (oc && dist(oc.x, oc.y, cap.x, cap.y) < nd) { nd = dist(oc.x, oc.y, cap.x, cap.y); near = o; } });
+          if (near && !atWar(cv.id, near.id)) { cv.met[near.id] = near.met[cv.id] = 1; declareWar(cv.id, near.id); }
+        });
+        break;
+      }
+      case 'volcano': {
+        var V = TW.volcano, site = twSpot(5, 9, function (x, y) { return tile(x, y).t !== 'desert' && tile(x, y).t !== 'glacier'; }) || twSpot(3, 12);
+        tw.at = S.turn + V.at; tw.site = site;
+        if (site) { tile(site[0], site[1]).caldera = 1; twEmit('The ground trembles near ' + placeName(site[0], site[1]) + '. A supervolcano is waking beneath it.', site[0], site[1], true); }
+        break;
+      }
+      case 'invasion': {
+        S.opts.aliens = true; S.alienMood = 'invade';
+        var site2 = alienSite();
+        if (site2) { S.aliens = { warn: S.turn, x: site2[0], y: site2[1], asks: 0, ask: {}, wave: 3, max: 12 }; emit({ type: 'aliens', k: 'warn', x: site2[0], y: site2[1], text: 'Strange lights hang in the sky over ' + placeName(site2[0], site2[1]) + '. They are coming down.' }); }
+        break;
+      }
+      case 'mars': { marsWorld(); tw.green = {}; break; }
+    }
+  }
+
+  function twistTick() {
+    var tw = S.twist; if (!tw || !S.scen) return;
+    switch (tw.k) {
+      case 'asteroid': asteroidTick(tw); break;
+      case 'undead': undeadTick(tw); break;
+      case 'machine': machineTick(tw); break;
+      case 'ice': iceTick(tw); break;
+      case 'volcano': volcanoTick(tw); break;
+      case 'mars': marsTick(tw); break;
+      case 'myth': mythAI(tw); break;
+    }
+  }
+
+  /* projects built in a city */
+  function scenProjBuilt(c, id) {
+    var tw = S.twist; if (!tw) return;
+    if (id === 'pdefence') {
+      tw.pool[c.civ] = (tw.pool[c.civ] || 0) + B.pdefence.cost;
+      emit({ type: 'info', civ: c.civ, x: c.x, y: c.y, city: c.id, quiet: true, text: c.name + ' added ' + B.pdefence.cost + ' shields to the defence of Earth.' });
+    } else if (id === 'superai') {
+      tw.owner = c.civ; tw.city = c.id; tw.built = S.turn; tw.risk = TW.machine.risk; fxChanged();
+      twEmit('The ' + civ(c.civ).name + ' have switched on the first true artificial mind, in ' + c.name + '. Their science leaps ahead.', c.x, c.y, true);
+    }
+  }
+  function twistCanBuild(c, id) {
+    var b = B[id]; if (!b) return true;
+    if (b.scenProj && !twistOn(b.scenProj)) return false;
+    if (b.scen && !twistOn(b.scen)) return false;
+    if (id === 'superai' && (S.twist.owner != null || S.twist.core || S.twist.off)) return false;
+    if (id === 'pdefence' && S.twist.done) return false;
+    return true;
+  }
+
+  /* ---------- the falling star ---------- */
+  function asteroidTick(tw) {
+    if (tw.done) return;
+    var total = 0; for (var k in tw.pool) total += tw.pool[k];
+    if (total >= tw.need) {
+      tw.done = 'saved'; tw.savedAt = S.turn;
+      var top = Object.keys(tw.pool).sort(function (a, b) { return tw.pool[b] - tw.pool[a]; })[0];
+      twNations().forEach(function (o) { Object.keys(tw.pool).forEach(function (g) { if (+g !== o.id && tw.pool[g] >= tw.need * 0.15) adjAtt(o.id, +g, 10); }); });
+      twEmit('The asteroid is turned aside! It passes harmlessly by. ' + (top != null ? 'The ' + civ(+top).name + ' gave most to the defence of Earth.' : ''), tw.hit[0], tw.hit[1], true);
+      return;
+    }
+    var left = tw.at - S.turn;
+    if (left === 30 || left === 10 || left === 3) twEmit('The asteroid will strike near ' + tw.place + ' in ' + left + ' turns. The world has ' + total + ' of the ' + tw.need + ' shields it needs.', tw.hit[0], tw.hit[1], left <= 10);
+    if (left > 0) return;
+    tw.done = 'hit';
+    var A = TW.asteroid, hx = tw.hit[0], hy = tw.hit[1], lost = [];
+    S.cities.slice().forEach(function (c) {
+      var d = dist(c.x, c.y, hx, hy); if (d > A.hitR) return;
+      if (d <= 1) { lost.push(c.name); destroyCity(c); return; }
+      c.size = Math.max(1, Math.floor(c.size / 3)); assign(c);
+      Object.keys(c.b).forEach(function (k) { if (B[k] && !B[k].wonder && k !== 'palace' && Math.random() < 0.5) delete c.b[k]; });
+    });
+    S.units.slice().forEach(function (u) { if (dist(u.x, u.y, hx, hy) <= A.killR) removeUnit(u); });
+    for (var dy = -A.craterR; dy <= A.craterR; dy++) for (var dx = -A.craterR; dx <= A.craterR; dx++) {
+      var X = hx + dx, Y = hy + dy; if (!inb(X, Y) || isWater(X, Y)) continue;
+      var t = tile(X, Y); t.t = 'desert'; t.farm = 0; t.mine = 0; t.road = 0; t.rail = 0; t.sp = null; t.crater = 1;
+    }
+    reindex(); fxChanged();
+    twEmit('The asteroid has struck near ' + tw.place + '. ' + (lost.length ? lost.join(', ') + (lost.length === 1 ? ' is' : ' are') + ' gone; ' : '') + 'cities for leagues around lie in ruins.', hx, hy, true);
+  }
+
+  /* ---------- the dead walk ---------- */
+  function addBarrow() {
+    var sp = twSpot(4, 9); if (!sp) return null;
+    tile(sp[0], sp[1]).barrow = 1; S.twist.barrows++;
+    return sp;
+  }
+  function undeadTick(tw) {
+    var U2 = TW.undead, until = S.scen.until;
+    if (S.turn >= until - 1) {                              // the dead are laid to rest
+      if (!tw.rest) { tw.rest = 1; S.units.filter(function (u) { return U[u.type].undead; }).forEach(removeUnit); S.tiles.forEach(function (t) { delete t.barrow; }); tw.truce = 0; twEmit('The barrows close, and the dead lie still at last.', null, null, true); }
+      return;
+    }
+    if ((S.turn - S.scen.start) % U2.newBarrow === U2.newBarrow - 1) { var b = addBarrow(); if (b) twEmit('Another barrow has opened near ' + placeName(b[0], b[1]) + '.', b[0], b[1]); }
+    if (S.turn % U2.every) return;
+    var late = S.turn - S.scen.start >= U2.wightFrom, live = countType(['zombie', 'wight']);
+    for (var i = 0; i < S.tiles.length; i++) {
+      if (!S.tiles[i].barrow || live >= 6 + S.cities.length) continue;
+      var u = hunterAt(late && Math.random() < 0.35 ? 'wight' : 'zombie', xOf(i), yOf(i)); if (u) live++;
+    }
+  }
+  /* a barrow is closed when a living army stands on it */
+  function barrowClear(u) {
+    var t = tile(u.x, u.y); if (!t.barrow || !twistOn('undead') || !isMil(u) || !isNation(civ(u.civ))) return;
+    delete t.barrow; S.twist.barrows--; civ(u.civ).gold += TW.undead.clearGold;
+    emit({ type: 'info', civ: u.civ, x: u.x, y: u.y, text: 'The ' + civ(u.civ).name + ' sealed a barrow near ' + placeName(u.x, u.y) + ' (+' + TW.undead.clearGold + ' gold).' });
+  }
+  /* every melee fight: kills of the dead are counted; the fallen may rise */
+  function twistCombat(u, d, won, x, y) {
+    var tw = S.twist; if (!tw) return;
+    var winner = won ? u : d, loser = won ? d : u;
+    if (tw.k === 'undead') {
+      if (U[loser.type].undead && isNation(civ(winner.civ))) tw.kills[winner.civ] = (tw.kills[winner.civ] || 0) + 1;
+      if (U[winner.type].undead && isNation(civ(loser.civ)) && !isShip(loser) && Math.random() < TW.undead.rise) {
+        var lx = won ? x : u.x, ly = won ? y : u.y;
+        if (!cityAt(lx, ly) && !unitsAt(lx, ly).length && !isWater(lx, ly)) addUnit(S.barb, 'zombie', lx, ly);
+      }
+    }
+    if (tw.k === 'myth' && U[loser.type].beast && isNation(civ(winner.civ))) civ(winner.civ).faith = (civ(winner.civ).faith || 0) + TW.myth.beastFaith;
+  }
+
+  /* ---------- the age of myth ---------- */
+  var GODS = {
+    zeus: { name: 'Zeus', power: 'Thunderbolt', desc: 'Strikes down the strongest enemy unit within 4 tiles of your cities.' },
+    demeter: { name: 'Demeter', power: 'Bountiful Harvest', desc: 'Every one of your cities grows by one.' },
+    athena: { name: 'Athena', power: 'Gift of Wisdom', desc: 'Finishes the technology you are researching.' },
+    ares: { name: 'Ares', power: 'Fury of War', desc: 'Your units attack 50% harder for 5 turns.' },
+    poseidon: { name: 'Poseidon', power: 'Tidal Wave', desc: 'The enemy coastal city nearest your lands loses 2 citizens and a building.' },
+    hermes: { name: 'Hermes', power: 'Fortune', desc: 'Gold: 60 for every city you own.' }
+  };
+  function godOf(cid) { return S.twist && S.twist.god ? S.twist.god[cid] : null; }
+  function choosePatron(cid, g) { if (!twistOn('myth') || !GODS[g]) return; S.twist.god[cid] = g; delete S.twist.pick; }
+  function favourPrice(cid) { return Math.round(S.twist.price[cid] || TW.myth.cost); }
+  /* null if the god can be called now, else the reason not */
+  function favourBlock(cid) {
+    var cv = civ(cid), g = godOf(cid); if (!g) return 'You have no patron god.';
+    if ((cv.faith || 0) < favourPrice(cid)) return 'Your god asks ' + favourPrice(cid) + ' faith (you have ' + Math.floor(cv.faith || 0) + ').';
+    if (g === 'zeus' && !thunderTarget(cid)) return 'No enemy is near your cities.';
+    if (g === 'poseidon' && !waveTarget(cid)) return 'No enemy coastal city to strike.';
+    if (g === 'athena' && !cv.research) return 'Choose a technology to research first.';
+    return null;
+  }
+  function foeOf(cid, o) { return o !== cid && (atWar(cid, o) || isBarb(o)); }
+  function thunderTarget(cid) {
+    var best = null, bs = -1;
+    S.units.forEach(function (u) {
+      if (!foeOf(cid, u.civ) || u.on || isShip(u)) return;
+      if (!citiesOf(cid).some(function (c) { return dist(c.x, c.y, u.x, u.y) <= 4; })) return;
+      var s0 = (U[u.type].a || 0) + (U[u.type].d || 0); if (s0 > bs) { bs = s0; best = u; }
+    });
+    return best;
+  }
+  function waveTarget(cid) {
+    var best = null, bd = 99;
+    S.cities.forEach(function (c) { if (!atWar(cid, c.civ) || !coastal(c)) return; citiesOf(cid).forEach(function (k) { var d = dist(k.x, k.y, c.x, c.y); if (d < bd) { bd = d; best = c; } }); });
+    return best;
+  }
+  function callGod(cid) {
+    var bl = favourBlock(cid); if (bl) return { err: bl };
+    var cv = civ(cid), g = godOf(cid), G = GODS[g], text = '', x = null, y = null;
+    cv.faith -= favourPrice(cid); S.twist.price[cid] = favourPrice(cid) * TW.myth.grow; S.twist.used[cid] = (S.twist.used[cid] || 0) + 1;
+    if (g === 'zeus') { var u = thunderTarget(cid); x = u.x; y = u.y; text = 'Zeus hurls a thunderbolt: the ' + (isBarb(u.civ) ? '' : civ(u.civ).name + ' ') + U[u.type].name + ' near ' + placeName(u.x, u.y) + ' is struck down.'; removeUnit(u); }
+    else if (g === 'demeter') { citiesOf(cid).forEach(function (c) { c.size++; assign(c); }); text = 'Demeter blesses the harvest: every city of the ' + cv.name + ' grows.'; }
+    else if (g === 'athena') { var t = cv.research; cv.techs[t] = S.turn; cv.beakers = 0; cv.research = null; fxChanged(); text = 'Athena grants the ' + cv.name + ' the secrets of ' + TECH[t].name + '.'; }
+    else if (g === 'ares') { cv.fury = S.turn + TW.myth.aresTurns; fxChanged(); text = 'Ares fills the armies of the ' + cv.name + ' with fury.'; }
+    else if (g === 'poseidon') { var c = waveTarget(cid); x = c.x; y = c.y; c.size = Math.max(1, c.size - 2); assign(c); var lb = loseBuilding(c); text = 'Poseidon sends a great wave against ' + c.name + (lb ? ', sweeping away its ' + lb : '') + '.'; }
+    else if (g === 'hermes') { var gg = 60 * citiesOf(cid).length; cv.gold += gg; text = 'Hermes brings fortune: ' + gg + ' gold for the ' + cv.name + '.'; }
+    emit({ type: 'twist', civ: cid, x: x, y: y, text: text });
+    return { ok: 1, text: text };
+  }
+  function mythAI(tw) {
+    twNations().forEach(function (cv) { if (!cv.human && !favourBlock(cv.id) && Math.random() < 0.5) callGod(cv.id); });
+  }
+
+  /* ---------- the last invention ---------- */
+  function machineTick(tw) {
+    var M = TW.machine;
+    if (tw.core) {
+      var core = unitById(tw.core);
+      if (!core) return;                                   // machineFell has run
+      if ((S.turn - tw.woke) % M.every === 0 && countType(['drone']) < M.max) for (var i = 0; i < M.wave; i++) hunterAt('drone', core.x, core.y);
+      return;
+    }
+    if (tw.owner == null || tw.off) return;
+    var cv = civ(tw.owner), c = cityById(tw.city);
+    if (!cv.alive || !c || c.civ !== tw.owner) { machineWake(tw); return; }
+    cv.gold -= M.upkeep;                                   // keeping it aligned
+    tw.risk += M.riseRisk;
+    if (cv.gold < 0 || Math.random() < tw.risk) machineWake(tw);
+    else if (!cv.human && tw.risk > 0.05 && Math.random() < 0.3) switchOff(tw.owner);
+  }
+  function switchOff(cid) {
+    var tw = S.twist; if (!twistOn('machine') || tw.owner !== cid || tw.core) return { err: 'Nothing to switch off.' };
+    tw.off = S.turn; fxChanged();
+    twEmit('The ' + civ(cid).name + ' have switched their artificial mind off for good.', null, null);
+    return { ok: 1 };
+  }
+  function machineWake(tw) {
+    var c = cityById(tw.city), x = c ? c.x : null, y = c ? c.y : null;
+    if (c) { var nm2 = c.name; destroyCity(c); } else return;
+    var core = addUnit(S.barb, 'core', x, y);
+    tw.core = core.id; tw.woke = S.turn; tw.truce = 1; endAllWars(); fxChanged();
+    for (var i = 0; i < TW.machine.wave; i++) hunterAt('drone', x, y);
+    twEmit('The machine has broken free! ' + nm2 + ' is gone, and a Machine Core stands in its place, sending out drones. Every war between nations is over until the Core falls.', x, y, true);
+  }
+  function machineFell(by) {
+    var tw = S.twist; if (!tw || tw.k !== 'machine' || !tw.core) return;
+    tw.core = null; tw.fell = by; tw.truce = 0;
+    S.units.filter(function (u) { return U[u.type].machine; }).forEach(function (u) { if (S.units.indexOf(u) >= 0) removeUnit(u); });
+    var cv = by != null ? civ(by) : null;
+    if (cv && isNation(cv)) for (var i = 0; i < TW.machine.reward; i++) { var o = researchOptions(cv); if (o.length) cv.techs[o[Math.floor(Math.random() * o.length)]] = S.turn; }
+    fxChanged();
+    twEmit(cv && isNation(cv) ? 'The ' + cv.name + ' destroyed the Machine Core, and learned much from its ruins.' : 'The Machine Core is destroyed.', null, null, true);
+  }
+
+  /* ---------- the long winter: the ice line moves towards the equator, then back ---------- */
+  function iceTick(tw) {
+    var I = TW.ice, t0 = S.turn - S.scen.start;
+    if (t0 % I.step) return;
+    var line = t0 <= I.peak ? 1 - (1 - I.minLat) * t0 / I.peak : t0 >= I.thaw ? Math.min(1, I.minLat + (1 - I.minLat) * (t0 - I.thaw) / I.peak) : I.minLat;
+    var cold = 0, warm = 0;
+    S.tiles.forEach(function (t, i) {
+      if (T[t.t] && T[t.t].water) return;
+      var lat = twLat(xOf(i), yOf(i)), want = t.orig;
+      if (lat > line + 0.12) want = cityAt(xOf(i), yOf(i)) ? 'tundra' : 'glacier';
+      else if (lat > line) want = t.orig === 'glacier' ? 'glacier' : t.orig === 'mountains' ? 'mountains' : 'tundra';
+      if (want !== t.t) { if (want === t.orig) warm++; else cold++; t.t = want; if (want === 'glacier') { t.farm = 0; t.sp = null; } }
+    });
+    if (cold || warm) { reindex(); S.citiesDirty = 1; S.cities.forEach(function (c) { assign(c); }); }
+    if (cold) twEmit('The ice creeps further from the poles: fields freeze over across the north and south.', null, null);
+    if (warm && t0 >= I.thaw) twEmit('The ice is retreating. Green returns to the frozen lands.', null, null);
+    tw.line = line;
+  }
+
+  /* ---------- empires of glass: a nation that loses its capital shatters ---------- */
+  function twistCaptured(c, by, old, wasCap) {
+    if (!twistOn('shatter') || !wasCap) return;
+    var cv = civ(old); if (!cv.alive || !isNation(cv)) return;
+    var rest = citiesOf(old); if (rest.length < 3) return;
+    ensurePalace(old);
+    var cap = citiesOf(old).filter(function (k) { return k.b.palace; })[0] || rest[0];
+    var far = rest.filter(function (k) { return k !== cap; }).sort(function (a, b) { return dist(b.x, b.y, cap.x, cap.y) - dist(a.x, a.y, cap.x, cap.y); });
+    var half = far.slice(0, Math.ceil(far.length / 2));
+    if (half.length >= 1) { splitNation(cv, half); twEmit('With its capital fallen, the empire of the ' + cv.name + ' shatters!', c.x, c.y, true); }
+  }
+
+  /* ---------- the sleeping giant ---------- */
+  function volcanoTick(tw) {
+    var V = TW.volcano; if (!tw.site) return;
+    var t0 = S.turn - S.scen.start, sx = tw.site[0], sy = tw.site[1];
+    if (!tw.blown && V.warn.indexOf(t0) >= 0) {
+      twEmit('The supervolcano near ' + placeName(sx, sy) + ' rumbles; the ground shakes for leagues around. It will erupt in ' + (tw.at - S.turn) + ' turns.', sx, sy, true);
+      S.cities.forEach(function (c) { if (dist(c.x, c.y, sx, sy) <= V.blastR + 2 && Math.random() < 0.4) loseBuilding(c); });
+    }
+    if (!tw.blown && S.turn >= tw.at) {
+      tw.blown = S.turn; tw.winter = S.turn + V.winter;
+      var lost = [];
+      S.cities.slice().forEach(function (c) {
+        var d = dist(c.x, c.y, sx, sy); if (d > V.blastR) return;
+        if (d <= 1) { lost.push(c.name); destroyCity(c); return; }
+        c.size = Math.max(1, Math.floor(c.size / 2)); assign(c); loseBuilding(c); loseBuilding(c);
+      });
+      S.units.slice().forEach(function (u) { if (dist(u.x, u.y, sx, sy) <= V.killR) removeUnit(u); });
+      for (var dy = -V.ashR; dy <= V.ashR; dy++) for (var dx = -V.ashR; dx <= V.ashR; dx++) { var X = sx + dx, Y = sy + dy; if (inb(X, Y) && !isWater(X, Y)) { var t = tile(X, Y); t.blight = S.turn + 40; t.farm = 0; } }
+      tile(sx, sy).t = 'mountains'; delete tile(sx, sy).caldera; tile(sx, sy).crater = 1;
+      var isl = raiseIsland(); tw.island = isl;
+      reindex(); fxChanged();
+      twEmit('The supervolcano has erupted! Ash buries the land around ' + placeName(sx, sy) + (lost.length ? ', and ' + lost.join(', ') + ' are gone' : '') + '. The sky will be dark for ' + V.winter + ' turns.' + (isl ? ' Far out at sea, a new island has risen.' : ''), sx, sy, true);
+    }
+  }
+  /* raise a small island of new land in open sea; returns its tiles */
+  function raiseIsland() {
+    var cand = [];
+    for (var i = 0; i < S.tiles.length; i++) {
+      var x = xOf(i), y = yOf(i); if (!isWater(x, y) || twLat(x, y) > 0.6) continue;
+      var ok = true; for (var dy = -3; dy <= 3 && ok; dy++) for (var dx = -3; dx <= 3 && ok; dx++) if (!inb(x + dx, y + dy) || !isWater(x + dx, y + dy)) ok = false;
+      if (ok) cand.push([x, y]);
+    }
+    if (!cand.length) return null;
+    var c = cand[Math.floor(Math.random() * cand.length)], out = [];
+    for (var dy2 = -1; dy2 <= 1; dy2++) for (var dx2 = -1; dx2 <= 1; dx2++) {
+      if (Math.abs(dx2) + Math.abs(dy2) === 2 && Math.random() < 0.5) continue;
+      var t = tile(c[0] + dx2, c[1] + dy2); t.t = (dx2 || dy2) ? (Math.random() < 0.6 ? 'plains' : 'grass') : 'hills'; t.deep = 0; t.newland = 1; out.push([c[0] + dx2, c[1] + dy2]);
+    }
+    if (typeof components === 'function') components(S.tiles, S.w, S.h);
+    return { x: c[0], y: c[1], tiles: out };
+  }
+  function onIsland(c) { var isl = S.twist && S.twist.island; return !!(isl && tile(c.x, c.y).newland); }
+
+  /* ---------- the red planet ---------- */
+  function marsWorld() {
+    S.tiles.forEach(function (t, i) {
+      var y = yOf(i), lat = twLat(xOf(i), y), r = Math.random();
+      if (T[t.t] && T[t.t].water) {
+        if (lat > 0.82) { t.t = 'glacier'; }
+        else if (r < 0.9) { t.t = r < 0.6 ? 'desert' : r < 0.8 ? 'hills' : 'tundra'; t.deep = 0; }
+        else t.t = 'lake';
+      } else if (t.t !== 'mountains' && t.t !== 'hills') t.t = lat > 0.75 ? (lat > 0.85 ? 'glacier' : 'tundra') : r < 0.7 ? 'desert' : r < 0.85 ? 'hills' : 'tundra';
+      t.river = 0; t.forest = 0; t.jungle = 0; t.marsh = 0; t.v = 0;
+      if (t.sp && R.SPECIALS[t.sp] && R.SPECIALS[t.sp].kind !== 'strategic') t.sp = null;
+    });
+    if (!T.lake) S.tiles.forEach(function (t) { if (t.t === 'lake') t.t = 'ocean'; });
+    if (typeof components === 'function') components(S.tiles, S.w, S.h);
+    S.barbs = 'none'; S.huts = 0; S.tiles.forEach(function (t) { delete t.hut; delete t.camp; delete t.nw; }); S.nws = [];
+    reindex();
+  }
+  function marsTick(tw) {
+    if ((S.turn - S.scen.start) % TW.mars.every) return;
+    S.cities.forEach(function (c) {
+      if (!hasB(c, 'terraformer')) return;
+      for (var k = 0; k < RAD.length; k++) {
+        var X = c.x + RAD[k][0], Y = c.y + RAD[k][1]; if (!inb(X, Y)) continue;
+        var t = tile(X, Y); if (t.t !== 'desert' && t.t !== 'tundra') continue;
+        t.t = t.t === 'tundra' ? 'plains' : (Math.random() < 0.5 ? 'plains' : 'grass'); t.greened = 1;
+        tw.green[c.civ] = (tw.green[c.civ] || 0) + 1; assign(c);
+        if (civ(c.civ).human) emit({ type: 'info', civ: c.civ, x: X, y: Y, quiet: true, text: 'The Terraformer of ' + c.name + ' turned a barren tile green.' });
+        break;
+      }
+    });
+  }
+
+  /* goal progress for the twists' own goals */
+  function twistGoal(g, cv) {
+    var tw = S.twist || {};
+    switch (g.k) {
+      case 'asteroid': { var t = 0; for (var k in tw.pool || {}) t += tw.pool[k]; return tw.done === 'hit' ? 0 : t; }
+      case 'defshare': return tw.need ? Math.floor(((tw.pool || {})[cv.id] || 0) / tw.need * 100) : 0;
+      case 'kills': return (tw.kills || {})[cv.id] || 0;
+      case 'favours': return (tw.used || {})[cv.id] || 0;
+      case 'nomachine': return S.turn >= S.scen.until && !tw.core ? 1 : 0;
+      case 'pop': return citiesOf(cv.id).reduce(function (s0, c) { return s0 + c.size; }, 0);
+      case 'island': return citiesOf(cv.id).some(onIsland) ? 1 : 0;
+      case 'green': return (tw.green || {})[cv.id] || 0;
+      case 'shipdown': return S.aliens && S.aliens.gone && S.aliens.fell != null ? 1 : 0;
+    }
+    return null;
+  }
+  /* a twist's food changes for a city: Martian domes feed their colonists; volcanic winter starves them */
+  function twistFood(c) {
+    var tw = S.twist; if (!tw) return 0;
+    if (tw.k === 'mars') return TW.mars.domeFood;
+    if (tw.k === 'volcano' && tw.winter > S.turn) return -Math.ceil(c.size / 4);
+    return 0;
   }
   /* ---------- history: scores for the graph, map snapshots for the replay ---------- */
   function popOf(cid) { var p = 0; citiesOf(cid).forEach(function (c) { p += c.size; }); return p; }
@@ -8711,7 +9305,7 @@ var Engine = (function () {
     canRoute: canRoute, establishRoute: establishRoute, helpWonder: helpWonder, routeValue: routeValue, routeTrade: routeTrade,
     techCost: techCost, researchOptions: researchOptions, setResearch: setResearch, canResearch: canResearch, unlocks: unlocks,
     endTurn: endTurn, visibility: visibility, score: score, yearOf: yearOf, checkOver: checkOver,
-    spSeen: spSeen, resOf: resOf, haveRes: haveRes, nLux: nLux, mapGain: mapGain, mapValue: mapValue, shareMap: shareMap, mountainShut: mountainShut, alienTick: alienTick, alienAnswer: alienAnswer, isAlien: isAlien, alienActive: alienActive, alienTruce: alienTruce, alienShielded: alienShielded, alienShieldAt: alienShieldAt, alienFell: alienFell, alienSite: alienSite, gamesTick: gamesTick, gamesAnswer: gamesAnswer, holdGames: holdGames, gamesCost: gamesCost, medalTable: medalTable, gamesScore: gamesScore, takeCensus: takeCensus, censusTick: censusTick, themesIn: themesIn, themeName: themeName, upgradePlan: upgradePlan, upgradeAll: upgradeAll, boosted: boosted, techNeed: techNeed, boostTick: boostTick, boostStats: boostStats, missionBar: missionBar, greatNear: greatNear, pillageTarget: pillageTarget, pillage: pillage, pillageName: pillageName, pathYields: pathYields, pathPreview: pathPreview, luxContent: luxContent, boatYield: boatYield, canBuildBoats: canBuildBoats, canBuildBoatsAt: canBuildBoatsAt, buildBoats: buildBoats, boatGain: boatGain, cityStrikeOf: cityStrikeOf, cityTarget: cityTarget, cityStrike: cityStrike, cityStrikeTick: cityStrikeTick, realWorkTitle: realWorkTitle, workBy: workBy, placeNear: placeNear, giveRes: giveRes, resOnlyA: resOnlyA, missingRes: missingRes, markDeep: markDeep, placeResources: placeResources,
+    spSeen: spSeen, resOf: resOf, haveRes: haveRes, nLux: nLux, mapGain: mapGain, mapValue: mapValue, shareMap: shareMap, mountainShut: mountainShut, occTick: occTick, twistOn: twistOn, worldTruce: worldTruce, GODS: GODS, godOf: godOf, choosePatron: choosePatron, favourPrice: favourPrice, favourBlock: favourBlock, callGod: callGod, switchOff: switchOff, twistSetup: twistSetup, twistTick: twistTick, raiseIsland: raiseIsland, tallyOf: tallyOf, warPoints: warPoints, termOptions: termOptions, buildTerms: buildTerms, occupy: occupy, makePuppet: makePuppet, annex: annex, foreignRoutes: foreignRoutes, fairBlock: fairBlock, holdFair: holdFair, triumph: triumph, botanicKinds: botanicKinds, alienTick: alienTick, alienAnswer: alienAnswer, isAlien: isAlien, alienActive: alienActive, alienTruce: alienTruce, alienShielded: alienShielded, alienShieldAt: alienShieldAt, alienFell: alienFell, alienSite: alienSite, gamesTick: gamesTick, gamesAnswer: gamesAnswer, holdGames: holdGames, gamesCost: gamesCost, medalTable: medalTable, gamesScore: gamesScore, takeCensus: takeCensus, censusTick: censusTick, themesIn: themesIn, themeName: themeName, upgradePlan: upgradePlan, upgradeAll: upgradeAll, boosted: boosted, techNeed: techNeed, boostTick: boostTick, boostStats: boostStats, missionBar: missionBar, greatNear: greatNear, pillageTarget: pillageTarget, pillage: pillage, pillageName: pillageName, pathYields: pathYields, pathPreview: pathPreview, luxContent: luxContent, boatYield: boatYield, canBuildBoats: canBuildBoats, canBuildBoatsAt: canBuildBoatsAt, buildBoats: buildBoats, boatGain: boatGain, cityStrikeOf: cityStrikeOf, cityTarget: cityTarget, cityStrike: cityStrike, cityStrikeTick: cityStrikeTick, realWorkTitle: realWorkTitle, workBy: workBy, placeNear: placeNear, giveRes: giveRes, resOnlyA: resOnlyA, missingRes: missingRes, markDeep: markDeep, placeResources: placeResources,
     fx: fx, isAir: isAir, aloft: aloft, hasB: hasB, ownU: ownU, ownB: ownB, bList: bList, bSum: bSum, hasRail: hasRail, upgradeOf: upgradeOf,
     maxTurns: maxTurns, finishVote: finishVote, humans: humans, hotseat: hotseat, religionProgress: religionProgress, religionWinner: religionWinner, economyShares: economyShares, economyWinner: economyWinner, economyTick: economyTick, settleTick: settleTick, summitTick: summitTick, summitAnswer: summitAnswer, doSummit: doSummit, rulersOf: rulersOf, worldNumbers: worldNumbers, recTick: recTick, nameRegions: nameRegions, practiceBattle: practiceBattle, PRACTICE: PRACTICE, partisans: partisans, gpName: gpName, leaderTrait: leaderTrait, altOf: altOf, choosePath: choosePath, canChoosePath: canChoosePath, pathOf: pathOf, pathsOn: pathsOn, aiPath: aiPath, pathTick: pathTick, goodOf: goodOf, fashionsOf: fashionsOf, fashionLux: fashionLux, fordsOn: fordsOn, placeFords: placeFords, conferenceTick: conferenceTick, conferenceAnswer: conferenceAnswer, conferenceTerms: conferenceTerms, warsNow: warsNow, nLux: nLux, luxContent: luxContent, moveCost: moveCost, checkElim: checkElim, voySector: voySector, voyageOf: voyageOf, voyageStep: voyageStep, memorialFor: memorialFor, memorialCulture: memorialCulture, obituary: obituary, warLetter: warLetter, registerNation: registerNation, unregisterNation: unregisterNation, uniqName: uniqName, BASE_CIVS: BASE_CIVS, parkStats: parkStats, parkCulture: parkCulture, parkContent: parkContent, parksOf: parksOf, nickTick: nickTick, nicksOf: nicksOf, nickOf: nickOf, rivalView: rivalView, letterTick: letterTick, lettersFor: lettersFor, letterBody: letterBody, hotNext: hotNext, hotFirst: hotFirst, pendingFor: pendingFor, congressVote: congressVote, congressWaiting: congressWaiting, unVoteCast: unVoteCast, popOf: popOf, unRLE: unRLE, snapOwners: snapOwners,
     cultureYield: cultureYield, cultureLevel: cultureLevel, borderR: borderR, civCulture: civCulture, expandBorders: expandBorders, gpNeed: gpNeed,

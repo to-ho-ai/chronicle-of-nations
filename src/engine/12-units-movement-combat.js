@@ -107,6 +107,7 @@
     var live1 = uixLive(), i = S.units.indexOf(u); if (i >= 0) { S.units.splice(i, 1); if (live1) { uixDrop(u); UIX.id.delete(u.id); UIX.n = S.units.length; } } UV++; if (live1 && i >= 0) UIX.v = UV;
     if (isShip(u)) S.units = S.units.filter(function (c) { return c.on !== u.id; });   // cargo (and aircraft) go down with the ship
     if (i >= 0 && U[u.type] && U[u.type].mother && S.aliens && !S.aliens.gone) alienFell(S.aliens.hit);
+    if (i >= 0 && U[u.type] && U[u.type].still && S.twist && S.twist.core === u.id) machineFell(S.twist.hit);
   }
   function unitById(id) { return unitIndex().id.get(id) || null; }
   /* cost in thirds of a move; roads (and cities) on both ends cost 1, railroads cost nothing */
@@ -133,6 +134,7 @@
     m += promoMod(u, foe, x, y, true);
     if (foe) m += emBonus(u.civ, foe.civ);
     if (ut.kind !== 'ship' && ut.kind !== 'air') m += f.attackMul || 0;
+    if (civ(u.civ).fury > S.turn) m += 0.5;                     // the fury of Ares
     if (ut.mounted) m += f.mountedAtk || 0;
     if (ut.gun) m += f.gunAtk || 0;
     if (ut.bow) m += f.bowAtk || 0;
@@ -198,6 +200,7 @@
     var d = defenderOf(x, y, u);
     if (!d) return { err: 'Nothing there to attack.' };
     if (U[d.type].mother && S.aliens) S.aliens.hit = u.civ;
+    if (U[d.type].still && S.twist) S.twist.hit = u.civ;
     var A = atkStrength(u, d, x, y), D = defStrength(d, u), p = A / (A + D), pw = winProb(A, D, u.hp, d.hp);
     var ah = u.hp, dh = d.hp, ah0 = u.hp, dh0 = d.hp;
     while (ah > 0 && dh > 0) { if (Math.random() < p) dh--; else ah--; }
@@ -215,9 +218,11 @@
       if (gainXp(d, R.XP.defend, u.civ)) res.dPromoted = true;
     }
     res.hpLeft = res.win ? ah : dh; res.aLoss = ah0 - Math.max(0, ah); res.dLoss = dh0 - Math.max(0, dh);
+    combatAfter(u, d, res.win, x, y);
     if (res.win) csKill(u.civ, d.civ, x, y); else csKill(d.civ, u.civ, from[0], from[1]);
     var wk = res.win ? u.civ : d.civ, wf = fx(wk).warFaith; if (wf) civ(wk).faith = (civ(wk).faith || 0) + wf;
-    var an = isAlien(u) ? 'The Visitors\u2019' : civ(u.civ).name, dn = isAlien(d) ? 'the Visitors\u2019' : civ(d.civ).name;
+    function own(v, cap) { return isAlien(v) ? (cap ? 'The' : 'the') + ' Visitors\u2019' : (U[v.type].undead || U[v.type].beast || U[v.type].machine) ? (cap ? 'The' : 'the') : civ(v.civ).name; }
+    var an = own(u, true), dn = own(d, false);
     emit({ type: 'combat', civ: u.civ, other: d.civ, win: res.win, x: x, y: y, fx: from[0], fy: from[1], aLoss: res.aLoss, dLoss: res.dLoss, aId: u.id,
       text: res.win ? an + ' ' + U[u.type].name + ' defeated ' + dn + ' ' + U[d.type].name + '.'
                     : an + ' ' + U[u.type].name + ' were defeated by ' + dn + ' ' + U[d.type].name + '.' });

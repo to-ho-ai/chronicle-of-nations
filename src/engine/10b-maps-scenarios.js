@@ -78,7 +78,7 @@
   function scenarioSetup(sc) {
     var me0 = S.civs.filter(function (c) { return c.human; })[0];
     if (sc.techEra != null) S.civs.forEach(function (cv) { if (isNation(cv)) R.TECHS.forEach(function (t) { if (t.era <= sc.techEra) cv.techs[t.id] = 1; }); });
-    if (sc.year != null) { var tt = S.turn; while (tt < maxTurns() - 20 && parseInt(String(yearOf(tt)).replace(/[^0-9-]/g, ''), 10) * (/BC/.test(yearOf(tt)) ? -1 : 1) < sc.year) tt++; S.turn = tt; }
+    if (sc.year != null) { var tt = S.turn; while (tt < maxTurns() - Math.max(20, sc.turns + 1) && parseInt(String(yearOf(tt)).replace(/[^0-9-]/g, ''), 10) * (/BC/.test(yearOf(tt)) ? -1 : 1) < sc.year) tt++; S.turn = tt; }
     if (sc.cities) S.civs.forEach(function (cv) { if (isNation(cv)) seedCities(cv, sc.cities, sc.citySize || 6); });
     if (sc.gold) S.civs.forEach(function (cv) { if (isNation(cv)) cv.gold += sc.gold; });
     S.civs.forEach(function (cv) { if (isNation(cv) && !cv.human) cv.research = AI.chooseTech(cv); });
@@ -87,6 +87,8 @@
     S.vic = Object.assign({ space: false, culture: false, diplo: false, score: false }, sc.vic || {});
     var rival = me0 && sc.you ? sc.you.filter(function (n0) { return n0 !== me0.name; })[0] : null;
     S.scen = { id: sc.id, name: sc.name, goals: sc.goals.map(function (g) { var w = g.w === 'rival' ? rival : g.w; return { k: g.k, n: g.n, w: w, text: g.w === 'rival' && rival ? g.text.replace('the other superpower', 'the ' + rival) : g.text }; }), until: Math.min(maxTurns() - 1, S.turn + sc.turns), caps: S.cities.filter(function (c) { return c.b.palace; }).map(function (c) { return c.id; }) };
+    S.scen.start = S.turn;
+    if (sc.twist) twistSetup(sc);
     fxChanged();
   }
   /* found n cities for a nation around its start, grown to `size`, with buildings and troops of its age */
@@ -129,6 +131,7 @@
   }
   function goalProgress(g, cv) {
     var mine = citiesOf(cv.id), cap = mine.filter(function (c) { return c.b.palace; })[0];
+    var tg = twistGoal(g, cv); if (tg != null) return tg;
     switch (g.k) {
       case 'cities': return mine.length;
       case 'wonder': return S.wonders[g.w] != null && cityById(S.wonders[g.w]) && cityById(S.wonders[g.w]).civ === cv.id ? 1 : 0;
@@ -156,14 +159,17 @@
     if (!S.scen || S.over) return;
     var me0 = S.civs.filter(function (c) { return c.human; })[0]; if (!me0) return;
     var st = scenarioStatus(me0.id), timed = S.turn >= S.scen.until;
-    var need = st.goals.filter(function (g) { return g.k !== 'score' && g.k !== 'keepcap' && g.k !== 'nowar' && g.k !== 'space' && g.k !== 'survive'; }), allDone = need.length ? need.every(function (g) { return g.done; }) : false;
+    var need = st.goals.filter(function (g) { return g.k !== 'score' && g.k !== 'keepcap' && g.k !== 'nowar' && g.k !== 'space' && g.k !== 'survive' && g.k !== 'nomachine'; }), allDone = need.length ? need.every(function (g) { return g.done; }) : false;
+    var endOnly = st.goals.filter(function (g) { return g.k === 'nomachine'; }).every(function (g) { return g.done; });
+    if (st.goals.some(function (g) { return g.k === 'survive'; })) allDone = false;      // a survival scenario is won only at the end
     var keep = st.goals.filter(function (g) { return g.k === 'keepcap'; }).every(function (g) { return g.done; });
     if (st.goals.some(function (g) { return g.k === 'nowar' && !g.done; })) { S.over = { win: false, how: 'scenario', leader: me0.id, why: 'war' }; emit({ type: 'over', civ: me0.id, text: 'War between the superpowers: the scenario is lost.' }); return; }
     if (!keep) { S.over = { win: false, how: 'scenario', leader: me0.id, why: 'lostcap' }; emit({ type: 'over', civ: me0.id, text: 'Your capital has fallen. The scenario is lost.' }); return; }
     if (allDone) { S.over = { win: true, how: 'scenario', leader: me0.id }; emit({ type: 'over', civ: me0.id, text: 'Every goal of ' + S.scen.name + ' is met!' }); return; }
     if (timed) {
       var sc = st.goals.filter(function (g) { return g.k === 'score'; })[0], surv = st.goals.some(function (g) { return g.k === 'survive'; });
-      var win = surv ? keep && (!need.length || allDone) : !!(sc && sc.done && (!need.length || allDone));
+      var needDone = need.every(function (g) { return g.done; });
+      var win = (surv ? keep && needDone : !!(sc && sc.done && needDone)) && endOnly;
       S.over = { win: win, how: 'scenario', leader: me0.id, why: 'time' };
       emit({ type: 'over', civ: me0.id, text: win ? (surv ? 'You held out to the end. The enemy withdraws.' : 'Time is up, and you lead the world.') : 'Time is up before every goal was met.' });
     }

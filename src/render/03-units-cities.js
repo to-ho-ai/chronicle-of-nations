@@ -207,6 +207,44 @@
     }
     x.fillStyle = color; circ(x, px - 3, ay - span * 0.4, 1.6); x.fill(); circ(x, px - 3, ay + span * 0.4, 1.6); x.fill();
   }
+  /* the creatures of the strange worlds: the walking dead, wights, a minotaur, a cyclops, machine drones and the Core */
+  function strangeCreature(x, type, px, py) {
+    x.fillStyle = 'rgba(0,0,0,.3)'; x.beginPath(); x.ellipse(px, py + 1, 10, 3, 0, 0, 7); x.fill();
+    if (type === 'zombie' || type === 'wight') {
+      var w = type === 'wight', skin = w ? '#c9d6e2' : '#8fa47a', cloth = w ? '#2a2f3a' : '#5a4a3a';
+      if (w) { x.fillStyle = 'rgba(160,220,255,.25)'; x.beginPath(); x.ellipse(px, py - 14, 11, 17, 0, 0, 7); x.fill(); }
+      x.fillStyle = cloth; x.fillRect(px - 4, py - 10, 3, 10); x.fillRect(px + 1, py - 10, 3, 10);
+      x.fillStyle = cloth; poly(x, [px - 6, py - 22, px + 6, py - 22, px + 5, py - 9, px - 5, py - 9]); x.fill();
+      x.strokeStyle = skin; x.lineWidth = 2.4; line(x, px + 4, py - 20, px + 12, py - 18); line(x, px - 4, py - 20, px + 6, py - 16);   // arms reaching out
+      x.fillStyle = skin; circ(x, px, py - 26, 4.2); x.fill();
+      x.fillStyle = w ? '#7fdcff' : '#d23a2a'; x.fillRect(px - 2.4, py - 27, 1.4, 1.4); x.fillRect(px + 1, py - 27, 1.4, 1.4);
+      if (w) { x.fillStyle = '#c9a14a'; poly(x, [px - 4, py - 30, px - 3, py - 33, px - 1, py - 31, px, py - 34, px + 1, py - 31, px + 3, py - 33, px + 4, py - 30]); x.fill(); }
+    } else if (type === 'minotaur') {
+      x.fillStyle = '#6a3e24'; x.fillRect(px - 5, py - 11, 4, 11); x.fillRect(px + 1, py - 11, 4, 11);
+      x.fillStyle = '#8a5432'; rrect(x, px - 8, py - 26, 16, 16, 4); x.fill();
+      x.fillStyle = '#5a3420'; circ(x, px, py - 30, 5.5); x.fill();
+      x.strokeStyle = '#efe6cf'; x.lineWidth = 2; x.beginPath(); x.arc(px - 6, py - 33, 4, Math.PI * 0.2, Math.PI * 1.1, true); x.stroke(); x.beginPath(); x.arc(px + 6, py - 33, 4, Math.PI * 0.8, Math.PI * 1.9); x.stroke();
+      x.strokeStyle = '#8a8a8a'; x.lineWidth = 2; line(x, px + 9, py - 30, px + 9, py - 6); x.fillStyle = '#b0b0b0'; poly(x, [px + 9, py - 30, px + 15, py - 26, px + 9, py - 22]); x.fill();
+    } else if (type === 'cyclops') {
+      x.fillStyle = '#9a8a6a'; x.fillRect(px - 6, py - 12, 5, 12); x.fillRect(px + 1, py - 12, 5, 12);
+      x.fillStyle = '#b9a47e'; rrect(x, px - 10, py - 30, 20, 19, 6); x.fill();
+      x.fillStyle = '#7a5a3a'; x.fillRect(px - 10, py - 16, 20, 4);
+      x.fillStyle = '#b9a47e'; circ(x, px, py - 35, 6.5); x.fill();
+      x.fillStyle = '#fff'; circ(x, px, py - 36, 2.8); x.fill(); x.fillStyle = '#2a2a2a'; circ(x, px, py - 36, 1.4); x.fill();
+      x.fillStyle = '#6a5a4a'; x.beginPath(); x.ellipse(px - 13, py - 20, 3, 9, 0.3, 0, 7); x.fill();     // a club
+    } else if (type === 'drone') {
+      x.fillStyle = 'rgba(255,60,60,.25)'; x.beginPath(); x.ellipse(px, py - 2, 12, 3, 0, 0, 7); x.fill();
+      x.fillStyle = '#2b2f36'; rrect(x, px - 7, py - 22, 14, 8, 3); x.fill();
+      x.strokeStyle = '#4a4f58'; x.lineWidth = 1.6; line(x, px - 7, py - 18, px - 15, py - 22); line(x, px + 7, py - 18, px + 15, py - 22); line(x, px - 7, py - 16, px - 15, py - 12); line(x, px + 7, py - 16, px + 15, py - 12);
+      [[-15, -22], [15, -22], [-15, -12], [15, -12]].forEach(function (q) { x.fillStyle = 'rgba(200,210,220,.5)'; x.beginPath(); x.ellipse(px + q[0], py + q[1], 5, 1.6, 0, 0, 7); x.fill(); });
+      x.fillStyle = '#ff3a3a'; circ(x, px, py - 18, 2); x.fill();
+    } else {                                                   // the Machine Core: a black obelisk with a red eye
+      var g = x.createLinearGradient(px - 9, 0, px + 9, 0); g.addColorStop(0, '#3a3f48'); g.addColorStop(1, '#101216');
+      x.fillStyle = g; poly(x, [px - 9, py, px - 6, py - 40, px + 6, py - 40, px + 9, py]); x.fill();
+      x.strokeStyle = 'rgba(255,60,60,.7)'; x.lineWidth = 0.8; for (var k = 8; k < 38; k += 6) line(x, px - 7, py - k, px + 7, py - k);
+      x.fillStyle = 'rgba(255,40,40,.35)'; circ(x, px, py - 28, 6); x.fill(); x.fillStyle = '#ff2a2a'; circ(x, px, py - 28, 2.6); x.fill();
+    }
+  }
   /* the Visitors' craft: a silver saucer with a glowing dome, or the great dark mothership with its ring of lights */
   function visitorCraft(x, px, mother) {
     var cy = mother ? 26 : 24, rw = mother ? 23 : 15, rh = mother ? 8 : 5;
@@ -226,6 +264,7 @@
     var key = 'u' + type + color; if (cache[key]) return cache[key];
     var o = mk(48, 48), c = o[0], x = o[1], ut = U[type], px = 24, py = 40;
     if (ut.alien) { visitorCraft(x, px, ut.mother); cache[key] = c; return c; }
+    if (ut.undead || ut.beast || ut.machine) { strangeCreature(x, type, px, py); cache[key] = c; return c; }
     if (ut.skim) {                                   // a hovercraft: a hull on a black skirt, with a big fan at the back
       x.fillStyle = 'rgba(220,240,255,.35)'; x.beginPath(); x.ellipse(px, py, 17, 5, 0, 0, 7); x.fill();
       x.fillStyle = '#26282c'; rrect(x, px - 15, py - 7, 30, 6, 3); x.fill();

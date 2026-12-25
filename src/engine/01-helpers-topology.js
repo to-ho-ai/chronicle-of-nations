@@ -95,6 +95,7 @@
     var live = uixLive();
     if (live) uixDrop(u);
     u.x = x; u.y = y; UV++;
+    if (S.twist && S.tiles[idx(x, y)].barrow) barrowClear(u);
     if (live) { uixPut(u); UIX.v = UV; }
   }
   function unitsAt(x, y) { var l = unitIndex().at.get(idx(x, y)); return l ? l.slice() : []; }
@@ -158,6 +159,7 @@
     else if (R.LEADER_TRAITS[cv.name] && !cv.cust) fxMerge(o, R.LEADER_TRAITS[cv.name].fx);     // or the usual leader's
     var gvx = R.GOVS[cv.gov]; if (gvx && gvx.fx) fxMerge(o, gvx.fx);               // the government's own character
     if (cv.rpact && cv.rpact.until > S.turn) fxMerge(o, { sciMul: 0.1 });            // a research pact from a summit
+    if (S.twist && S.twist.k === 'machine' && S.twist.owner === cid && !S.twist.off && !S.twist.core) fxMerge(o, { sciMul: R.TWIST.machine.sci });   // the artificial mind
     for (var ci2 = 0; ci2 < S.cities.length; ci2++) { var cc = S.cities[ci2]; if (cc.civ !== cid) continue; for (var nb in cc.b) { var nbb = B[nb]; if (nbb && nbb.national && nbb.fx) fxMerge(o, nbb.fx); } }      // national projects with a nation-wide effect
     fxCache[cid] = { S: S, g: S.fxGen || 0, v: o };
     return o;

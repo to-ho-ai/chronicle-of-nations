@@ -233,6 +233,53 @@
     x.strokeStyle = 'rgba(150,120,80,.8)'; x.lineWidth = 1.6; x.setLineDash([2, 2]); x.beginPath(); x.moveTo(10, 17); x.quadraticCurveTo(18, 10, 26, 14); x.stroke(); x.setLineDash([]);
     cache[key] = c; return c;
   }
+  /* a victory monument: a triumphal arch (before the industrial age) or a victory column (36x40) */
+  function monumentSprite(era) {
+    var key = 'monu' + (era >= 4 ? 1 : 0); if (cache[key]) return cache[key];
+    var o = mk(36, 40), c = o[0], x = o[1];
+    x.fillStyle = 'rgba(0,0,0,.28)'; x.beginPath(); x.ellipse(18, 35, 13, 3.5, 0, 0, 7); x.fill();
+    if (era >= 4) {
+      x.fillStyle = '#b9b2a2'; x.fillRect(12, 31, 12, 4);
+      var g = x.createLinearGradient(15, 0, 21, 0); g.addColorStop(0, '#ece6d6'); g.addColorStop(1, '#a8a090');
+      x.fillStyle = g; x.fillRect(15.5, 8, 5, 23);
+      x.fillStyle = '#d9b44a'; x.beginPath(); x.moveTo(18, 1); x.lineTo(21, 7); x.lineTo(15, 7); x.fill(); x.fillRect(14.5, 7, 7, 1.6);
+    } else {
+      x.fillStyle = '#d8ccae'; x.fillRect(5, 12, 26, 23);
+      x.fillStyle = '#b5a888'; x.fillRect(4, 10, 28, 3.4); x.fillRect(5, 32, 26, 3);
+      x.fillStyle = '#3a3226'; x.beginPath(); x.moveTo(12, 35); x.lineTo(12, 23); x.arc(18, 23, 6, Math.PI, 0); x.lineTo(24, 35); x.fill();
+      x.fillStyle = '#c9a14a'; x.fillRect(9, 6, 18, 4);
+    }
+    cache[key] = c; return c;
+  }
+  /* an open barrow mound with a dark doorway and a sickly glow (32x24) */
+  function barrowSprite() {
+    var key = 'barrow'; if (cache[key]) return cache[key];
+    var o = mk(32, 24), c = o[0], x = o[1];
+    x.fillStyle = 'rgba(120,255,160,.18)'; x.beginPath(); x.ellipse(16, 16, 15, 7, 0, 0, 7); x.fill();
+    x.fillStyle = '#5b6a48'; x.beginPath(); x.ellipse(16, 17, 12, 7, 0, Math.PI, 0); x.fill();
+    x.fillStyle = '#7c7364'; x.fillRect(12, 10, 2, 8); x.fillRect(18, 10, 2, 8); x.fillRect(11, 9, 10, 2);
+    x.fillStyle = '#0d120c'; x.fillRect(14, 11, 4, 7);
+    x.fillStyle = 'rgba(150,255,170,.75)'; x.fillRect(15, 13, 0.9, 0.9); x.fillRect(16.6, 13, 0.9, 0.9);
+    cache[key] = c; return c;
+  }
+  /* a smoking caldera (40x24) and a crater (36x20) */
+  function calderaSprite() {
+    var key = 'caldera'; if (cache[key]) return cache[key];
+    var o = mk(40, 24), c = o[0], x = o[1];
+    x.fillStyle = '#4a3a30'; x.beginPath(); x.ellipse(20, 15, 17, 7, 0, 0, 7); x.fill();
+    x.fillStyle = '#ff6a1e'; x.beginPath(); x.ellipse(20, 15, 8, 3.2, 0, 0, 7); x.fill();
+    x.fillStyle = '#ffc04a'; x.beginPath(); x.ellipse(20, 15, 4, 1.4, 0, 0, 7); x.fill();
+    [[20, 9, 3, .4], [23, 5, 4, .3], [19, 1, 4.4, .2]].forEach(function (p) { x.fillStyle = 'rgba(110,105,100,' + p[3] + ')'; x.beginPath(); x.arc(p[0], p[1], p[2], 0, 7); x.fill(); });
+    cache[key] = c; return c;
+  }
+  function craterSprite() {
+    var key = 'crater'; if (cache[key]) return cache[key];
+    var o = mk(36, 20), c = o[0], x = o[1];
+    x.fillStyle = 'rgba(60,45,35,.75)'; x.beginPath(); x.ellipse(18, 11, 15, 6.5, 0, 0, 7); x.fill();
+    x.strokeStyle = 'rgba(200,170,140,.6)'; x.lineWidth = 1.4; x.beginPath(); x.ellipse(18, 11, 15, 6.5, 0, Math.PI, 2 * Math.PI); x.stroke();
+    x.fillStyle = 'rgba(30,20,15,.6)'; x.beginPath(); x.ellipse(18, 12, 8, 3.2, 0, 0, 7); x.fill();
+    cache[key] = c; return c;
+  }
   /* the wreck of a pillaged improvement: scattered beams and smoke (28x24) */
   function ruinSprite() {
     var key = 'ruin'; if (cache[key]) return cache[key];
