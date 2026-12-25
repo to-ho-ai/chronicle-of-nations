@@ -127,7 +127,7 @@
     worksIn(c).forEach(function (w) { v += WK[w.k].tour; });
     for (var b in c.b) if (B[b] && B[b].wonder) v += TOUR.wonder;
     (S.nws || []).forEach(function (n) { if (tile(n.x, n.y).own === c.id) v += TOUR.nw; });
-    v += resortTour(c);
+    v += resortTour(c) + mshipTour(c);
     return v;
   }
   function tourismOf(cid) {

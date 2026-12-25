@@ -699,6 +699,47 @@ var Render = (function () {
     cache[key] = c; return c;
   }
 
+
+  /* ---------- a sunken ship ---------- */
+  var _wreck = null;
+  function wreckSprite() {
+    if (_wreck) return _wreck;
+    var cv = document.createElement('canvas'); cv.width = 56; cv.height = 52; var x = cv.getContext('2d'); x.scale(2, 2);
+    x.fillStyle = 'rgba(20,40,52,.45)'; x.beginPath(); x.ellipse(14, 20, 12, 4, 0, 0, 7); x.fill();
+    x.strokeStyle = '#5a4630'; x.lineWidth = 1.8; x.beginPath(); x.moveTo(10, 21); x.lineTo(15, 5); x.stroke();
+    x.lineWidth = 1.2; x.beginPath(); x.moveTo(11, 11); x.lineTo(19, 13); x.stroke();
+    x.fillStyle = 'rgba(220,210,190,.6)'; x.beginPath(); x.moveTo(15, 6); x.lineTo(20, 11); x.lineTo(14, 10); x.fill();
+    x.strokeStyle = 'rgba(230,240,245,.7)'; x.lineWidth = 1; x.beginPath(); x.ellipse(13, 21, 7, 2, 0, 0, 7); x.stroke();
+    _wreck = cv; return cv;
+  }
+  /* ---------- a nation's flag: fl = { a, b, p: pattern, e: emblem } in the box x, y, w, h ---------- */
+  function drawFlag(x, X, Y, w, h, fl, col) {
+    fl = fl || { a: col || '#888', b: '#f2ead8', p: 'plain', e: 'none' };
+    var a = fl.a, b = fl.b, p = fl.p, e = fl.e, cx = X + w / 2, cy = Y + h / 2, ec = b;
+    x.save(); x.beginPath(); x.rect(X, Y, w, h); x.clip();
+    x.fillStyle = a; x.fillRect(X, Y, w, h); x.fillStyle = b; x.strokeStyle = b;
+    if (p === 'hband') { x.fillRect(X, Y + h / 3, w, h / 3); ec = a; }
+    else if (p === 'vband') { x.fillRect(X + w / 3, Y, w / 3, h); ec = a; }
+    else if (p === 'cross') { x.fillRect(X + w * 0.3, Y, w * 0.14, h); x.fillRect(X, Y + h * 0.42, w, h * 0.16); ec = null; }
+    else if (p === 'saltire') { x.lineWidth = h / 5; x.beginPath(); x.moveTo(X, Y); x.lineTo(X + w, Y + h); x.moveTo(X + w, Y); x.lineTo(X, Y + h); x.stroke(); ec = a; }
+    else if (p === 'canton') { x.fillRect(X, Y, w / 2, h / 2); cx = X + w / 4; cy = Y + h / 4; ec = a; }
+    else if (p === 'border') { x.lineWidth = Math.max(1, h / 7); x.strokeRect(X + x.lineWidth / 2, Y + x.lineWidth / 2, w - x.lineWidth, h - x.lineWidth); }
+    else if (p === 'diagonal') { x.beginPath(); x.moveTo(X + w, Y); x.lineTo(X + w, Y + h); x.lineTo(X, Y + h); x.fill(); ec = null; }
+    if (e && e !== 'none') {
+      var r = (p === 'canton' ? h / 6 : h / 4);
+      if (ec == null) { ec = a; x.fillStyle = b; x.beginPath(); x.arc(cx, cy, r * 1.35, 0, 7); x.fill(); }
+      x.fillStyle = ec; x.strokeStyle = ec; x.lineWidth = Math.max(0.6, r / 3);
+      if (e === 'star') { x.beginPath(); for (var i = 0; i < 10; i++) { var rr = i % 2 ? r * 0.45 : r, an = -Math.PI / 2 + i * Math.PI / 5; x.lineTo(cx + Math.cos(an) * rr, cy + Math.sin(an) * rr); } x.fill(); }
+      else if (e === 'sun') { x.beginPath(); x.arc(cx, cy, r * 0.55, 0, 7); x.fill(); for (var k = 0; k < 8; k++) { var q = k * Math.PI / 4; x.beginPath(); x.moveTo(cx + Math.cos(q) * r * 0.7, cy + Math.sin(q) * r * 0.7); x.lineTo(cx + Math.cos(q) * r * 1.05, cy + Math.sin(q) * r * 1.05); x.stroke(); } }
+      else if (e === 'moon') { x.beginPath(); x.arc(cx, cy, r, 0, 7); x.fill(); x.fillStyle = ec === a ? b : a; x.beginPath(); x.arc(cx + r * 0.4, cy - r * 0.15, r * 0.82, 0, 7); x.fill(); }
+      else if (e === 'circle') { x.beginPath(); x.arc(cx, cy, r * 0.8, 0, 7); x.fill(); }
+      else if (e === 'diamond') { x.beginPath(); x.moveTo(cx, cy - r); x.lineTo(cx + r * 0.75, cy); x.lineTo(cx, cy + r); x.lineTo(cx - r * 0.75, cy); x.fill(); }
+      else if (e === 'tower') { x.fillRect(cx - r * 0.5, cy - r * 0.5, r, r * 1.4); for (var m = 0; m < 3; m++) x.fillRect(cx - r * 0.5 + m * r * 0.4, cy - r * 0.85, r * 0.2, r * 0.4); }
+      else if (e === 'crown') { x.beginPath(); x.moveTo(cx - r, cy + r * 0.6); x.lineTo(cx - r, cy - r * 0.4); x.lineTo(cx - r * 0.5, cy + r * 0.1); x.lineTo(cx, cy - r * 0.7); x.lineTo(cx + r * 0.5, cy + r * 0.1); x.lineTo(cx + r, cy - r * 0.4); x.lineTo(cx + r, cy + r * 0.6); x.fill(); }
+    }
+    x.restore();
+    x.strokeStyle = 'rgba(0,0,0,.45)'; x.lineWidth = 0.6; x.strokeRect(X, Y, w, h);
+  }
   /* ---------- units ---------- */
   var SKIN = '#c8946a';
   function helmet(x, cx, cy, kind, color) {
@@ -1639,7 +1680,8 @@ var Render = (function () {
   function fcUnit(ctx, u, up) {
     var cv = Engine.S.civs[u.civ];
     if (U[u.type].alien || U[u.type].undead || U[u.type].beast || U[u.type].machine) { var ak = U[u.type].mother ? 1.6 : U[u.type].still ? 1.4 : 1; ctx.drawImage(unitSprite(u.type, cv.color), up[0] - 24 * ak, up[1] - 40 * ak + 4, 48 * ak, 48 * ak); return; }      // the Visitors fly no flag
-    if (FC.spr['flag.' + cv.name]) fcBlit(ctx, FC.spr['flag.' + cv.name], up, 25, -8, true);
+    if (cv.flMine && cv.fl) { var fsp = FC.spr['flag.' + cv.name], fk = FC.k; drawFlag(ctx, up[0] - 32 + 25 * fk, up[1] - 16 - 8 * fk, (fsp ? fsp.lw : 14) * fk, (fsp ? fsp.lh : 10) * fk, cv.fl, cv.color); }   // a flag of the player's own design
+    else if (FC.spr['flag.' + cv.name]) fcBlit(ctx, FC.spr['flag.' + cv.name], up, 25, -8, true);
     else { var fk = FC.k; ctx.strokeStyle = '#2b2b2b'; ctx.lineWidth = 0.8; line(ctx, up[0] - 32 + 27 * fk, up[1] - 16 - 6 * fk, up[0] - 32 + 27 * fk, up[1] - 16 + 6 * fk); ctx.fillStyle = cv.color; ctx.fillRect(up[0] - 32 + 27 * fk, up[1] - 16 - 6 * fk, 9 * fk, 6 * fk); }
     var usp = FC.spr['unit.' + (U[u.type].art || u.type)];
     if (usp) fcBlit(ctx, usp, up, 19, -6, true); else ctx.drawImage(unitSprite(u.type, cv.color), up[0] - 24, up[1] - 36, 48, 48);
@@ -2907,10 +2949,14 @@ var Render = (function () {
       }
       if (t.flag != null && S.civs[t.flag]) {   // a flag planted by the first to get here
         ctx.strokeStyle = '#3a3026'; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(p[0] + 4, p[1] - 4); ctx.lineTo(p[0] + 4, p[1] - (t.peak ? 40 : 24)); ctx.stroke();
-        ctx.fillStyle = S.civs[t.flag].color; ctx.fillRect(p[0] + 4, p[1] - (t.peak ? 40 : 24), 10, 6);
+        drawFlag(ctx, p[0] + 4, p[1] - (t.peak ? 40 : 24), 11, 7, S.civs[t.flag].fl, S.civs[t.flag].color);
       }
       if (t.monu && !c) { var mns = monumentSprite(t.monu.era); ctx.drawImage(seen ? mns : dim(mns), p[0] - 18, p[1] - 32, 36, 40); }
       if (t.ruin && !c && !T[t.t].water) { var rns = ruinSprite(); ctx.drawImage(seen ? rns : dim(rns), p[0] - 6, p[1] - 22, 28, 24); }
+      if (t.wk && !c) { var wks = wreckSprite(); ctx.drawImage(seen ? wks : dim(wks), p[0] - 14, p[1] - 22, 28, 26); }
+      if (c && c.besieged && seen) {         // under siege: a ring of red around the walls
+        ctx.save(); ctx.strokeStyle = 'rgba(214,58,40,.85)'; ctx.lineWidth = 2.2; ctx.setLineDash([5, 4]); ctx.beginPath(); ctx.ellipse(p[0], p[1] - 4, 40, 22, 0, 0, 7); ctx.stroke(); ctx.restore();
+      }
       if (t.boats && !c) { var bts = boatsSprite(); ctx.drawImage(seen ? bts : dim(bts), p[0] - 26, p[1] - 14, 28, 20); }
       var svh = spv(t);
       if (svh && !c && (!fc || drawnSp(svh))) { var sps = specialSprite(svh); ctx.drawImage(seen ? sps : dim(sps), p[0] + 4, p[1] - 16, 24, 24); }
@@ -3084,6 +3130,7 @@ var Render = (function () {
       ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.font = '800 8px "Alegreya Sans", system-ui, sans-serif'; ctx.fillText(c.size, X0 + 7, Y0 + 6.8);
       ctx.fillStyle = lum(cv.color) > 0.62 ? '#1d1a16' : '#fff'; ctx.textAlign = 'left'; ctx.font = '700 9.5px "Alegreya Sans", system-ui, sans-serif';
       ctx.fillText(label, X0 + 14.5, Y0 + 7);
+      if (c.b.palace && cv.fl) drawFlag(ctx, X0 + w + (c.rel != null && S.rels && S.rels[c.rel] ? 13 : 2), Y0 + 3, 11, 7, cv.fl, cv.color);   // the capital flies the flag
       if (c.rel != null && S.rels && S.rels[c.rel]) { var rr0 = S.rels[c.rel]; ctx.drawImage(relGlyph(rr0.glyph, rr0.color, 28), X0 + w - 3, Y0 - 1, 14, 14); }
       if (c.loy != null && c.loy < 95 && !cv.cs && !cv.barb) {
         var lf = Math.max(0, c.loy) / 100;
@@ -3601,7 +3648,7 @@ var Render = (function () {
     x.drawImage(unitSprite(type, color), 0, 0, canvas.width, canvas.height);
   }
 
-  var api = { photo: function (o) { if (o) { if ('dn' in o) PHOTO.dn = o.dn; if ('sea' in o) PHOTO.sea = o.sea; if ('hide' in o) PHOTO.hide = !!o.hide; } return PHOTO; }, leaderLooks: leaderLooks, addLook: addLook, hats: HATS, setCalm: setCalm, calm: function () { return calmFx; }, strat: STRAT, stratZ: STRAT_Z, strategicOn: strategicOn, waitSince: 0, loadArt: loadArt, art: FC, setArt: function (on) { FC.on = !!on; }, draw: draw, pick: pick, worldOf: worldOf, worldRaw: worldRaw, animate: animate, boom: boom, glory: glory, clash: clash, seasonOf: seasonOf, setSeasons: function (on) { seasonsOn = !!on; }, skyline: skyline, audience: audience, floatText: floatText, busy: busy, districtSprite: districtSprite, animPath: animPath, liveLeader: liveLeader, nukeFx: nukeFx, leaderSpeak: leaderSpeak, setSpeed: function (m) { animSpeed = m; }, setGrid: function (on) { gridOn = !!on; }, setRealms: function (on) { realmOn = !!on; }, isRealms: function () { return realmOn; }, setFlat: function (on) { flatOn = !!on; }, setBorderPatterns: function (on) { borderPat = !!on; }, setGroundCache: function (on) { GC.on = !!on; GC.blocks.clear(); }, groundStats: function () { return { blocks: GC.blocks.size, built: GC.built, on: GC.on }; }, BORDER_PATS: BORDER_PATS, isFlat: function () { return flatOn; }, isGrid: function () { return gridOn; }, parchmentURL: function () { return cache.parchURL || (cache.parchURL = parchment().toDataURL('image/png')); }, setDayNight: function (on) { dayNight = !!on; }, ambient: function () { return waterAnim || WX.live; }, weatherLive: function () { return WX.live; }, fronts: function () { return Engine.S ? frontsOf(Engine.S) : []; }, setWeather: function (on) { weatherOn = !!on; }, setWildlife: function (on) { wildOn = !!on; }, setWaterAnim: function (on) { waterAnim = !!on; },
+  var api = { photo: function (o) { if (o) { if ('dn' in o) PHOTO.dn = o.dn; if ('sea' in o) PHOTO.sea = o.sea; if ('hide' in o) PHOTO.hide = !!o.hide; } return PHOTO; }, leaderLooks: leaderLooks, addLook: addLook, hats: HATS, setCalm: setCalm, calm: function () { return calmFx; }, strat: STRAT, stratZ: STRAT_Z, strategicOn: strategicOn, waitSince: 0, loadArt: loadArt, art: FC, setArt: function (on) { FC.on = !!on; }, draw: draw, pick: pick, worldOf: worldOf, worldRaw: worldRaw, animate: animate, boom: boom, glory: glory, clash: clash, seasonOf: seasonOf, setSeasons: function (on) { seasonsOn = !!on; }, skyline: skyline, audience: audience, floatText: floatText, busy: busy, districtSprite: districtSprite, animPath: animPath, liveLeader: liveLeader, nukeFx: nukeFx, leaderSpeak: leaderSpeak, setSpeed: function (m) { animSpeed = m; }, setGrid: function (on) { gridOn = !!on; }, setRealms: function (on) { realmOn = !!on; }, drawFlag: drawFlag, isRealms: function () { return realmOn; }, setFlat: function (on) { flatOn = !!on; }, setBorderPatterns: function (on) { borderPat = !!on; }, setGroundCache: function (on) { GC.on = !!on; GC.blocks.clear(); }, groundStats: function () { return { blocks: GC.blocks.size, built: GC.built, on: GC.on }; }, BORDER_PATS: BORDER_PATS, isFlat: function () { return flatOn; }, isGrid: function () { return gridOn; }, parchmentURL: function () { return cache.parchURL || (cache.parchURL = parchment().toDataURL('image/png')); }, setDayNight: function (on) { dayNight = !!on; }, ambient: function () { return waterAnim || WX.live; }, weatherLive: function () { return WX.live; }, fronts: function () { return Engine.S ? frontsOf(Engine.S) : []; }, setWeather: function (on) { weatherOn = !!on; }, setWildlife: function (on) { wildOn = !!on; }, setWaterAnim: function (on) { waterAnim = !!on; },
     drawMini: drawMini, miniToWorld: miniToWorld, paintUnit: paintUnit, portrait: portrait, csEmblem: csEmblem, relGlyph: relGlyph, campSprite: campSprite, nwSprite: nwSprite, specialSprite: specialSprite, setCbSafe: setCbSafe, cbc: cbc, districtIcon: districtIcon, districtIconUrl: districtIconUrl, lum: lum, unitSprite: unitSprite, citySprite: citySprite };
   return api;
 })();

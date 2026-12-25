@@ -145,8 +145,17 @@
       }
     }
     if (navyStrike(u, cv)) return;
+    if (!foes.length && !ut.cap && cv.techs[R.WRECK.tech] && S().wrecks && S().wrecks.length) {       // salvage a wreck nearby
+      var wk = S().wrecks.filter(function (w) { return Engine.dist(w.x, w.y, u.x, u.y) <= 8 && !Engine.unitsAt(w.x, w.y).some(function (v) { return v.civ !== u.civ; }); })
+        .sort(function (a, b) { return Engine.dist(a.x, a.y, u.x, u.y) - Engine.dist(b.x, b.y, u.x, u.y); })[0];
+      if (wk) {
+        if (u.x !== wk.x || u.y !== wk.y) { u.path = Engine.findPath(u, wk.x, wk.y, 3000); if (u.path) Engine.followPath(u); }
+        if (Engine.unitById(u.id) && u.x === wk.x && u.y === wk.y && !Engine.salvageBlock(u)) Engine.salvage(u);
+        if (u.path || (u.x === wk.x && u.y === wk.y)) return;
+      }
+    }
     var here = Engine.cityAt(u.x, u.y);
-    if (here && here.civ === u.civ) { u.fort = 1; return; }
+    if (here && here.civ === u.civ) { if (Engine.shipObsolete(u) && !Engine.museumBlock(u)) { Engine.museumShip(u); return; } u.fort = 1; return; }
     var ports = Engine.citiesOf(u.civ).filter(Engine.coastal).sort(function (a, b) { return Engine.dist(a.x, a.y, u.x, u.y) - Engine.dist(b.x, b.y, u.x, u.y); });
     if (ports[0]) { u.path = Engine.findPath(u, ports[0].x, ports[0].y, 5000); if (u.path) Engine.followPath(u); else u.fort = 1; }
     else u.fort = 1;

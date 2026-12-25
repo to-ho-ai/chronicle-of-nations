@@ -236,6 +236,10 @@
     if (e.type === 'twist') { twistEvent(e); return true; }
     if (e.type === 'first') { firstEvent(e); return true; }
     if (e.type === 'capsule') { capsuleEvent(e); return true; }
+    if (e.type === 'siege') { toast('\u{1F3F0} ' + e.text, e.civ === me ? 'alert' : 'good', e); turnNews.push(esc(e.text)); return true; }
+    if (e.type === 'siegeheld' || e.type === 'salvage') { if (e.civ === me) toast(e.text, 'good', e); turnNews.push('<b>' + esc(e.text) + '</b>'); return true; }
+    if (e.type === 'notable') { if (e.civ === me) toast('\u2728 ' + e.text, 'good', e); turnNews.push(esc(e.text)); return true; }
+    if (e.type === 'spycaught') { spyCaughtEvent(e); return true; }
     if (e.type === 'epithet') { if (e.civ === me) toast('\u{1F451} ' + e.text, 'good'); turnNews.push(esc(e.text)); return true; }
     if (e.type === 'breach') { toast(e.text, e.civ === me ? 'alert' : '', e); turnNews.push('<b>' + esc(e.text) + '</b>'); return true; }
     if (e.type === 'captured' && e.civ === me && e.city != null) captureChoice(e);

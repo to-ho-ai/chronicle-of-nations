@@ -171,6 +171,7 @@
     if (S.works && S.works.length) { worksIn(c).forEach(function (w) { v += WK[w.k].cul; }); v += themesIn(c).length * R.THEME.cul; }
     if (F.heritage) { v += nwCulture(c); for (var wk in c.b) if (B[wk] && B[wk].wonder) v += B[wk].cult || 0; }
     if (c.twin != null && cityById(c.twin)) v += TWN.cul;
+    v += mshipCul(c);
     if (c.obeliskT != null && hasB(c, 'obelisk')) v += Math.min(6, 1 + Math.floor((S.turn - c.obeliskT) / 20));    // an obelisk grows in standing as it ages
     if (civ(c.civ).golden > 0) v = Math.round(v * 1.5);
     if (c.puppet) v = Math.round(v * (1 - OC.puppetCut));
@@ -453,6 +454,6 @@
     congressTick();
     wonderRace();
     monoTick(); vassalTick(); migrationTick();
-    spyTick(); dealTick(); corpTick(); cataTick(); civilWarTick(); independenceTick(); regionTick(); livingWorldTick(); weatherTick(); pirateTick(); scenarioTick(); dailyTick(); worldEventTick(); nickTick(); letterTick(); pathTick(); conferenceTick(); economyTick(); settleTick(); summitTick(); recTick(); cityStrikeTick(); boostTick(); censusTick(); gamesTick(); alienTick(); occTick(); twistTick(); armsTick(); cityNameTick(); loanTick(); capsuleTick(); epithetTick(); harvestTick(); generalTick(); dmzTick(); successionTick(); newsTick(); obTick(); canonAll();
+    spyTick(); dealTick(); corpTick(); cataTick(); civilWarTick(); independenceTick(); regionTick(); livingWorldTick(); weatherTick(); pirateTick(); scenarioTick(); dailyTick(); worldEventTick(); nickTick(); letterTick(); pathTick(); conferenceTick(); economyTick(); settleTick(); summitTick(); recTick(); cityStrikeTick(); boostTick(); censusTick(); gamesTick(); alienTick(); occTick(); twistTick(); armsTick(); cityNameTick(); loanTick(); capsuleTick(); epithetTick(); siegeTick(); rationTick(); notableTick(); doubleTick(); harvestTick(); generalTick(); dmzTick(); successionTick(); newsTick(); obTick(); canonAll();
     checkOver();
   }

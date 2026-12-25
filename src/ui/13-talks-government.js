@@ -16,7 +16,9 @@
       var mine = E.techsOnlyA(me, o.id), theirs = E.techsOnlyA(o.id, me);
       var rMine = E.resOnlyA(me, o.id), rTheirs = E.resOnlyA(o.id, me);
       var h = '<div class="talkhead"><canvas id="tPortrait" width="96" height="96"></canvas><div><div class="row" style="font-size:16px"><span>' + esc(E.leaderTitle(o)) + ' of the ' + esc(E.realmName(o.id)) + ' \u00b7 ' + esc(E.govOf(o).name) + '</span><span>' + mood2(E.att(o.id, me)) + '</span></div>' +
-        '<p class="greet">\u201c' + esc(greeting(o)) + '\u201d</p></div></div>';
+        '<p class="greet">\u201c' + esc(greeting(o)) + '\u201d</p>' + (o.motto ? '<div style="font-size:13px;color:var(--mute);display:flex;gap:6px;align-items:center"><canvas id="tFlag" width="44" height="28" style="width:22px;height:14px"></canvas><i>\u201c' + esc(o.motto) + '\u201d</i></div>' : '') + '</div></div>';
+      var dbl = E.doubleOf(me, o.id);
+      if (dbl) h += '<div class="picknote" style="font-size:14px">Our double agent ' + esc(dbl.name) + ' reports: they are researching <b>' + esc(o.research ? E.TECH[o.research].name : 'nothing') + '</b> and hold <b>' + Math.floor(o.gold) + '</b> gold. Their spies against us fail more often. (' + (dbl.until - E.S.turn) + ' more turns, unless found out.)</div>';
       var vas = o.master === me, mymaster = c.master === o.id;
       h += '<p style="color:var(--mute);margin:4px 0 0;font-size:14px">' + (war ? 'You are at war.' : vas ? 'They are your vassal: they pay you ' + E.tributeOf(o.id) + ' gold a turn and fight your wars.' : mymaster ? 'You are their vassal: you pay them ' + E.tributeOf(me) + ' gold a turn and fight their wars.' : ally ? 'You are allies: each will be asked to join the other\u2019s wars.' : 'You are at peace.') + (E.masterOf(o.id) != null && !vas ? ' They are vassals of the ' + esc(E.civ(o.master).name) + '.' : '') + ' They have ' + o.gold + ' gold and know ' + theirs.length + ' technolog' + (theirs.length === 1 ? 'y' : 'ies') + ' you lack.' + (E.nukesOf(o.id) || E.nukesOf(me) ? ' <b style="color:#ffb070">\u2622 Nuclear missiles: they have ' + E.nukesOf(o.id) + ', you have ' + E.nukesOf(me) + '.</b>' + (E.nukesOf(me) && !E.nukesOf(o.id) ? ' They are much less willing to cross you.' : '') : '') + '</p>';
       if (msg) h += '<p style="font-size:15.5px;margin:10px 0 0;padding:8px 12px;border-radius:10px;background:#222a26;border:1px solid var(--line)">' + msg + '</p>';
@@ -69,6 +71,7 @@
       h += '<details style="margin-top:12px"' + (histOpen ? ' open' : '') + ' id="tHistD"><summary style="cursor:pointer;font-weight:700">History between you</summary>' + historyHtml(o) + '</details>';
       $('mtitle').textContent = 'Talks with the ' + o.name; $('mbody').innerHTML = explainHtml('Talks') + h;
       if ($('tHistD')) $('tHistD').ontoggle = function () { histOpen = this.open; };
+      var fcv = $('tFlag'); if (fcv) { var fx0 = fcv.getContext('2d'); fx0.scale(2, 2); Render.drawFlag(fx0, 0, 0, 22, 14, o.fl, o.color); }
       var pc = $('tPortrait'); if (pc) { pc.width = 288; pc.height = 288; Render.liveLeader(pc, o.name, o.color, E.eraOf(o), E.atWar(me, o.id) ? 'war' : leaderMood(o), { talk: firstDraw ? 2000 : msg ? 1300 : 0 }); firstDraw = false; }
       function val(id) { var e = $(id); return e ? e.value : ''; }
       function chk(id) { var e = $(id); return e && e.checked ? 1 : 0; }
@@ -352,7 +355,14 @@
         (cur ? '<span style="color:var(--gold);font-weight:700;font-size:13.5px">' + (c.gov === 'anarchy' ? 'Coming' : 'Current') + '</span>' : ok && c.gov !== 'anarchy' ? '<button class="btn" data-gov="' + g + '">Start revolution</button>' : '<span style="color:var(--mute);font-size:13px">' + (G.tech ? 'Needs ' + esc(E.TECH[G.tech].name) : '') + '</span>') + '</div>';
     });
     h += '</div><div id="polBox"></div>';
+    var rb = E.rationBlock(c);
+    h = '<div class="row" style="align-items:center;gap:12px;margin:0 0 10px"><span style="display:flex;gap:10px;align-items:center"><canvas id="gFlag" width="96" height="64" style="width:48px;height:32px;border-radius:2px"></canvas><span><b>' + esc(E.realmName(me)) + '</b><br><i style="color:var(--mute);font-size:14px">\u201c' + esc(c.motto || '') + '\u201d</i></span></span><button class="btn" id="gFlagEd">Flag and motto\u2026</button></div>' +
+      '<div class="row" style="font-size:14.5px;margin:0 0 12px;align-items:center"><span><b>Rationing</b>: ' + (c.ration ? 'in force for ' + (E.S.turn - c.ration) + ' turns. +' + Math.round(R.RATION.prod * 100) + '% production, \u2212' + R.RATION.food + ' food and \u2212' + Math.round(R.RATION.lux * 100) + '% luxury in every city; ' + (E.citiesOf(me)[0] ? E.rationUnrest(E.citiesOf(me)[0]) : 0) + ' unhappy per city, rising every ' + R.RATION.every + ' turns.' : 'a war economy: +' + Math.round(R.RATION.prod * 100) + '% production in every city, but less food and luxury, and the people\u2019s patience wears thin the longer it lasts. Only at war.') + '</span>' +
+      '<button class="btn" id="gRation"' + (!c.ration && rb ? ' disabled title="' + esc(rb) + '"' : '') + '>' + (c.ration ? 'End rationing' : 'Bring in rationing') + '</button></div>' + h;
     showModal('Government and policies', h);
+    var gfc = $('gFlag'); if (gfc) { var gx = gfc.getContext('2d'); gx.scale(2, 2); Render.drawFlag(gx, 0, 0, 48, 32, c.fl, c.color); }
+    $('gFlagEd').onclick = function () { openFlagEditor(); };
+    $('gRation').onclick = function () { var r = E.setRation(me, !c.ration); if (r.err) toast(r.err, 'alert'); flushEvents(); renderTop(); openGov(); };
     $('mbody').querySelectorAll('[data-gov]').forEach(function (b) { b.onclick = function () { E.revolution(c, b.dataset.gov); flushEvents(); closeModal(); renderTop(); }; });
     renderPolicies();
   }

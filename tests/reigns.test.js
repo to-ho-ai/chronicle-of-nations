@@ -21,8 +21,9 @@ test('a nation\'s name on the map follows its government', function () {
 });
 test('a New Palace moves the capital', function () {
   var w = world(), E = w.E, S = w.S, cv = w.ns[0], c1 = E.citiesOf(cv.id)[0];
-  var t = L.findTile(E, function (x, y) { var d = E.dist(x, y, c1.x, c1.y); return d >= 4 && d <= 6 && L.emptyLand(E, x, y); });
-  var u = E.addUnit(cv.id, 'settlers', t[0], t[1]); E.foundCity(u);
+  var u = E.addUnit(cv.id, 'settlers', c1.x, c1.y);
+  L.findTile(E, function (x, y) { var d = E.dist(x, y, c1.x, c1.y); if (d < 4 || d > 8 || !L.emptyLand(E, x, y)) return false; u.x = x; u.y = y; return !E.canFound(u); });
+  E.foundCity(u);
   var c2 = E.citiesOf(cv.id).filter(function (c) { return c !== c1; })[0];
   ok(c1.b.palace && !c2.b.palace);
   cv.techs.masonry = 1;

@@ -12,6 +12,12 @@
     cv.lux = ents > Engine.citiesOf(cv.id).length * 1.2 ? Math.min(20, 100 - cv.sci) : 0;
     if (!cv.research) cv.research = chooseTech(cv);
     diplomacy(cv);
+    // rationing: in a hard war, for a while; and an end to it when the people grow too restless
+    if (!cv.cs && !cv.barb) {
+      var nw = wars(cv).filter(function (o) { return Engine.isNation(s.civs[o]); });
+      if (!cv.ration && nw.length && !Engine.rationBlock(cv) && nw.some(function (o) { return Engine.militaryPower(o) > Engine.militaryPower(cv.id) * 1.2; }) && !(cv.rationEnd && s.turn - cv.rationEnd < 40) && (cv.id * 3 + s.turn) % 7 === 0) Engine.setRation(cv.id, true);
+      else if (cv.ration && s.turn - cv.ration >= R.RATION.every * 1.5) Engine.setRation(cv.id, false);
+    }
     csDiplomacy(cv);
     maybeLaunch(cv);
     planInvasion(cv); manageInvasion(cv);

@@ -379,3 +379,44 @@
     cache[key] = c; return c;
   }
 
+
+  /* ---------- a sunken ship ---------- */
+  var _wreck = null;
+  function wreckSprite() {
+    if (_wreck) return _wreck;
+    var cv = document.createElement('canvas'); cv.width = 56; cv.height = 52; var x = cv.getContext('2d'); x.scale(2, 2);
+    x.fillStyle = 'rgba(20,40,52,.45)'; x.beginPath(); x.ellipse(14, 20, 12, 4, 0, 0, 7); x.fill();
+    x.strokeStyle = '#5a4630'; x.lineWidth = 1.8; x.beginPath(); x.moveTo(10, 21); x.lineTo(15, 5); x.stroke();
+    x.lineWidth = 1.2; x.beginPath(); x.moveTo(11, 11); x.lineTo(19, 13); x.stroke();
+    x.fillStyle = 'rgba(220,210,190,.6)'; x.beginPath(); x.moveTo(15, 6); x.lineTo(20, 11); x.lineTo(14, 10); x.fill();
+    x.strokeStyle = 'rgba(230,240,245,.7)'; x.lineWidth = 1; x.beginPath(); x.ellipse(13, 21, 7, 2, 0, 0, 7); x.stroke();
+    _wreck = cv; return cv;
+  }
+  /* ---------- a nation's flag: fl = { a, b, p: pattern, e: emblem } in the box x, y, w, h ---------- */
+  function drawFlag(x, X, Y, w, h, fl, col) {
+    fl = fl || { a: col || '#888', b: '#f2ead8', p: 'plain', e: 'none' };
+    var a = fl.a, b = fl.b, p = fl.p, e = fl.e, cx = X + w / 2, cy = Y + h / 2, ec = b;
+    x.save(); x.beginPath(); x.rect(X, Y, w, h); x.clip();
+    x.fillStyle = a; x.fillRect(X, Y, w, h); x.fillStyle = b; x.strokeStyle = b;
+    if (p === 'hband') { x.fillRect(X, Y + h / 3, w, h / 3); ec = a; }
+    else if (p === 'vband') { x.fillRect(X + w / 3, Y, w / 3, h); ec = a; }
+    else if (p === 'cross') { x.fillRect(X + w * 0.3, Y, w * 0.14, h); x.fillRect(X, Y + h * 0.42, w, h * 0.16); ec = null; }
+    else if (p === 'saltire') { x.lineWidth = h / 5; x.beginPath(); x.moveTo(X, Y); x.lineTo(X + w, Y + h); x.moveTo(X + w, Y); x.lineTo(X, Y + h); x.stroke(); ec = a; }
+    else if (p === 'canton') { x.fillRect(X, Y, w / 2, h / 2); cx = X + w / 4; cy = Y + h / 4; ec = a; }
+    else if (p === 'border') { x.lineWidth = Math.max(1, h / 7); x.strokeRect(X + x.lineWidth / 2, Y + x.lineWidth / 2, w - x.lineWidth, h - x.lineWidth); }
+    else if (p === 'diagonal') { x.beginPath(); x.moveTo(X + w, Y); x.lineTo(X + w, Y + h); x.lineTo(X, Y + h); x.fill(); ec = null; }
+    if (e && e !== 'none') {
+      var r = (p === 'canton' ? h / 6 : h / 4);
+      if (ec == null) { ec = a; x.fillStyle = b; x.beginPath(); x.arc(cx, cy, r * 1.35, 0, 7); x.fill(); }
+      x.fillStyle = ec; x.strokeStyle = ec; x.lineWidth = Math.max(0.6, r / 3);
+      if (e === 'star') { x.beginPath(); for (var i = 0; i < 10; i++) { var rr = i % 2 ? r * 0.45 : r, an = -Math.PI / 2 + i * Math.PI / 5; x.lineTo(cx + Math.cos(an) * rr, cy + Math.sin(an) * rr); } x.fill(); }
+      else if (e === 'sun') { x.beginPath(); x.arc(cx, cy, r * 0.55, 0, 7); x.fill(); for (var k = 0; k < 8; k++) { var q = k * Math.PI / 4; x.beginPath(); x.moveTo(cx + Math.cos(q) * r * 0.7, cy + Math.sin(q) * r * 0.7); x.lineTo(cx + Math.cos(q) * r * 1.05, cy + Math.sin(q) * r * 1.05); x.stroke(); } }
+      else if (e === 'moon') { x.beginPath(); x.arc(cx, cy, r, 0, 7); x.fill(); x.fillStyle = ec === a ? b : a; x.beginPath(); x.arc(cx + r * 0.4, cy - r * 0.15, r * 0.82, 0, 7); x.fill(); }
+      else if (e === 'circle') { x.beginPath(); x.arc(cx, cy, r * 0.8, 0, 7); x.fill(); }
+      else if (e === 'diamond') { x.beginPath(); x.moveTo(cx, cy - r); x.lineTo(cx + r * 0.75, cy); x.lineTo(cx, cy + r); x.lineTo(cx - r * 0.75, cy); x.fill(); }
+      else if (e === 'tower') { x.fillRect(cx - r * 0.5, cy - r * 0.5, r, r * 1.4); for (var m = 0; m < 3; m++) x.fillRect(cx - r * 0.5 + m * r * 0.4, cy - r * 0.85, r * 0.2, r * 0.4); }
+      else if (e === 'crown') { x.beginPath(); x.moveTo(cx - r, cy + r * 0.6); x.lineTo(cx - r, cy - r * 0.4); x.lineTo(cx - r * 0.5, cy + r * 0.1); x.lineTo(cx, cy - r * 0.7); x.lineTo(cx + r * 0.5, cy + r * 0.1); x.lineTo(cx + r, cy - r * 0.4); x.lineTo(cx + r, cy + r * 0.6); x.fill(); }
+    }
+    x.restore();
+    x.strokeStyle = 'rgba(0,0,0,.45)'; x.lineWidth = 0.6; x.strokeRect(X, Y, w, h);
+  }

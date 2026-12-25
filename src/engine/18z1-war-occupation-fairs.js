@@ -51,6 +51,7 @@
     var w = won ? u : d, l = won ? d : u;
     tallyWin(w.civ, l.civ, false);
     reignAdd(w.civ, 'b');
+    if (isShip(l) && S.units.indexOf(l) < 0) addWreck(l);
     if (typeof twistCombat === 'function') twistCombat(u, d, won, x, y);
   }
 

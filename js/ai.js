@@ -1040,8 +1040,17 @@ var AI = (function () {
       }
     }
     if (navyStrike(u, cv)) return;
+    if (!foes.length && !ut.cap && cv.techs[R.WRECK.tech] && S().wrecks && S().wrecks.length) {       // salvage a wreck nearby
+      var wk = S().wrecks.filter(function (w) { return Engine.dist(w.x, w.y, u.x, u.y) <= 8 && !Engine.unitsAt(w.x, w.y).some(function (v) { return v.civ !== u.civ; }); })
+        .sort(function (a, b) { return Engine.dist(a.x, a.y, u.x, u.y) - Engine.dist(b.x, b.y, u.x, u.y); })[0];
+      if (wk) {
+        if (u.x !== wk.x || u.y !== wk.y) { u.path = Engine.findPath(u, wk.x, wk.y, 3000); if (u.path) Engine.followPath(u); }
+        if (Engine.unitById(u.id) && u.x === wk.x && u.y === wk.y && !Engine.salvageBlock(u)) Engine.salvage(u);
+        if (u.path || (u.x === wk.x && u.y === wk.y)) return;
+      }
+    }
     var here = Engine.cityAt(u.x, u.y);
-    if (here && here.civ === u.civ) { u.fort = 1; return; }
+    if (here && here.civ === u.civ) { if (Engine.shipObsolete(u) && !Engine.museumBlock(u)) { Engine.museumShip(u); return; } u.fort = 1; return; }
     var ports = Engine.citiesOf(u.civ).filter(Engine.coastal).sort(function (a, b) { return Engine.dist(a.x, a.y, u.x, u.y) - Engine.dist(b.x, b.y, u.x, u.y); });
     if (ports[0]) { u.path = Engine.findPath(u, ports[0].x, ports[0].y, 5000); if (u.path) Engine.followPath(u); else u.fort = 1; }
     else u.fort = 1;
@@ -2014,6 +2023,12 @@ var AI = (function () {
     cv.lux = ents > Engine.citiesOf(cv.id).length * 1.2 ? Math.min(20, 100 - cv.sci) : 0;
     if (!cv.research) cv.research = chooseTech(cv);
     diplomacy(cv);
+    // rationing: in a hard war, for a while; and an end to it when the people grow too restless
+    if (!cv.cs && !cv.barb) {
+      var nw = wars(cv).filter(function (o) { return Engine.isNation(s.civs[o]); });
+      if (!cv.ration && nw.length && !Engine.rationBlock(cv) && nw.some(function (o) { return Engine.militaryPower(o) > Engine.militaryPower(cv.id) * 1.2; }) && !(cv.rationEnd && s.turn - cv.rationEnd < 40) && (cv.id * 3 + s.turn) % 7 === 0) Engine.setRation(cv.id, true);
+      else if (cv.ration && s.turn - cv.ration >= R.RATION.every * 1.5) Engine.setRation(cv.id, false);
+    }
     csDiplomacy(cv);
     maybeLaunch(cv);
     planInvasion(cv); manageInvasion(cv);

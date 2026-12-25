@@ -192,7 +192,7 @@
     if (adv.nw !== 'none' && !(custom && custom.nw)) placeNaturalWonders(earth ? earthSize(o.size) : null, o.size, avoid, adv.nw);
     if (!earth) makeRegions((o.seed || 0) + S.w * 31 + S.h);
     if (custom) S.mapName = custom.name;
-    firstsInit();
+    firstsInit(); wreckInit(); flagInit();
     if (o.scenario) scenarioSetup(o.scenario);
     if (o.daily) S.daily = { date: o.daily, until: S.turn + R.DAILY.turns };
     if (o.weekly) S.weekly = { week: o.weekly };
@@ -260,6 +260,7 @@
     S.cities.forEach(function (c) { if (c.loy == null) c.loy = 100; });
     ageInit();
     if (!S.firsts) firstsInit();
+    if (!S.wrecks) S.wrecks = []; flagInit();
     S.camps = (S.camps || []).filter(function (i) { return S.tiles[i] && S.tiles[i].camp; });
     if (!S.landN) S.landN = S.tiles.filter(function (t) { return !T[t.t].water; }).length;
     S.civs.forEach(function (cv) { if (cv.cs) { cv.inf = cv.inf || {}; cv.tier = cv.tier || {}; if (cv.csAlly == null) cv.csAlly = -1; } });
