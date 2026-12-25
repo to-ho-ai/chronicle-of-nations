@@ -108,6 +108,8 @@
     if (dy) p += dy.prod;
     f += twistFood(c);
     f = Math.floor(f * (1 + bSum(c, 'foodPct') + (gf ? gf.foodPct || 0 : 0)));
+    if (c.besieged) f -= SG.food;                                                   // under siege
+    if (cv.ration) f -= RA.food;                                                    // rationing
     if (hasWonder(c.civ, 'eiffel')) t += 2;
     if (c.path === 'port') t += CPATH.kinds.port.trade;
     var pm = 1 + bSum(c, 'pm') + (f0.prodMul || 0) + (hasWonder(c.civ, 'hoover') ? 0.25 : 0) + (tile(c.x, c.y).river && hasWonder(c.civ, 'threegorges') ? 0.25 : 0);
@@ -119,6 +121,7 @@
     if (c.path === 'port' && U[c.build] && U[c.build].kind === 'ship') pm += CPATH.kinds.port.ships;
     if (c.path === 'fortress' && U[c.build] && U[c.build].a > 0) pm += CPATH.kinds.fortress.mil;
     if (gf) { pm += gf.prodPct || 0; if (B[c.build] && B[c.build].wonder) pm += gf.wonderPct || 0; }
+    if (cv.ration) pm += RA.prod;
     var oc = occCut(c); if (oc) pm -= oc;                                             // an occupied city yields less
     var prod = Math.floor(p * pm);
     var gv = govOf(cv), sciPct = Math.min(cv.sci, gv.rate), luxPct = Math.min(cv.lux || 0, gv.rate, 100 - sciPct);
@@ -129,7 +132,7 @@
     var sm = 1 + bSum(c, 'sm') + (f0.sciMul || 0) + (f0.calendar && longCount() ? 0.5 : 0) + (fc === 'learning' ? 0.15 : 0) + (hasWonder(c.civ, 'internet') ? 0.25 : 0) + (S.nws && S.nws.length ? nwCityPow(c, 'sciPct') : 0);
     if (gf) sm += gf.sciPct || 0;
     var gm = 1 + bSum(c, 'gm') + (f0.goldMul || 0) + (f0.capitalGold && c.b.palace ? f0.capitalGold : 0) + (fc === 'trade' ? 0.15 : 0) + (gf ? gf.goldPct || 0 : 0);
-    var lm = 1 + bSum(c, 'lm') + (f0.luxMul || 0);
+    var lm = 1 + bSum(c, 'lm') + (f0.luxMul || 0) - (cv.ration ? RA.lux : 0);
     if (oc) { sm -= oc; gm -= oc; }
     if (c.puppet) sm -= OC.puppetCut;
     sci = Math.floor(sci * sm); gold = Math.floor(gold * gm); lux = Math.floor(lux * lm);
@@ -190,6 +193,7 @@
     var bc = Math.min(unhappy, calm); unhappy -= bc; content += bc;
     if (c.strain > S.turn && content > 0) { content--; unhappy++; }   // newcomers settling in
     if (c.occ && content > 0) { content--; unhappy++; }                // under occupation
+    for (var sgu = siegeUnrest(c) + rationUnrest(c); sgu > 0 && content > 0; sgu--) { content--; unhappy++; }   // a siege, or rationing
     if (c.b.shakespeare) { content += unhappy; bc += unhappy; unhappy = 0; }
     var troops = 0;
     var here = unitIndex().at.get(idx(c.x, c.y));
@@ -216,6 +220,7 @@
     return v;
   }
   function routeTrade(c) {
+    if (c.besieged) return 0;                                                       // a besieged city trades with no one
     var t = 0, tar = 0, mine = fx(c.civ).tariff;
     (c.routes || []).forEach(function (id) {
       var o = cmap[id]; if (!o || embargoed(c.civ, o.civ) || plundered(c, o)) return;

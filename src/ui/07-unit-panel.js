@@ -109,6 +109,10 @@
       if (ut.kind === 'diplomat' && E.opt('spy')) { var oc = E.cityAt(u.x, u.y); if (oc && oc.civ === me && !E.agentsOf(me).some(function (a) { return a.city === oc.id; })) h += '<button class="btn" data-act="counter" title="Stay in ' + esc(oc.name) + ' to catch enemy agents in nearby cities">Station as counter-agent</button>'; }
       var plk = E.pillageTarget(u); if (plk) h += '<button class="btn" data-act="pillage" title="Wreck the ' + esc(E.pillageName(plk)) + ' here: gold for you, 3 health back, and a grievance from the owner.">Pillage ' + esc(E.pillageName(plk)) + '</button>';
       if (ut.boat) { var bw = E.canBuildBoats(u); h += !bw ? '<button class="btn primary" data-act="boats" title="Build fishing boats here: ' + esc(boatText(E.tile(u.x, u.y).sp)) + '. The Work Boat is used up.">Build fishing boats</button>' : '<span style="font-size:13px;color:var(--mute)">Sail to a sea resource inside your borders to build fishing boats.</span>'; }
+      if (E.isShip(u)) {
+        if (E.wreckAt(u.x, u.y)) { var sb = E.salvageBlock(u); h += '<button class="btn primary" data-act="salvage"' + (sb ? ' disabled title="' + esc(sb) + '"' : ' title="Send divers down: gold, and perhaps a treasure for a museum"') + '>Salvage the wreck</button>'; }
+        if (ut.a && E.unitLevel(u) >= R.MSHIP.lvl) { var mb = E.museumBlock(u); h += '<button class="btn" data-act="mship"' + (mb ? ' disabled title="' + esc(mb) + '"' : ' title="Lay this famous ship up in the harbour as a museum: +' + R.MSHIP.cul + ' culture and +' + R.MSHIP.tour + ' tourism for ever"') + '>Make a museum ship</button>'; }
+      }
       if (ut.kind === 'archaeologist') { var dg = E.digAt(u.x, u.y); h += dg ? '<button class="btn primary" data-act="excavate" title="Dig up an Artifact for one of your cities with room">Excavate</button>' : '<span style="font-size:13px;color:var(--mute);align-self:center">Move onto a dig site (\u26cf on the map) to excavate \u00b7 ' + (u.digs == null ? ut.digs : u.digs) + ' digs left</span>'; }
       if (ut.kind === 'settler') { var why = E.canFound(u); h += '<button class="btn primary" data-act="found"' + (why ? ' disabled title="' + esc(why) + '"' : '') + '>Found city<kbd>B</kbd></button>'; }
       if (ut.kind === 'worker') {
@@ -194,6 +198,7 @@
     if (!tt.water) s += ' · move ' + tt.move + (tt.def > 1 ? ', defence +' + Math.round((tt.def - 1) * 100) + '%' : '');
     var imp = ['rail', 'farm', 'mine', 'tunnel', 'resort', 'fortress', 'airbase'].filter(function (k) { return tl[k]; }).map(function (k) { return R.IMPROVE[k].name; });
     if (tl.road && !tl.rail) imp.unshift('Road');
+    if (tl.wk) imp.push('A shipwreck lies here' + (E.knows(myCiv(), R.WRECK.tech) ? ' (a ship can salvage it)' : ' (salvage needs ' + E.TECH[R.WRECK.tech].name + ')'));
     if (tl.ruin && R.IMPROVE[tl.ruin]) imp.push('Pillaged ' + R.IMPROVE[tl.ruin].name.toLowerCase() + ' (a worker can repair it quickly)');
     if (tl.river) imp.unshift('River (+1 trade, +25% defence)');
     if (imp.length) s += ' \u00b7 <b>' + imp.join(', ') + '</b>';
@@ -276,6 +281,8 @@
       var occ = E.cityAt(u.x, u.y), sr = occ && E.stationAgent(u, occ); if (!sr || sr.err) { toast(sr ? sr.err : 'Go to one of your cities.', 'alert'); return; }
       toast(sr.text, 'good'); sel = null; afterAction(); return;
     }
+    if (a === 'salvage') { var sv = E.salvage(u); if (sv.err) { toast(sv.err, 'alert'); return; } flushEvents(); renderTop(); dirty = miniDirty = true; renderPanel(); return; }
+    if (a === 'mship') { var mr = E.museumShip(u); if (mr.err) { toast(mr.err, 'alert'); return; } sel = null; flushEvents(); renderTop(); dirty = true; afterAction(); return; }
     if (a === 'pillage') {
       var pr = E.pillage(u); if (pr.err) { toast(pr.err, 'alert'); return; }
       if (window.Sound) Sound.play('combat');

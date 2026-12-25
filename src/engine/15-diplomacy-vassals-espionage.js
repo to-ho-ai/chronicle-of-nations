@@ -427,7 +427,7 @@
     var c = cityById(a.city); if (!c) return false;
     if (m !== 'counter' && missionBar(m, c)) return false;
     if (m === 'counter' ? c.civ !== cid : c.civ === cid) return false;
-    a.m = m; a.p = 0; return true;
+    a.m = m; a.p = 0; if (m !== 'counter') doubleWarn(cid, c.civ, m, c); return true;
   }
   function recallAgent(cid, aid) {
     var list = agentsOf(cid), a = list.filter(function (x) { return x.id === aid; })[0]; if (!a) return null;
@@ -444,6 +444,7 @@
     if (c.b.palace) p -= 0.1;
     if (fx(c.civ).secretPolice) p -= 0.2;
     if (hasB(c, 'police')) p -= 0.15;
+    if (doubleOf(c.civ, cid)) p -= DA.cut;                                          // a double agent betrays the plan
     return Math.max(0.05, Math.min(0.95, p));
   }
   function spyTick() {
@@ -472,7 +473,11 @@
         }
         // failure: caught or escaped
         var caught = Math.random() < 0.6;
-        if (caught) { incident(c.civ, cv.id, SPY.caughtGrievance * (M.caught || 1)); emit({ type: 'spy', civ: cv.id, other: c.civ, ok: false, caught: true, x: c.x, y: c.y, city: c.id, quiet: !cv.human && !owner.human, text: 'Agent ' + a.name + ' of the ' + cv.name + ' was caught in ' + c.name + ' by the ' + owner.name + '.' }); return false; }
+        if (caught) { incident(c.civ, cv.id, SPY.caughtGrievance * (M.caught || 1));
+          if (isNation(owner) && !doubleOf(owner.id, cv.id)) {
+            if (owner.human) emit({ type: 'spycaught', civ: owner.id, other: cv.id, agent: a.name, x: c.x, y: c.y, city: c.id, text: 'Agent ' + a.name + ' of the ' + cv.name + ' was caught in ' + c.name + '.' });
+            else if (Math.random() < DA.ai) turnAgent(owner.id, cv.id, a.name);
+          } emit({ type: 'spy', civ: cv.id, other: c.civ, ok: false, caught: true, x: c.x, y: c.y, city: c.id, quiet: !cv.human && !owner.human, text: 'Agent ' + a.name + ' of the ' + cv.name + ' was caught in ' + c.name + ' by the ' + owner.name + '.' }); return false; }
         emit({ type: 'spy', civ: cv.id, other: c.civ, ok: false, x: c.x, y: c.y, city: c.id, quiet: !cv.human, text: 'Agent ' + a.name + ' failed in ' + c.name + ' but escaped notice.' });
         a.m = 'intel'; return true;
       });

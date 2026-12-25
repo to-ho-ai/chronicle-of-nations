@@ -257,6 +257,10 @@
     if (e.type === 'twist') { twistEvent(e); return true; }
     if (e.type === 'first') { firstEvent(e); return true; }
     if (e.type === 'capsule') { capsuleEvent(e); return true; }
+    if (e.type === 'siege') { toast('\u{1F3F0} ' + e.text, e.civ === me ? 'alert' : 'good', e); turnNews.push(esc(e.text)); return true; }
+    if (e.type === 'siegeheld' || e.type === 'salvage') { if (e.civ === me) toast(e.text, 'good', e); turnNews.push('<b>' + esc(e.text) + '</b>'); return true; }
+    if (e.type === 'notable') { if (e.civ === me) toast('\u2728 ' + e.text, 'good', e); turnNews.push(esc(e.text)); return true; }
+    if (e.type === 'spycaught') { spyCaughtEvent(e); return true; }
     if (e.type === 'epithet') { if (e.civ === me) toast('\u{1F451} ' + e.text, 'good'); turnNews.push(esc(e.text)); return true; }
     if (e.type === 'breach') { toast(e.text, e.civ === me ? 'alert' : '', e); turnNews.push('<b>' + esc(e.text) + '</b>'); return true; }
     if (e.type === 'captured' && e.civ === me && e.city != null) captureChoice(e);
@@ -1589,6 +1593,10 @@
       if (ut.kind === 'diplomat' && E.opt('spy')) { var oc = E.cityAt(u.x, u.y); if (oc && oc.civ === me && !E.agentsOf(me).some(function (a) { return a.city === oc.id; })) h += '<button class="btn" data-act="counter" title="Stay in ' + esc(oc.name) + ' to catch enemy agents in nearby cities">Station as counter-agent</button>'; }
       var plk = E.pillageTarget(u); if (plk) h += '<button class="btn" data-act="pillage" title="Wreck the ' + esc(E.pillageName(plk)) + ' here: gold for you, 3 health back, and a grievance from the owner.">Pillage ' + esc(E.pillageName(plk)) + '</button>';
       if (ut.boat) { var bw = E.canBuildBoats(u); h += !bw ? '<button class="btn primary" data-act="boats" title="Build fishing boats here: ' + esc(boatText(E.tile(u.x, u.y).sp)) + '. The Work Boat is used up.">Build fishing boats</button>' : '<span style="font-size:13px;color:var(--mute)">Sail to a sea resource inside your borders to build fishing boats.</span>'; }
+      if (E.isShip(u)) {
+        if (E.wreckAt(u.x, u.y)) { var sb = E.salvageBlock(u); h += '<button class="btn primary" data-act="salvage"' + (sb ? ' disabled title="' + esc(sb) + '"' : ' title="Send divers down: gold, and perhaps a treasure for a museum"') + '>Salvage the wreck</button>'; }
+        if (ut.a && E.unitLevel(u) >= R.MSHIP.lvl) { var mb = E.museumBlock(u); h += '<button class="btn" data-act="mship"' + (mb ? ' disabled title="' + esc(mb) + '"' : ' title="Lay this famous ship up in the harbour as a museum: +' + R.MSHIP.cul + ' culture and +' + R.MSHIP.tour + ' tourism for ever"') + '>Make a museum ship</button>'; }
+      }
       if (ut.kind === 'archaeologist') { var dg = E.digAt(u.x, u.y); h += dg ? '<button class="btn primary" data-act="excavate" title="Dig up an Artifact for one of your cities with room">Excavate</button>' : '<span style="font-size:13px;color:var(--mute);align-self:center">Move onto a dig site (\u26cf on the map) to excavate \u00b7 ' + (u.digs == null ? ut.digs : u.digs) + ' digs left</span>'; }
       if (ut.kind === 'settler') { var why = E.canFound(u); h += '<button class="btn primary" data-act="found"' + (why ? ' disabled title="' + esc(why) + '"' : '') + '>Found city<kbd>B</kbd></button>'; }
       if (ut.kind === 'worker') {
@@ -1674,6 +1682,7 @@
     if (!tt.water) s += ' · move ' + tt.move + (tt.def > 1 ? ', defence +' + Math.round((tt.def - 1) * 100) + '%' : '');
     var imp = ['rail', 'farm', 'mine', 'tunnel', 'resort', 'fortress', 'airbase'].filter(function (k) { return tl[k]; }).map(function (k) { return R.IMPROVE[k].name; });
     if (tl.road && !tl.rail) imp.unshift('Road');
+    if (tl.wk) imp.push('A shipwreck lies here' + (E.knows(myCiv(), R.WRECK.tech) ? ' (a ship can salvage it)' : ' (salvage needs ' + E.TECH[R.WRECK.tech].name + ')'));
     if (tl.ruin && R.IMPROVE[tl.ruin]) imp.push('Pillaged ' + R.IMPROVE[tl.ruin].name.toLowerCase() + ' (a worker can repair it quickly)');
     if (tl.river) imp.unshift('River (+1 trade, +25% defence)');
     if (imp.length) s += ' \u00b7 <b>' + imp.join(', ') + '</b>';
@@ -1756,6 +1765,8 @@
       var occ = E.cityAt(u.x, u.y), sr = occ && E.stationAgent(u, occ); if (!sr || sr.err) { toast(sr ? sr.err : 'Go to one of your cities.', 'alert'); return; }
       toast(sr.text, 'good'); sel = null; afterAction(); return;
     }
+    if (a === 'salvage') { var sv = E.salvage(u); if (sv.err) { toast(sv.err, 'alert'); return; } flushEvents(); renderTop(); dirty = miniDirty = true; renderPanel(); return; }
+    if (a === 'mship') { var mr = E.museumShip(u); if (mr.err) { toast(mr.err, 'alert'); return; } sel = null; flushEvents(); renderTop(); dirty = true; afterAction(); return; }
     if (a === 'pillage') {
       var pr = E.pillage(u); if (pr.err) { toast(pr.err, 'alert'); return; }
       if (window.Sound) Sound.play('combat');
@@ -2081,6 +2092,13 @@
       citystates: ['City-states', 'Small independent nations of one city each. They never expand, defend themselves, and ask for help when attacked. Every nation has influence with each city-state: gifts of gold or military units, completed quests, trade routes and defeating barbarians or their enemies near the city raise it; it slips back toward zero by a point every other turn. At ' + R.CS.friend + ' you are a friend; at ' + R.CS.ally + ', with more influence than anyone else, you are its one ally. Maritime friends add food to your capital, mercantile ones gold and a luxury, cultured ones culture, militaristic ones a free unit now and then; allies get more, plus the city-state\u2019s resources and its vote in the United Nations. Declaring war drops your influence to ' + R.CS.war + ', and conquering one angers all the others (' + R.CS.capture + '). Take a conquered city-state back from its conqueror and you may set it free, which makes you its ally. Each city-state also has a unique bonus that only its ally gets, and it joins its ally\u2019s wars (making peace when the ally does). Quests include clearing camps, trade routes, wonders, resources, natural wonders, technologies, sending a Great Person and settling an old feud with another city-state. With enough troops near its city you can demand tribute of gold or workers, at a cost in influence with it and every other city-state you know.'],
       religion: ['Religion', 'Faith comes from temples, cathedrals, religious wonders, holy cities and natural wonders inside your borders. At ' + R.RELIGION.pantheon + ' faith you can adopt a pantheon, a small bonus that only one nation can have. More faith brings a Great Prophet, who can found one of a limited number of religions in one of your cities (its holy city), choosing a founder belief, which rewards you by how far your religion spreads, and a follower belief, which helps every city that follows it, whoever owns it. Later prophets can enhance it with a second follower belief, or preach. Religions spread by themselves from city to city (within ' + R.RELIGION.range + ' tiles, faster from holy cities and along trade routes), and you can speed this up with Missionaries bought with faith. Faith also buys temples and cathedrals, and festivals that start a short celebration. City-states convert too. Open the Religion screen from the top bar.'],
       ages: ['Ages and era score', 'The game moves through ages. A new age begins when the world as a whole reaches a new era (or after ' + R.AGES.maxLen + ' turns at most, scaled to the game length). During an age every nation earns era score from historic moments: founding its first few cities each age, a first colony across the sea, wonders (+' + R.AGES.MOMENTS.wonder + '), natural wonders (+' + R.AGES.MOMENTS.nw + ', +' + (R.AGES.MOMENTS.nw + R.AGES.MOMENTS.nwFirst) + ' if first), meeting nations, destroying barbarian camps, Great People, pantheons and religions, entering a new era (+' + R.AGES.MOMENTS.eraFirst + ' if first in the world), new governments, conquests, city-state alliances, big cities and more. When the age ends, a score below the dark threshold brings a Dark Age; reaching the golden threshold brings a Golden Age, and climbing straight from a dark age to golden brings a Heroic Age. The thresholds rise every age, and further after each golden age. A Golden Age gives +1 content citizen in every city, +10% culture and protection from culture flips, plus the golden bonus of your dedication; a Heroic Age the same with three dedications. A Dark Age costs one content citizen in every city but the capital and makes defections likelier, but lets you pick a powerful Dark Age policy. Click the age next to the turn counter to see your score and choose dedications.'],
+      sieges: ['Sieges', 'A city with enemy troops or warships on ' + R.SIEGE.need + ' of the eight tiles around it is under siege (a red ring on the map): its trade routes carry nothing, it loses ' + R.SIEGE.food + ' food a turn, and its people grow more restless the longer it lasts. Drive the enemy off to lift it. A city that holds out for ' + R.SIEGE.fame + ' turns or more earns culture, and the chronicle remembers it.'],
+      rationing: ['Rationing', 'At war, bring in rationing from the Government screen: +' + Math.round(R.RATION.prod * 100) + '% production in every city, but \u2212' + R.RATION.food + ' food and \u2212' + Math.round(R.RATION.lux * 100) + '% luxury, and one more unhappy citizen in every city for each ' + R.RATION.every + ' turns it lasts (at most ' + R.RATION.max + '). It ends when you choose, or with the last war.'],
+      mships: ['Museum ships', 'A veteran warship (with ' + R.MSHIP.lvl + ' promotions or more) in one of your harbours can be laid up as a museum ship: +' + R.MSHIP.cul + ' culture and +' + R.MSHIP.tour + ' tourism for ever. At most ' + R.MSHIP.max + ' per city.'],
+      wrecks: ['Shipwrecks and salvage', 'Ships sunk in battle leave wrecks on the sea floor, and a few ancient wrecks lie there from the start. Once you know ' + E.TECH[R.WRECK.tech].name + ', any of your ships on a wreck can salvage it for gold. An old wreck may also give up a treasure, which becomes an Artifact in one of your museums.'],
+      notables: ['Notable citizens', 'Now and then a city of size ' + R.NOTABLE.size + ' or more brings forth a notable citizen \u2014 a scholar, poet, athlete, merchant, inventor or preacher, according to what it has built \u2014 who gives a small gift of science, culture, celebrations, gold, production or faith. The city screen remembers them.'],
+      doubles: ['Double agents', 'When a foreign spy is caught in one of your cities, you may turn them. For ' + R.DOUBLE.turns + ' turns their masters\u2019 spies against you fail more often, you are warned of their missions, and in Talks you can see what they research and how much gold they hold. Each turn there is a small chance the double agent is found out, and their masters think worse of you.'],
+      flags: ['Flags and mottos', 'Every nation has a flag and a motto. Design your own from the Government screen: pattern, emblem, two colours and a motto. Your capital flies the flag on the map, and it is planted at the great firsts you claim.'],
       epithets: ['Leader epithets', 'A ruler is remembered for what they did on the throne: one who wins many battles becomes \u201cthe Bold\u201d, one who takes city after city \u201cthe Great\u201d, one who burns cities \u201cthe Cruel\u201d, one who raises wonders \u201cthe Builder\u201d, one who brings many discoveries \u201cthe Wise\u201d, and one who reigns long without war \u201cthe Peaceful\u201d. The title passes into the list of rulers when they die, and their heir starts afresh.'],
       realms: ['Names of nations', 'Zoomed out, each nation\u2019s name is written across its land, and it changes with its government: the Kingdom of France, the Republic of France, the People\u2019s Republic of France. A great monarchy becomes an Empire. Turn it off in the Menu.'],
       newpalace: ['Moving the capital', 'Build a New Palace in another city to move your capital there: the palace and everything that comes with it leaves the old capital. It costs more the more cities you have.'],
@@ -3375,7 +3393,9 @@
       var mine = E.techsOnlyA(me, o.id), theirs = E.techsOnlyA(o.id, me);
       var rMine = E.resOnlyA(me, o.id), rTheirs = E.resOnlyA(o.id, me);
       var h = '<div class="talkhead"><canvas id="tPortrait" width="96" height="96"></canvas><div><div class="row" style="font-size:16px"><span>' + esc(E.leaderTitle(o)) + ' of the ' + esc(E.realmName(o.id)) + ' \u00b7 ' + esc(E.govOf(o).name) + '</span><span>' + mood2(E.att(o.id, me)) + '</span></div>' +
-        '<p class="greet">\u201c' + esc(greeting(o)) + '\u201d</p></div></div>';
+        '<p class="greet">\u201c' + esc(greeting(o)) + '\u201d</p>' + (o.motto ? '<div style="font-size:13px;color:var(--mute);display:flex;gap:6px;align-items:center"><canvas id="tFlag" width="44" height="28" style="width:22px;height:14px"></canvas><i>\u201c' + esc(o.motto) + '\u201d</i></div>' : '') + '</div></div>';
+      var dbl = E.doubleOf(me, o.id);
+      if (dbl) h += '<div class="picknote" style="font-size:14px">Our double agent ' + esc(dbl.name) + ' reports: they are researching <b>' + esc(o.research ? E.TECH[o.research].name : 'nothing') + '</b> and hold <b>' + Math.floor(o.gold) + '</b> gold. Their spies against us fail more often. (' + (dbl.until - E.S.turn) + ' more turns, unless found out.)</div>';
       var vas = o.master === me, mymaster = c.master === o.id;
       h += '<p style="color:var(--mute);margin:4px 0 0;font-size:14px">' + (war ? 'You are at war.' : vas ? 'They are your vassal: they pay you ' + E.tributeOf(o.id) + ' gold a turn and fight your wars.' : mymaster ? 'You are their vassal: you pay them ' + E.tributeOf(me) + ' gold a turn and fight their wars.' : ally ? 'You are allies: each will be asked to join the other\u2019s wars.' : 'You are at peace.') + (E.masterOf(o.id) != null && !vas ? ' They are vassals of the ' + esc(E.civ(o.master).name) + '.' : '') + ' They have ' + o.gold + ' gold and know ' + theirs.length + ' technolog' + (theirs.length === 1 ? 'y' : 'ies') + ' you lack.' + (E.nukesOf(o.id) || E.nukesOf(me) ? ' <b style="color:#ffb070">\u2622 Nuclear missiles: they have ' + E.nukesOf(o.id) + ', you have ' + E.nukesOf(me) + '.</b>' + (E.nukesOf(me) && !E.nukesOf(o.id) ? ' They are much less willing to cross you.' : '') : '') + '</p>';
       if (msg) h += '<p style="font-size:15.5px;margin:10px 0 0;padding:8px 12px;border-radius:10px;background:#222a26;border:1px solid var(--line)">' + msg + '</p>';
@@ -3428,6 +3448,7 @@
       h += '<details style="margin-top:12px"' + (histOpen ? ' open' : '') + ' id="tHistD"><summary style="cursor:pointer;font-weight:700">History between you</summary>' + historyHtml(o) + '</details>';
       $('mtitle').textContent = 'Talks with the ' + o.name; $('mbody').innerHTML = explainHtml('Talks') + h;
       if ($('tHistD')) $('tHistD').ontoggle = function () { histOpen = this.open; };
+      var fcv = $('tFlag'); if (fcv) { var fx0 = fcv.getContext('2d'); fx0.scale(2, 2); Render.drawFlag(fx0, 0, 0, 22, 14, o.fl, o.color); }
       var pc = $('tPortrait'); if (pc) { pc.width = 288; pc.height = 288; Render.liveLeader(pc, o.name, o.color, E.eraOf(o), E.atWar(me, o.id) ? 'war' : leaderMood(o), { talk: firstDraw ? 2000 : msg ? 1300 : 0 }); firstDraw = false; }
       function val(id) { var e = $(id); return e ? e.value : ''; }
       function chk(id) { var e = $(id); return e && e.checked ? 1 : 0; }
@@ -3711,7 +3732,14 @@
         (cur ? '<span style="color:var(--gold);font-weight:700;font-size:13.5px">' + (c.gov === 'anarchy' ? 'Coming' : 'Current') + '</span>' : ok && c.gov !== 'anarchy' ? '<button class="btn" data-gov="' + g + '">Start revolution</button>' : '<span style="color:var(--mute);font-size:13px">' + (G.tech ? 'Needs ' + esc(E.TECH[G.tech].name) : '') + '</span>') + '</div>';
     });
     h += '</div><div id="polBox"></div>';
+    var rb = E.rationBlock(c);
+    h = '<div class="row" style="align-items:center;gap:12px;margin:0 0 10px"><span style="display:flex;gap:10px;align-items:center"><canvas id="gFlag" width="96" height="64" style="width:48px;height:32px;border-radius:2px"></canvas><span><b>' + esc(E.realmName(me)) + '</b><br><i style="color:var(--mute);font-size:14px">\u201c' + esc(c.motto || '') + '\u201d</i></span></span><button class="btn" id="gFlagEd">Flag and motto\u2026</button></div>' +
+      '<div class="row" style="font-size:14.5px;margin:0 0 12px;align-items:center"><span><b>Rationing</b>: ' + (c.ration ? 'in force for ' + (E.S.turn - c.ration) + ' turns. +' + Math.round(R.RATION.prod * 100) + '% production, \u2212' + R.RATION.food + ' food and \u2212' + Math.round(R.RATION.lux * 100) + '% luxury in every city; ' + (E.citiesOf(me)[0] ? E.rationUnrest(E.citiesOf(me)[0]) : 0) + ' unhappy per city, rising every ' + R.RATION.every + ' turns.' : 'a war economy: +' + Math.round(R.RATION.prod * 100) + '% production in every city, but less food and luxury, and the people\u2019s patience wears thin the longer it lasts. Only at war.') + '</span>' +
+      '<button class="btn" id="gRation"' + (!c.ration && rb ? ' disabled title="' + esc(rb) + '"' : '') + '>' + (c.ration ? 'End rationing' : 'Bring in rationing') + '</button></div>' + h;
     showModal('Government and policies', h);
+    var gfc = $('gFlag'); if (gfc) { var gx = gfc.getContext('2d'); gx.scale(2, 2); Render.drawFlag(gx, 0, 0, 48, 32, c.fl, c.color); }
+    $('gFlagEd').onclick = function () { openFlagEditor(); };
+    $('gRation').onclick = function () { var r = E.setRation(me, !c.ration); if (r.err) toast(r.err, 'alert'); flushEvents(); renderTop(); openGov(); };
     $('mbody').querySelectorAll('[data-gov]').forEach(function (b) { b.onclick = function () { E.revolution(c, b.dataset.gov); flushEvents(); closeModal(); renderTop(); }; });
     renderPolicies();
   }
@@ -6159,6 +6187,9 @@
       if (cand.length) h += '<div class="row" style="font-size:13.5px;margin:4px 0"><span>No sister city yet: twinning with a foreign city brings culture, gold and goodwill.</span><button class="btn" id="cTwinPick" style="min-height:28px">Choose a sister city</button></div>' +
         '<div id="cTwinList" hidden>' + cand.map(function (k) { return '<div class="row" style="font-size:13.5px"><span>' + esc(k.name) + ' (' + esc(E.civ(k.civ).name) + ', size ' + k.size + ')</span><button class="btn" data-twin="' + k.id + '" style="min-height:26px;padding:1px 10px">Twin</button></div>'; }).join('') + '</div>';
     }
+    if (c.besieged) h += '<div class="picknote" style="border-color:#c0503c">Under siege for ' + c.besieged + ' turns: no trade, \u2212' + R.SIEGE.food + ' food, and ' + E.siegeUnrest(c) + ' more unhappy. Break the ring of enemies around the walls to lift it.' + (c.besieged < R.SIEGE.fame ? '' : ' If the city holds, its defenders will be remembered.') + '</div>';
+    if ((c.mships || []).length) h += '<div style="font-size:13.5px;margin:2px 0">Museum ships in the harbour: ' + c.mships.map(function (m) { return '<b>' + esc(m.n) + '</b>'; }).join(', ') + ' (+' + R.MSHIP.cul * c.mships.length + ' culture, +' + R.MSHIP.tour * c.mships.length + ' tourism)</div>';
+    if ((c.notables || []).length) h += '<div style="font-size:13.5px;margin:2px 0;color:var(--mute)">Notable citizens: ' + c.notables.map(function (n) { return esc(n.n) + ' (' + n.k + ', ' + E.yearOf(n.t) + ')'; }).join(', ') + '</div>';
     var cap = (E.S.capsules || []).filter(function (k) { return k.city === c.id && !k.open; })[0];
     if (cap) h += '<div style="font-size:13.5px;color:var(--mute);margin:2px 0">A time capsule lies buried here, to be opened in ' + (cap.at - E.S.turn) + ' turns.</div>';
     if (c.occ) h += '<div class="picknote" style="border-color:#c0503c">Occupied: ' + c.occ + ' more turns to settle (' + Math.round(R.OCCUPY.cut * c.occ / R.OCCUPY.turns * 100) + '% less production, gold and science, and one unhappy citizen). A garrison and a Courthouse each settle it a turn faster.</div>';
@@ -6294,6 +6325,36 @@
       $('capOk').onclick = closeModal;
     });
     turnNews.push('<b>' + esc(e.text) + '</b>');
+  }
+
+  /* ---------- double agents, flags and mottos ---------- */
+  function spyCaughtEvent(e) {
+    turnNews.push(esc(e.text));
+    modalQueue.push(function () {
+      showModal('A spy is caught', '<p style="font-size:16px;margin-top:0">' + esc(e.text) + '</p><p>We could send them home in disgrace, or turn them: as a double agent they would warn us of their masters\u2019 plans, tell us what they research and what gold they hold, and make their spies against us fail more often, for ' + R.DOUBLE.turns + ' turns, unless they are found out.</p>' +
+        '<div class="go"><button class="btn primary" id="scTurn">Turn them</button><button class="btn" id="scExp">Expel them</button></div>');
+      $('scTurn').onclick = function () { E.turnAgent(me, e.other, e.agent); closeModal(); flushEvents(); };
+      $('scExp').onclick = function () { closeModal(); };
+    });
+  }
+  function openFlagEditor() {
+    var cv = myCiv(), F = R.FLAGS, d = { a: cv.fl.a, b: cv.fl.b, p: cv.fl.p, e: cv.fl.e }, motto = cv.motto || '';
+    var PN = { plain: 'Plain', hband: 'Band across', vband: 'Band down', cross: 'Cross', saltire: 'Saltire', canton: 'Canton', border: 'Border', diagonal: 'Diagonal' };
+    var EN = { none: 'None', star: 'Star', sun: 'Sun', moon: 'Moon', circle: 'Disc', diamond: 'Diamond', tower: 'Tower', crown: 'Crown' };
+    function draw() { var c0 = $('feBig'); if (!c0) return; var x = c0.getContext('2d'); x.setTransform(2, 0, 0, 2, 0, 0); x.clearRect(0, 0, 180, 120); Render.drawFlag(x, 0, 0, 180, 120, d, cv.color); }
+    var h = '<div style="display:flex;gap:18px;align-items:flex-start"><canvas id="feBig" width="360" height="240" style="width:180px;height:120px;border-radius:3px;box-shadow:0 2px 8px #0008"></canvas><div style="flex:1">' +
+      '<div class="lbl" style="margin-top:0">Pattern</div><div class="go" style="margin:0;flex-wrap:wrap">' + F.patterns.map(function (p) { return '<button class="btn" data-fp="' + p + '" style="min-height:28px">' + PN[p] + '</button>'; }).join('') + '</div>' +
+      '<div class="lbl">Emblem</div><div class="go" style="margin:0;flex-wrap:wrap">' + F.emblems.map(function (p) { return '<button class="btn" data-fe="' + p + '" style="min-height:28px">' + EN[p] + '</button>'; }).join('') + '</div>' +
+      '<div class="lbl">Colours</div><label style="font-size:14px">Field <input type="color" id="feA" value="' + d.a + '"></label> <label style="font-size:14px;margin-left:10px">Second <input type="color" id="feB" value="' + d.b + '"></label>' +
+      '</div></div><div class="lbl">Motto</div><input id="feMotto" maxlength="60" style="width:100%;font-size:15px;padding:6px 8px" value="' + esc(motto) + '">' +
+      '<div class="go"><button class="btn primary" id="feOk">Raise this flag</button><button class="btn" id="feNo">Cancel</button></div>';
+    showModal('Flag and motto', h); draw();
+    $('mbody').querySelectorAll('[data-fp]').forEach(function (b) { b.onclick = function () { d.p = b.dataset.fp; draw(); }; });
+    $('mbody').querySelectorAll('[data-fe]').forEach(function (b) { b.onclick = function () { d.e = b.dataset.fe; draw(); }; });
+    $('feA').oninput = function () { d.a = this.value; draw(); };
+    $('feB').oninput = function () { d.b = this.value; draw(); };
+    $('feOk').onclick = function () { E.setFlag(me, d, $('feMotto').value); dirty = true; openGov(); };
+    $('feNo').onclick = function () { openGov(); };
   }
   /* ---------- start screen ---------- */
   var MAP_ORDER = ['continents', 'pangaea', 'smallcont', 'archipelago', 'terra', 'inland', 'highlands', 'lakes', 'serpent', 'shattered', 'mirror', 'hemispheres', 'iceage', 'islandcont', 'fractal', 'earth', 'random'];

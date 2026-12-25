@@ -172,6 +172,10 @@ The game is designed for PC (mouse and keyboard). Press **F1** in game for the C
 - **Names of nations on the map:** the Kingdom of England becomes the Commonwealth of England when the government changes.
 - **Moving the capital:** build a New Palace elsewhere.
 - **Lending great works** to other nations' museums for a fee, and **sister cities** abroad.
+- **Sieges:** surround a city to cut its trade and starve it; a city that holds out is remembered.
+- **Rationing:** a war economy for more production, at the cost of food, luxury and patience.
+- **Museum ships, shipwrecks and salvage:** retire veteran warships as museums; salvage wrecks for gold and treasures.
+- **Notable citizens** of big cities, **double agents** turned from caught spies, and a **flag and motto designer**.
 - **Time capsules,** opened 100 turns later with a look back at the world, and a **Moon base** after the Moon landing.
 - **Great firsts:** be the first nation to sail around the world, reach either pole, climb the highest peak or fly, for culture, fame and a flag on the map.
 - **Peace terms of your choosing:** a war score from battles and cities won, spent on terms: a city, reparations, gold a turn, a border zone or an end to the enemy's alliances.

@@ -505,10 +505,14 @@
       }
       if (t.flag != null && S.civs[t.flag]) {   // a flag planted by the first to get here
         ctx.strokeStyle = '#3a3026'; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(p[0] + 4, p[1] - 4); ctx.lineTo(p[0] + 4, p[1] - (t.peak ? 40 : 24)); ctx.stroke();
-        ctx.fillStyle = S.civs[t.flag].color; ctx.fillRect(p[0] + 4, p[1] - (t.peak ? 40 : 24), 10, 6);
+        drawFlag(ctx, p[0] + 4, p[1] - (t.peak ? 40 : 24), 11, 7, S.civs[t.flag].fl, S.civs[t.flag].color);
       }
       if (t.monu && !c) { var mns = monumentSprite(t.monu.era); ctx.drawImage(seen ? mns : dim(mns), p[0] - 18, p[1] - 32, 36, 40); }
       if (t.ruin && !c && !T[t.t].water) { var rns = ruinSprite(); ctx.drawImage(seen ? rns : dim(rns), p[0] - 6, p[1] - 22, 28, 24); }
+      if (t.wk && !c) { var wks = wreckSprite(); ctx.drawImage(seen ? wks : dim(wks), p[0] - 14, p[1] - 22, 28, 26); }
+      if (c && c.besieged && seen) {         // under siege: a ring of red around the walls
+        ctx.save(); ctx.strokeStyle = 'rgba(214,58,40,.85)'; ctx.lineWidth = 2.2; ctx.setLineDash([5, 4]); ctx.beginPath(); ctx.ellipse(p[0], p[1] - 4, 40, 22, 0, 0, 7); ctx.stroke(); ctx.restore();
+      }
       if (t.boats && !c) { var bts = boatsSprite(); ctx.drawImage(seen ? bts : dim(bts), p[0] - 26, p[1] - 14, 28, 20); }
       var svh = spv(t);
       if (svh && !c && (!fc || drawnSp(svh))) { var sps = specialSprite(svh); ctx.drawImage(seen ? sps : dim(sps), p[0] + 4, p[1] - 16, 24, 24); }
@@ -682,6 +686,7 @@
       ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.font = '800 8px "Alegreya Sans", system-ui, sans-serif'; ctx.fillText(c.size, X0 + 7, Y0 + 6.8);
       ctx.fillStyle = lum(cv.color) > 0.62 ? '#1d1a16' : '#fff'; ctx.textAlign = 'left'; ctx.font = '700 9.5px "Alegreya Sans", system-ui, sans-serif';
       ctx.fillText(label, X0 + 14.5, Y0 + 7);
+      if (c.b.palace && cv.fl) drawFlag(ctx, X0 + w + (c.rel != null && S.rels && S.rels[c.rel] ? 13 : 2), Y0 + 3, 11, 7, cv.fl, cv.color);   // the capital flies the flag
       if (c.rel != null && S.rels && S.rels[c.rel]) { var rr0 = S.rels[c.rel]; ctx.drawImage(relGlyph(rr0.glyph, rr0.color, 28), X0 + w - 3, Y0 - 1, 14, 14); }
       if (c.loy != null && c.loy < 95 && !cv.cs && !cv.barb) {
         var lf = Math.max(0, c.loy) / 100;

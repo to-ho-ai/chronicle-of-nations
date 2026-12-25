@@ -96,6 +96,9 @@
       if (cand.length) h += '<div class="row" style="font-size:13.5px;margin:4px 0"><span>No sister city yet: twinning with a foreign city brings culture, gold and goodwill.</span><button class="btn" id="cTwinPick" style="min-height:28px">Choose a sister city</button></div>' +
         '<div id="cTwinList" hidden>' + cand.map(function (k) { return '<div class="row" style="font-size:13.5px"><span>' + esc(k.name) + ' (' + esc(E.civ(k.civ).name) + ', size ' + k.size + ')</span><button class="btn" data-twin="' + k.id + '" style="min-height:26px;padding:1px 10px">Twin</button></div>'; }).join('') + '</div>';
     }
+    if (c.besieged) h += '<div class="picknote" style="border-color:#c0503c">Under siege for ' + c.besieged + ' turns: no trade, \u2212' + R.SIEGE.food + ' food, and ' + E.siegeUnrest(c) + ' more unhappy. Break the ring of enemies around the walls to lift it.' + (c.besieged < R.SIEGE.fame ? '' : ' If the city holds, its defenders will be remembered.') + '</div>';
+    if ((c.mships || []).length) h += '<div style="font-size:13.5px;margin:2px 0">Museum ships in the harbour: ' + c.mships.map(function (m) { return '<b>' + esc(m.n) + '</b>'; }).join(', ') + ' (+' + R.MSHIP.cul * c.mships.length + ' culture, +' + R.MSHIP.tour * c.mships.length + ' tourism)</div>';
+    if ((c.notables || []).length) h += '<div style="font-size:13.5px;margin:2px 0;color:var(--mute)">Notable citizens: ' + c.notables.map(function (n) { return esc(n.n) + ' (' + n.k + ', ' + E.yearOf(n.t) + ')'; }).join(', ') + '</div>';
     var cap = (E.S.capsules || []).filter(function (k) { return k.city === c.id && !k.open; })[0];
     if (cap) h += '<div style="font-size:13.5px;color:var(--mute);margin:2px 0">A time capsule lies buried here, to be opened in ' + (cap.at - E.S.turn) + ' turns.</div>';
     if (c.occ) h += '<div class="picknote" style="border-color:#c0503c">Occupied: ' + c.occ + ' more turns to settle (' + Math.round(R.OCCUPY.cut * c.occ / R.OCCUPY.turns * 100) + '% less production, gold and science, and one unhappy citizen). A garrison and a Courthouse each settle it a turn faster.</div>';
@@ -231,4 +234,34 @@
       $('capOk').onclick = closeModal;
     });
     turnNews.push('<b>' + esc(e.text) + '</b>');
+  }
+
+  /* ---------- double agents, flags and mottos ---------- */
+  function spyCaughtEvent(e) {
+    turnNews.push(esc(e.text));
+    modalQueue.push(function () {
+      showModal('A spy is caught', '<p style="font-size:16px;margin-top:0">' + esc(e.text) + '</p><p>We could send them home in disgrace, or turn them: as a double agent they would warn us of their masters\u2019 plans, tell us what they research and what gold they hold, and make their spies against us fail more often, for ' + R.DOUBLE.turns + ' turns, unless they are found out.</p>' +
+        '<div class="go"><button class="btn primary" id="scTurn">Turn them</button><button class="btn" id="scExp">Expel them</button></div>');
+      $('scTurn').onclick = function () { E.turnAgent(me, e.other, e.agent); closeModal(); flushEvents(); };
+      $('scExp').onclick = function () { closeModal(); };
+    });
+  }
+  function openFlagEditor() {
+    var cv = myCiv(), F = R.FLAGS, d = { a: cv.fl.a, b: cv.fl.b, p: cv.fl.p, e: cv.fl.e }, motto = cv.motto || '';
+    var PN = { plain: 'Plain', hband: 'Band across', vband: 'Band down', cross: 'Cross', saltire: 'Saltire', canton: 'Canton', border: 'Border', diagonal: 'Diagonal' };
+    var EN = { none: 'None', star: 'Star', sun: 'Sun', moon: 'Moon', circle: 'Disc', diamond: 'Diamond', tower: 'Tower', crown: 'Crown' };
+    function draw() { var c0 = $('feBig'); if (!c0) return; var x = c0.getContext('2d'); x.setTransform(2, 0, 0, 2, 0, 0); x.clearRect(0, 0, 180, 120); Render.drawFlag(x, 0, 0, 180, 120, d, cv.color); }
+    var h = '<div style="display:flex;gap:18px;align-items:flex-start"><canvas id="feBig" width="360" height="240" style="width:180px;height:120px;border-radius:3px;box-shadow:0 2px 8px #0008"></canvas><div style="flex:1">' +
+      '<div class="lbl" style="margin-top:0">Pattern</div><div class="go" style="margin:0;flex-wrap:wrap">' + F.patterns.map(function (p) { return '<button class="btn" data-fp="' + p + '" style="min-height:28px">' + PN[p] + '</button>'; }).join('') + '</div>' +
+      '<div class="lbl">Emblem</div><div class="go" style="margin:0;flex-wrap:wrap">' + F.emblems.map(function (p) { return '<button class="btn" data-fe="' + p + '" style="min-height:28px">' + EN[p] + '</button>'; }).join('') + '</div>' +
+      '<div class="lbl">Colours</div><label style="font-size:14px">Field <input type="color" id="feA" value="' + d.a + '"></label> <label style="font-size:14px;margin-left:10px">Second <input type="color" id="feB" value="' + d.b + '"></label>' +
+      '</div></div><div class="lbl">Motto</div><input id="feMotto" maxlength="60" style="width:100%;font-size:15px;padding:6px 8px" value="' + esc(motto) + '">' +
+      '<div class="go"><button class="btn primary" id="feOk">Raise this flag</button><button class="btn" id="feNo">Cancel</button></div>';
+    showModal('Flag and motto', h); draw();
+    $('mbody').querySelectorAll('[data-fp]').forEach(function (b) { b.onclick = function () { d.p = b.dataset.fp; draw(); }; });
+    $('mbody').querySelectorAll('[data-fe]').forEach(function (b) { b.onclick = function () { d.e = b.dataset.fe; draw(); }; });
+    $('feA').oninput = function () { d.a = this.value; draw(); };
+    $('feB').oninput = function () { d.b = this.value; draw(); };
+    $('feOk').onclick = function () { E.setFlag(me, d, $('feMotto').value); dirty = true; openGov(); };
+    $('feNo').onclick = function () { openGov(); };
   }
